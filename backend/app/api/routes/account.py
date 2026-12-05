@@ -1,0 +1,53 @@
+"""The signed-in user's own account: profile, language, password, sessions."""
+
+import uuid
+
+from fastapi import APIRouter, Depends, Response
+from sqlalchemy import delete, select, update
+
+from app.api.deps import Signed, signed_in
+from app.api.schemas import AccountUpdateIn, PasswordChangeIn, SessionOut
+from app.core.errors import NotFound
+from app.models import AuthSession, User
+from app.services import audit, users
+
+router = APIRouter(prefix="/api/v1/account", tags=["account"])
+
+
+@router.patch("", status_code=204)
+async def update_account(body: AccountUpdateIn, s: Signed = Depends(signed_in)) -> Response:
+    values = body.model_dump(exclude_none=True)
+    if values:
+        before = {k: getattr(s.user, k) for k in values}
+        await s.db.execute(update(User).where(User.id == s.user.id).values(**values, version=User.version + 1))
+        await audit.record(s.db, s.actor, "user.updated", tenant_id=s.actor.tenant_id, target_type="user",
+                           target_id=s.user.id, target_label=s.user.email, changes=audit.diff(before, values))
+        await s.db.commit()
+    return Response(status_code=204)
+
+
+@router.post("/password", status_code=204)
+async def change_password(body: PasswordChangeIn, s: Signed = Depends(signed_in)) -> Response:
+    await users.change_password(s.db, s.actor, s.user, body.current_password, body.new_password, s.session.id)
+    await s.db.commit()
+    return Response(status_code=204)
+
+
+@router.get("/sessions", response_model=list[SessionOut])
+async def list_sessions(s: Signed = Depends(signed_in)) -> list[SessionOut]:
+    rows = (await s.db.scalars(select(AuthSession).where(AuthSession.user_id == s.user.id)
+                               .order_by(AuthSession.last_seen_at.desc()))).all()
+    return [SessionOut(id=r.id, created_at=r.created_at, last_seen_at=r.last_seen_at, expires_at=r.expires_at,
+                       ip=str(r.ip) if r.ip else None, user_agent=r.user_agent, current=r.id == s.session.id)
+            for r in rows]
+
+
+@router.delete("/sessions/{session_id}", status_code=204)
+async def revoke_session(session_id: uuid.UUID, s: Signed = Depends(signed_in)) -> Response:
+    res = await s.db.execute(delete(AuthSession).where(AuthSession.id == session_id, AuthSession.user_id == s.user.id))
+    if res.rowcount != 1:
+        raise NotFound("session_not_found", "Session not found.")
+    await audit.record(s.db, s.actor, "auth.session.revoked", tenant_id=s.actor.tenant_id, target_type="user",
+                       target_id=s.user.id, target_label=s.user.email, changes={"reason": "user_revoked"})
+    await s.db.commit()
+    return Response(status_code=204)
