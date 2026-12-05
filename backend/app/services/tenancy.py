@@ -102,7 +102,7 @@ async def create_customer(db: AsyncSession, actor: Actor, tenant_id: uuid.UUID, 
                           description: str | None) -> Customer:
     code = code.strip().upper()
     if not CODE.match(code):
-        raise Invalid("invalid_code", "Use 1-24 upper-case letters, digits, '-' or '_'.")
+        raise Invalid("invalid_customer_code", "Use 1-24 upper-case letters, digits, '-' or '_'.")
     c = Customer(tenant_id=tenant_id, name=name.strip(), code=code, description=(description or "").strip() or None)
     db.add(c)
     try:
@@ -122,7 +122,7 @@ async def update_customer(db: AsyncSession, actor: Actor, tenant_id: uuid.UUID, 
     if "code" in values:
         values["code"] = values["code"].strip().upper()
         if not CODE.match(values["code"]):
-            raise Invalid("invalid_code", "Use 1-24 upper-case letters, digits, '-' or '_'.")
+            raise Invalid("invalid_customer_code", "Use 1-24 upper-case letters, digits, '-' or '_'.")
     try:
         res = await db.execute(update(Customer).where(Customer.id == c.id, Customer.version == version)
                                .values(**values, version=Customer.version + 1))

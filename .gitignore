@@ -21,3 +21,7 @@ dist/
 
 # Runtime
 backend/*.egg-info/
+frontend/node_modules/
+frontend/dist/
+.env
+*.rdb

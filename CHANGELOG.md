@@ -7,6 +7,20 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ## [Unreleased]
 
 ### Added
+- **0.1 foundations** (`docs/releases/v0.1.0.md`):
+  - Docker Compose stack (`web`, `api`, `scheduler`, `postgres`, `redis`) with hardened containers and an internal data network; `.env.example`, `INSTALL.md`.
+  - Backend: FastAPI, async SQLAlchemy 2 on PostgreSQL 16, Alembic migration `0001` with the application role, grants and row-level security on every tenant-owned table; Redis client; scheduler with leader lock (purge of expired sessions and links, daily audit chain verification).
+  - Authentication: password + mandatory TOTP (QR enrolment at first sign-in, replay protection), lockout, server-side sessions in an HttpOnly cookie, one-time invitation and reset links, CSRF header check, rate limits shared through Redis.
+  - Roles and permissions in one module; tenants, customers, users with customer scope; optimistic locking on every edit.
+  - Logging: structured JSON with request ids, event catalogue identical to `docs/LOGGING.md` (test), redaction; hash-chained append-only audit log with CSV export; health endpoints and Prometheus metrics; frontend error reports.
+  - Frontend: React + TypeScript, English and Italian with a build check for missing keys, bundled fonts, strict Content-Security-Policy; sign-in with TOTP enrolment, invitation and reset pages, Tenants, Super admins, Customers, Users and roles, Audit log, Account.
+  - CI: lint and tests against real PostgreSQL and Redis, frontend build and tests, full Compose stack smoke test.
+
+### Changed
+- `docs/LOGGING.md`: the event reference now lists one event per row, generated from the catalogue; added the events of authentication links, HTTP requests, scheduler and rate limiter.
+- `docs/DESIGN.md`: implementation notes for 0.1 (sessions and CSRF, database roles and scopes, language precedence, links handed over by admins until e-mail exists).
+
+### Added
 - Project design document (`docs/DESIGN.md`): scope, roles and permissions, tenancy, alarm lifecycle, connectors, ingestion pipeline, Mentis integration, UI and i18n, authentication, performance targets, architecture, roadmap.
 - Development conventions (`CLAUDE.md`), README, logo (`assets/logo/`).
 - Logging and observability specification (`docs/LOGGING.md`): application log, audit log with hash chain, integration log, platform events, correlation ids, redaction, metrics, health endpoints, forwarding, retention, event reference.

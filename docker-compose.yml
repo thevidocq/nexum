@@ -1,0 +1,139 @@
+# Nexum – Docker Compose
+# Open the app at http://127.0.0.1:8080 (NEXUM_WEB_PORT); put a reverse proxy with HTTPS in front for remote access.
+# Only "web" publishes a port. PostgreSQL and Redis are on an internal network with no outbound access.
+#
+# Hardening on every service: no-new-privileges, dropped capabilities, rotated logs.
+# The containers running our code also run as non-root on a read-only root filesystem.
+
+x-hardening: &hardening
+  restart: unless-stopped
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+  logging:
+    driver: json-file
+    options:
+      max-size: ${NEXUM_LOG_MAX_SIZE:-20m}
+      max-file: "${NEXUM_LOG_MAX_FILES:-5}"
+
+x-backend-env: &backend-env
+  NEXUM_ENV: ${NEXUM_ENV:-production}
+  NEXUM_SECRET_KEY: ${NEXUM_SECRET_KEY:?set NEXUM_SECRET_KEY in .env}
+  NEXUM_SECRET_KEY_PREVIOUS: ${NEXUM_SECRET_KEY_PREVIOUS:-}
+  NEXUM_DATABASE_URL: postgresql+psycopg://${NEXUM_APP_DB_USER:-nexum_app}:${NEXUM_APP_DB_PASSWORD:?set NEXUM_APP_DB_PASSWORD}@postgres:5432/${NEXUM_DB_NAME:-nexum}
+  NEXUM_MIGRATION_DATABASE_URL: postgresql+psycopg://${NEXUM_DB_USER:-nexum}:${NEXUM_DB_PASSWORD:?set NEXUM_DB_PASSWORD}@postgres:5432/${NEXUM_DB_NAME:-nexum}
+  NEXUM_APP_DB_ROLE: ${NEXUM_APP_DB_USER:-nexum_app}
+  NEXUM_REDIS_URL: redis://redis:6379/0
+  NEXUM_PUBLIC_URL: ${NEXUM_PUBLIC_URL:-http://127.0.0.1:8080}
+  NEXUM_COOKIE_SECURE: ${NEXUM_COOKIE_SECURE:-true}
+  NEXUM_LOG_LEVEL: ${NEXUM_LOG_LEVEL:-info}
+
+services:
+  web:
+    build: ./frontend
+    <<: *hardening
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    deploy:
+      resources:
+        limits: { memory: 128m, pids: 128 }
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8080/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    networks: [default]
+    depends_on: [api]
+    ports:
+      - "${NEXUM_WEB_BIND:-127.0.0.1}:${NEXUM_WEB_PORT:-8080}:8080"
+
+  api:
+    build: ./backend
+    <<: *hardening
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    environment:
+      <<: *backend-env
+      NEXUM_SERVICE: api
+      NEXUM_API_WORKERS: ${NEXUM_API_WORKERS:-4}
+    deploy:
+      resources:
+        limits: { memory: 1g, pids: 256 }
+    networks:
+      default:
+        aliases: [nexum-api]
+      data: {}
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+
+  scheduler:
+    build: ./backend
+    <<: *hardening
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,mode=1777
+    entrypoint: ["python", "-m", "app.scheduler"]
+    environment:
+      <<: *backend-env
+      NEXUM_SERVICE: scheduler
+    healthcheck:
+      disable: true
+    deploy:
+      resources:
+        limits: { memory: 256m, pids: 64 }
+    networks: [data]
+    depends_on:
+      api: { condition: service_healthy }
+
+  postgres:
+    image: postgres:16-alpine
+    <<: *hardening
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    environment:
+      POSTGRES_USER: ${NEXUM_DB_USER:-nexum}
+      POSTGRES_PASSWORD: ${NEXUM_DB_PASSWORD:?set NEXUM_DB_PASSWORD}
+      POSTGRES_DB: ${NEXUM_DB_NAME:-nexum}
+      NEXUM_APP_DB_USER: ${NEXUM_APP_DB_USER:-nexum_app}
+      NEXUM_APP_DB_PASSWORD: ${NEXUM_APP_DB_PASSWORD:?set NEXUM_APP_DB_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./deploy/postgres:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    deploy:
+      resources:
+        limits: { memory: 1g }
+    networks: [data]
+
+  redis:
+    image: redis:7-alpine
+    <<: *hardening
+    cap_add: [SETGID, SETUID]
+    command: ["redis-server", "--appendonly", "yes", "--save", "60", "1000"]
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    deploy:
+      resources:
+        limits: { memory: 256m }
+    networks: [data]
+
+networks:
+  default: {}
+  data:
+    internal: true
+
+volumes:
+  pgdata: {}
+  redisdata: {}

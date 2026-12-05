@@ -6,7 +6,7 @@ One console for SOC alarms and incidents from every SIEM.
 
 Nexum imports alarms from the SIEMs and EDR/XDR platforms of every customer a SOC serves (Microsoft Sentinel, Google SecOps, Splunk ES, CrowdStrike Falcon, Microsoft Defender XDR, Trend Vision One, SentinelOne, IBM QRadar, Elastic Security, Cortex XDR) into a single queue, where analysts take ownership, analyse, keep a journal, escalate and close with an outcome, with SLA tracking and two-way sync back to the source. AI assistance comes from [Mentis](https://github.com/thevidocq/mentis).
 
-> **Status:** design phase. No code yet. See [`docs/DESIGN.md`](docs/DESIGN.md).
+> **Status:** 0.1 – foundations (sign-in with TOTP, tenancy with row-level security, roles, audit log, English/Italian UI). Alarms arrive in 0.2. See [`docs/DESIGN.md`](docs/DESIGN.md) and [`INSTALL.md`](INSTALL.md).
 
 ## Highlights
 
@@ -29,6 +29,8 @@ FastAPI · PostgreSQL 16 · Redis 7 · React + TypeScript · Docker Compose
 | [`docs/DESIGN.md`](docs/DESIGN.md) | Scope, roles, tenancy, alarm lifecycle, connectors, Mentis integration, security, architecture, roadmap |
 | [`docs/LOGGING.md`](docs/LOGGING.md) | Logging, audit, integration log, metrics, event reference |
 | [`docs/RELIABILITY.md`](docs/RELIABILITY.md) | Guarantees and mechanisms for ingestion, sync, UI and data |
+| [`INSTALL.md`](INSTALL.md) | Installation, configuration, upgrade |
+| [`docs/releases/`](docs/releases/) | Release notes with server commands |
 | [`CLAUDE.md`](CLAUDE.md) | Development conventions |
 | [`CHANGELOG.md`](CHANGELOG.md) | Changes |
 

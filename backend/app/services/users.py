@@ -104,9 +104,9 @@ async def update_user(db: AsyncSession, actor: Actor, tenant_id: uuid.UUID, user
     if user.version != version:
         raise Conflict("version_conflict", "This user was changed by someone else. Reload and try again.",
                        current_version=user.version)
-    if user.id == actor.user_id and ({"role", "all_customers", "customer_ids", "status"} & {
+    if user.id == actor.user_id and ({"role", "all_customers", "customer_ids", "status", "mfa_required"} & {
             k for k, v in changes.items() if v is not None}):
-        raise Forbidden("cannot_change_self", "You cannot change your own role, scope or status.")
+        raise Forbidden("cannot_change_self", "You cannot change your own role, scope, status or second factor.")
     before_ids = await customer_ids_of(db, user.id)
     before = _snapshot(user, before_ids)
 

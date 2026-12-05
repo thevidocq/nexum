@@ -1,0 +1,108 @@
+# Installing Nexum
+
+Nexum runs with Docker Compose. Only the `web` container publishes a port (127.0.0.1:8080 by default); put an HTTPS reverse proxy in front of it.
+
+## Requirements
+
+- Docker Engine 24 or later with the Compose plugin (2.20 or later)
+- 4 vCPU, 8 GB RAM, SSD (see `docs/DESIGN.md`, *Performance and concurrency targets*)
+- A DNS name and a TLS certificate for the reverse proxy
+
+## First installation
+
+```sh
+git clone https://github.com/thevidocq/nexum.git /opt/nexum
+cd /opt/nexum
+git checkout v0.1.0
+cp .env.example .env
+sed -i "s|^NEXUM_SECRET_KEY=.*|NEXUM_SECRET_KEY=$(openssl rand -base64 48 | tr -d '\n')|" .env
+sed -i "s|^NEXUM_DB_PASSWORD=.*|NEXUM_DB_PASSWORD=$(openssl rand -hex 24)|" .env
+sed -i "s|^NEXUM_APP_DB_PASSWORD=.*|NEXUM_APP_DB_PASSWORD=$(openssl rand -hex 24)|" .env
+```
+
+Edit `.env`: set `NEXUM_PUBLIC_URL` to the address users open (invitation and reset links are built from it). Then:
+
+```sh
+docker compose build
+docker compose up -d
+docker compose ps
+docker compose exec api python -m app.cli create-admin --email you@example.com --name "Your Name"
+```
+
+Open `NEXUM_PUBLIC_URL`, sign in with that e-mail and password, and scan the QR code with an authenticator app. Then create the first tenant from **Tenants**: Nexum shows the invitation link for its first tenant admin (Nexum does not send e-mail yet; send the link yourself).
+
+## What runs
+
+| Service | Role |
+| --- | --- |
+| `web` | nginx: the React app and the reverse proxy to the API. Only `/api/` is proxied |
+| `api` | FastAPI behind Gunicorn (`NEXUM_API_WORKERS`, default 4). Applies database migrations at start |
+| `scheduler` | Periodic jobs: purge of expired sessions and links (hourly), audit chain verification (daily) |
+| `postgres` | PostgreSQL 16. Two roles: the owner (migrations) and `nexum_app` (the API; row-level security applies) |
+| `redis` | Rate limits, scheduler leadership; later queues and real-time events |
+
+PostgreSQL and Redis are on an internal network without outbound access. Containers run with dropped capabilities and `no-new-privileges`; `web`, `api` and `scheduler` run as non-root on a read-only filesystem.
+
+## Configuration (`.env`)
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `NEXUM_SECRET_KEY` | — (required) | Signs sign-in challenges, encrypts stored secrets (TOTP). Never change it without moving the old value to `NEXUM_SECRET_KEY_PREVIOUS` |
+| `NEXUM_SECRET_KEY_PREVIOUS` | empty | Previous keys, comma separated: secrets encrypted with them still decrypt |
+| `NEXUM_DB_PASSWORD` | — (required) | Owner role password |
+| `NEXUM_APP_DB_PASSWORD` | — (required) | Application role password |
+| `NEXUM_PUBLIC_URL` | `http://127.0.0.1:8080` | Base of invitation and reset links |
+| `NEXUM_WEB_BIND` / `NEXUM_WEB_PORT` | `127.0.0.1` / `8080` | Published address of `web` |
+| `NEXUM_COOKIE_SECURE` | `true` | `false` only for a test install over plain HTTP |
+| `NEXUM_API_WORKERS` | `4` | API processes |
+| `NEXUM_LOG_LEVEL` | `info` | `debug`, `info`, `warning`, `error` |
+
+The database passwords are read by PostgreSQL only on the first start of an empty volume. To change them later, change them in PostgreSQL (`ALTER ROLE`) and in `.env`.
+
+## Logs and health
+
+```sh
+docker compose logs -f api scheduler
+docker compose exec api python -c "import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:8000/health/ready').read().decode())"
+docker compose exec api python -m app.cli audit-verify
+```
+
+Every log line is one JSON object (`docs/LOGGING.md`). Error messages in the UI show an error code: it is the `request_id` of the log lines of that request.
+
+## Reverse proxy
+
+Forward to `NEXUM_WEB_BIND:NEXUM_WEB_PORT` and pass `X-Forwarded-For` and `X-Forwarded-Proto`. Example (nginx on the host):
+
+```nginx
+location / {
+    proxy_pass http://127.0.0.1:8080;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+}
+```
+
+## Upgrading
+
+Every release note in `docs/releases/` has the exact upgrade commands. In general:
+
+```sh
+cd /opt/nexum
+git fetch --tags
+git checkout vX.Y.Z
+docker compose build
+docker compose up -d
+docker compose ps
+```
+
+Migrations run automatically when the `api` container starts.
+
+## Backup
+
+Until `backup.sh` ships (roadmap), dump the database with:
+
+```sh
+docker compose exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" -Fc "$POSTGRES_DB"' > nexum-$(date +%F).dump
+```
+
+Keep `.env` with the backup: without `NEXUM_SECRET_KEY` the stored TOTP secrets cannot be decrypted.

@@ -54,7 +54,8 @@ class MeOut(BaseModel):
     permissions: list[str]
     tenant_id: uuid.UUID | None
     tenant_name: str | None
-    language: str
+    # The user's choice, else the tenant default; None: the browser's language applies.
+    language: str | None
     all_customers: bool
     customer_ids: list[uuid.UUID]
     mfa_enabled: bool
