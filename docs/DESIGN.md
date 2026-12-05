@@ -6,10 +6,11 @@ _Last updated: 2026-12-05. Source of truth for scope and decisions. Status: desi
 
 Nexum is a standalone, multi-tenant web application that collects alarms and incidents from many SIEMs into one console, where SOC analysts handle them end to end.
 
-- **Problem:** a managed SOC serves many customers, each with its own SIEM (Microsoft Sentinel, Google SecOps, Splunk ES, IBM QRadar, Elastic Security, …). Analysts jump between consoles, SLAs are tracked by hand and the handling history is scattered.
-- **Answer:** one queue for every customer and every SIEM, with the full incident-handling workflow (take ownership, analysis, journal, escalation, closure with outcome), SLA tracking and two-way sync with the source SIEM.
-- **Principle:** the SIEM stays the system of record for detections and raw events; Nexum is the system of record for **handling** (who, when, what was done, outcome).
+- **Problem:** a managed SOC serves many customers, each with its own SIEM (Microsoft Sentinel, Google SecOps, Splunk ES, IBM QRadar, Elastic Security, …) and often an EDR/XDR (CrowdStrike Falcon, Microsoft Defender XDR, SentinelOne, Trend Vision One, …). Analysts jump between consoles, SLAs are tracked by hand and the handling history is scattered.
+- **Answer:** one queue for every customer, SIEM and EDR, with the full incident-handling workflow (take ownership, analysis, journal, escalation, closure with outcome), SLA tracking and two-way sync with the source SIEM.
+- **Principle:** the source (SIEM or EDR) stays the system of record for detections and raw events; Nexum is the system of record for **handling** (who, when, what was done, outcome).
 - **Companion product:** [Mentis](https://github.com/thevidocq/mentis) is the AI assistant. Nexum calls it for chat and triage; it does not duplicate Mentis integrations (EDR, identity, ticketing, customer documentation).
+- **Reliability first:** no alarm lost, none duplicated, no silent failure. See [`RELIABILITY.md`](RELIABILITY.md) and [`LOGGING.md`](LOGGING.md).
 - **Style:** modular code, Docker Compose first, React frontend, professional dense UI (see *User interface*).
 
 ## Glossary
@@ -19,7 +20,8 @@ Nexum is a standalone, multi-tenant web application that collects alarms and inc
 | Platform | One Nexum installation |
 | Tenant | An organization operating a SOC on the platform (e.g. an MSSP). Fully isolated from other tenants |
 | Customer | A client of the tenant's SOC. Owns connectors and alarms |
-| Connector | A configured link to one SIEM instance of one customer |
+| Connector | A configured link to one source (SIEM or EDR/XDR instance) of one customer |
+| Source | The SIEM or EDR/XDR platform a connector reads from |
 | Alarm | A detection imported from a SIEM, normalized to the Nexum schema |
 | Incident | A group of related alarms handled as one case, with its own lifecycle |
 | Journal | The ordered, append-only record of everything done on an alarm or incident |
@@ -106,6 +108,8 @@ Structured fields next to the journal: hypothesis, evidence, impact, recommendat
 
 ## Connectors
 
+A connector reads detections from one **source** of one customer. Sources are SIEMs or EDR/XDR platforms; both produce Nexum alarms through the same contract.
+
 ### Contract
 
 Connectors are plugins in `connectors/<name>/`, implementing one interface (`backend/app/connectors/base.py`). The core never imports a specific plugin.
@@ -115,6 +119,7 @@ Connectors are plugins in `connectors/<name>/`, implementing one interface (`bac
 | `test()` | Check credentials and minimum permissions |
 | `fetch(since, cursor)` | Return new or updated alarms since the cursor, normalized |
 | `get_raw(external_id)` | Original event/incident for the *Original event* tab |
+| `origin_refs(record)` | Vendor references of the original detection, used to link the same detection arriving from two sources |
 | `push_state(alarm)` | Sync state, owner and outcome to the SIEM (optional capability) |
 | `push_comment(alarm, entry)` | Post a journal entry as a comment (optional capability) |
 | `capabilities()` | Declares which optional methods are supported |
@@ -126,6 +131,7 @@ Connectors are plugins in `connectors/<name>/`, implementing one interface (`bac
 ### Behaviour
 
 - **Idempotent upsert** on `(connector_id, external_id)`: a re-delivered alarm updates, never duplicates.
+- **Same detection from two sources** (an EDR alert also forwarded to the SIEM) is **linked**, not duplicated: the later alarm is collapsed under the first and closed with it. Details in [`RELIABILITY.md`](RELIABILITY.md#cross-source-duplicates).
 - **Severity mapping** per connector (source value → Nexum severity: critical, high, medium, low).
 - **Minimum severity** filter and polling interval per connector (default 60 s, min 15 s).
 - **Sync back** (state, owner, comments, closure) switchable per connector; failures are retried with backoff and shown in the journal (`sync` entry) and in Service status.
@@ -133,14 +139,25 @@ Connectors are plugins in `connectors/<name>/`, implementing one interface (`bac
 - **Credentials** are encrypted at rest (envelope encryption, key from environment) and never returned by the API (write-only fields).
 - Documentation lists only the **minimum permissions** required for each SIEM; credential creation guides stay in the vendor documentation.
 
-### Priority
+### Sources and order of implementation
 
-1. Microsoft Sentinel (REST API, incidents + comments)
-2. Google SecOps (Chronicle) – alerts/cases API
-3. Splunk Enterprise Security – notable events
-4. IBM QRadar – offenses
-5. Elastic Security – alerts
-6. Generic webhook (inbound JSON with a mapping template)
+| # | Source | Type | Object read | Write-back (sync) |
+| --- | --- | --- | --- | --- |
+| 1 | Microsoft Sentinel | SIEM | Incidents + alerts (Azure REST API) | Status, owner, classification, comments |
+| 2 | Google SecOps (Chronicle) | SIEM | Alerts / cases | Comments, case status |
+| 3 | Splunk Enterprise Security | SIEM | Notable events | Status, owner, comments |
+| 4 | CrowdStrike Falcon | EDR/XDR | Alerts (v2) and incidents | Status, assignee, comments |
+| 5 | Microsoft Defender XDR | EDR/XDR | Alerts and incidents (Microsoft Graph security API) | Status, assignee, classification, comments |
+| 6 | Trend Vision One | EDR/XDR | Workbench alerts | Status, notes |
+| 7 | SentinelOne | EDR/XDR | Threats and alerts | Incident status, analyst verdict, notes |
+| 8 | IBM QRadar | SIEM | Offenses | Close, notes |
+| 9 | Elastic Security | SIEM | Detection alerts | Workflow status |
+| 10 | Palo Alto Cortex XDR | EDR/XDR | Incidents and alerts | Status, assignee, comments |
+| 11 | Generic webhook | Any | Inbound JSON with a mapping template | — |
+
+- **Minimum permissions** per source are written in the connector's documentation when it is built, verified against the vendor's current documentation (read-only scopes for reading; write scopes only when sync is enabled). Credential creation guides stay in vendor documentation. Known so far: Sentinel – *Microsoft Sentinel Reader* (read), *Microsoft Sentinel Responder* (sync); Defender XDR – Graph `SecurityAlert.Read.All`, `SecurityIncident.Read.All` (read), `.ReadWrite.All` (sync); CrowdStrike – API client scopes *Alerts: Read*, *Incidents: Read* (read), *Write* on the same for sync.
+- **Response actions** (contain host, disable user) are **out of scope**: Nexum reads detections and syncs handling, it does not act on endpoints. See *Open points*.
+- Connector plugins live in `connectors/<vendor>/` with their own fixtures for the contract test suite.
 
 ## Ingestion pipeline
 
@@ -158,6 +175,7 @@ scheduler ──(due connectors)──▶ Redis Stream "ingest.jobs"
 - **Scheduler** is a single active instance (Redis lock with TTL); it only enqueues, never fetches.
 - **Workers** are async Python, horizontally scalable (`docker compose up --scale worker=N`). One slow or failing SIEM never blocks the others (per-connector timeouts, concurrency limit per connector).
 - Ingestion never runs inside the API process: analyst pages are not slowed by a SIEM.
+- The cursor is committed with the alarms of each page; outbound sync uses a transactional outbox; failed sync ends in a visible dead-letter list. Full rules in [`RELIABILITY.md`](RELIABILITY.md).
 
 ## Mentis integration
 
@@ -236,6 +254,18 @@ Same model as Mentis.
 - **Audit log** (append-only table): every authentication event, every change to users, roles, customers, connectors, settings, and every alarm/incident action. Syslog forwarding (tenant setting).
 - CSRF protection on cookie-authenticated writes; strict CSP; no secrets in logs.
 
+## Logging and observability
+
+Four separate records, each with one purpose: **application log** (structured JSON, technical), **audit log** (who did what, append-only, hash-chained), **integration log** (every connector run and error), **platform events** (health, drives Service status and notifications). Every record carries `request_id` / `job_id` / `run_id` for end-to-end correlation; the UI shows the `request_id` in every error. Event names come from one catalogue checked by tests. Prometheus metrics and health endpoints on the internal network.
+
+Full specification and event reference: [`LOGGING.md`](LOGGING.md).
+
+## Reliability
+
+Guarantees: no alarm lost, none duplicated, no change lost on the way back to a source, no silent failure, no stale UI without a warning. Mechanisms: idempotent upsert, cursor committed with data, overlap window and daily reconciliation, quarantine for malformed records, transactional outbox, retries with backoff, circuit breakers, dead letter with retry, connector staleness detection, idempotency keys and resync after reconnect in the UI, fault-injection tests before every release.
+
+Full specification: [`RELIABILITY.md`](RELIABILITY.md).
+
 ## Performance and concurrency targets
 
 | Target | Value |
@@ -271,7 +301,7 @@ Same model as Mentis.
 | `web` | nginx serving the React build, reverse proxy to `api` (only published port) |
 | `api` | REST + WebSocket |
 | `worker` | Ingestion and outbound sync (scalable) |
-| `scheduler` | Enqueues due connector jobs, SLA checks, housekeeping |
+| `scheduler` | Enqueues due connector jobs, SLA checks, reconciliation, retention purges |
 | `postgres` | Data |
 | `redis` | Streams, pub/sub, locks, cache |
 
@@ -280,7 +310,7 @@ Same model as Mentis.
 
 ## Data model (main tables)
 
-`tenants`, `customers`, `users`, `user_customers`, `roles` (seeded), `sessions`, `invitations`, `service_accounts`, `connectors`, `connector_state` (cursor, health), `alarms`, `alarm_entities`, `incidents`, `incident_alarms`, `journal_entries`, `analyses` (versioned), `sla_policies`, `tenant_settings`, `mentis_mappings`, `audit_log`, `platform_events`.
+`tenants`, `customers`, `users`, `user_customers`, `roles` (seeded), `sessions`, `invitations`, `service_accounts`, `idempotency_keys`, `connectors`, `connector_state` (cursor, health, circuit), `connector_runs`, `connector_errors`, `ingest_quarantine`, `alarms`, `alarm_entities`, `alarm_origin_refs`, `alarm_links`, `incidents`, `incident_alarms`, `journal_entries`, `analyses` (versioned), `outbox`, `sync_dead_letter`, `sla_policies`, `tenant_settings`, `mentis_mappings`, `audit_log`, `platform_events`.
 
 Every tenant-owned table has `tenant_id NOT NULL` and is covered by row-level security.
 
@@ -288,10 +318,10 @@ Every tenant-owned table has `tenant_id NOT NULL` and is covered by row-level se
 
 ```
 backend/      FastAPI API, domain, services, workers, scheduler
-connectors/   Connector plugins (sentinel/, secops/, splunk/, …)
+connectors/   Connector plugins (sentinel/, secops/, splunk/, crowdstrike/, defender/, …)
 frontend/     React app
 assets/       Logo and brand assets
-docs/         Design document, release notes, manuals
+docs/         DESIGN.md, LOGGING.md, RELIABILITY.md, release notes, manuals
 ```
 
 - Rules for contributors (human or AI) are in `CLAUDE.md`.
@@ -303,17 +333,19 @@ docs/         Design document, release notes, manuals
 
 | Version | Scope |
 | --- | --- |
-| 0.1 | Foundations: Compose stack, auth (password + TOTP, sessions), tenants, customers, users, roles/permissions, i18n (en/it), audit log, app shell |
-| 0.2 | Alarm core: normalized model, queue with filters and saved views, detail, state machine, journal, take-ownership, optimistic locking, Sentinel connector |
-| 0.3 | Real time (WebSocket, presence), Google SecOps and Splunk ES connectors, two-way sync |
-| 0.4 | SLA policies, dashboard, incidents, bulk actions |
-| 0.5 | Mentis integration: sidebar and triage |
-| 0.6 | Service status, Viewer role and customer reports, QRadar and Elastic connectors, generic webhook |
-| 1.0 | Hardening, load test at target, backup/restore verified, manuals complete |
+| 0.1 | Foundations: Compose stack, logging foundation (structured log, request ids, event catalogue, audit log with hash chain, health endpoints, metrics), auth (password + TOTP, sessions), tenants, customers, users, roles/permissions, i18n (en/it), app shell |
+| 0.2 | Alarm core: normalized model, queue with filters and saved views, detail, state machine, journal, take-ownership, optimistic locking, idempotency keys; ingestion pipeline with cursor-in-transaction, quarantine, connector runs/errors; Sentinel connector |
+| 0.3 | Real time (WebSocket with sequence and resync, presence); outbox, two-way sync, dead letter; circuit breaker and connector health; Google SecOps and Splunk ES connectors |
+| 0.4 | CrowdStrike Falcon and Microsoft Defender XDR connectors; cross-source linking; reconciliation job |
+| 0.5 | SLA policies, dashboard, incidents, bulk actions |
+| 0.6 | Mentis integration: sidebar and triage |
+| 0.7 | Service status, platform events and notifications, Viewer role and customer reports; Trend Vision One, SentinelOne, QRadar, Elastic, Cortex XDR, generic webhook |
+| 1.0 | Hardening, load and fault-injection tests at target, backup/restore verified, manuals complete |
 
 ## Open points
 
 - Production host for Nexum (sizing above; not on the current shared VPS).
+- EDR response actions (contain host, disable user) from Nexum: out of scope for now; if added, behind a dedicated permission, a tenant setting off by default, and a confirmation with audit.
 - Mentis API endpoints (`/assist/chat`, `/assist/triage`) to be designed and built in the Mentis repository.
 - Notification channels (email, Microsoft Teams, webhook) and which events notify whom.
 - Data retention per tenant (closed alarms, journal, raw events cache).

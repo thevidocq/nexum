@@ -17,6 +17,8 @@ Read `docs/DESIGN.md` before changing anything. It is the source of truth for sc
 - **Connectors are plugins:** they live in `connectors/<name>/` and implement the contract in `backend/app/connectors/base.py`; the core never imports a specific plugin.
 - **Concurrency:** state-changing writes use atomic conditional updates or optimistic locking (`version`); never read-modify-write without a guard.
 - **Secrets:** encrypted at rest, write-only in the API, never logged.
+- **Logging:** structured logger only (no `print`); event names only from `backend/app/core/events.py`, kept identical to `docs/LOGGING.md`; context bound at the edge of a request or job; allow-listed fields, never payloads or secrets. Every state change has its audit record in the same transaction.
+- **Reliability:** follow `docs/RELIABILITY.md`: idempotent ingestion, cursor committed with the data, outbound sync only through the outbox, no silent failure (every failure ends in a log line, a run/error record and, when people must act, a platform event).
 - **UI:** professional and dense; one inline-SVG icon family (24 px grid, 1.75 stroke, `currentColor`); no emoji, no decorative elements; severity colours used only for severity.
 - **Releases:** the owner tests and tags versions (first: `0.1.0`). Each release note includes the full upgrade command block for the server and a post-upgrade check. Load test before every release.
 
@@ -24,8 +26,8 @@ Read `docs/DESIGN.md` before changing anything. It is the source of truth for sc
 
 ```
 backend/      FastAPI API, domain, services, workers, scheduler
-connectors/   Connector plugins (sentinel/, secops/, splunk/, ...)
+connectors/   Connector plugins (sentinel/, secops/, splunk/, crowdstrike/, defender/, ...)
 frontend/     React app
 assets/       Logo and brand assets
-docs/         Design document, release notes, manuals
+docs/         DESIGN.md, LOGGING.md, RELIABILITY.md, release notes, manuals
 ```

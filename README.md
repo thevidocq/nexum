@@ -4,7 +4,7 @@
 
 One console for SOC alarms and incidents from every SIEM.
 
-Nexum imports alarms from the SIEMs of every customer a SOC serves (Microsoft Sentinel, Google SecOps, Splunk ES, IBM QRadar, Elastic Security) into a single queue, where analysts take ownership, analyse, keep a journal, escalate and close with an outcome, with SLA tracking and two-way sync back to the source SIEM. AI assistance comes from [Mentis](https://github.com/thevidocq/mentis).
+Nexum imports alarms from the SIEMs and EDR/XDR platforms of every customer a SOC serves (Microsoft Sentinel, Google SecOps, Splunk ES, CrowdStrike Falcon, Microsoft Defender XDR, Trend Vision One, SentinelOne, IBM QRadar, Elastic Security, Cortex XDR) into a single queue, where analysts take ownership, analyse, keep a journal, escalate and close with an outcome, with SLA tracking and two-way sync back to the source. AI assistance comes from [Mentis](https://github.com/thevidocq/mentis).
 
 > **Status:** design phase. No code yet. See [`docs/DESIGN.md`](docs/DESIGN.md).
 
@@ -13,7 +13,8 @@ Nexum imports alarms from the SIEMs of every customer a SOC serves (Microsoft Se
 - Multi-tenant: platform → tenant (SOC) → customers → connectors, isolated server-side with PostgreSQL row-level security.
 - Full incident-handling workflow: state machine, append-only journal, structured analysis, incidents, outcomes, SLA policies.
 - Built for teams: atomic take-ownership, optimistic locking, real-time updates over WebSocket, presence.
-- Connector plugins with idempotent ingestion over Redis Streams.
+- Connector plugins with idempotent ingestion over Redis Streams, cross-source linking, transactional outbox for sync back.
+- Complete logging: structured application log, hash-chained audit log, per-run integration log, platform events, metrics.
 - Password + TOTP, server-side sessions, audit log.
 - UI in English and Italian; codebase in English.
 
@@ -26,6 +27,8 @@ FastAPI · PostgreSQL 16 · Redis 7 · React + TypeScript · Docker Compose
 | Document | Content |
 | --- | --- |
 | [`docs/DESIGN.md`](docs/DESIGN.md) | Scope, roles, tenancy, alarm lifecycle, connectors, Mentis integration, security, architecture, roadmap |
+| [`docs/LOGGING.md`](docs/LOGGING.md) | Logging, audit, integration log, metrics, event reference |
+| [`docs/RELIABILITY.md`](docs/RELIABILITY.md) | Guarantees and mechanisms for ingestion, sync, UI and data |
 | [`CLAUDE.md`](CLAUDE.md) | Development conventions |
 | [`CHANGELOG.md`](CHANGELOG.md) | Changes |
 
