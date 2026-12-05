@@ -14,7 +14,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   - Roles and permissions in one module; tenants, customers, users with customer scope; optimistic locking on every edit.
   - Logging: structured JSON with request ids, event catalogue identical to `docs/LOGGING.md` (test), redaction; hash-chained append-only audit log with CSV export; health endpoints and Prometheus metrics; frontend error reports.
   - Frontend: React + TypeScript, English and Italian with a build check for missing keys, bundled fonts, strict Content-Security-Policy; sign-in with TOTP enrolment, invitation and reset pages, Tenants, Super admins, Customers, Users and roles, Audit log, Account.
-  - CI: lint and tests against real PostgreSQL and Redis, frontend build and tests, full Compose stack smoke test.
+  - CI: lint and tests against real PostgreSQL and Redis, frontend build and tests, full Compose stack smoke test (it caught the metrics directory missing on the API's tmpfs: the entrypoint now creates it at every start).
 
 ### Changed
 - `docs/LOGGING.md`: the event reference now lists one event per row, generated from the catalogue; added the events of authentication links, HTTP requests, scheduler and rate limiter.
