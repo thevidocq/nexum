@@ -1,0 +1,320 @@
+# Nexum – Project Design Document
+
+_Last updated: 2026-12-05. Source of truth for scope and decisions. Status: design phase, no code yet._
+
+## Overview
+
+Nexum is a standalone, multi-tenant web application that collects alarms and incidents from many SIEMs into one console, where SOC analysts handle them end to end.
+
+- **Problem:** a managed SOC serves many customers, each with its own SIEM (Microsoft Sentinel, Google SecOps, Splunk ES, IBM QRadar, Elastic Security, …). Analysts jump between consoles, SLAs are tracked by hand and the handling history is scattered.
+- **Answer:** one queue for every customer and every SIEM, with the full incident-handling workflow (take ownership, analysis, journal, escalation, closure with outcome), SLA tracking and two-way sync with the source SIEM.
+- **Principle:** the SIEM stays the system of record for detections and raw events; Nexum is the system of record for **handling** (who, when, what was done, outcome).
+- **Companion product:** [Mentis](https://github.com/thevidocq/mentis) is the AI assistant. Nexum calls it for chat and triage; it does not duplicate Mentis integrations (EDR, identity, ticketing, customer documentation).
+- **Style:** modular code, Docker Compose first, React frontend, professional dense UI (see *User interface*).
+
+## Glossary
+
+| Term | Meaning |
+| --- | --- |
+| Platform | One Nexum installation |
+| Tenant | An organization operating a SOC on the platform (e.g. an MSSP). Fully isolated from other tenants |
+| Customer | A client of the tenant's SOC. Owns connectors and alarms |
+| Connector | A configured link to one SIEM instance of one customer |
+| Alarm | A detection imported from a SIEM, normalized to the Nexum schema |
+| Incident | A group of related alarms handled as one case, with its own lifecycle |
+| Journal | The ordered, append-only record of everything done on an alarm or incident |
+
+## Users and roles
+
+| Role | Scope | Can do |
+| --- | --- | --- |
+| Super Admin | Platform | Create, suspend and delete tenants; platform settings (email, Mentis default endpoint, retention limits); full service status; platform audit log. **Does not handle alarms** |
+| Tenant Admin | Tenant | Customers, connectors, users and role assignments, SLA policies, tenant settings (Mentis, automatic triage, default language), tenant audit log. Can handle alarms |
+| SOC Lead | Tenant | Assign and reassign to anyone, promote to incident, reopen closed alarms, correct outcomes, SLA and workload reports. Handles alarms |
+| Analyst | Assigned customers | Take ownership, analyse, write the journal, use Mentis, change state, close with outcome |
+| Viewer | Assigned customers | Read only: alarms, journal entries marked *customer-visible*, reports. For customer contacts and auditors |
+| Service account | Tenant | Non-human API token with explicit permissions (e.g. Mentis writing a journal entry, a SOAR). Audited like a user |
+
+- **Permissions, not roles, are checked in code.** Endpoints and services check permissions (`alarm.read`, `alarm.assign`, `alarm.assign_any`, `alarm.close`, `alarm.reopen`, `incident.manage`, `connector.manage`, `customer.manage`, `user.manage`, `settings.manage`, `audit.read`, `platform.manage`). Roles are named permission sets defined in one module (`backend/app/core/permissions.py`). Adding a role or moving a permission never touches an endpoint.
+- **Customer scope:** Analysts and Viewers have assigned customers, or `all_customers` (every customer, future ones included). Tenant Admins and SOC Leads see every customer of their tenant.
+- A user cannot change its own role or scope. Changing a user's role or customers revokes its sessions.
+- The first Super Admin is created on the server (`python -m app.cli create-admin`); there is no browser setup page.
+
+## Tenancy model
+
+```
+Platform ─┬─ Tenant A ─┬─ Customer 1 ─┬─ Connector (Sentinel)
+          │            │              └─ Connector (Splunk)
+          │            └─ Customer 2 ─── Connector (Google SecOps)
+          └─ Tenant B ── …
+```
+
+- **Isolation is server-side.** Every query carries `tenant_id` from the authenticated request context, never from client input. Customer scope is applied in the same repository layer, not in the frontend.
+- PostgreSQL **row-level security** on tenant-owned tables as a second barrier: the API sets `app.tenant_id` per transaction; a missing filter in code returns nothing instead of another tenant's rows.
+- No data is shared across tenants (no global lists, no shared connectors).
+- **New behaviours are tenant settings**, editable or switchable off by Tenant Admins (and Super Admin), never hard-coded.
+
+## Alarm lifecycle and incident handling
+
+### States
+
+| State | Meaning | Who moves it |
+| --- | --- | --- |
+| `new` | Imported, nobody owns it | Ingestion |
+| `acknowledged` | An analyst took ownership | Analyst (self), SOC Lead (anyone) |
+| `in_progress` | Analysis under way | Owner |
+| `waiting_customer` | Waiting for the customer; SLA resolution clock paused (tenant setting) | Owner |
+| `escalated` | Escalated to the customer / containment under way | Owner, SOC Lead |
+| `closed` | Closed with an outcome | Owner, SOC Lead |
+
+Allowed transitions live in one state machine (`backend/app/domain/alarm_states.py`); the API rejects anything else. Reopening `closed` needs `alarm.reopen`.
+
+### Outcomes (required to close)
+
+`true_positive_malicious`, `true_positive_authorized` (real activity, approved), `benign` (expected behaviour), `false_positive` (detection logic error), `duplicate` (with link to the original). A closing note is mandatory.
+
+### SLA
+
+- Per-tenant **SLA policies** by severity (and optionally per customer): time to acknowledge (TTA) and time to resolve (TTR).
+- Deadlines are stored on the alarm when it is created and recomputed only on severity change or policy change; breaches are events in the journal and in reports.
+- Dashboard metrics: MTTA, MTTR, compliance % per customer and per severity.
+
+### Journal
+
+Append-only. Entry types: `note`, `action` (something done: isolation, password reset), `customer_communication`, `state_change`, `assignment`, `enrichment`, `mentis`, `ingestion`, `sync`. Flags per entry:
+
+- **Sync to SIEM** – posted as a comment on the source incident (when the connector supports it).
+- **Customer-visible** – shown to Viewers and included in customer reports.
+
+Entries are never edited or deleted; a correction is a new entry referencing the previous one.
+
+### Analysis
+
+Structured fields next to the journal: hypothesis, evidence, impact, recommendations to the customer, proposed outcome. Versioned (every save is kept).
+
+### Incidents
+
+- An incident groups one or more alarms (same customer only). It has its own owner, state, severity (max of its alarms unless overridden), journal and analysis.
+- Alarms in an incident keep their own journal; closing the incident closes its open alarms with the incident outcome.
+
+### Concurrency rules (several analysts on the same queue)
+
+- **Atomic take-ownership:** `UPDATE alarms SET owner_id = :me … WHERE id = :id AND owner_id IS NULL`. If no row changes, the API answers 409 with the current owner. No double ownership.
+- **Optimistic locking:** every alarm and incident has `version`; writes send the version they read, a mismatch returns 409 and the UI reloads the record.
+- **Presence:** the detail page shows who else has the alarm open (Redis key with TTL, refreshed by the WebSocket).
+- **Real time:** every change publishes an event on Redis pub/sub; the API pushes it over WebSocket to the users who can see that customer. The queue, counters and dashboard update without polling.
+
+## Connectors
+
+### Contract
+
+Connectors are plugins in `connectors/<name>/`, implementing one interface (`backend/app/connectors/base.py`). The core never imports a specific plugin.
+
+| Method | Purpose |
+| --- | --- |
+| `test()` | Check credentials and minimum permissions |
+| `fetch(since, cursor)` | Return new or updated alarms since the cursor, normalized |
+| `get_raw(external_id)` | Original event/incident for the *Original event* tab |
+| `push_state(alarm)` | Sync state, owner and outcome to the SIEM (optional capability) |
+| `push_comment(alarm, entry)` | Post a journal entry as a comment (optional capability) |
+| `capabilities()` | Declares which optional methods are supported |
+
+### Normalized alarm (excerpt)
+
+`external_id`, `external_url`, `title`, `description`, `severity` (after mapping), `source_severity`, `rule_name`, `mitre_tactics[]`, `mitre_techniques[]`, `entities[]` (type, value, role), `first_event_at`, `last_event_at`, `created_at_source`, `raw_ref`.
+
+### Behaviour
+
+- **Idempotent upsert** on `(connector_id, external_id)`: a re-delivered alarm updates, never duplicates.
+- **Severity mapping** per connector (source value → Nexum severity: critical, high, medium, low).
+- **Minimum severity** filter and polling interval per connector (default 60 s, min 15 s).
+- **Sync back** (state, owner, comments, closure) switchable per connector; failures are retried with backoff and shown in the journal (`sync` entry) and in Service status.
+- **Health:** last successful fetch, ingestion latency, error counts, last error; a connector with repeated errors is marked degraded/failed and raises a platform event.
+- **Credentials** are encrypted at rest (envelope encryption, key from environment) and never returned by the API (write-only fields).
+- Documentation lists only the **minimum permissions** required for each SIEM; credential creation guides stay in the vendor documentation.
+
+### Priority
+
+1. Microsoft Sentinel (REST API, incidents + comments)
+2. Google SecOps (Chronicle) – alerts/cases API
+3. Splunk Enterprise Security – notable events
+4. IBM QRadar – offenses
+5. Elastic Security – alerts
+6. Generic webhook (inbound JSON with a mapping template)
+
+## Ingestion pipeline
+
+```
+scheduler ──(due connectors)──▶ Redis Stream "ingest.jobs"
+                                      │  consumer group "workers"
+                                      ▼
+                         worker: connector.fetch() ──▶ upsert alarms (PostgreSQL)
+                                      │
+                                      ├──▶ Redis pub/sub "events.<tenant>" ──▶ API ──▶ WebSocket
+                                      └──▶ Redis Stream "sync.jobs" (outbound sync to SIEM)
+```
+
+- **Redis Streams with consumer groups:** every job is acknowledged after the database commit; a job held by a dead worker is reclaimed (`XAUTOCLAIM`). Delivery is at-least-once, made safe by the idempotent upsert.
+- **Scheduler** is a single active instance (Redis lock with TTL); it only enqueues, never fetches.
+- **Workers** are async Python, horizontally scalable (`docker compose up --scale worker=N`). One slow or failing SIEM never blocks the others (per-connector timeouts, concurrency limit per connector).
+- Ingestion never runs inside the API process: analyst pages are not slowed by a SIEM.
+
+## Mentis integration
+
+Nexum uses Mentis as its AI assistant. Two entry points, one integration.
+
+### 1. Mentis sidebar (chat)
+
+- A right-hand panel available on every page. On an alarm or incident page, Nexum sends its context: alarm fields, entities, original event, journal, analysis, customer.
+- The analyst asks free questions; Mentis answers with its integrations and the customer's documentation, with a link to every record it cites.
+- **Add to journal** copies an answer into the journal as a `mentis` entry (with the question and the links). Nothing is written automatically.
+
+### 2. Triage
+
+- Action *Triage with Mentis* on the alarm. The result fills a proposal in the Analysis tab: hypothesis, evidence (with links), proposed outcome, confidence.
+- **Suggestion only:** state and outcome never change without the analyst's confirmation.
+- **Automatic triage on ingestion** is a tenant setting, per customer and minimum severity, **off by default** (one LLM call per alarm).
+
+### Contract (to be implemented on the Mentis side)
+
+| Endpoint | Purpose |
+| --- | --- |
+| `POST /api/v1/assist/chat` | Question + alarm context → answer, cited links, conversation id (streamed) |
+| `POST /api/v1/assist/triage` | Alarm context → hypothesis, evidence[], proposed outcome, confidence, links |
+
+- Auth: Mentis service token bound to one Mentis tenant scope.
+- Configuration in Nexum (Tenant Admin): Mentis URL, service token (write-only), mapping *Nexum customer → Mentis customer*. A customer without a mapping has no Mentis features.
+- Timeouts and failures are shown to the analyst; they never block alarm handling.
+
+## User interface
+
+### Pages
+
+| Area | Pages |
+| --- | --- |
+| Operations | Dashboard, Alarm queue, Alarm detail, Incidents, Incident detail |
+| Integrations | Connectors (list + configuration panel), Mentis |
+| Platform | Service status |
+| Administration | Customers, Users and roles, SLA policies, Audit log, Settings |
+| Account | Profile, language, password, two-factor status, sessions |
+
+Mockup: Claude Design canvas *Nexum — Mockup* (dashboard, queue, detail, connectors, service status, logo).
+
+### Principles
+
+- Professional, dense, data-first console. No decorative elements, no emoji, no playful copy.
+- One inline-SVG icon family (24 px grid, 1.75 stroke, `currentColor`).
+- Dark theme first (`#0D1117` base); light theme planned. Severity colours are reserved for severity: critical `#E5484D`, high `#F76B15`, medium `#E2B93B`, low `#5B6776`. Accent `#4C8DFF` (on light `#2F6FE0`) for actions and selection only.
+- Type: Inter for UI, IBM Plex Mono for IDs, timestamps and numbers (tabular figures).
+- Tables: server-side sort, filter and pagination; saved views (Unassigned, Mine, SLA at risk, Waiting customer, Closed today); bulk actions (assign, change state, merge into incident, close).
+
+### Internationalization
+
+- Repository is **English only** (code, comments, docs, commits, API, logs).
+- **UI is multilingual:** English and Italian at launch (`frontend/src/i18n/en.json`, `it.json`, react-i18next). No UI string is written in a component.
+- Language is a user preference (account page), default from the tenant setting, then the browser.
+- Dates, times and numbers are formatted with `Intl` in the user's locale; timestamps are stored in UTC.
+- Backend error messages return a stable `code` plus English text; the UI translates the code.
+- Adding a language = adding one file; a CI check fails when a key is missing in any language.
+
+### Brand
+
+- Wordmark **NEXUM**, Inter SemiBold, letter-spacing +16 %, the **X in accent blue**. Compact mark (favicon, app icon): the blue X.
+- Files in `assets/logo/`.
+
+## Authentication and security
+
+Same model as Mentis.
+
+- **Password + TOTP**, mandatory, enrolled at first sign-in (QR code + manual key). An admin can exempt a single user (`mfa_required = false`), logged.
+- TOTP secrets encrypted at rest; a code's time step can be used only once (`totp_last_step`).
+- After a correct password the server issues a short-lived signed MFA challenge; the session is created only after the TOTP step.
+- **Server-side sessions:** random token in an HttpOnly, Secure, SameSite=Strict cookie, stored hashed; 12 h lifetime; all sessions revoked on password change, role or scope change; users can see and revoke their sessions.
+- Lockout after repeated failures (configurable), rate limits on auth endpoints.
+- Invitations: single use, 72 h. Password reset: single use, 60 min, TOTP still required.
+- Password policy: ≥ 12 characters, upper and lower case, a digit, ≤ 256.
+- **Audit log** (append-only table): every authentication event, every change to users, roles, customers, connectors, settings, and every alarm/incident action. Syslog forwarding (tenant setting).
+- CSRF protection on cookie-authenticated writes; strict CSP; no secrets in logs.
+
+## Performance and concurrency targets
+
+| Target | Value |
+| --- | --- |
+| Concurrent analysts per installation | 15 (designed for 50) |
+| API p95, queue and detail pages | < 300 ms |
+| Real-time propagation of a change | < 2 s |
+| Ingestion latency (SIEM → queue), healthy connector | < poll interval + 10 s |
+| Alarms retained online | ≥ 1 million without query degradation |
+
+- Indexes on the queue's filter and sort columns: `(tenant_id, state, severity, sla_due_at)`, `(tenant_id, customer_id, created_at)`, `(tenant_id, owner_id, state)`.
+- Keyset pagination for long lists; counters from aggregated queries, cached briefly in Redis and invalidated by events.
+- API: Gunicorn with Uvicorn workers; async SQLAlchemy with a sized connection pool.
+- **Load test before every release** (Locust, 20 simulated analysts: queue browsing, filtering, take-ownership races, journal writes, WebSocket fan-out).
+- Minimum production host: 4 vCPU, 8 GB RAM, SSD.
+
+## Architecture and stack
+
+| Layer | Choice |
+| --- | --- |
+| API | Python 3.12, FastAPI, Pydantic v2 |
+| Database | PostgreSQL 16, SQLAlchemy 2 (async), Alembic migrations |
+| Queue / events / cache | Redis 7 (Streams, pub/sub, locks, presence) |
+| Workers, scheduler, connectors | Python asyncio, `httpx`; vendor SDKs where they add value |
+| Frontend | React, TypeScript, Vite, react-i18next, TanStack Query |
+| Real time | WebSocket from the API, fed by Redis pub/sub |
+| Deployment | Docker Compose |
+
+### Services
+
+| Service | Role |
+| --- | --- |
+| `web` | nginx serving the React build, reverse proxy to `api` (only published port) |
+| `api` | REST + WebSocket |
+| `worker` | Ingestion and outbound sync (scalable) |
+| `scheduler` | Enqueues due connector jobs, SLA checks, housekeeping |
+| `postgres` | Data |
+| `redis` | Streams, pub/sub, locks, cache |
+
+- Networks as in Mentis: data services on an internal network with no outbound access; only `web` is published; containers run non-root, read-only root filesystem, dropped capabilities, `no-new-privileges`, rotated logs.
+- Backup and restore scripts (`backup.sh`, `restore.sh`): PostgreSQL dump + configuration.
+
+## Data model (main tables)
+
+`tenants`, `customers`, `users`, `user_customers`, `roles` (seeded), `sessions`, `invitations`, `service_accounts`, `connectors`, `connector_state` (cursor, health), `alarms`, `alarm_entities`, `incidents`, `incident_alarms`, `journal_entries`, `analyses` (versioned), `sla_policies`, `tenant_settings`, `mentis_mappings`, `audit_log`, `platform_events`.
+
+Every tenant-owned table has `tenant_id NOT NULL` and is covered by row-level security.
+
+## Repository and workflow
+
+```
+backend/      FastAPI API, domain, services, workers, scheduler
+connectors/   Connector plugins (sentinel/, secops/, splunk/, …)
+frontend/     React app
+assets/       Logo and brand assets
+docs/         Design document, release notes, manuals
+```
+
+- Rules for contributors (human or AI) are in `CLAUDE.md`.
+- Work on branches, pull requests only; the owner merges and tags releases (first: `0.1.0`).
+- Every commit updates `CHANGELOG.md` under `[Unreleased]`.
+- Each release note includes the full upgrade command block for the server and a post-upgrade check.
+
+## Roadmap
+
+| Version | Scope |
+| --- | --- |
+| 0.1 | Foundations: Compose stack, auth (password + TOTP, sessions), tenants, customers, users, roles/permissions, i18n (en/it), audit log, app shell |
+| 0.2 | Alarm core: normalized model, queue with filters and saved views, detail, state machine, journal, take-ownership, optimistic locking, Sentinel connector |
+| 0.3 | Real time (WebSocket, presence), Google SecOps and Splunk ES connectors, two-way sync |
+| 0.4 | SLA policies, dashboard, incidents, bulk actions |
+| 0.5 | Mentis integration: sidebar and triage |
+| 0.6 | Service status, Viewer role and customer reports, QRadar and Elastic connectors, generic webhook |
+| 1.0 | Hardening, load test at target, backup/restore verified, manuals complete |
+
+## Open points
+
+- Production host for Nexum (sizing above; not on the current shared VPS).
+- Mentis API endpoints (`/assist/chat`, `/assist/triage`) to be designed and built in the Mentis repository.
+- Notification channels (email, Microsoft Teams, webhook) and which events notify whom.
+- Data retention per tenant (closed alarms, journal, raw events cache).
+- Customer reports: format (PDF export of the alarm summary and customer-visible journal) and schedule.
