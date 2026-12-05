@@ -16,6 +16,8 @@ forwarded_allow_ips = os.environ.get("NEXUM_TRUSTED_PROXIES", "*")
 accesslog = None  # the application logs every request itself (http.request.completed)
 errorlog = "-"
 loglevel = "warning"
+# No runtime control socket: unused, and the root filesystem is read-only.
+control_socket_disable = True
 max_requests = 5000
 max_requests_jitter = 500
 

@@ -81,8 +81,11 @@ jobs:
         run: |
           curl -fsS http://127.0.0.1:8080/ | grep -q '<div id="root">'
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/api/v1/auth/me)" = 401
-          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/metrics)" != 200
+          # /metrics must not be proxied: the web container answers with the app, never with metrics.
+          ! curl -s http://127.0.0.1:8080/metrics | grep -q nexum_http_requests_total
           curl -sI http://127.0.0.1:8080/ | grep -qi "content-security-policy"
-          docker compose ps --format '{{.Service}} {{.State}}' | tee /dev/stderr | grep -v running && exit 1 || true
+          docker compose ps --format '{{.Service}} {{.State}}'
+          test -z "$(docker compose ps --format '{{.Service}} {{.State}}' | grep -v ' running$')"
+          ! docker compose logs --no-color api scheduler | grep -E '"level": "(error|critical)"|\[ERROR\]'
       - if: always()
         run: docker compose logs --no-color | tail -200
