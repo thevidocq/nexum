@@ -16,7 +16,9 @@ COPY backend/app ./app
 COPY backend/migrations ./migrations
 # Connector plugins (top-level package `connectors`, discovered at runtime)
 COPY connectors ./connectors
-RUN chmod +x docker-entrypoint.sh
+# Source simulator (development and demo; runs only as the `simulator` service, profile `sim`)
+COPY simulator ./simulator
+RUN chmod +x docker-entrypoint.sh && mkdir /data && chown nexum /data
 ENV PROMETHEUS_MULTIPROC_DIR=/tmp/prometheus
 USER nexum
 EXPOSE 8000

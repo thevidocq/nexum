@@ -7,6 +7,15 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ## [Unreleased]
 
 ### Added
+- **Source simulator** (`docs/SIMULATOR.md`): use Nexum without real SIEMs.
+  - `simulator/`: emulation of the Entra ID token endpoint and the Sentinel incidents API (paging, `$filter`, entities, error responses); deterministic scenarios in YAML with customers, sources, twelve alarm templates with entities and MITRE data, evolution in the source (active, severity raised, closed), faults (429, 500, 503, 401, malformed records).
+  - Scenarios `mssp-demo` (three customers, about 60 incidents a day, faults) and `load` (about 5,000 a day, for load tests).
+  - Compose service `simulator` (profile `sim`), setting `NEXUM_SIMULATOR_ENABLED` (off by default).
+  - `python -m app.cli sim list | load | status | reset`: a simulated tenant with customers, three demo users and simulated connectors; reset deletes only simulated tenants.
+  - Migration `0003`: `tenants.simulated`, `connectors.simulated`. Connector contract: `ConnectorType.endpoints` and `Connector.endpoints` (base URLs replaced for simulated connectors only); Sentinel declares `login` and `management`.
+  - A simulated connector never runs with the setting off (hard failure `simulator_disabled`) and never reaches a vendor.
+  - Log events `simulator.loaded`, `simulator.reset` (audited). The interface shows *Simulated* next to the source type and in the tenant list.
+  - Tests (`tests/test_simulator.py`) and a CI step that loads `mssp-demo` in the Compose stack, waits for alarms and resets.
 - **0.2 alarm core** (`docs/releases/v0.2.0.md`):
   - Migration `0002`: connectors and their state, integration log (runs, errors, quarantine), alarms with entities, append-only journal and analysis versions, idempotency keys; row-level security on all of them.
   - Connector contract (`backend/app/connectors/base.py`), plugin registry, resilient HTTP layer (timeouts, retries with backoff and jitter, `Retry-After`, normalised error codes); Microsoft Sentinel plugin (`connectors/sentinel/`).
@@ -16,6 +25,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   - Tests: Sentinel contract (fake Azure endpoint), ingestion guarantees, alarm handling including the take-ownership race and append-only journal.
 
 ### Changed
+- Command-line tools (`python -m app.cli`) write their logs to stderr, so their output on stdout stays readable.
 - **Interface without badges or row buttons:** states, journal types and tags are plain text, colour only for severity and escalation; the alarm detail has a severity mark beside the title, two lines of metadata and no progress bar; one primary action (take ownership, or close with outcome), the others in a *More* menu; journal entries as rows with author, type and visibility in one line; list rows open their item (alarm queue, users, customers, tenants), with no take/edit/manage buttons; queue without the refresh button (it refreshes every 30 s), severity filter as one segmented control.
 - DESIGN: extracted fields, observables and source events (0.3); Mentis as the mind and Nexum as the hands (triage with queries to the sources through Nexum, parameters sent per request, maximums set by the Mentis API key); themes (dark, light, grey); interface rules; roadmap reordered (0.3 fields and themes, 0.4 real time and sync, 0.5 Mentis).
 - Customers with connectors or alarms cannot be deleted (`customer_in_use`); deactivate them instead.

@@ -60,6 +60,8 @@ _DEFS: list[tuple[str, str, bool, str]] = [
     ("connector.circuit.closed", "info", False, "Circuit breaker closed"),
     ("connector.state.changed", "warning", False, "Connector health state got worse (degraded or failing)"),
     ("connector.state.recovered", "info", False, "Connector health state is back to healthy"),
+    ("simulator.loaded", "info", True, "Simulated tenant created from a scenario and the scenario started"),
+    ("simulator.reset", "warning", True, "Simulated tenants and all their data deleted, scenario stopped"),
     ("connector.reconciliation.mismatch", "warning", False, "Source and Nexum counts differ"),
     ("sync.job.failed", "warning", False, "Outbound sync attempt failed, will retry"),
     ("sync.job.dead_lettered", "error", False, "Outbound sync gave up after max attempts"),

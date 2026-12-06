@@ -81,7 +81,8 @@ def secret_names(c: Connector) -> list[str]:
 def _snapshot(c: Connector) -> dict[str, Any]:
     return {"name": c.name, "customer_id": str(c.customer_id), "enabled": c.enabled, "config": c.config,
             "poll_interval_s": c.poll_interval_s, "min_severity": c.min_severity, "severity_map": c.severity_map,
-            "import_closed": c.import_closed, "initial_lookback_hours": c.initial_lookback_hours}
+            "import_closed": c.import_closed, "initial_lookback_hours": c.initial_lookback_hours,
+            "simulated": c.simulated}
 
 
 async def list_connectors(db: AsyncSession, tenant_id: uuid.UUID) -> list[tuple[Connector, ConnectorState | None, str]]:
@@ -109,7 +110,7 @@ async def _check_customer(db: AsyncSession, tenant_id: uuid.UUID, customer_id: u
 async def create(db: AsyncSession, actor: Actor, tenant_id: uuid.UUID, *, type: str, customer_id: uuid.UUID,
                  name: str, settings: dict[str, Any], poll_interval_s: int, min_severity: str,
                  severity_map: dict[str, str] | None, import_closed: bool, initial_lookback_hours: int,
-                 enabled: bool) -> Connector:
+                 enabled: bool, simulated: bool = False) -> Connector:
     plugin = plugin_for(type)
     await _check_customer(db, tenant_id, customer_id)
     config, secrets = validate_settings(plugin, settings, creating=True, secrets_set=set())
@@ -117,7 +118,7 @@ async def create(db: AsyncSession, actor: Actor, tenant_id: uuid.UUID, *, type: 
                   enabled=enabled, config=config, secrets_enc=crypto.encrypt(json.dumps(secrets)) if secrets else None,
                   poll_interval_s=poll_interval_s, min_severity=min_severity,
                   severity_map=validate_severity_map(plugin, severity_map), import_closed=import_closed,
-                  initial_lookback_hours=initial_lookback_hours)
+                  initial_lookback_hours=initial_lookback_hours, simulated=simulated)
     db.add(c)
     try:
         await db.flush()

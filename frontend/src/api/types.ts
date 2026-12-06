@@ -64,6 +64,7 @@ export interface Tenant {
   slug: string;
   status: "active" | "suspended";
   default_language: Language;
+  simulated: boolean;
   version: number;
   created_at: string;
   users: number;
@@ -200,6 +201,7 @@ export interface Connector {
   name: string;
   customer: Ref;
   enabled: boolean;
+  simulated: boolean;
   settings: Record<string, string | number | boolean>;
   secrets_set: string[];
   poll_interval_s: number;

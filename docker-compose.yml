@@ -28,6 +28,9 @@ x-backend-env: &backend-env
   NEXUM_PUBLIC_URL: ${NEXUM_PUBLIC_URL:-http://127.0.0.1:8080}
   NEXUM_COOKIE_SECURE: ${NEXUM_COOKIE_SECURE:-true}
   NEXUM_LOG_LEVEL: ${NEXUM_LOG_LEVEL:-info}
+  # Source simulator (docs/SIMULATOR.md). Off by default; never on in production.
+  NEXUM_SIMULATOR_ENABLED: ${NEXUM_SIMULATOR_ENABLED:-false}
+  NEXUM_SIMULATOR_URL: http://simulator:8090
 
 services:
   web:
@@ -110,6 +113,30 @@ services:
     depends_on:
       api: { condition: service_healthy }
 
+  # Source simulator: emulates the SIEM/EDR APIs for development and demos (docs/SIMULATOR.md).
+  # Started only with the profile: docker compose --profile sim up -d
+  simulator:
+    profiles: [sim]
+    build: { context: ., dockerfile: backend/Dockerfile }
+    <<: *hardening
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,mode=1777
+    entrypoint: ["python", "-m", "simulator"]
+    environment:
+      NEXUM_SIMULATOR_STATE: /data/state.json
+    volumes:
+      - simdata:/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8090/_sim/health').status==200 else 1)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    deploy:
+      resources:
+        limits: { memory: 256m, pids: 64 }
+    networks: [default]
+
   postgres:
     image: postgres:16-alpine
     <<: *hardening
@@ -158,3 +185,4 @@ networks:
 volumes:
   pgdata: {}
   redisdata: {}
+  simdata: {}

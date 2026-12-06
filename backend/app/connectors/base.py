@@ -90,10 +90,14 @@ class InvalidRecord(Exception):
 
 
 class Connector(ABC):
-    def __init__(self, config: dict[str, Any], secrets: dict[str, str], http: SourceHttp):
+    def __init__(self, config: dict[str, Any], secrets: dict[str, str], http: SourceHttp,
+                 endpoints: dict[str, str] | None = None):
         self.config = config
         self.secrets = secrets
         self.http = http
+        # Base URLs replacing the vendor's, by name (`ConnectorType.endpoints`). Only the source simulator
+        # sets them (app.connectors.factory); None means the vendor's official endpoints.
+        self.endpoints = endpoints
 
     @abstractmethod
     async def test(self) -> None:
@@ -125,6 +129,9 @@ class ConnectorType:
     default_severity_map: dict[str, str]
     factory: type[Connector]
     capabilities: Capabilities = field(default_factory=Capabilities)
+    # Names of the base URLs the plugin calls (e.g. "login", "management"). The source simulator serves
+    # each of them under /<type_id>/<name>; a plugin without names cannot run against the simulator.
+    endpoints: tuple[str, ...] = ()
 
     def secret_fields(self) -> set[str]:
         return {f.name for f in self.fields if f.kind == "secret"}

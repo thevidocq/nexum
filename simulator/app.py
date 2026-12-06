@@ -1,0 +1,85 @@
+"""Simulator HTTP app: vendor emulations plus the control API used by `python -m app.cli sim`."""
+
+import logging
+from collections import Counter
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel
+
+from simulator import engine, sentinel, state
+
+log = logging.getLogger("nexum.simulator")
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    state.restore()
+    tl = state.running()
+    log.info("simulator started; running scenario: %s", tl.scenario.name if tl else "none")
+    yield
+
+
+app = FastAPI(title="Nexum source simulator", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
+app.include_router(sentinel.router)
+
+
+class StartRequest(BaseModel):
+    scenario: str
+
+
+@app.get("/_sim/health")
+async def health() -> dict:
+    return {"status": "ok"}
+
+
+@app.get("/_sim/scenarios")
+async def scenarios() -> list[dict]:
+    return [engine.load(n).summary() for n in engine.available()]
+
+
+@app.get("/_sim/scenarios/{name}")
+async def scenario(name: str) -> JSONResponse:
+    try:
+        return JSONResponse(engine.load(name).summary())
+    except engine.ScenarioError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=404)
+
+
+@app.post("/_sim/start")
+async def start(req: StartRequest) -> JSONResponse:
+    tl = state.running()
+    if tl is not None:
+        return JSONResponse({"error": f"scenario '{tl.scenario.name}' is already running; stop it first"},
+                            status_code=409)
+    try:
+        tl = state.start(req.scenario)
+    except engine.ScenarioError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=404)
+    log.info("scenario %s started", tl.scenario.name)
+    return JSONResponse(await status())
+
+
+@app.post("/_sim/stop")
+async def stop() -> dict:
+    state.stop()
+    log.info("scenario stopped")
+    return {"running": None}
+
+
+@app.get("/_sim/status")
+async def status() -> dict:
+    tl = state.running()
+    if tl is None:
+        return {"running": None}
+    now = engine.now()
+    sources = []
+    for key, src in tl.scenario.sources.items():
+        items = tl.incidents(key, now)
+        by_status = Counter(s["status"] for _, s in items)
+        fault = tl.active_fault(key, now, engine.FAULT_KINDS)
+        sources.append({"key": key, "name": src.name, "type": src.type, "customer": src.customer,
+                        "incidents": len(items), "by_status": dict(by_status),
+                        "fault_now": fault.kind if fault else None})
+    return {"running": tl.scenario.name, "started_at": tl.started_at.isoformat(), "sources": sources}

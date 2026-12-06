@@ -34,6 +34,7 @@ MANAGE = require(Perm.CONNECTOR_MANAGE)
 def _out(c: Connector, st: ConnectorState | None, customer_name: str, alarms_24h: int = 0) -> ConnectorOut:
     return ConnectorOut(
         id=c.id, type=c.type, name=c.name, customer=Ref(id=c.customer_id, name=customer_name), enabled=c.enabled,
+        simulated=c.simulated,
         settings=c.config, secrets_set=connectors.secret_names(c), poll_interval_s=c.poll_interval_s,
         min_severity=c.min_severity, severity_map=c.severity_map, import_closed=c.import_closed,
         initial_lookback_hours=c.initial_lookback_hours, version=c.version, created_at=c.created_at,

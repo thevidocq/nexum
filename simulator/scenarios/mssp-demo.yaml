@@ -1,0 +1,56 @@
+# Three customers of an MSSP, each with its own Microsoft Sentinel workspace.
+# About 60 incidents a day in total, 48 hours of history at load, a few faults to see the
+# connector health, retries and quarantine at work. See docs/SIMULATOR.md.
+name: mssp-demo
+description: Three customers with Microsoft Sentinel, about 60 incidents a day, occasional faults
+seed: 20261206
+backlog_hours: 48
+
+customers:
+  - code: BO
+    name: Banca Orizzonte
+    domain: bancaorizzonte.it
+    network: 10.10.0.0/16
+    users: [a.ferri, m.conti, l.greco, s.romano, f.esposito, adm.ferri, svc.backup]
+    hosts: [BO-WS-0114, BO-WS-0231, BO-LAP-AF22, BO-DC01, BO-FS02, BO-SQL01, BO-VPN01]
+    sources:
+      - name: BO-SENTINEL
+        type: sentinel
+        incidents_per_day: 24
+
+  - code: OSL
+    name: Ospedale San Luca
+    domain: ospedalesanluca.it
+    network: 10.20.0.0/16
+    users: [g.marino, e.russo, p.bianchi, r.colombo, adm.marino]
+    hosts: [OSL-WS-0012, OSL-WS-0087, OSL-PACS01, OSL-DC01, OSL-EHR02]
+    sources:
+      - name: OSL-SENTINEL
+        type: sentinel
+        incidents_per_day: 18
+        templates: [impossible_travel, anonymous_ip, brute_force, dns_beaconing, unsigned_binary,
+                    ransomware_behavior, audit_policy_change, port_scan]
+
+  - code: ENN
+    name: Energia Nord
+    domain: energianord.it
+    network: 10.30.0.0/16
+    users: [c.rinaldi, d.galli, v.fontana, adm.rinaldi]
+    hosts: [ENN-WS-0301, ENN-SCADA-GW, ENN-DC01, ENN-HMI-04, ENN-JUMP01]
+    sources:
+      - name: ENN-SENTINEL
+        type: sentinel
+        incidents_per_day: 16
+
+faults:
+  - source: OSL-SENTINEL
+    kind: rate_limited
+    every_hours: 6
+    minutes: 4
+  - source: ENN-SENTINEL
+    kind: unavailable
+    every_hours: 12
+    minutes: 15
+  - source: BO-SENTINEL
+    kind: malformed
+    every_incidents: 45

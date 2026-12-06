@@ -54,7 +54,7 @@ export function ConnectorList() {
                   <td><HealthLabel health={health(c)} /></td>
                   <td className="mono" style={{ fontWeight: 500 }}><Link to={`/connectors/${c.id}`}>{c.name}</Link></td>
                   <td>{c.customer.name}</td>
-                  <td>{t(`connector_types.${c.type}`, { defaultValue: c.type })}</td>
+                  <td>{t(`connector_types.${c.type}`, { defaultValue: c.type })}{c.simulated && <span className="muted"> · {t("common.simulated")}</span>}</td>
                   <td className="mono" style={{ textAlign: "right" }}>{formatDuration(c.poll_interval_s * 1000)}</td>
                   <td className="mono" style={{ textAlign: "right" }}>{formatDuration(c.state?.last_ingestion_lag_ms)}</td>
                   <td className="mono" style={{ textAlign: "right" }}>{c.alarms_24h}</td>

@@ -14,7 +14,7 @@ Read `docs/DESIGN.md` before changing anything. It is the source of truth for sc
 - **Tenant isolation is server-side:** every query filters by the tenant of the request context, never by client input alone; row-level security stays enabled on tenant-owned tables.
 - **Check permissions, not roles:** endpoints and services call the permission checks in `backend/app/core/permissions.py`; never compare role names.
 - **New behaviours are tenant settings,** editable or switchable off by Tenant Admins and Super Admin.
-- **Connectors are plugins:** they live in `connectors/<name>/` and implement the contract in `backend/app/connectors/base.py`; the core never imports a specific plugin.
+- **Connectors are plugins:** they live in `connectors/<name>/` and implement the contract in `backend/app/connectors/base.py`; the core never imports a specific plugin. **Every connector comes with its emulation in the source simulator** (`simulator/`, see `docs/SIMULATOR.md`).
 - **Concurrency:** state-changing writes use atomic conditional updates or optimistic locking (`version`); never read-modify-write without a guard.
 - **Secrets:** encrypted at rest, write-only in the API, never logged.
 - **Logging:** structured logger only (no `print`); event names only from `backend/app/core/events.py`, kept identical to `docs/LOGGING.md`; context bound at the edge of a request or job; allow-listed fields, never payloads or secrets. Every state change has its audit record in the same transaction.
@@ -27,6 +27,7 @@ Read `docs/DESIGN.md` before changing anything. It is the source of truth for sc
 ```
 backend/      FastAPI API, domain, services, workers, scheduler
 connectors/   Connector plugins (sentinel/, secops/, splunk/, crowdstrike/, defender/, ...)
+simulator/    Source simulator: vendor API emulations and scenarios (development and demos only)
 frontend/     React app
 assets/       Logo and brand assets
 docs/         DESIGN.md, LOGGING.md, RELIABILITY.md, release notes, manuals

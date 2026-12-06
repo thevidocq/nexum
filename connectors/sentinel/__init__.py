@@ -21,7 +21,15 @@ from urllib.parse import quote
 from pydantic import ValidationError
 
 from app.connectors.base import (
-    Capabilities, Connector, ConnectorType, Entity, FieldSpec, InvalidRecord, NormalizedAlarm, Page, SourceRecord,
+    Capabilities,
+    Connector,
+    ConnectorType,
+    Entity,
+    FieldSpec,
+    InvalidRecord,
+    NormalizedAlarm,
+    Page,
+    SourceRecord,
 )
 from app.connectors.http import ConnectorError
 
@@ -87,6 +95,8 @@ class SentinelConnector(Connector):
 
     @property
     def _urls(self) -> tuple[str, str]:
+        if self.endpoints:
+            return self.endpoints["login"], self.endpoints["management"]
         return CLOUDS[self.config.get("cloud") or "public"]
 
     @property
@@ -204,6 +214,7 @@ PLUGIN = ConnectorType(
         FieldSpec("workspace_name", max_length=63),
     ),
     source_severities=SEVERITIES,
+    endpoints=("login", "management"),
     default_severity_map={"High": "high", "Medium": "medium", "Low": "low", "Informational": "low"},
     factory=SentinelConnector,
     capabilities=Capabilities(),

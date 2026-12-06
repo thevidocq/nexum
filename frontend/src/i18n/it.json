@@ -20,7 +20,8 @@
     "one_time_link": "Link monouso",
     "link_expires": "Funziona una sola volta, fino al {{date}}. Invialo alla persona tramite un canale affidabile.",
     "refresh": "Aggiorna",
-    "confirm": "Conferma"
+    "confirm": "Conferma",
+    "simulated": "Simulato"
   },
   "nav": {
     "main": "Navigazione principale",
@@ -268,7 +269,8 @@
     "network": "La sorgente non è raggiungibile.",
     "configuration": "La configurazione del connettore non è valida.",
     "abandoned": "L'esecuzione si è interrotta (worker riavviato).",
-    "internal": "Errore imprevisto durante l'esecuzione: vedi i log con l'ID dell'esecuzione."
+    "internal": "Errore imprevisto durante l'esecuzione: vedi i log con l'ID dell'esecuzione.",
+    "simulator_disabled": "Connettore simulato, ma il simulatore delle sorgenti è spento (NEXUM_SIMULATOR_ENABLED)."
   },
   "severity": {
     "critical": "Critica",

@@ -1,0 +1,270 @@
+# Source simulator
+
+Use Nexum without any real SIEM or EDR: a simulator plays the part of your customers' sources, and Nexum
+reads it exactly as it would read Microsoft Sentinel. Alarms arrive, change, get closed in the source;
+some sources fail now and then. Everything you do in Nexum (queue, take ownership, journal, analysis,
+connector health, quarantine) works on this data as it would on real data.
+
+It is a development and demo tool. **It is off by default and must never be enabled on a production
+installation.**
+
+- [How it works](#how-it-works)
+- [Start a simulation](#start-a-simulation)
+- [Commands](#commands)
+- [Scenarios](#scenarios)
+- [Turn the simulation off](#turn-the-simulation-off)
+- [Write a scenario](#write-a-scenario)
+- [Safety](#safety)
+- [Troubleshooting](#troubleshooting)
+- [For developers](#for-developers)
+
+## How it works
+
+```
+ scenario (YAML) ──▶ simulator ◀── HTTPS-like API calls ── worker (real connector plugin) ──▶ alarms in Nexum
+                   (emulates the vendor APIs:
+                    Entra ID token, Sentinel incidents and entities)
+```
+
+- The **simulator** is an extra container (`simulator`, Compose profile `sim`). It emulates the vendor
+  APIs with the same paths, parameters, pagination and error responses as the real ones.
+- A **scenario** describes customers, their sources, how many alarms each source raises per day, which
+  kinds, how they evolve in the source, and the faults the source suffers.
+- `sim load` creates in Nexum a **simulated tenant** named *Simulation – &lt;scenario&gt;* with the
+  scenario's customers, three users and one **simulated connector** per source.
+- The simulated connectors are ordinary connectors run by the worker, with one difference: their
+  requests go to the simulator instead of the vendor. So the whole ingestion path is exercised: plugin,
+  cursor, deduplication, quarantine, retries, health, circuit breaker.
+- The data is **deterministic**: a scenario started at a given time always produces the same incidents.
+  A restart of the simulator resumes the running scenario where it was.
+- In the interface the only sign is the word **Simulated** next to the source type of a connector, and in
+  the tenant list of the Super Admin.
+
+What is emulated today: **Microsoft Sentinel** (token, incidents with paging and `$filter`, entities). Each
+new connector comes with its emulation (Google SecOps, Splunk ES, CrowdStrike Falcon…); the scenario then
+uses `type: secops`, `type: crowdstrike` and so on.
+
+## Start a simulation
+
+On the server where Nexum runs (installed as in [INSTALL.md](../INSTALL.md)):
+
+1. Enable the simulator in `.env`:
+
+   ```
+   NEXUM_SIMULATOR_ENABLED=true
+   ```
+
+2. Start the simulator and recreate the services that read the setting:
+
+   ```sh
+   docker compose --profile sim up -d simulator
+   docker compose up -d api worker scheduler
+   ```
+
+3. Load a scenario (`--language it` for an Italian interface by default):
+
+   ```sh
+   docker compose exec api python -m app.cli sim load mssp-demo --language it
+   ```
+
+   The command prints three sign-in accounts. **They are shown only once**: copy them.
+
+   ```
+   Tenant 'Simulation – mssp-demo' created: 3 customers, 3 simulated connectors.
+   The connectors read the simulator every 60 s; the first alarms appear within a minute.
+
+   Sign-in accounts (shown only now; no second factor, simulated tenant only):
+     tenant_admin  admin@sim-mssp-demo.local          Hq4mT9xLw2ZcR7bN
+     soc_lead      lead@sim-mssp-demo.local           pW8sKd3NvY6fJ2qA
+     analyst       analyst@sim-mssp-demo.local        Tc5rG1zMx7BhE4uL
+   ```
+
+4. Open Nexum and sign in with one of them. Within a minute the queue fills with the last 48 hours of
+   alarms; new ones keep arriving.
+
+The three accounts see every customer of the simulated tenant: the SOC lead and the analyst to work the
+queue (try taking the same alarm from two browsers), the tenant admin to look at connectors, runs,
+errors and quarantine. They have no second factor, being demo accounts of a simulated tenant only.
+
+If you lose the passwords, run `sim reset` and `sim load` again: the scenario starts over.
+
+## Commands
+
+All commands run in the `api` container:
+
+| Command | What it does |
+| --- | --- |
+| `python -m app.cli sim list` | Scenarios available, with their sources and rates |
+| `python -m app.cli sim load <scenario> [--language en\|it]` | Starts the scenario in the simulator and creates the simulated tenant, customers, users and connectors. Refused if a simulation is already loaded |
+| `python -m app.cli sim status` | Running scenario, incidents in each simulated source, faults active now, alarms in Nexum per connector |
+| `python -m app.cli sim reset` | Stops the scenario and deletes every simulated tenant with **all** its data (alarms, journal, analyses, users, connectors, runs, audit records of that tenant). Tenants that are not simulated are never touched |
+
+Example:
+
+```sh
+docker compose exec api python -m app.cli sim status
+```
+
+```
+Simulator: scenario mssp-demo since 2026-12-06T08:37:08+00:00
+  BO-SENTINEL          40 incidents in the source
+  OSL-SENTINEL         41 incidents in the source
+  ENN-SENTINEL         28 incidents in the source
+Nexum: Simulation – mssp-demo
+  BO-SENTINEL          33 alarms
+  ENN-SENTINEL         25 alarms
+  OSL-SENTINEL         39 alarms
+```
+
+Fewer alarms than incidents is expected: incidents already closed in the source are not imported
+(*Import incidents already closed in the source* is off), and malformed records go to quarantine.
+
+`load` and `reset` are recorded in the platform audit log (`simulator.loaded`, `simulator.reset`).
+
+## Scenarios
+
+| Scenario | Content | Use |
+| --- | --- | --- |
+| `mssp-demo` | Banca Orizzonte, Ospedale San Luca, Energia Nord, each with its Sentinel workspace; about 60 incidents a day in total; 48 hours of history at load | Daily use, demos, trying the interface |
+| `load` | Five customers, about 5,000 incidents a day, 72 hours of history (about 15,000 alarms at load); no faults | Load tests before a release |
+
+What `mssp-demo` contains:
+
+- **Alarm kinds:** impossible travel, sign-in from anonymous IP, encoded PowerShell, brute force, mailbox
+  forwarding to an external domain, unsigned binary from `%TEMP%`, DNS beaconing, local admin account
+  created, mass download from SharePoint, ransomware behaviour, audit policy changed, internal port scan.
+  Each with its customer's users, hosts and networks, MITRE tactics and techniques, products and entities
+  (account, IP, host, file hash, URL, process, domain).
+- **Life in the source:** about half the incidents move to *Active* minutes after creation; some are
+  raised to High; some are closed by the customer's team as false or benign positive after hours. Nexum
+  records each change in the alarm journal, without touching the analyst's state or owner.
+- **Faults:**
+  - OSL-SENTINEL answers *429 Too Many Requests* with `Retry-After` for 4 minutes every 6 hours;
+  - ENN-SENTINEL is unavailable (*503*) for 15 minutes every 12 hours: retries, then *Degraded*/*Failing*,
+    the circuit breaker and the recovery are visible in the connector;
+  - BO-SENTINEL sends one malformed record every 45 incidents: it lands in the connector's
+    **Quarantine** tab while the rest of the run goes on.
+
+  Fault windows start one period after the scenario starts, never in the first hours.
+
+## Turn the simulation off
+
+Three levels, from the lightest:
+
+1. **Remove the simulated data** (the simulator keeps running, ready for a new `load`):
+
+   ```sh
+   docker compose exec api python -m app.cli sim reset
+   ```
+
+2. **Stop the simulator:**
+
+   ```sh
+   docker compose --profile sim stop simulator
+   docker compose --profile sim rm -f simulator
+   ```
+
+   A plain `docker compose up -d` never starts it: it runs only with `--profile sim`.
+
+3. **Disable the feature:** set `NEXUM_SIMULATOR_ENABLED=false` in `.env` (or remove the line: false is
+   the default), then:
+
+   ```sh
+   docker compose up -d api worker scheduler
+   ```
+
+   With the setting off: `sim` commands refuse to run; a simulated connector left behind never runs (its
+   runs fail with *simulated connector, the source simulator is off* and it shows as *Failing*), and it
+   never falls back to the vendor's API.
+
+Order to switch everything off: 1, then 2, then 3.
+
+To remove the simulator's own state as well (the running scenario and its start time):
+
+```sh
+docker volume rm nexum_simdata
+```
+
+(the volume name is `<project>_simdata`; `docker volume ls | grep simdata` shows it).
+
+## Write a scenario
+
+Scenarios are YAML files in `simulator/scenarios/`; the file name is the scenario name. After adding or
+changing one, rebuild and recreate the simulator (`docker compose --profile sim up -d --build simulator`).
+
+```yaml
+name: my-scenario                 # same as the file name
+description: One line shown by `sim list`
+seed: 42                          # change it to get different data
+backlog_hours: 24                 # history present at load (0–720)
+
+customers:
+  - code: ACME                    # customer code in Nexum (2–12 letters/digits)
+    name: Acme Industries
+    domain: acme.example          # used for user principal names
+    network: 10.50.0.0/16         # internal addresses
+    users: [j.smith, a.jones, adm.smith]
+    hosts: [ACME-WS-01, ACME-DC01, ACME-FS01]
+    sources:
+      - name: ACME-SENTINEL       # connector name in Nexum; unique in the scenario
+        type: sentinel            # emulated types: sentinel
+        incidents_per_day: 30     # average; the daily count varies by ±25 %
+        templates: all            # or a list, e.g. [impossible_travel, brute_force]
+
+faults:                           # optional
+  - source: ACME-SENTINEL
+    kind: rate_limited            # rate_limited (429), server_error (500), unavailable (503), auth_failed (401)
+    every_hours: 4
+    minutes: 5
+  - source: ACME-SENTINEL
+    kind: malformed               # one malformed record every N incidents
+    every_incidents: 30
+```
+
+Template names: `impossible_travel`, `anonymous_ip`, `encoded_powershell`, `brute_force`,
+`mailbox_forwarding`, `unsigned_binary`, `dns_beaconing`, `admin_account_created`, `mass_download`,
+`ransomware_behavior`, `audit_policy_change`, `port_scan` (defined in `simulator/templates.py`).
+
+A scenario with an error (unknown template, fault on an unknown source, missing field) is refused by
+`sim list` and `sim load` with the reason.
+
+## Safety
+
+- **Off by default.** `NEXUM_SIMULATOR_ENABLED` is false unless you set it; the `simulator` container
+  starts only with `--profile sim`.
+- **No redirection of real connectors.** Only connectors created by `sim load` are simulated; the flag
+  cannot be set or changed through the API or the interface. A real connector always calls its vendor's
+  official endpoints.
+- **A simulated connector never reaches a vendor.** With the setting off it does not run at all.
+- **Isolation.** Simulated data lives in its own tenant: users of other tenants never see it, as for
+  any tenant. `sim reset` deletes only tenants marked as simulated.
+- **No secrets.** The simulated connectors carry placeholder settings; the simulator accepts any client
+  ID and secret.
+- **Network.** The simulator is on the internal `default` network, publishes no port and makes no
+  outbound call.
+- The demo accounts have no second factor: acceptable for a simulated tenant on a test installation,
+  another reason never to enable the simulator in production.
+
+## Troubleshooting
+
+| Symptom | Cause and fix |
+| --- | --- |
+| `The source simulator is off` | `NEXUM_SIMULATOR_ENABLED=true` missing in `.env`, or `api`/`worker` not recreated after setting it: `docker compose up -d api worker scheduler` |
+| `The simulator … cannot be reached` | The simulator is not running: `docker compose --profile sim up -d simulator`; check `docker compose --profile sim ps` |
+| `A simulated tenant already exists` / `already running` | A simulation is loaded: `sim reset` first |
+| No alarms after a few minutes | `sim status`: incidents in the source but 0 alarms → look at the connector's **Runs** and **Errors** tabs, and `docker compose logs worker` |
+| Connector *Failing* with *simulated connector, the source simulator is off* | The setting was turned off with simulated connectors still present: `sim reset` (with the setting on), or leave them, they never run |
+| Connector *Degraded* for a few minutes | Expected in `mssp-demo`: a fault window, or a record in quarantine |
+
+## For developers
+
+- Code: `simulator/` (engine, templates, vendor emulations, control API on `/_sim/*`), Nexum side in
+  `backend/app/sim/` and `python -m app.cli sim`.
+- A connector plugin declares the base URLs it calls (`ConnectorType.endpoints`, e.g. Sentinel
+  `("login", "management")`); for a simulated connector the factory replaces them with
+  `<NEXUM_SIMULATOR_URL>/<type>/<name>`. The plugin code is the same for real and simulated sources.
+- **Every new connector comes with its emulation** in `simulator/<type>.py`, registered in
+  `simulator/app.py`, and its type added to `engine.SOURCE_TYPES`.
+- Tests: `backend/tests/test_simulator.py` runs the real connector against the simulator in process
+  (determinism, faults, ingestion, the guard when the setting is off, load and reset). CI also starts the
+  `simulator` container, loads `mssp-demo`, waits for alarms and resets.

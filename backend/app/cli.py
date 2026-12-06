@@ -2,6 +2,7 @@
 
     python -m app.cli create-admin --email admin@example.com --name "Platform Admin"
     python -m app.cli audit-verify
+    python -m app.cli sim list | load <scenario> [--language it] | status | reset   (docs/SIMULATOR.md)
 """
 
 import argparse
@@ -62,20 +63,72 @@ async def audit_verify() -> int:
     return 0 if ok_all else 2
 
 
+async def sim_command(args: argparse.Namespace) -> int:
+    from app.sim import service as sim
+
+    out = sys.stdout.write
+    try:
+        if args.sim_command == "list":
+            for sc in await sim.scenarios():
+                out(f"{sc['name']:<14} {sc['description']}\n")
+                for src in sc["sources"]:
+                    out(f"{'':<14}   {src['name']:<16} {src['type']:<10} {src['incidents_per_day']:g} incidents/day\n")
+            return 0
+        if args.sim_command == "load":
+            r = await sim.load(args.scenario, args.language)
+            out(f"Tenant '{r.tenant}' created: {r.customers} customers, {r.connectors} simulated connectors.\n")
+            out("The connectors read the simulator every 60 s; the first alarms appear within a minute.\n\n")
+            out("Sign-in accounts (shown only now; no second factor, simulated tenant only):\n")
+            for c in r.users:
+                out(f"  {c.role:<13} {c.email:<34} {c.password}\n")
+            return 0
+        if args.sim_command == "status":
+            st = await sim.status()
+            running = st["simulator"].get("running")
+            since = st["simulator"].get("started_at")
+            out(f"Simulator: scenario {running} since {since}\n" if running else "Simulator: no scenario running\n")
+            for src in st["simulator"].get("sources", []):
+                fault = f"  fault now: {src['fault_now']}" if src["fault_now"] else ""
+                out(f"  {src['name']:<16} {src['incidents']:>6} incidents in the source{fault}\n")
+            for t in st["nexum"]:
+                out(f"Nexum: {t['tenant']}\n")
+                for name, n in t["alarms_by_connector"].items():
+                    out(f"  {name:<16} {n:>6} alarms\n")
+            return 0
+        r = await sim.reset()
+        if r.simulator_problem:
+            out(f"Warning: {r.simulator_problem}\n")
+        out(f"Deleted: {', '.join(r.tenants) if r.tenants else 'no simulated tenant'}.\n")
+        return 0
+    except sim.SimError as exc:
+        print(f"Error: {exc}", file=sys.stderr)  # noqa: T201 - interactive command
+        return 1
+
+
 def main() -> None:
-    configure_logging("cli")
+    configure_logging("cli", to_stderr=True)
     parser = argparse.ArgumentParser(prog="python -m app.cli")
     sub = parser.add_subparsers(dest="command", required=True)
     p = sub.add_parser("create-admin", help="Create a super admin")
     p.add_argument("--email", required=True)
     p.add_argument("--name", required=True)
     sub.add_parser("audit-verify", help="Verify every audit hash chain")
+    p = sub.add_parser("sim", help="Source simulator (docs/SIMULATOR.md)")
+    simsub = p.add_subparsers(dest="sim_command", required=True)
+    simsub.add_parser("list", help="Scenarios available in the simulator")
+    lp = simsub.add_parser("load", help="Create a simulated tenant from a scenario and start it")
+    lp.add_argument("scenario")
+    lp.add_argument("--language", choices=("en", "it"), default="en")
+    simsub.add_parser("status", help="Running scenario, incidents in the sources, alarms in Nexum")
+    simsub.add_parser("reset", help="Stop the scenario and delete every simulated tenant")
     args = parser.parse_args()
 
     async def run() -> int:
         try:
             if args.command == "create-admin":
                 return await create_admin(args.email, args.name)
+            if args.command == "sim":
+                return await sim_command(args)
             return await audit_verify()
         finally:
             await dispose_engine()

@@ -89,5 +89,22 @@ jobs:
           for i in $(seq 1 30); do docker compose logs --no-color worker | grep -q '"event": "system.startup"' && break; sleep 2; done
           docker compose logs --no-color worker | grep -q '"event": "system.startup"'
           ! docker compose logs --no-color api worker scheduler | grep -E '"level": "(error|critical)"|\[ERROR\]'
+      - name: Source simulator end to end
+        run: |
+          echo "NEXUM_SIMULATOR_ENABLED=true" >> .env
+          docker compose --profile sim up -d --wait simulator
+          docker compose up -d --wait api
+          docker compose up -d worker scheduler
+          docker compose exec -T api python -m app.cli sim list | grep -q mssp-demo
+          docker compose exec -T api python -m app.cli sim load mssp-demo | tee /tmp/load.txt
+          grep -q "3 simulated connectors" /tmp/load.txt
+          for i in $(seq 1 40); do
+            docker compose exec -T api python -m app.cli sim status | tee /tmp/status.txt
+            if grep -E "^  BO-SENTINEL +[1-9][0-9]* alarms" /tmp/status.txt; then break; fi
+            sleep 5
+          done
+          grep -E "^  BO-SENTINEL +[1-9][0-9]* alarms" /tmp/status.txt
+          docker compose exec -T api python -m app.cli sim reset | grep -q "Simulation – mssp-demo"
+          docker compose exec -T api python -m app.cli sim status | grep -q "no scenario running"
       - if: always()
-        run: docker compose logs --no-color | tail -200
+        run: docker compose --profile sim logs --no-color | tail -200

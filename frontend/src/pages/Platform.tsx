@@ -41,7 +41,7 @@ export function Tenants() {
             <tbody>
               {q.data?.map((x) => (
                 <tr key={x.id} className="clickable" onClick={() => setOpen(x)}>
-                  <td style={{ fontWeight: 500 }}><button type="button" className="cell-link" onClick={(e) => { e.stopPropagation(); setOpen(x); }}>{x.name}</button></td>
+                  <td style={{ fontWeight: 500 }}><button type="button" className="cell-link" onClick={(e) => { e.stopPropagation(); setOpen(x); }}>{x.name}</button>{x.simulated && <span className="muted" style={{ fontWeight: 400 }}> · {t("common.simulated")}</span>}</td>
                   <td className="mono muted">{x.slug}</td>
                   <td>{x.default_language.toUpperCase()}</td>
                   <td className="mono" style={{ textAlign: "right" }}>{x.users}</td>

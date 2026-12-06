@@ -22,6 +22,8 @@ class Tenant(Base):
     slug: Mapped[str] = mapped_column(String(40), nullable=False, unique=True)
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="active")
     default_language: Mapped[str] = mapped_column(String(8), nullable=False, default="en")
+    # Created by the source simulator (`python -m app.cli sim load`); removed with `sim reset`.
+    simulated: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
     version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     created_at: Mapped[datetime] = created_at()
     updated_at: Mapped[datetime] = updated_at()

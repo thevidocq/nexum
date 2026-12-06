@@ -107,6 +107,7 @@ class TenantOut(Out):
     slug: str
     status: str
     default_language: str
+    simulated: bool = False
     version: int
     created_at: datetime
     users: int = 0
@@ -427,6 +428,7 @@ class ConnectorOut(BaseModel):
     name: str
     customer: Ref
     enabled: bool
+    simulated: bool = False
     settings: dict
     secrets_set: list[str]
     poll_interval_s: int
