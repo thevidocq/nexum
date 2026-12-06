@@ -15,6 +15,7 @@ class Tenant(Base):
     __table_args__ = (
         CheckConstraint("status IN ('active', 'suspended')", name="status"),
         CheckConstraint("default_language IN ('en', 'it')", name="default_language"),
+        CheckConstraint("default_theme IN ('dark', 'grey', 'light')", name="default_theme"),
     )
 
     id: Mapped[uuid.UUID] = uuid_pk()
@@ -22,6 +23,7 @@ class Tenant(Base):
     slug: Mapped[str] = mapped_column(String(40), nullable=False, unique=True)
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="active")
     default_language: Mapped[str] = mapped_column(String(8), nullable=False, default="en")
+    default_theme: Mapped[str] = mapped_column(String(8), nullable=False, default="dark", server_default="dark")
     # Created by the source simulator (`python -m app.cli sim load`); removed with `sim reset`.
     simulated: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
     version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)

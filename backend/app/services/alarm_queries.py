@@ -3,7 +3,7 @@
 import base64
 import json
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from typing import Literal
 
@@ -15,7 +15,8 @@ from app.domain.alarm_states import OPEN_STATES
 from app.models import Alarm, AlarmEntity, Connector, Customer, User
 from app.services.context import Actor
 
-View = Literal["open", "unassigned", "mine", "waiting_customer", "closed_recent", "all"]
+View = Literal["open", "unassigned", "mine", "waiting_customer", "escalated", "closed_recent", "all"]
+VIEWS: tuple[str, ...] = ("open", "unassigned", "mine", "waiting_customer", "escalated", "closed_recent")
 Sort = Literal["priority", "newest"]
 CLOSED_RECENT = timedelta(hours=24)
 
@@ -53,6 +54,8 @@ def apply_view(q: Select, view: View, actor: Actor) -> Select:
         return q.where(Alarm.state.in_(OPEN_STATES), Alarm.owner_id == actor.user_id)
     if view == "waiting_customer":
         return q.where(Alarm.state == "waiting_customer")
+    if view == "escalated":
+        return q.where(Alarm.state == "escalated")
     if view == "closed_recent":
         return q.where(Alarm.state == "closed", Alarm.closed_at >= datetime.now(UTC) - CLOSED_RECENT)
     return q
@@ -136,10 +139,18 @@ async def list_alarms(db: AsyncSession, actor: Actor, f: Filters, sort: Sort, cu
 
 async def view_counts(db: AsyncSession, actor: Actor) -> dict[str, int]:
     out = {}
-    for view in ("open", "unassigned", "mine", "waiting_customer", "closed_recent"):
+    for view in VIEWS:
         q = apply_view(scoped(actor, select(func.count(Alarm.id))), view, actor)  # type: ignore[arg-type]
         out[view] = int(await db.scalar(q) or 0)
     return out
+
+
+async def severity_counts(db: AsyncSession, actor: Actor, f: Filters) -> dict[str, int]:
+    """Alarms per severity with every filter applied except severity (the counts of the severity menu)."""
+    f = replace(f, severity=None)
+    q = apply_filters(scoped(actor, select(Alarm.severity, func.count(Alarm.id))), f, actor).group_by(Alarm.severity)
+    rows = dict((await db.execute(q)).all())
+    return {sev: int(rows.get(sev, 0)) for sev in ("critical", "high", "medium", "low")}
 
 
 async def get_alarm(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, *, for_update: bool = False) -> Alarm:

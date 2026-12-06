@@ -7,6 +7,18 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ## [Unreleased]
 
 ### Added
+- **Themes** dark, grey and light (surfaces and text from the Mentis palettes, Nexum accent and severity colours). Every colour of the interface is now a CSS token; the theme is the user's choice (Account → Theme, saved on the server) or else the tenant default, applied before the first paint (`public/theme-init.js`).
+- **Settings** page for Tenant Admins (permission `settings.manage`): default language and default theme of the organisation (`GET/PATCH /api/v1/settings`, optimistic locking).
+- Migration `0004`: `users.theme`, `tenants.default_theme`.
+- Alarm queue: view **Escalated**; `GET /api/v1/alarms/severity-counts` (per severity, with the other queue filters applied).
+
+### Changed
+- **Alarm queue toolbar:** one row of identical menus instead of view tabs and severity buttons: *View* (with counts), search, *Severity* (check boxes with counts, *Only this*, *All*), *Customer*, *Source*, *Order*; a line with the filtered count and *Clear filters* appears only when a filter is active.
+- `tenant.updated` by a Tenant Admin is recorded in the tenant's own audit chain (by a Super Admin, in the platform chain as before).
+
+## [0.2.0] – 2026-12-06
+
+### Added
 - **Source simulator** (`docs/SIMULATOR.md`, part of 0.2.0): use Nexum without real SIEMs.
   - `simulator/`: emulation of the Entra ID token endpoint and the Sentinel incidents API (paging, `$filter`, entities, error responses); deterministic scenarios in YAML with customers, sources, twelve alarm templates with entities and MITRE data, evolution in the source (active, severity raised, closed), faults (429, 500, 503, 401, malformed records).
   - Scenarios `mssp-demo` (three customers, about 60 incidents a day, faults) and `load` (about 5,000 a day, for load tests).

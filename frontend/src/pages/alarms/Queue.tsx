@@ -7,10 +7,11 @@ import type { AlarmPage, AlarmView, Connector, Customer, Severity } from "../../
 import { useAuth } from "../../auth/AuthContext";
 import { SEVERITIES, SeverityLabel, StateTag } from "../../components/AlarmBits";
 import { ErrorAlert } from "../../components/Feedback";
+import { MultiFilter, SelectFilter } from "../../components/FilterMenu";
 import { formatDateTime, formatRelative } from "../../i18n";
 import { PageHead } from "../../layouts/Shell";
 
-const VIEWS: AlarmView[] = ["open", "unassigned", "mine", "waiting_customer", "closed_recent"];
+const VIEWS: AlarmView[] = ["open", "unassigned", "mine", "waiting_customer", "escalated", "closed_recent"];
 // Until real-time updates arrive (0.3), the queue refreshes on its own.
 const REFRESH_MS = 30_000;
 
@@ -53,6 +54,12 @@ export function AlarmQueue() {
     getNextPageParam: (last) => last.next_cursor ?? undefined,
     refetchInterval: REFRESH_MS,
   });
+  // Counts for the severity menu: every filter but severity.
+  const sevQuery = new URLSearchParams(query);
+  sevQuery.delete("severity"); sevQuery.delete("sort"); sevQuery.delete("limit");
+  const sevCounts = useQuery({ queryKey: ["alarm-severity-counts", sevQuery.toString()],
+    queryFn: () => api.get<Record<Severity, number>>(`/api/v1/alarms/severity-counts?${sevQuery.toString()}`), refetchInterval: REFRESH_MS });
+  const filtered = severity.length > 0 || !!customer || !!connector || !!q;
   const rows = list.data?.pages.flatMap((p) => p.items) ?? [];
   const total = list.data?.pages[0]?.total ?? 0;
 
@@ -65,46 +72,36 @@ export function AlarmQueue() {
         </span>
       </PageHead>
 
-      <div className="tabs" role="tablist" aria-label={t("alarms.views")}>
-        {VIEWS.map((v) => (
-          <button key={v} role="tab" type="button" aria-selected={view === v} onClick={() => update({ view: v })}>
-            {t(`alarms.view_${v}`)}<span className="count">{counts.data?.[v] ?? ""}</span>
-          </button>
-        ))}
-      </div>
-
-      <section className="panel" style={{ overflow: "hidden" }}>
-        <div className="toolbar">
-          <form onSubmit={(e) => { e.preventDefault(); update({ q: search.trim() || null }); }} style={{ flex: "0 1 320px", display: "flex" }}>
+      <section className="panel" style={{ overflow: "visible" }}>
+        <div className="toolbar" style={{ flexWrap: "wrap", rowGap: 8 }}>
+          <SelectFilter<AlarmView> label={t("alarms.view")} strong value={view} onChange={(v) => update({ view: v })}
+            options={VIEWS.map((v) => ({ value: v, label: t(`alarms.view_${v}`), count: counts.data?.[v] }))} />
+          <span className="divider" aria-hidden="true" />
+          <form onSubmit={(e) => { e.preventDefault(); update({ q: search.trim() || null }); }} style={{ flex: "0 1 260px", display: "flex" }}>
             <input className="input" type="search" value={search} onChange={(e) => setSearch(e.target.value)}
               placeholder={t("alarms.search")} aria-label={t("alarms.search")} />
           </form>
-          <div className="segmented" role="group" aria-label={t("alarm.severity")}>
-            {SEVERITIES.map((s) => (
-              <button key={s} type="button" className="sev-filter" aria-pressed={severity.includes(s)}
-                onClick={() => update({ severity: severity.includes(s) ? severity.filter((x) => x !== s) : [...severity, s] })}>
-                <span className={`sq ${s}`} aria-hidden="true" />{t(`severity.${s}`)}
-              </button>
-            ))}
-          </div>
-          <select className="input" style={{ width: 200 }} aria-label={t("alarm.customer")} value={customer} onChange={(e) => update({ customer_id: e.target.value })}>
-            <option value="">{t("alarms.all_customers")}</option>
-            {customers.data?.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </select>
+          <MultiFilter<Severity> label={t("alarm.severity")} values={severity} onChange={(v) => update({ severity: v })}
+            allLabel={t("alarms.all_severities")} onlyLabel={t("alarms.only_this")}
+            options={SEVERITIES.map((sv) => ({ value: sv, label: <SeverityLabel severity={sv} />, short: t(`severity.${sv}`), count: sevCounts.data?.[sv] }))} />
+          <SelectFilter label={t("alarm.customer")} value={customer} active={!!customer} onChange={(v) => update({ customer_id: v })}
+            options={[{ value: "", label: t("alarms.all_customers"), short: t("alarms.all_m") }, ...(customers.data ?? []).map((c) => ({ value: c.id, label: c.name }))]} />
           {connectors.data && (
-            <select className="input" style={{ width: 180 }} aria-label={t("alarm.source")} value={connector} onChange={(e) => update({ connector_id: e.target.value })}>
-              <option value="">{t("alarms.all_sources")}</option>
-              {connectors.data.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </select>
+            <SelectFilter label={t("alarm.source")} value={connector} active={!!connector} onChange={(v) => update({ connector_id: v })}
+              options={[{ value: "", label: t("alarms.all_sources"), short: t("alarms.all_f") }, ...connectors.data.map((c) => ({ value: c.id, label: c.name }))]} />
           )}
-          <label className="muted" style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 8, fontSize: 12 }}>
-            {t("alarms.sort")}
-            <select className="input" style={{ width: 160 }} value={sort} onChange={(e) => update({ sort: e.target.value })}>
-              <option value="priority">{t("alarms.sort_priority")}</option>
-              <option value="newest">{t("alarms.sort_newest")}</option>
-            </select>
-          </label>
+          <div style={{ marginLeft: "auto" }}>
+            <SelectFilter label={t("alarms.sort")} value={sort} align="right" onChange={(v) => update({ sort: v })}
+              options={[{ value: "priority", label: t("alarms.sort_priority") }, { value: "newest", label: t("alarms.sort_newest") }]} />
+          </div>
         </div>
+        {filtered && (
+          <div className="filters-applied">
+            <span>{t("alarms.filtered", { shown: total, total: counts.data?.[view] ?? total })}</span>
+            <button type="button" onClick={() => { setSearch(""); update({ severity: [], customer_id: null, connector_id: null, q: null }); }}>
+              {t("alarms.clear_filters")}</button>
+          </div>
+        )}
         <ErrorAlert error={list.error} />
         <div className="table-wrap">
           <table className="tbl" style={{ minWidth: 980 }}>

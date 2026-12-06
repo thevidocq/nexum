@@ -10,6 +10,8 @@ from app.api.schemas import (
     CustomerOut,
     CustomerUpdateIn,
     LinkOut,
+    TenantSettingsIn,
+    TenantSettingsOut,
     UserInvitedOut,
     UserInviteIn,
     UserOut,
@@ -30,6 +32,25 @@ def user_out(u: User, customer_ids: list[uuid.UUID]) -> UserOut:
         mfa_enabled=u.totp_enabled, locked=bool(u.locked_until and u.locked_until > now()),
         last_login_at=u.last_login_at, created_at=u.created_at, version=u.version,
     )
+
+
+# --- Tenant settings ----------------------------------------------------------
+
+@router.get("/settings", response_model=TenantSettingsOut)
+async def get_settings(s: Signed = Depends(require(Perm.SETTINGS_MANAGE))) -> TenantSettingsOut:
+    t = await tenancy.get_tenant(s.db, tenant_of(s))
+    return TenantSettingsOut(name=t.name, default_language=t.default_language, default_theme=t.default_theme,
+                             version=t.version)
+
+
+@router.patch("/settings", response_model=TenantSettingsOut)
+async def update_settings(body: TenantSettingsIn,
+                          s: Signed = Depends(require(Perm.SETTINGS_MANAGE))) -> TenantSettingsOut:
+    t = await tenancy.update_tenant(s.db, s.actor, tenant_of(s), version=body.version,
+                                    default_language=body.default_language, default_theme=body.default_theme)
+    await s.db.commit()
+    return TenantSettingsOut(name=t.name, default_language=t.default_language, default_theme=t.default_theme,
+                             version=t.version)
 
 
 # --- Customers ----------------------------------------------------------------

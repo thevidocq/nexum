@@ -1,3 +1,5 @@
+import type { Theme } from "../theme";
+
 export type Language = "en" | "it";
 export type TenantRole = "tenant_admin" | "soc_lead" | "analyst" | "viewer";
 export type Role = TenantRole | "super_admin";
@@ -11,10 +13,18 @@ export interface Me {
   tenant_id: string | null;
   tenant_name: string | null;
   language: Language | null;
+  theme: Theme;
   all_customers: boolean;
   customer_ids: string[];
   mfa_enabled: boolean;
   mfa_required: boolean;
+}
+
+export interface TenantSettings {
+  name: string;
+  default_language: Language;
+  default_theme: Theme;
+  version: number;
 }
 
 export interface LoginStep {
@@ -64,6 +74,7 @@ export interface Tenant {
   slug: string;
   status: "active" | "suspended";
   default_language: Language;
+  default_theme: Theme;
   simulated: boolean;
   version: number;
   created_at: string;
@@ -101,7 +112,7 @@ export interface SessionInfo {
 export type Severity = "critical" | "high" | "medium" | "low";
 export type AlarmState = "new" | "acknowledged" | "in_progress" | "waiting_customer" | "escalated" | "closed";
 export type Outcome = "true_positive_malicious" | "true_positive_authorized" | "benign" | "false_positive" | "duplicate";
-export type AlarmView = "open" | "unassigned" | "mine" | "waiting_customer" | "closed_recent" | "all";
+export type AlarmView = "open" | "unassigned" | "mine" | "waiting_customer" | "escalated" | "closed_recent" | "all";
 
 export interface Ref {
   id: string;

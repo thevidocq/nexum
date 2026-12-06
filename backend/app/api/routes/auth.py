@@ -59,14 +59,16 @@ async def logout(request: Request, response: Response, s: Signed = Depends(signe
 async def me(s: Signed = Depends(signed_in)) -> MeOut:
     tenant_name = None
     language = s.user.language
+    theme = s.user.theme
     if s.user.tenant_id is not None:
         tenant = await s.db.scalar(select(Tenant).where(Tenant.id == s.user.tenant_id))
         tenant_name = tenant.name if tenant else None
         language = language or (tenant.default_language if tenant else None)
+        theme = theme or (tenant.default_theme if tenant else None)
     return MeOut(
         id=s.user.id, email=s.user.email, display_name=s.user.display_name, role=s.user.role,
         permissions=sorted(p.value for p in permissions_of(s.user.role)), tenant_id=s.user.tenant_id,
-        tenant_name=tenant_name, language=language, all_customers=s.user.all_customers,
+        tenant_name=tenant_name, language=language, theme=theme or "dark", all_customers=s.user.all_customers,
         customer_ids=sorted(s.actor.customer_ids), mfa_enabled=s.user.totp_enabled, mfa_required=s.user.mfa_required,
     )
 

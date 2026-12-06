@@ -7,6 +7,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 Language = Literal["en", "it"]
+Theme = Literal["dark", "grey", "light"]
 # Deliberately permissive: SOCs use internal domains (.local, .corp, .test) that strict validators refuse.
 EmailStr = Annotated[str, StringConstraints(strip_whitespace=True, max_length=254, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")]
 
@@ -56,6 +57,8 @@ class MeOut(BaseModel):
     tenant_name: str | None
     # The user's choice, else the tenant default; None: the browser's language applies.
     language: str | None
+    # The user's choice, else the tenant default ("dark" for Super Admins).
+    theme: Theme
     all_customers: bool
     customer_ids: list[uuid.UUID]
     mfa_enabled: bool
@@ -67,6 +70,7 @@ class MeOut(BaseModel):
 class AccountUpdateIn(BaseModel):
     display_name: str | None = Field(default=None, min_length=1, max_length=120)
     language: Language | None = None
+    theme: Theme | None = None
 
 
 class PasswordChangeIn(BaseModel):
@@ -98,7 +102,23 @@ class TenantUpdateIn(BaseModel):
     version: int
     name: str | None = Field(default=None, min_length=2, max_length=120)
     default_language: Language | None = None
+    default_theme: Theme | None = None
     status: Literal["active", "suspended"] | None = None
+
+
+class TenantSettingsOut(BaseModel):
+    """Settings of the caller's own tenant, editable by its Tenant Admins."""
+
+    name: str
+    default_language: Language
+    default_theme: Theme
+    version: int
+
+
+class TenantSettingsIn(BaseModel):
+    version: int
+    default_language: Language | None = None
+    default_theme: Theme | None = None
 
 
 class TenantOut(Out):
@@ -107,6 +127,7 @@ class TenantOut(Out):
     slug: str
     status: str
     default_language: str
+    default_theme: str = "dark"
     simulated: bool = False
     version: int
     created_at: datetime

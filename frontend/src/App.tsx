@@ -11,6 +11,7 @@ import { ConnectorList } from "./pages/connectors/List";
 import { Audit } from "./pages/Audit";
 import { Customers } from "./pages/Customers";
 import { SuperAdmins, Tenants } from "./pages/Platform";
+import { TenantSettingsPage } from "./pages/Settings";
 import { SignIn } from "./pages/SignIn";
 import { TokenPassword } from "./pages/TokenPassword";
 import { Users } from "./pages/Users";
@@ -51,6 +52,7 @@ function Routed() {
           <Route path="/connectors/:id" element={<Guard perm="connector.read"><ConnectorEditor /></Guard>} />
           <Route path="/customers" element={<Guard perm="customer.read"><Customers /></Guard>} />
           <Route path="/users" element={<Guard perm="user.read"><Users /></Guard>} />
+          <Route path="/settings" element={<Guard perm="settings.manage"><TenantSettingsPage /></Guard>} />
           <Route path="/audit" element={<Guard perm={["audit.read", "platform.audit.read"]}><Audit /></Guard>} />
           <Route path="/account" element={<Account />} />
           <Route path="*" element={<Navigate to="/" replace />} />

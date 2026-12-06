@@ -7,6 +7,8 @@ import { useAuth } from "../auth/AuthContext";
 import { ErrorAlert, useToast } from "../components/Feedback";
 import { formatDateTime } from "../i18n";
 import { PageHead } from "../layouts/Shell";
+import { ThemePicker } from "../components/ThemePicker";
+import { applyTheme, type Theme } from "../theme";
 import { passwordProblems } from "./TokenPassword";
 
 export function Account() {
@@ -21,6 +23,12 @@ export function Account() {
   const saveProfile = useMutation({
     mutationFn: () => api.patch("/api/v1/account", { display_name: name }),
     onSuccess: async () => { await refresh(); toast.success(t("common.saved")); },
+  });
+  const saveTheme = useMutation({
+    mutationFn: (theme: Theme) => api.patch("/api/v1/account", { theme }),
+    onMutate: (theme) => applyTheme(theme), // the page switches at once; the server call follows
+    onSuccess: () => refresh(),
+    onError: (e) => { if (me) applyTheme(me.theme); toast.error(e); },
   });
   const changePw = useMutation({
     mutationFn: () => api.post("/api/v1/account/password", { current_password: pw.current, new_password: pw.next }),
@@ -58,6 +66,14 @@ export function Account() {
               <input className="input" required maxLength={120} value={name} onChange={(e) => setName(e.target.value)} /></label>
             <div><button className="btn primary" type="submit" disabled={saveProfile.isPending}>{t("common.save")}</button></div>
           </form>
+        </section>
+        <section className="panel" style={{ flex: "1 1 360px" }}>
+          <div className="panel-head">{t("theme.label")}</div>
+          <div className="panel-body" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+            <ThemePicker value={saveTheme.isPending && saveTheme.variables ? saveTheme.variables : me.theme}
+              onChange={(th) => saveTheme.mutate(th)} />
+            <span className="muted" style={{ fontSize: 12 }}>{t("theme.hint")}</span>
+          </div>
         </section>
         <section className="panel" style={{ flex: "1 1 360px" }}>
           <div className="panel-head">{t("account.password")}</div>
