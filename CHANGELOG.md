@@ -14,6 +14,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 - Normal states (active user, active customer, successful run, two-factor on, successful audit outcome) are no longer green: colour is kept for what needs attention.
 
 ### Added
+- **Design (DESIGN.md):** AI analysis with three modes (Mentis, language model, hybrid), Nexum's analysis engine, data protection (pseudonymization, raw logs, exclusions, limits, audit) and configuration levels (platform, tenant, organization); organization page with its sources instead of the Connectors page; System status page, read only for analysts; *Organization* as the UI name of a tenant's client (`customer` in code), *Tenant* for the SOC operator; formal wording rule; roadmap (0.3 organization page and System status, 0.5 AI analysis).
 - **Themes** dark, grey and light (surfaces and text from the Mentis palettes, Nexum accent and severity colours). Every colour of the interface is now a CSS token; the theme is the user's choice (Account → Theme, saved on the server) or else the tenant default, applied before the first paint (`public/theme-init.js`).
 - **Settings** page for Tenant Admins (permission `settings.manage`): default language and default theme of the organisation (`GET/PATCH /api/v1/settings`, optimistic locking).
 - Migration `0004`: `users.theme`, `tenants.default_theme`.
