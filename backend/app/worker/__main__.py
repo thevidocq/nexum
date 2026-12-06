@@ -14,11 +14,12 @@ from redis.exceptions import RedisError
 
 from app.core.db import dispose_engine
 from app.core.logging import bind_context, clear_context, configure_logging, emit, emit_error
-from app.core.redis import close_redis, get_redis
+from app.core.redis import blocking_redis, close_redis, get_redis
 from app.ingestion import queue
 from app.ingestion.runner import run_fetch
 
 CONCURRENCY = int(os.environ.get("NEXUM_WORKER_CONCURRENCY", "4"))
+READ_BLOCK_MS = 5000
 
 
 class Worker:
@@ -60,29 +61,37 @@ class Worker:
     async def run(self) -> None:
         emit("system.startup", instance=self.name, concurrency=CONCURRENCY)
         r = get_redis()
-        while not self.stopping.is_set():
-            try:
-                await queue.ensure_group(r)
+        reader = blocking_redis(READ_BLOCK_MS)
+        try:
+            while not self.stopping.is_set():
                 await self.slots.acquire()
-                # Jobs abandoned by a dead worker first, then new ones.
-                _, claimed, _ = await r.xautoclaim(queue.STREAM, queue.GROUP, self.name,
-                                                   min_idle_time=queue.CLAIM_IDLE_MS, count=1)
-                if claimed:
-                    self.spawn(*claimed[0])
-                    continue
-                resp = await r.xreadgroup(queue.GROUP, self.name, {queue.STREAM: ">"}, count=1, block=5000)
-                if resp:
-                    _, messages = resp[0]
-                    self.spawn(*messages[0])
-                else:
-                    self.slots.release()
-            except RedisError as exc:
-                self.slots.release()
-                emit_error("system.dependency.unavailable", exc, dependency="redis")
+                spawned = False
                 try:
-                    await asyncio.wait_for(self.stopping.wait(), timeout=5)
-                except TimeoutError:
-                    pass
+                    await queue.ensure_group(r)
+                    # Jobs abandoned by a dead worker first, then new ones.
+                    _, claimed, _ = await r.xautoclaim(queue.STREAM, queue.GROUP, self.name,
+                                                       min_idle_time=queue.CLAIM_IDLE_MS, count=1)
+                    if claimed:
+                        self.spawn(*claimed[0])
+                        spawned = True
+                        continue
+                    resp = await reader.xreadgroup(queue.GROUP, self.name, {queue.STREAM: ">"},
+                                                   count=1, block=READ_BLOCK_MS)
+                    if resp:
+                        _, messages = resp[0]
+                        self.spawn(*messages[0])
+                        spawned = True
+                except RedisError as exc:
+                    emit_error("system.dependency.unavailable", exc, dependency="redis")
+                    try:
+                        await asyncio.wait_for(self.stopping.wait(), timeout=5)
+                    except TimeoutError:
+                        pass
+                finally:
+                    if not spawned:
+                        self.slots.release()
+        finally:
+            await reader.aclose()
         # Finish what is running; unfinished jobs are redelivered to another worker.
         if self.tasks:
             await asyncio.wait(self.tasks, timeout=60)
