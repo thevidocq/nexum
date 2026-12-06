@@ -277,7 +277,7 @@ Mockup: Claude Design canvas *Nexum — Mockup* (dashboard, queue, detail, conne
 
 - Professional, dense, data-first console. No decorative elements, no emoji, no playful copy.
 - One inline-SVG icon family (24 px grid, 1.75 stroke, `currentColor`).
-- **Themes:** dark (`#0D1117` base), light and grey, as in Mentis (values taken from the Mentis palette). Every colour is a CSS variable (`frontend/src/styles/app.css`, one block per theme on `<html data-theme>`); the theme is a user preference stored on the server (`users.theme`), else the tenant default (`tenants.default_theme`, page *Settings*, Tenant Admin), applied before the first paint from the last known value (`public/theme-init.js`). Implemented in 0.3. Severity colours are reserved for severity: critical `#E5484D`, high `#F76B15`, medium `#E2B93B`, low `#5B6776`. Accent **navy** for actions and selection only: buttons `#22396A`, indicators `#6D8FC4` on dark (`#2F4F8A` on light), links `#A5BDE2` on dark (`#22396A` on light).
+- **Themes:** dark (`#0D1117` base), light and grey, as in Mentis (values taken from the Mentis palette). Every colour is a CSS variable (`frontend/src/styles/app.css`, one block per theme on `<html data-theme>`); the theme is a user preference stored on the server (`users.theme`), else the tenant default (`tenants.default_theme`, page *Settings*, Tenant Admin), applied before the first paint from the last known value (`public/theme-init.js`). Implemented in 0.3. Severity colours are reserved for severity: critical `#E5484D`, high `#F76B15`, medium `#E2B93B`, low `#5B6776`. Accent **navy** for actions and selection only: buttons `#3D62B0`, indicators `#93B0E2` on dark (`#3D62B0` on light), links `#BCCFEE` on dark (`#33549A` on light).
 - **No badges or chips:** states, types and tags are plain text in a line separated by middle dots; colour only for severity and for the states that need attention (escalated, failing).
 - **No buttons in list rows:** a row opens its item; actions live in the item. One primary action per page; the others in a *More* menu.
 - Type: Inter for UI, IBM Plex Mono for IDs, timestamps and numbers (tabular figures).
@@ -294,7 +294,7 @@ Mockup: Claude Design canvas *Nexum — Mockup* (dashboard, queue, detail, conne
 
 ### Brand
 
-- Wordmark **NEXUM**, Inter SemiBold, letter-spacing +16 %, the **X in navy** (`#6D8FC4` on dark backgrounds, `#22396A` on light). Compact mark (favicon, app icon): the navy X.
+- Wordmark **NEXUM**, Inter SemiBold, letter-spacing +16 %, the **X in navy** (`#93B0E2` on dark backgrounds, `#3D62B0` on light). Compact mark (favicon, app icon): the navy X.
 - Files in `assets/logo/`.
 
 ## Authentication and security
