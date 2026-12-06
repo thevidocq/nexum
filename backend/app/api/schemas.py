@@ -231,3 +231,253 @@ class ClientErrorIn(BaseModel):
     kind: str = Field(max_length=60)
     request_id: str | None = Field(default=None, max_length=64)
     build: str | None = Field(default=None, max_length=40)
+
+
+# --- Alarms -------------------------------------------------------------------
+
+Severity = Literal["critical", "high", "medium", "low"]
+AlarmState = Literal["new", "acknowledged", "in_progress", "waiting_customer", "escalated", "closed"]
+Outcome = Literal["true_positive_malicious", "true_positive_authorized", "benign", "false_positive", "duplicate"]
+
+
+class Ref(BaseModel):
+    id: uuid.UUID
+    name: str
+
+
+class CustomerRef(Ref):
+    code: str
+
+
+class ConnectorRef(Ref):
+    type: str
+
+
+class AlarmListItem(BaseModel):
+    id: uuid.UUID
+    severity: Severity
+    title: str
+    state: AlarmState
+    outcome: Outcome | None
+    customer: CustomerRef
+    connector: ConnectorRef
+    external_ref: str | None
+    owner: Ref | None
+    created_at: datetime
+    source_created_at: datetime | None
+    version: int
+
+
+class AlarmPage(BaseModel):
+    items: list[AlarmListItem]
+    next_cursor: str | None
+    total: int
+
+
+class EntityOut(BaseModel):
+    type: str
+    value: str
+    details: dict | None
+
+
+class AlarmOut(AlarmListItem):
+    description: str | None
+    source_type: str
+    source_severity: str | None
+    source_status: str | None
+    rule_name: str | None
+    external_url: str | None
+    mitre_tactics: list[str]
+    mitre_techniques: list[str]
+    products: list[str]
+    duplicate_of: uuid.UUID | None
+    acknowledged_at: datetime | None
+    closed_at: datetime | None
+    first_event_at: datetime | None
+    last_event_at: datetime | None
+    source_updated_at: datetime
+    entities: list[EntityOut]
+
+
+class VersionIn(BaseModel):
+    version: int
+
+
+class AssignIn(VersionIn):
+    user_id: uuid.UUID
+
+
+class StateIn(VersionIn):
+    state: Literal["in_progress", "waiting_customer", "escalated"]
+    note: str | None = Field(default=None, max_length=20000)
+
+
+class CloseIn(VersionIn):
+    outcome: Outcome
+    note: str = Field(min_length=1, max_length=20000)
+    duplicate_of: uuid.UUID | None = None
+
+
+class ReopenIn(VersionIn):
+    note: str = Field(min_length=1, max_length=20000)
+
+
+class JournalIn(BaseModel):
+    type: Literal["note", "action", "customer_communication"]
+    body: str = Field(min_length=1, max_length=20000)
+    customer_visible: bool = False
+
+
+class JournalOut(Out):
+    id: uuid.UUID
+    type: str
+    body: str
+    author_id: uuid.UUID | None
+    author_label: str
+    customer_visible: bool
+    details: dict | None
+    created_at: datetime
+
+
+class AnalysisIn(BaseModel):
+    base_version: int = Field(ge=0)
+    hypothesis: str | None = Field(default=None, max_length=20000)
+    evidence: str | None = Field(default=None, max_length=20000)
+    impact: str | None = Field(default=None, max_length=20000)
+    recommendations: str | None = Field(default=None, max_length=20000)
+    proposed_outcome: Outcome | None = None
+
+
+class AnalysisOut(Out):
+    version: int
+    hypothesis: str | None
+    evidence: str | None
+    impact: str | None
+    recommendations: str | None
+    proposed_outcome: str | None
+    author_label: str
+    created_at: datetime
+
+
+class AssigneeOut(BaseModel):
+    id: uuid.UUID
+    display_name: str
+    role: str
+
+
+# --- Connectors ---------------------------------------------------------------
+
+class ConnectorFieldOut(BaseModel):
+    name: str
+    kind: str
+    required: bool
+    options: list[str]
+    default: str | int | bool | None
+    max_length: int
+
+
+class ConnectorTypeOut(BaseModel):
+    type: str
+    category: str
+    fields: list[ConnectorFieldOut]
+    source_severities: list[str]
+    default_severity_map: dict[str, str]
+
+
+class ConnectorIn(BaseModel):
+    type: str = Field(min_length=1, max_length=40)
+    customer_id: uuid.UUID
+    name: str = Field(min_length=1, max_length=60)
+    settings: dict[str, str | int | bool | None] = Field(default_factory=dict)
+    poll_interval_s: int = Field(default=60, ge=15, le=86400)
+    min_severity: Severity = "low"
+    severity_map: dict[str, Severity] | None = None
+    import_closed: bool = False
+    initial_lookback_hours: int = Field(default=24, ge=0, le=720)
+    enabled: bool = True
+
+
+class ConnectorUpdateIn(BaseModel):
+    version: int
+    customer_id: uuid.UUID | None = None
+    name: str | None = Field(default=None, min_length=1, max_length=60)
+    settings: dict[str, str | int | bool | None] | None = None
+    poll_interval_s: int | None = Field(default=None, ge=15, le=86400)
+    min_severity: Severity | None = None
+    severity_map: dict[str, Severity] | None = None
+    import_closed: bool | None = None
+    initial_lookback_hours: int | None = Field(default=None, ge=0, le=720)
+    enabled: bool | None = None
+
+
+class ConnectorHealthOut(BaseModel):
+    health: str
+    last_run_at: datetime | None
+    last_success_at: datetime | None
+    consecutive_failures: int
+    circuit_open_until: datetime | None
+    last_error_code: str | None
+    last_error_message: str | None
+    last_ingestion_lag_ms: int | None
+
+
+class ConnectorOut(BaseModel):
+    id: uuid.UUID
+    type: str
+    name: str
+    customer: Ref
+    enabled: bool
+    settings: dict
+    secrets_set: list[str]
+    poll_interval_s: int
+    min_severity: str
+    severity_map: dict[str, str]
+    import_closed: bool
+    initial_lookback_hours: int
+    version: int
+    created_at: datetime
+    state: ConnectorHealthOut | None
+    alarms_24h: int = 0
+
+
+class RunOut(Out):
+    id: uuid.UUID
+    kind: str
+    status: str
+    started_at: datetime
+    finished_at: datetime | None
+    duration_ms: int | None
+    fetched: int
+    created: int
+    updated: int
+    unchanged: int
+    filtered: int
+    quarantined: int
+    http_calls: int
+    rate_limited: int
+    retries: int
+    ingestion_lag_ms: int | None
+    error_code: str | None
+    error_message: str | None
+
+
+class RunErrorOut(Out):
+    id: int
+    run_id: uuid.UUID
+    ts: datetime
+    operation: str
+    endpoint: str | None
+    http_status: int | None
+    vendor_code: str | None
+    error_code: str
+    attempt: int
+    will_retry: bool
+    message: str | None
+
+
+class QuarantineOut(Out):
+    id: int
+    run_id: uuid.UUID | None
+    ts: datetime
+    external_id: str | None
+    error: str

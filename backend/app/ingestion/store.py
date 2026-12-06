@@ -1,0 +1,150 @@
+"""Storing a page of normalised alarms: idempotent upsert, entities, journal, cursor — one transaction.
+
+Guarantees (docs/RELIABILITY.md, *Ingestion*):
+- the same source record stored twice updates, never duplicates: unique (connector_id, external_id);
+- an older or identical version never overwrites a newer one: the upsert only applies when the source's
+  last-change time is newer, or equal with different content;
+- the connector cursor advances in the same transaction as the alarms it covers;
+- handling fields (state, owner, outcome) are never touched by the source.
+"""
+
+import hashlib
+import json
+import uuid
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from typing import Any
+
+from sqlalchemy import delete, literal_column, or_, select, update
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.connectors.base import NormalizedAlarm
+from app.core.logging import emit
+from app.models import Alarm, AlarmEntity, Connector, ConnectorState, IngestQuarantine, JournalEntry
+
+SEVERITY_RANK = {"critical": 4, "high": 3, "medium": 2, "low": 1}
+MAX_RAW_BYTES = 1_000_000
+
+
+@dataclass
+class Existing:
+    id: uuid.UUID
+    source_updated_at: datetime
+    source_status: str | None
+
+
+@dataclass
+class PageResult:
+    created: int = 0
+    updated: int = 0
+    unchanged: int = 0
+    filtered: int = 0
+    quarantined: int = 0
+    newest_created_lag_ms: int | None = None
+    created_ids: list[uuid.UUID] = field(default_factory=list)
+
+
+def content_hash(a: NormalizedAlarm) -> str:
+    data = a.model_dump(mode="json")
+    return hashlib.sha256(json.dumps(data, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
+def cap_json(data: dict[str, Any] | None) -> dict[str, Any] | None:
+    """Keep stored payloads bounded: a huge record is replaced by a marker with its size."""
+    if data is None:
+        return None
+    size = len(json.dumps(data, default=str))
+    return data if size <= MAX_RAW_BYTES else {"_truncated": True, "_size_bytes": size}
+
+
+def map_severity(connector: Connector, source_severity: str, default_map: dict[str, str]) -> str:
+    return (connector.severity_map or {}).get(source_severity) or default_map.get(source_severity) or "low"
+
+
+async def existing_for(db: AsyncSession, connector_id: uuid.UUID, external_ids: list[str]) -> dict[str, Existing]:
+    if not external_ids:
+        return {}
+    rows = (await db.execute(
+        select(Alarm.external_id, Alarm.id, Alarm.source_updated_at, Alarm.source_status)
+        .where(Alarm.connector_id == connector_id, Alarm.external_id.in_(external_ids))
+    )).all()
+    return {r.external_id: Existing(r.id, r.source_updated_at, r.source_status) for r in rows}
+
+
+async def quarantine(db: AsyncSession, connector: Connector, run_id: uuid.UUID, external_id: str | None, error: str,
+                     payload: dict[str, Any] | None) -> None:
+    db.add(IngestQuarantine(tenant_id=connector.tenant_id, connector_id=connector.id, run_id=run_id,
+                            external_id=external_id, error=error[:2000], payload=cap_json(payload)))
+    emit("connector.record.quarantined", connector_id=connector.id, external_id=external_id, reason=error[:200])
+
+
+async def store_page(db: AsyncSession, connector: Connector, default_map: dict[str, str], alarms: list[NormalizedAlarm],
+                     existing: dict[str, Existing], cursor: str | None, result: PageResult) -> None:
+    """Upsert the page's alarms and advance the cursor. The caller commits."""
+    now = datetime.now(UTC)
+    min_rank = SEVERITY_RANK[connector.min_severity]
+    for a in alarms:
+        severity = map_severity(connector, a.source_severity, default_map)
+        known = existing.get(a.external_id)
+        if known is None and (SEVERITY_RANK[severity] < min_rank or (a.source_closed and not connector.import_closed)):
+            result.filtered += 1
+            continue
+        values = dict(
+            tenant_id=connector.tenant_id, customer_id=connector.customer_id, connector_id=connector.id,
+            source_type=connector.type, external_id=a.external_id, external_ref=a.external_ref,
+            external_url=a.external_url, title=a.title, description=a.description, severity=severity,
+            source_severity=a.source_severity, source_status=a.source_status, rule_name=a.rule_name,
+            mitre_tactics=a.mitre_tactics, mitre_techniques=a.mitre_techniques, products=a.products,
+            first_event_at=a.first_event_at, last_event_at=a.last_event_at, source_created_at=a.source_created_at,
+            source_updated_at=a.source_updated_at, content_hash=content_hash(a), raw=cap_json(a.raw),
+            state="new", version=1, id=uuid.uuid4(), created_at=now, updated_at=now,
+        )
+        stmt = insert(Alarm).values(**values)
+        ex = stmt.excluded
+        source_fields = ("external_ref", "external_url", "title", "description", "severity", "source_severity",
+                         "source_status", "rule_name", "mitre_tactics", "mitre_techniques", "products",
+                         "first_event_at", "last_event_at", "source_created_at", "source_updated_at", "content_hash",
+                         "raw")
+        stmt = stmt.on_conflict_do_update(
+            index_elements=[Alarm.connector_id, Alarm.external_id],
+            set_={**{f: getattr(ex, f) for f in source_fields}, "updated_at": now, "version": Alarm.version + 1},
+            where=or_(Alarm.source_updated_at < ex.source_updated_at,
+                      (Alarm.source_updated_at == ex.source_updated_at) & (Alarm.content_hash != ex.content_hash)),
+        ).returning(Alarm.id, (literal_column("xmax") == 0).label("inserted"))
+        row = (await db.execute(stmt)).first()
+        if row is None:  # stored version is the same or newer
+            result.unchanged += 1
+            continue
+        alarm_id, inserted = row.id, row.inserted
+        await db.execute(delete(AlarmEntity).where(AlarmEntity.alarm_id == alarm_id))
+        for e in a.entities:
+            db.add(AlarmEntity(tenant_id=connector.tenant_id, alarm_id=alarm_id, type=e.type, value=e.value,
+                               details=e.details))
+        if inserted:
+            result.created += 1
+            result.created_ids.append(alarm_id)
+            lag = int((now - (a.source_created_at or a.source_updated_at)).total_seconds() * 1000)
+            result.newest_created_lag_ms = lag if result.newest_created_lag_ms is None else min(lag, result.newest_created_lag_ms)
+            db.add(_system_entry(connector, alarm_id, "ingestion", f"Imported from {connector.name}",
+                                 {"event": "imported", "connector": connector.name, "ref": a.external_ref}))
+            emit("alarm.created", alarm_id=alarm_id, connector_id=connector.id, source=connector.type, severity=severity)
+        else:
+            result.updated += 1
+            if known is not None and known.source_status != a.source_status:
+                db.add(_system_entry(connector, alarm_id, "ingestion",
+                                     f"Status in {connector.name}: {known.source_status} -> {a.source_status}",
+                                     {"event": "source_status", "connector": connector.name,
+                                      "from": known.source_status, "to": a.source_status}))
+            emit("alarm.updated_from_source", alarm_id=alarm_id, connector_id=connector.id)
+    if cursor is not None:
+        await db.execute(update(ConnectorState).where(
+            ConnectorState.connector_id == connector.id,
+            or_(ConnectorState.cursor.is_(None), ConnectorState.cursor < cursor),
+        ).values(cursor=cursor))
+
+
+def _system_entry(connector: Connector, alarm_id: uuid.UUID, type_: str, body: str, details: dict) -> JournalEntry:
+    """A journal entry written by the system. `details.event` lets the UI show it in the reader's language."""
+    return JournalEntry(tenant_id=connector.tenant_id, alarm_id=alarm_id, author_id=None,
+                        author_label=f"connector:{connector.name}", type=type_, body=body, details=details)

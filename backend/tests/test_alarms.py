@@ -1,0 +1,211 @@
+"""Alarm handling API: scope, queue, concurrency, state machine, closure, journal, analysis, connectors API."""
+
+import asyncio
+import os
+
+import httpx
+import psycopg
+import pytest
+
+from app.main import app
+from tests.conftest import (
+    HEADERS,
+    make_alarm,
+    make_connector,
+    make_customer,
+    make_tenant,
+    make_user,
+    owner_conn,
+    sign_in,
+)
+
+
+def browser():
+    return httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test", headers=HEADERS)
+
+
+def world():
+    tid = make_tenant("Acme SOC")
+    bo, en = make_customer(tid, "Banca Orizzonte"), make_customer(tid, "Energia Nord")
+    k_bo, k_en = make_connector(tid, bo, "BO-PROD"), make_connector(tid, en, "EN-PROD")
+    lead = make_user("lead@acme.test", "soc_lead", tid)
+    ana = make_user("ana@acme.test", "analyst", tid)
+    ben = make_user("ben@acme.test", "analyst", tid)
+    view = make_user("view@acme.test", "viewer", tid)
+    with owner_conn() as c:
+        for uid in (ana, ben, view):
+            c.execute("INSERT INTO user_customers (user_id, customer_id, tenant_id) VALUES (%s,%s,%s)", (uid, bo, tid))
+    a1 = make_alarm(tid, bo, k_bo, "Impossible travel", "critical", minutes_ago=5)
+    a2 = make_alarm(tid, bo, k_bo, "Encoded PowerShell", "high", minutes_ago=10)
+    a3 = make_alarm(tid, en, k_en, "SSH brute force", "medium", minutes_ago=1)
+    return dict(tid=tid, bo=bo, en=en, lead=lead, ana=ana, ben=ben, view=view, a1=a1, a2=a2, a3=a3)
+
+
+async def test_queue_scope_order_filters_and_pagination(client):
+    w = world()
+    await sign_in(client, "ana@acme.test")
+    page = (await client.get("/api/v1/alarms")).json()
+    assert page["total"] == 2  # only Banca Orizzonte
+    assert [i["title"] for i in page["items"]] == ["Impossible travel", "Encoded PowerShell"]  # by severity
+    assert (await client.get(f"/api/v1/alarms/{w['a3']}")).status_code == 404  # out of scope looks absent
+    p1 = (await client.get("/api/v1/alarms?limit=1&sort=newest")).json()
+    p2 = (await client.get(f"/api/v1/alarms?limit=1&sort=newest&cursor={p1['next_cursor']}")).json()
+    assert [p1["items"][0]["title"], p2["items"][0]["title"]] == ["Impossible travel", "Encoded PowerShell"]
+    assert p2["next_cursor"] is None
+    assert (await client.get("/api/v1/alarms?severity=high")).json()["total"] == 1
+    assert (await client.get("/api/v1/alarms?q=powershell")).json()["total"] == 1
+    counts = (await client.get("/api/v1/alarms/counts")).json()
+    assert counts == {"open": 2, "unassigned": 2, "mine": 0, "waiting_customer": 0, "closed_recent": 0}
+
+    async with browser() as lead:
+        await sign_in(lead, "lead@acme.test")
+        assert (await lead.get("/api/v1/alarms")).json()["total"] == 3  # tenant-wide
+
+
+async def test_take_ownership_race_has_one_winner():
+    w = world()
+    async with browser() as a, browser() as b:
+        await sign_in(a, "ana@acme.test")
+        await sign_in(b, "ben@acme.test")
+        ra, rb = await asyncio.gather(a.post(f"/api/v1/alarms/{w['a1']}/take"), b.post(f"/api/v1/alarms/{w['a1']}/take"))
+        statuses = sorted([ra.status_code, rb.status_code])
+        assert statuses == [200, 409]
+        loser = ra if ra.status_code == 409 else rb
+        assert loser.json()["error"]["code"] == "ownership_conflict"
+        winner = (ra if ra.status_code == 200 else rb).json()
+        assert winner["state"] == "acknowledged" and winner["owner"]["name"] in ("ana", "ben")
+
+
+async def test_state_machine_close_and_reopen(client):
+    w = world()
+    await sign_in(client, "ana@acme.test")
+    url = f"/api/v1/alarms/{w['a1']}"
+    a = (await client.post(f"{url}/take")).json()
+    r = await client.post(f"{url}/state", json={"version": a["version"], "state": "escalated"})
+    assert r.status_code == 422 and r.json()["error"]["code"] == "invalid_transition"
+    a = (await client.post(f"{url}/state", json={"version": a["version"], "state": "in_progress"})).json()
+    stale = await client.post(f"{url}/state", json={"version": a["version"] - 1, "state": "escalated"})
+    assert stale.status_code == 409 and stale.json()["error"]["code"] == "version_conflict"
+    a = (await client.post(f"{url}/state", json={"version": a["version"], "state": "waiting_customer",
+                                                  "note": "Asked the customer"})).json()
+    assert a["state"] == "waiting_customer"
+    r = await client.post(f"{url}/close", json={"version": a["version"], "outcome": "duplicate", "note": "dup"})
+    assert r.status_code == 422 and r.json()["error"]["code"] == "duplicate_of_required"
+    r = await client.post(f"{url}/close", json={"version": a["version"], "outcome": "duplicate", "note": "Same",
+                                                "duplicate_of": str(w["a2"])})
+    assert r.status_code == 200 and r.json()["state"] == "closed" and r.json()["outcome"] == "duplicate"
+    # Analysts cannot reopen; leads can.
+    r = await client.post(f"{url}/reopen", json={"version": r.json()["version"], "note": "x"})
+    assert r.status_code == 403
+    async with browser() as lead:
+        await sign_in(lead, "lead@acme.test")
+        cur = (await lead.get(url)).json()
+        r = await lead.post(f"{url}/reopen", json={"version": cur["version"], "note": "New evidence"})
+        assert r.status_code == 200 and r.json()["state"] == "in_progress" and r.json()["outcome"] is None
+    events = [e["details"]["event"] for e in (await client.get(f"{url}/journal")).json() if e["details"]]
+    assert events == ["reopened", "closed", "state_changed", "state_changed", "taken"]
+
+
+async def test_only_owner_or_lead_changes_state_and_assign_respects_scope(client):
+    w = world()
+    await sign_in(client, "ana@acme.test")
+    a = (await client.post(f"/api/v1/alarms/{w['a1']}/take")).json()
+    async with browser() as ben:
+        await sign_in(ben, "ben@acme.test")
+        r = await ben.post(f"/api/v1/alarms/{w['a1']}/state", json={"version": a["version"], "state": "in_progress"})
+        assert r.status_code == 403 and r.json()["error"]["code"] == "not_owner"
+        assert (await ben.post(f"/api/v1/alarms/{w['a1']}/assign",
+                               json={"version": a["version"], "user_id": str(w["ben"])})).status_code == 403
+    async with browser() as lead:
+        await sign_in(lead, "lead@acme.test")
+        names = [u["display_name"] for u in (await lead.get(f"/api/v1/alarms/{w['a3']}/assignees")).json()]
+        assert names == ["lead"]  # analysts are not assigned to Energia Nord
+        cur = (await lead.get(f"/api/v1/alarms/{w['a3']}")).json()
+        r = await lead.post(f"/api/v1/alarms/{w['a3']}/assign", json={"version": cur["version"], "user_id": str(w["ana"])})
+        assert r.status_code == 422 and r.json()["error"]["code"] == "assignee_out_of_scope"
+        cur = (await lead.get(f"/api/v1/alarms/{w['a1']}")).json()
+        r = await lead.post(f"/api/v1/alarms/{w['a1']}/assign", json={"version": cur["version"], "user_id": str(w["ben"])})
+        assert r.status_code == 200 and r.json()["owner"]["name"] == "ben"
+
+
+async def test_journal_idempotency_and_viewer_visibility(client):
+    w = world()
+    await sign_in(client, "ana@acme.test")
+    url = f"/api/v1/alarms/{w['a1']}/journal"
+    key = {"Idempotency-Key": "k-0123456789abcdef"}
+    r1 = await client.post(url, json={"type": "note", "body": "Internal note"}, headers=key)
+    r2 = await client.post(url, json={"type": "note", "body": "Internal note"}, headers=key)
+    assert r1.status_code == r2.status_code == 201 and r1.json()["id"] == r2.json()["id"]
+    await client.post(url, json={"type": "customer_communication", "body": "Called the customer", "customer_visible": True})
+    assert len((await client.get(url)).json()) == 2
+    async with browser() as v:
+        await sign_in(v, "view@acme.test")
+        entries = (await v.get(url)).json()
+        assert [e["body"] for e in entries] == ["Called the customer"]
+        assert (await v.post(url, json={"type": "note", "body": "x"})).status_code == 403
+
+
+async def test_analysis_versions(client):
+    w = world()
+    await sign_in(client, "ana@acme.test")
+    url = f"/api/v1/alarms/{w['a1']}/analysis"
+    r = await client.post(url, json={"base_version": 0, "hypothesis": "AiTM phishing", "proposed_outcome": "benign"})
+    assert r.status_code == 201 and r.json()["version"] == 1
+    stale = await client.post(url, json={"base_version": 0, "hypothesis": "Other"})
+    assert stale.status_code == 409
+    await client.post(url, json={"base_version": 1, "hypothesis": "AiTM phishing confirmed"})
+    assert [v["version"] for v in (await client.get(url)).json()] == [2, 1]
+
+
+def test_journal_and_analyses_are_append_only():
+    url = os.environ["NEXUM_DATABASE_URL"].replace("postgresql+psycopg://", "postgresql://")
+    with psycopg.connect(url, autocommit=True) as c:
+        c.execute("SELECT set_config('app.scope', 'platform', false)")
+        for sql in ("UPDATE journal_entries SET body = 'x'", "DELETE FROM analyses"):
+            with pytest.raises(psycopg.errors.InsufficientPrivilege):
+                c.execute(sql)
+
+
+async def test_connectors_api_keeps_secrets_write_only(client, monkeypatch):
+    tid = make_tenant("Conn SOC")
+    cust = make_customer(tid, "Delta")
+    make_user("admin@conn.test", "tenant_admin", tid)
+    await sign_in(client, "admin@conn.test")
+    types = (await client.get("/api/v1/connector-types")).json()
+    assert types[0]["type"] == "sentinel" and any(f["kind"] == "secret" for f in types[0]["fields"])
+    settings = {"cloud": "public", "tenant_id": "t", "client_id": "c", "client_secret": "top-secret",
+                "subscription_id": "s", "resource_group": "rg", "workspace_name": "ws"}
+    r = await client.post("/api/v1/connectors", json={"type": "sentinel", "customer_id": str(cust), "name": "DL-PROD",
+                                                      "settings": settings})
+    assert r.status_code == 201, r.text
+    c = r.json()
+    assert "client_secret" not in c["settings"] and c["secrets_set"] == ["client_secret"]
+    assert "top-secret" not in r.text
+    # An empty secret on update keeps the stored one.
+    r = await client.patch(f"/api/v1/connectors/{c['id']}", json={"version": c["version"],
+                                                                 "settings": {**settings, "client_secret": ""}})
+    assert r.status_code == 200 and r.json()["secrets_set"] == ["client_secret"]
+    bad = await client.post("/api/v1/connectors", json={"type": "sentinel", "customer_id": str(cust), "name": "X",
+                                                        "settings": {**settings, "cloud": "mars"}})
+    assert bad.status_code == 422 and bad.json()["error"]["details"]["field"] == "cloud"
+
+    # Test button: the stored settings are used against the (fake) source; the run is recorded.
+    from app.services import connectors as svc
+    from tests.sentinel_fake import FakeAzure
+
+    fake = FakeAzure([])
+    fake.token_status = 401
+    real = svc.new_client
+    monkeypatch.setattr(svc, "new_client", lambda transport=None: real(fake.transport()))
+    r = await client.post(f"/api/v1/connectors/{c['id']}/test")
+    assert r.status_code == 200 and r.json()["status"] == "failed" and r.json()["error_code"] == "auth_failed"
+    errs = (await client.get(f"/api/v1/connectors/{c['id']}/errors")).json()
+    assert errs[0]["http_status"] == 401
+
+    # A customer with a connector cannot be deleted.
+    r = await client.delete(f"/api/v1/customers/{cust}")
+    assert r.status_code == 409 and r.json()["error"]["code"] == "customer_in_use"
+    with owner_conn() as conn:
+        actions = [r[0] for r in conn.execute("SELECT action FROM audit_log WHERE action LIKE 'connector.%%' ORDER BY id")]
+    # The update changed nothing (an empty secret keeps the stored one), so it has no audit record.
+    assert actions == ["connector.created", "connector.test.failed"]
