@@ -244,7 +244,8 @@ The catalogue lives in `backend/app/core/events.py`; `backend/tests/test_event_c
 | `connector.record.quarantined` | warning | no | Malformed source record kept for inspection |
 | `connector.circuit.opened` | warning | no | Circuit breaker opened |
 | `connector.circuit.closed` | info | no | Circuit breaker closed |
-| `connector.state.changed` | warning | no | Connector health state changed |
+| `connector.state.changed` | warning | no | Connector health state got worse (degraded or failing) |
+| `connector.state.recovered` | info | no | Connector health state is back to healthy |
 | `connector.reconciliation.mismatch` | warning | no | Source and Nexum counts differ |
 | `sync.job.failed` | warning | no | Outbound sync attempt failed, will retry |
 | `sync.job.dead_lettered` | error | no | Outbound sync gave up after max attempts |

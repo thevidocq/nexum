@@ -1,6 +1,6 @@
 # Nexum – Project Design Document
 
-_Last updated: 2026-12-05. Source of truth for scope and decisions. Status: 0.1 (foundations) implemented._
+_Last updated: 2026-12-05. Source of truth for scope and decisions. Status: 0.2 (alarm core) implemented._
 
 ## Overview
 
@@ -260,7 +260,17 @@ Same model as Mentis.
 - **Database roles:** migrations run as the owner role; the API and scheduler connect as `nexum_app`, which owns nothing, so row-level security always applies. `nexum_app` has `SELECT, INSERT` only on `audit_log`.
 - **Scopes:** each transaction sets `app.scope` (`tenant`, `platform`, `none`) and `app.tenant_id` (`backend/app/core/db.py`, re-applied after every commit). Authentication and super admin routes run in `platform` scope; every other request in its user's tenant. A query without scope sees nothing.
 - **Language:** the user's choice, else the tenant's default language, else the browser's.
-- **Services in 0.1:** `web`, `api`, `scheduler`, `postgres`, `redis`. The `worker` service arrives with ingestion in 0.2.
+- **Services:** `web`, `api`, `worker`, `scheduler`, `postgres`, `redis` (since 0.2).
+
+### Implementation notes (0.2)
+
+- **Ingestion run:** the scheduler queues a connector when its polling interval has passed (one queued job per connector, Redis key); a worker takes it (one run per connector at a time, Redis lock), reads pages from `since = cursor − 10 min` (first run: `now − initial_lookback_hours`), and for each page: identifies records, skips those not newer than what is stored, enriches and normalises the rest (failures to quarantine), upserts them and advances the cursor, then commits. A run stops after 5 minutes between pages; the next continues from the cursor. Runs left `running` by a dead worker are closed after 30 minutes as `abandoned`.
+- **Filters at import:** below the connector's minimum severity, or already closed in the source (unless *import closed* is on), a new record is counted as `filtered` and not stored. An alarm already stored is always updated.
+- **Source changes never touch handling:** state, owner, outcome stay as analysts set them; a status change in the source adds a journal entry.
+- **System journal entries** carry `details.event` (`imported`, `source_status`, `taken`, `released`, `assigned`, `state_changed`, `closed`, `reopened`) so the UI shows them in the reader's language.
+- **Queue order:** priority = severity, then newest import; keyset pagination on `(severity_rank, created_at, id)`. The age column shows the age in the source.
+- **Who may act:** take — anyone with `alarm.handle` in scope; state changes and release — the owner or `alarm.assign_any`; close — `alarm.close`, by the owner, on an unowned alarm (which becomes theirs) or with `alarm.assign_any`; reopen — `alarm.reopen`. Viewers read the journal entries marked customer-visible only.
+- **Customer deletion** is refused while connectors or alarms reference the customer (foreign keys `ON DELETE RESTRICT`).
 - **Rate limits** (sign-in, second factor, links) are counted in Redis, shared by all API workers. Without Redis they are skipped and the degradation is logged; the per-account lockout in PostgreSQL still applies.
 
 ## Logging and observability

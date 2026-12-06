@@ -1,0 +1,236 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useTranslation } from "react-i18next";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { api } from "../../api/client";
+import type { Connector, ConnectorRun, ConnectorType, Customer, Severity } from "../../api/types";
+import { useAuth } from "../../auth/AuthContext";
+import { HealthLabel, newKey, SEVERITIES } from "../../components/AlarmBits";
+import { ErrorAlert, useToast } from "../../components/Feedback";
+import { formatDateTime } from "../../i18n";
+import { PageHead } from "../../layouts/Shell";
+import { health } from "./List";
+import { ErrorsTab, QuarantineTab, RunsTab } from "./Runs";
+
+type Tab = "config" | "runs" | "errors" | "quarantine";
+
+interface FormState {
+  name: string;
+  customer_id: string;
+  enabled: boolean;
+  settings: Record<string, string>;
+  poll_interval_s: number;
+  min_severity: Severity;
+  severity_map: Record<string, Severity>;
+  import_closed: boolean;
+  initial_lookback_hours: number;
+}
+
+export function ConnectorEditor() {
+  const { id } = useParams();
+  const isNew = !id || id === "new";
+  const { t } = useTranslation();
+  const { can } = useAuth();
+  const [tab, setTab] = useState<Tab>("config");
+  const connector = useQuery({ queryKey: ["connector", id], queryFn: () => api.get<Connector>(`/api/v1/connectors/${id}`), enabled: !isNew });
+  const c = connector.data;
+
+  return (
+    <>
+      <PageHead crumb={t("nav.integrations")} title={isNew ? t("connectors.new") : c?.name ?? "…"}>
+        {c && <HealthLabel health={health(c)} />}
+      </PageHead>
+      <div style={{ marginTop: -6 }}><Link to="/connectors" className="muted" style={{ fontSize: 12 }}>{t("connectors.title")}</Link></div>
+      {!isNew && (
+        <div className="tabs" role="tablist">
+          {(["config", "runs", "errors", "quarantine"] as Tab[]).map((x) => (
+            <button key={x} role="tab" type="button" aria-selected={tab === x} onClick={() => setTab(x)}>{t(`connectors.tab_${x}`)}</button>
+          ))}
+        </div>
+      )}
+      <ErrorAlert error={connector.error} />
+      {(isNew || (c && tab === "config")) && <ConfigForm connector={c ?? null} readOnly={!can("connector.manage")} />}
+      {c && tab === "runs" && <RunsTab connectorId={c.id} />}
+      {c && tab === "errors" && <ErrorsTab connectorId={c.id} />}
+      {c && tab === "quarantine" && <QuarantineTab connectorId={c.id} />}
+    </>
+  );
+}
+
+function ConfigForm({ connector, readOnly }: { connector: Connector | null; readOnly: boolean }) {
+  const { t } = useTranslation();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const navigate = useNavigate();
+  const types = useQuery({ queryKey: ["connector-types"], queryFn: () => api.get<ConnectorType[]>("/api/v1/connector-types") });
+  const customers = useQuery({ queryKey: ["customers"], queryFn: () => api.get<Customer[]>("/api/v1/customers") });
+  const [type, setType] = useState(connector?.type ?? "");
+  const spec = types.data?.find((x) => x.type === type);
+  const [form, setForm] = useState<FormState | null>(null);
+  const [testRun, setTestRun] = useState<ConnectorRun | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const keyRef = useRef(newKey());
+
+  useEffect(() => {
+    if (!type && types.data?.length === 1) setType(types.data[0].type);
+  }, [types.data, type]);
+  useEffect(() => {
+    if (!spec) return;
+    setForm({
+      name: connector?.name ?? "", customer_id: connector?.customer.id ?? "", enabled: connector?.enabled ?? true,
+      settings: Object.fromEntries(spec.fields.map((f) => [f.name, f.kind === "secret" ? "" : String(connector?.settings[f.name] ?? f.default ?? "")])),
+      poll_interval_s: connector?.poll_interval_s ?? 60, min_severity: connector?.min_severity ?? "low",
+      severity_map: connector?.severity_map ?? spec.default_severity_map, import_closed: connector?.import_closed ?? false,
+      initial_lookback_hours: connector?.initial_lookback_hours ?? 24,
+    });
+  }, [spec?.type, connector?.version]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const save = useMutation({
+    mutationFn: async () => {
+      const body = { ...form!, settings: form!.settings };
+      if (connector) return api.patch<Connector>(`/api/v1/connectors/${connector.id}`, { version: connector.version, ...body });
+      return api.create<Connector>("/api/v1/connectors", { type, ...body }, keyRef.current);
+    },
+    onSuccess: (saved) => {
+      void qc.invalidateQueries({ queryKey: ["connectors"] });
+      qc.setQueryData(["connector", saved.id], saved);
+      toast.success(t("common.saved"));
+      if (!connector) navigate(`/connectors/${saved.id}`, { replace: true });
+    },
+  });
+  const test = useMutation({
+    mutationFn: () => api.post<ConnectorRun>(`/api/v1/connectors/${connector!.id}/test`),
+    onSuccess: setTestRun,
+  });
+  const remove = useMutation({
+    mutationFn: () => api.del(`/api/v1/connectors/${connector!.id}`),
+    onSuccess: () => { void qc.invalidateQueries({ queryKey: ["connectors"] }); navigate("/connectors", { replace: true }); },
+  });
+
+  if (!types.data || !customers.data) return <div className="muted">{t("common.loading")}</div>;
+  const set = <K extends keyof FormState>(k: K, v: FormState[K]) => setForm((f) => (f ? { ...f, [k]: v } : f));
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    save.mutate();
+  };
+
+  return (
+    <form className="panel" onSubmit={submit} style={{ maxWidth: 880 }}>
+      <fieldset disabled={readOnly} style={{ border: 0, margin: 0, padding: 16, display: "flex", flexDirection: "column", gap: 22 }}>
+        <ErrorAlert error={save.error ?? remove.error} />
+        <fieldset className="section">
+          <legend>{t("connectors.general")}</legend>
+          <div className="grid-2">
+            <label className="field"><span>{t("connectors.type")}</span>
+              <select className="input" value={type} disabled={!!connector} onChange={(e) => setType(e.target.value)} required>
+                <option value="" disabled>{t("connectors.choose_type")}</option>
+                {types.data.map((x) => <option key={x.type} value={x.type}>{t(`connector_types.${x.type}`, { defaultValue: x.type })}</option>)}
+              </select></label>
+            <label className="field"><span>{t("alarm.customer")}</span>
+              <select className="input" required value={form?.customer_id ?? ""} onChange={(e) => set("customer_id", e.target.value)}>
+                <option value="" disabled>{t("connectors.choose_customer")}</option>
+                {customers.data.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+              </select></label>
+            <label className="field"><span>{t("connectors.name")}</span>
+              <input className="input mono" required maxLength={60} value={form?.name ?? ""} onChange={(e) => set("name", e.target.value)} />
+              <span className="hint">{t("connectors.name_hint")}</span></label>
+            <label className="check" style={{ alignSelf: "center" }}>
+              <input type="checkbox" checked={form?.enabled ?? true} onChange={(e) => set("enabled", e.target.checked)} /> {t("connectors.enabled")}</label>
+          </div>
+        </fieldset>
+
+        {spec && form && (
+          <fieldset className="section">
+            <legend>{t("connectors.source_settings")}</legend>
+            <p className="muted" style={{ margin: 0, fontSize: 12 }}>{t(`connector_types.${spec.type}_permissions`, { defaultValue: "" })}</p>
+            <div className="grid-2">
+              {spec.fields.map((f) => {
+                const label = t(`connector_fields.${spec.type}.${f.name}`, { defaultValue: f.name });
+                const isSet = connector?.secrets_set.includes(f.name);
+                return (
+                  <label key={f.name} className="field"><span>{label}</span>
+                    {f.kind === "select" ? (
+                      <select className="input" value={form.settings[f.name]} onChange={(e) => set("settings", { ...form.settings, [f.name]: e.target.value })}>
+                        {f.options.map((o) => <option key={o} value={o}>{t(`connector_options.${spec.type}.${f.name}.${o}`, { defaultValue: o })}</option>)}
+                      </select>
+                    ) : (
+                      <input className={`input ${f.kind === "secret" ? "" : "mono"}`} type={f.kind === "secret" ? "password" : "text"}
+                        autoComplete={f.kind === "secret" ? "new-password" : "off"} maxLength={f.max_length}
+                        required={f.required && !(f.kind === "secret" && isSet)} value={form.settings[f.name]}
+                        placeholder={f.kind === "secret" && isSet ? t("connectors.secret_set") : ""}
+                        onChange={(e) => set("settings", { ...form.settings, [f.name]: e.target.value })} />
+                    )}
+                    {f.kind === "secret" && <span className="hint">{isSet ? t("connectors.secret_keep") : t("connectors.secret_hint")}</span>}
+                  </label>
+                );
+              })}
+            </div>
+          </fieldset>
+        )}
+
+        {spec && form && (
+          <fieldset className="section">
+            <legend>{t("connectors.ingestion")}</legend>
+            <div className="grid-2">
+              <label className="field"><span>{t("connectors.interval")}</span>
+                <select className="input" value={form.poll_interval_s} onChange={(e) => set("poll_interval_s", Number(e.target.value))}>
+                  {[30, 60, 120, 300, 600, 900].map((s) => <option key={s} value={s}>{t("connectors.every_seconds", { n: s })}</option>)}
+                </select></label>
+              <label className="field"><span>{t("connectors.min_severity")}</span>
+                <select className="input" value={form.min_severity} onChange={(e) => set("min_severity", e.target.value as Severity)}>
+                  {SEVERITIES.map((s) => <option key={s} value={s}>{t(`severity.${s}`)}</option>)}
+                </select></label>
+              <label className="field"><span>{t("connectors.lookback")}</span>
+                <input className="input mono" type="number" min={0} max={720} value={form.initial_lookback_hours}
+                  onChange={(e) => set("initial_lookback_hours", Number(e.target.value))} />
+                <span className="hint">{t("connectors.lookback_hint")}</span></label>
+              <label className="check" style={{ alignSelf: "center" }}>
+                <input type="checkbox" checked={form.import_closed} onChange={(e) => set("import_closed", e.target.checked)} /> {t("connectors.import_closed")}</label>
+            </div>
+          </fieldset>
+        )}
+
+        {spec && form && (
+          <fieldset className="section">
+            <legend>{t("connectors.severity_map")}</legend>
+            <table className="tbl" style={{ border: "1px solid var(--border)", maxWidth: 480 }}>
+              <thead><tr><th>{t("connectors.source_value")}</th><th>{t("connectors.nexum_value")}</th></tr></thead>
+              <tbody>
+                {spec.source_severities.map((s) => (
+                  <tr key={s}>
+                    <td className="mono">{s}</td>
+                    <td><select className="input" aria-label={s} value={form.severity_map[s]} onChange={(e) => set("severity_map", { ...form.severity_map, [s]: e.target.value as Severity })}>
+                      {SEVERITIES.map((x) => <option key={x} value={x}>{t(`severity.${x}`)}</option>)}
+                    </select></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </fieldset>
+        )}
+
+        {testRun && (
+          <div className={`alert ${testRun.status === "succeeded" ? "success" : "error"}`} role="status">
+            <div>
+              <div>{testRun.status === "succeeded" ? t("connectors.test_ok") : t(`errors.${testRun.error_code}`, { defaultValue: testRun.error_message ?? "" })}</div>
+              <div className="code">{formatDateTime(testRun.finished_at)} · {testRun.http_calls} HTTP</div>
+            </div>
+          </div>
+        )}
+        {confirmDelete && <div className="alert error">{t("connectors.delete_warning")}</div>}
+      </fieldset>
+      {!readOnly && (
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 8, padding: "12px 16px", borderTop: "1px solid var(--border)" }}>
+          {connector && (
+            <button className="btn danger" type="button" onClick={() => (confirmDelete ? remove.mutate() : setConfirmDelete(true))}>
+              {confirmDelete ? t("customers.confirm_delete") : t("common.delete")}
+            </button>
+          )}
+          {connector && <button className="btn" type="button" disabled={test.isPending} onClick={() => test.mutate()}>
+            {test.isPending ? t("connectors.testing") : t("connectors.test")}</button>}
+          <button className="btn primary" type="submit" style={{ marginLeft: "auto" }} disabled={save.isPending || !form}>{t("common.save")}</button>
+        </div>
+      )}
+    </form>
+  );
+}

@@ -14,7 +14,7 @@ export class ApiError extends Error {
 
 type Method = "GET" | "POST" | "PATCH" | "DELETE";
 
-async function request<T>(method: Method, path: string, body?: unknown): Promise<T> {
+async function request<T>(method: Method, path: string, body?: unknown, extraHeaders: Record<string, string> = {}): Promise<T> {
   let res: Response;
   try {
     res = await fetch(path, {
@@ -24,6 +24,7 @@ async function request<T>(method: Method, path: string, body?: unknown): Promise
         Accept: "application/json",
         "X-Nexum-Client": "web",
         ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
+        ...extraHeaders,
       },
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
@@ -50,6 +51,9 @@ async function request<T>(method: Method, path: string, body?: unknown): Promise
 export const api = {
   get: <T>(path: string) => request<T>("GET", path),
   post: <T>(path: string, body?: unknown) => request<T>("POST", path, body ?? {}),
+  /** A creating POST that is safe to resend: the server returns the first result for the same key. */
+  create: <T>(path: string, body: unknown, idempotencyKey: string) =>
+    request<T>("POST", path, body, { "Idempotency-Key": idempotencyKey }),
   patch: <T>(path: string, body: unknown) => request<T>("PATCH", path, body),
   del: <T = void>(path: string) => request<T>("DELETE", path),
 };

@@ -143,3 +143,7 @@ async def delete_customer(db: AsyncSession, actor: Actor, tenant_id: uuid.UUID, 
     await audit.record(db, actor, "customer.deleted", tenant_id=tenant_id, target_type="customer", target_id=c.id,
                        target_label=c.name, changes=_snap(c))
     await db.delete(c)
+    try:
+        await db.flush()
+    except IntegrityError as exc:  # connectors and alarms keep their customer (ON DELETE RESTRICT)
+        raise Conflict("customer_in_use", "The customer has connectors or alarms: deactivate it instead.") from exc

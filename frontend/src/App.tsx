@@ -4,6 +4,10 @@ import { AuthProvider, useAuth } from "./auth/AuthContext";
 import { ToastProvider } from "./components/Feedback";
 import { Shell } from "./layouts/Shell";
 import { Account } from "./pages/Account";
+import { AlarmDetail } from "./pages/alarms/Detail";
+import { AlarmQueue } from "./pages/alarms/Queue";
+import { ConnectorEditor } from "./pages/connectors/Editor";
+import { ConnectorList } from "./pages/connectors/List";
 import { Audit } from "./pages/Audit";
 import { Customers } from "./pages/Customers";
 import { SuperAdmins, Tenants } from "./pages/Platform";
@@ -14,6 +18,7 @@ import { Users } from "./pages/Users";
 function Home() {
   const { can } = useAuth();
   if (can("platform.manage")) return <Navigate to="/platform/tenants" replace />;
+  if (can("alarm.read")) return <Navigate to="/alarms" replace />;
   if (can("customer.read")) return <Navigate to="/customers" replace />;
   return <Navigate to="/account" replace />;
 }
@@ -40,6 +45,10 @@ function Routed() {
           <Route index element={<Home />} />
           <Route path="/platform/tenants" element={<Guard perm="platform.manage"><Tenants /></Guard>} />
           <Route path="/platform/admins" element={<Guard perm="platform.manage"><SuperAdmins /></Guard>} />
+          <Route path="/alarms" element={<Guard perm="alarm.read"><AlarmQueue /></Guard>} />
+          <Route path="/alarms/:id" element={<Guard perm="alarm.read"><AlarmDetail /></Guard>} />
+          <Route path="/connectors" element={<Guard perm="connector.read"><ConnectorList /></Guard>} />
+          <Route path="/connectors/:id" element={<Guard perm="connector.read"><ConnectorEditor /></Guard>} />
           <Route path="/customers" element={<Guard perm="customer.read"><Customers /></Guard>} />
           <Route path="/users" element={<Guard perm="user.read"><Users /></Guard>} />
           <Route path="/audit" element={<Guard perm={["audit.read", "platform.audit.read"]}><Audit /></Guard>} />

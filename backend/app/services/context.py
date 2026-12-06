@@ -19,6 +19,7 @@ class Actor:
     session_ref: str | None = None  # first characters of the session token hash
     request_id: str | None = None
     actor_type: str = "user"
+    name: str | None = None  # display name, shown as the author of journal entries and analyses
 
     def can(self, perm: Perm) -> bool:
         return self.role is not None and has(self.role, perm)

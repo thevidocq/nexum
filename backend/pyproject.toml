@@ -1,6 +1,6 @@
 [project]
 name = "nexum-backend"
-version = "0.1.0"
+version = "0.2.0"
 description = "Nexum API, scheduler and core services"
 requires-python = ">=3.12"
 # Minimum versions are security floors: raise them when an advisory appears.
@@ -22,13 +22,13 @@ dependencies = [
     "segno>=1.6.1",
     "cryptography>=43.0.0",
     "prometheus-client>=0.21.0",
+    "httpx>=0.27",
 ]
 
 [project.optional-dependencies]
 dev = [
     "pytest>=8.3",
     "pytest-asyncio>=0.24",
-    "httpx>=0.27",
     "ruff>=0.7",
 ]
 
@@ -44,7 +44,7 @@ asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "session"
 asyncio_default_test_loop_scope = "session"
 testpaths = ["tests"]
-pythonpath = ["."]
+pythonpath = [".", ".."]
 
 [tool.ruff]
 line-length = 130

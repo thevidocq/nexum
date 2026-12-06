@@ -61,7 +61,7 @@ async def signed_in(request: Request) -> AsyncIterator[Signed]:
             user_id=user.id, tenant_id=user.tenant_id, role=user.role, label=user.email,
             all_customers=user.all_customers, customer_ids=customer_ids, ip=client_ip(request),
             user_agent=request.headers.get("user-agent"), session_ref=security.hash_token(token)[:12],
-            request_id=request_id(request),
+            request_id=request_id(request), name=user.display_name,
         )
         if actor.is_platform:
             set_scope(db, "platform")

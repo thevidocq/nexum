@@ -1,7 +1,7 @@
 """Scheduler: one active instance (Redis lock with TTL), runs periodic jobs.
 
-0.1 jobs: purge expired sessions and one-time links (hourly), verify every audit chain (daily).
-Later versions add connector polling, SLA checks and reconciliation here.
+Jobs: queue due connectors (every 5 s), close runs abandoned by a dead worker (5 min), purge expired
+sessions, one-time links and idempotency keys (hourly), verify every audit chain (daily).
 """
 
 import asyncio
@@ -11,7 +11,7 @@ import time
 import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from redis.exceptions import RedisError
 from sqlalchemy import delete
@@ -20,7 +20,8 @@ from app.cli import audit_verify
 from app.core.db import dispose_engine, session_scope
 from app.core.logging import bind_context, configure_logging, emit, emit_error
 from app.core.redis import close_redis, get_redis
-from app.models import UserToken
+from app.ingestion.schedule import close_abandoned_runs, enqueue_due
+from app.models import IdempotencyKey, UserToken
 from app.services import auth
 
 LOCK_KEY = "scheduler:leader"
@@ -40,9 +41,11 @@ async def purge_expired() -> dict:
     async with session_scope("platform") as db:
         sessions = await auth.purge_expired(db)
         links = (await db.execute(delete(UserToken).where(UserToken.expires_at < datetime.now(UTC)))).rowcount or 0
+        keys = (await db.execute(delete(IdempotencyKey).where(
+            IdempotencyKey.created_at < datetime.now(UTC) - timedelta(hours=24)))).rowcount or 0
         await db.commit()
-    emit("retention.purge.completed", sessions=sessions, links=links)
-    return {"sessions": sessions, "links": links}
+    emit("retention.purge.completed", sessions=sessions, links=links, idempotency_keys=keys)
+    return {"sessions": sessions, "links": links, "idempotency_keys": keys}
 
 
 async def verify_audit() -> dict:
@@ -51,6 +54,8 @@ async def verify_audit() -> dict:
 
 
 JOBS = [
+    Job("enqueue_connectors", 5, enqueue_due),
+    Job("close_abandoned_runs", 300, close_abandoned_runs),
     Job("purge_expired", 3600, purge_expired),
     Job("audit_verify", 86400, verify_audit),
 ]

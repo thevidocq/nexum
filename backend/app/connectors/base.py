@@ -1,0 +1,130 @@
+"""The connector contract. Plugins live in the top-level `connectors/<name>/` package and implement it.
+
+A plugin module exposes `PLUGIN`, a `ConnectorType`. The core finds plugins through the registry
+(`app.connectors.registry`) and never imports a specific one.
+
+Flow of a fetch run (driven by `app.ingestion.runner`):
+
+1. `fetch(since)` yields pages of source records, oldest change first. Each page carries the cursor
+   to resume from once that page is stored.
+2. For each record that is new or changed, the runner calls `enrich(record)` (e.g. entities need
+   a second call on some sources).
+3. `normalize(record)` turns it into a `NormalizedAlarm`, or raises `InvalidRecord`: the record goes
+   to quarantine and the run continues.
+"""
+
+from abc import ABC, abstractmethod
+from collections.abc import AsyncIterator
+from dataclasses import dataclass, field
+from datetime import datetime
+from typing import Any, Literal
+
+from pydantic import BaseModel, Field
+
+from app.connectors.http import SourceHttp
+
+FieldKind = Literal["text", "secret", "select", "number", "bool"]
+
+
+@dataclass(frozen=True)
+class FieldSpec:
+    """A configuration field. Labels are translated by the UI from `connectors.<type>.<name>`."""
+
+    name: str
+    kind: FieldKind = "text"
+    required: bool = True
+    options: tuple[str, ...] = ()
+    default: Any = None
+    max_length: int = 300
+
+
+@dataclass(frozen=True)
+class Capabilities:
+    push_state: bool = False
+    push_comment: bool = False
+
+
+class Entity(BaseModel):
+    type: str = Field(max_length=32)     # account, host, ip, url, file_hash, process, mailbox, …
+    value: str = Field(max_length=1000)
+    details: dict[str, Any] | None = None
+
+
+class NormalizedAlarm(BaseModel):
+    external_id: str = Field(min_length=1, max_length=200)
+    external_ref: str | None = Field(default=None, max_length=100)
+    external_url: str | None = Field(default=None, max_length=1000)
+    title: str = Field(min_length=1, max_length=500)
+    description: str | None = None
+    source_severity: str = Field(min_length=1, max_length=40)
+    source_status: str | None = Field(default=None, max_length=40)
+    source_closed: bool = False
+    rule_name: str | None = Field(default=None, max_length=300)
+    mitre_tactics: list[str] = Field(default_factory=list)
+    mitre_techniques: list[str] = Field(default_factory=list)
+    products: list[str] = Field(default_factory=list)
+    entities: list[Entity] = Field(default_factory=list)
+    first_event_at: datetime | None = None
+    last_event_at: datetime | None = None
+    source_created_at: datetime | None = None
+    source_updated_at: datetime
+    raw: dict[str, Any] | None = None
+
+
+@dataclass
+class Page:
+    records: list[dict[str, Any]]
+    cursor: str | None  # resume point once every record of this page is stored
+
+
+@dataclass
+class SourceRecord:
+    """Identity of a raw record before normalisation (to decide whether to enrich it)."""
+
+    external_id: str
+    updated_at: datetime | None
+
+
+class InvalidRecord(Exception):
+    """The record cannot be normalised. It is quarantined; the run continues."""
+
+
+class Connector(ABC):
+    def __init__(self, config: dict[str, Any], secrets: dict[str, str], http: SourceHttp):
+        self.config = config
+        self.secrets = secrets
+        self.http = http
+
+    @abstractmethod
+    async def test(self) -> None:
+        """Check credentials and minimum permissions. Raises ConnectorError."""
+
+    @abstractmethod
+    def fetch(self, since: datetime) -> AsyncIterator[Page]:
+        """Records changed at or after `since`, oldest change first, in pages."""
+
+    @abstractmethod
+    def identify(self, record: dict[str, Any]) -> SourceRecord:
+        """External id and last-change time of a raw record. Raises InvalidRecord."""
+
+    async def enrich(self, record: dict[str, Any]) -> dict[str, Any]:
+        """Complete a new or changed record (default: nothing to add)."""
+        return record
+
+    @abstractmethod
+    def normalize(self, record: dict[str, Any]) -> NormalizedAlarm:
+        """Map a raw record to the Nexum alarm. Raises InvalidRecord."""
+
+
+@dataclass(frozen=True)
+class ConnectorType:
+    type_id: str
+    category: Literal["siem", "edr"]
+    fields: tuple[FieldSpec, ...]
+    source_severities: tuple[str, ...]
+    default_severity_map: dict[str, str]
+    factory: type[Connector]
+    capabilities: Capabilities = field(default_factory=Capabilities)
+
+    def secret_fields(self) -> set[str]:
+        return {f.name for f in self.fields if f.kind == "secret"}

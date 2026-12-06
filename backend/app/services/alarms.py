@@ -1,0 +1,263 @@
+"""Handling alarms: ownership, state, closure, journal, analysis.
+
+Every change is one transaction: a guarded UPDATE (atomic condition or version), its journal entry and its
+audit record. Two analysts acting at once never both succeed: the second gets a 409 with the reason.
+"""
+
+import uuid
+from datetime import UTC, datetime
+from typing import Any
+
+from sqlalchemy import case, func, select, update
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.errors import Conflict, Forbidden, Invalid
+from app.core.logging import emit
+from app.core.permissions import Perm, has, is_tenant_wide
+from app.domain import alarm_states
+from app.models import Alarm, Analysis, JournalEntry, User, UserCustomer
+from app.services import audit
+from app.services.alarm_queries import get_alarm
+from app.services.context import Actor
+
+USER_ENTRY_TYPES = ("note", "action", "customer_communication")
+MAX_BODY = 20_000
+
+
+def now() -> datetime:
+    return datetime.now(UTC)
+
+
+def _require(actor: Actor, perm: Perm) -> None:
+    if not actor.can(perm):
+        raise Forbidden(permission=perm.value)
+
+
+def _entry(alarm: Alarm, actor: Actor, type_: str, body: str, details: dict | None = None,
+           customer_visible: bool = False) -> JournalEntry:
+    return JournalEntry(tenant_id=alarm.tenant_id, alarm_id=alarm.id, author_id=actor.user_id,
+                        author_label=actor.name or actor.label or "system", type=type_, body=body, details=details,
+                        customer_visible=customer_visible)
+
+
+async def _record(db: AsyncSession, actor: Actor, action: str, alarm: Alarm, changes: dict[str, Any]) -> None:
+    await audit.record(db, actor, action, tenant_id=alarm.tenant_id, target_type="alarm", target_id=alarm.id,
+                       target_label=(alarm.external_ref or "") + " " + alarm.title[:200], changes=changes)
+
+
+async def _guarded_update(db: AsyncSession, alarm: Alarm, version: int, values: dict, *extra) -> None:
+    res = await db.execute(update(Alarm).where(Alarm.id == alarm.id, Alarm.version == version, *extra)
+                           .values(**values, version=Alarm.version + 1, updated_at=now())
+                           .execution_options(synchronize_session=False))
+    if res.rowcount != 1:
+        emit("alarm.version.conflict", alarm_id=alarm.id)
+        raise Conflict("version_conflict", "This alarm was changed by someone else. Reload and try again.")
+    await db.refresh(alarm)
+
+
+def _must_own(actor: Actor, alarm: Alarm) -> None:
+    if alarm.owner_id != actor.user_id and not actor.can(Perm.ALARM_ASSIGN_ANY):
+        raise Forbidden("not_owner", "Only the owner (or a SOC lead) can do this. Take ownership first.")
+
+
+# --- Ownership -----------------------------------------------------------------
+
+async def take(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID) -> Alarm:
+    _require(actor, Perm.ALARM_HANDLE)
+    alarm = await get_alarm(db, actor, alarm_id)
+    before_state = alarm.state
+    res = await db.execute(
+        update(Alarm).where(Alarm.id == alarm.id, Alarm.owner_id.is_(None), Alarm.state != "closed")
+        .execution_options(synchronize_session=False)
+        .values(owner_id=actor.user_id, version=Alarm.version + 1, updated_at=now(),
+                state=case((Alarm.state == "new", "acknowledged"), else_=Alarm.state),
+                acknowledged_at=func.coalesce(Alarm.acknowledged_at, now()))
+    )
+    if res.rowcount != 1:
+        await db.refresh(alarm)
+        if alarm.state == "closed":
+            raise Invalid("alarm_closed", "The alarm is closed.")
+        owner = await db.scalar(select(User.display_name).where(User.id == alarm.owner_id))
+        emit("alarm.ownership.conflict", alarm_id=alarm.id)
+        raise Conflict("ownership_conflict", "Another analyst took this alarm first.", owner=owner)
+    await db.refresh(alarm)
+    db.add(_entry(alarm, actor, "assignment", f"{actor.name or actor.label} took ownership",
+                  {"event": "taken", "user": actor.name or actor.label, "from_state": before_state, "to_state": alarm.state}))
+    await _record(db, actor, "alarm.ownership.taken", alarm, {"state": [before_state, alarm.state]})
+    return alarm
+
+
+async def release(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, version: int) -> Alarm:
+    _require(actor, Perm.ALARM_HANDLE)
+    alarm = await get_alarm(db, actor, alarm_id)
+    if alarm.owner_id is None:
+        raise Invalid("not_assigned", "The alarm has no owner.")
+    _must_own(actor, alarm)
+    before = (alarm.state, alarm.owner_id)
+    await _guarded_update(db, alarm, version, {"owner_id": None, "state": alarm_states.state_after_release(alarm.state)})
+    db.add(_entry(alarm, actor, "assignment", f"{actor.name or actor.label} released ownership",
+                  {"event": "released", "user": actor.name or actor.label, "from_state": before[0], "to_state": alarm.state}))
+    await _record(db, actor, "alarm.ownership.released", alarm, {"owner_id": [before[1], None],
+                                                                   "state": [before[0], alarm.state]})
+    return alarm
+
+
+async def assign(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, user_id: uuid.UUID, version: int) -> Alarm:
+    _require(actor, Perm.ALARM_ASSIGN_ANY)
+    alarm = await get_alarm(db, actor, alarm_id)
+    if alarm.state == "closed":
+        raise Invalid("alarm_closed", "The alarm is closed.")
+    target = await db.scalar(select(User).where(User.id == user_id, User.tenant_id == alarm.tenant_id,
+                                                 User.status == "active"))
+    if target is None or not has(target.role, Perm.ALARM_HANDLE):
+        raise Invalid("invalid_assignee", "This user cannot handle alarms.")
+    if not (target.all_customers or is_tenant_wide(target.role)):
+        in_scope = await db.scalar(select(UserCustomer.user_id).where(
+            UserCustomer.user_id == target.id, UserCustomer.customer_id == alarm.customer_id))
+        if in_scope is None:
+            raise Invalid("assignee_out_of_scope", "This user is not assigned to the alarm's customer.")
+    before = (alarm.state, alarm.owner_id)
+    await _guarded_update(db, alarm, version, {
+        "owner_id": target.id, "state": alarm_states.state_after_take(alarm.state),
+        "acknowledged_at": alarm.acknowledged_at or now()})
+    db.add(_entry(alarm, actor, "assignment", f"{actor.name or actor.label} assigned to {target.display_name}",
+                  {"event": "assigned", "user": actor.name or actor.label, "assignee": target.display_name,
+                   "from_state": before[0], "to_state": alarm.state}))
+    await _record(db, actor, "alarm.ownership.assigned", alarm, {"owner_id": [before[1], target.id],
+                                                                   "state": [before[0], alarm.state]})
+    return alarm
+
+
+# --- State ---------------------------------------------------------------------
+
+async def change_state(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, target: str, version: int,
+                       note: str | None) -> Alarm:
+    _require(actor, Perm.ALARM_HANDLE)
+    alarm = await get_alarm(db, actor, alarm_id)
+    _must_own(actor, alarm)
+    if not alarm_states.can_transition(alarm.state, target):
+        raise Invalid("invalid_transition", f"An alarm cannot move from {alarm.state} to {target}.",
+                      current=alarm.state, target=target)
+    before = alarm.state
+    await _guarded_update(db, alarm, version, {"state": target})
+    db.add(_entry(alarm, actor, "state_change", note or f"{before} -> {target}",
+                  {"event": "state_changed", "from": before, "to": target, "note": bool(note)}))
+    await _record(db, actor, "alarm.state.changed", alarm, {"state": [before, target]})
+    return alarm
+
+
+async def close(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, outcome: str, note: str, version: int,
+                duplicate_of: uuid.UUID | None) -> Alarm:
+    _require(actor, Perm.ALARM_CLOSE)
+    alarm = await get_alarm(db, actor, alarm_id)
+    if not alarm_states.is_open(alarm.state):
+        raise Invalid("alarm_closed", "The alarm is closed.")
+    if alarm.owner_id not in (None, actor.user_id) and not actor.can(Perm.ALARM_ASSIGN_ANY):
+        raise Forbidden("not_owner", "Only the owner (or a SOC lead) can do this. Take ownership first.")
+    if outcome not in alarm_states.OUTCOMES:
+        raise Invalid("invalid_outcome", "Unknown outcome.")
+    if not note.strip():
+        raise Invalid("note_required", "A closing note is required.")
+    if outcome == "duplicate":
+        if duplicate_of is None or duplicate_of == alarm.id:
+            raise Invalid("duplicate_of_required", "Choose the alarm this one duplicates.")
+        await get_alarm(db, actor, duplicate_of)
+    elif duplicate_of is not None:
+        raise Invalid("duplicate_of_not_allowed", "Only a duplicate refers to another alarm.")
+    before = (alarm.state, alarm.owner_id)
+    await _guarded_update(db, alarm, version, {
+        "state": "closed", "outcome": outcome, "closed_at": now(), "duplicate_of": duplicate_of,
+        "owner_id": alarm.owner_id or actor.user_id})
+    db.add(_entry(alarm, actor, "state_change", note.strip(),
+                  {"event": "closed", "from": before[0], "outcome": outcome,
+                   "duplicate_of": str(duplicate_of) if duplicate_of else None}))
+    await _record(db, actor, "alarm.closed", alarm, {"state": [before[0], "closed"], "outcome": [None, outcome]})
+    return alarm
+
+
+async def reopen(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, note: str, version: int) -> Alarm:
+    _require(actor, Perm.ALARM_REOPEN)
+    alarm = await get_alarm(db, actor, alarm_id)
+    if alarm.state != "closed":
+        raise Invalid("alarm_not_closed", "The alarm is not closed.")
+    if not note.strip():
+        raise Invalid("note_required", "Explain why the alarm is reopened.")
+    outcome = alarm.outcome
+    await _guarded_update(db, alarm, version, {"state": "in_progress", "outcome": None, "closed_at": None,
+                                               "duplicate_of": None})
+    db.add(_entry(alarm, actor, "state_change", note.strip(), {"event": "reopened", "previous_outcome": outcome}))
+    await _record(db, actor, "alarm.reopened", alarm, {"state": ["closed", "in_progress"], "outcome": [outcome, None]})
+    return alarm
+
+
+# --- Journal -------------------------------------------------------------------
+
+async def journal(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID) -> list[JournalEntry]:
+    alarm = await get_alarm(db, actor, alarm_id)
+    q = select(JournalEntry).where(JournalEntry.alarm_id == alarm.id)
+    if not actor.can(Perm.ALARM_HANDLE):  # viewers see what is meant for the customer
+        q = q.where(JournalEntry.customer_visible.is_(True))
+    return list((await db.scalars(q.order_by(JournalEntry.created_at.desc(), JournalEntry.id))).all())
+
+
+async def add_entry(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, type_: str, body: str,
+                    customer_visible: bool) -> JournalEntry:
+    _require(actor, Perm.ALARM_HANDLE)
+    alarm = await get_alarm(db, actor, alarm_id)
+    if type_ not in USER_ENTRY_TYPES:
+        raise Invalid("invalid_entry_type", "Unknown journal entry type.")
+    body = body.strip()
+    if not body or len(body) > MAX_BODY:
+        raise Invalid("invalid_entry_body", "The entry must contain 1 to 20000 characters.")
+    entry = _entry(alarm, actor, type_, body, None, customer_visible)
+    db.add(entry)
+    await db.flush()
+    await audit.record(db, actor, "journal.entry.added", tenant_id=alarm.tenant_id, target_type="alarm",
+                       target_id=alarm.id, target_label=(alarm.external_ref or "") + " " + alarm.title[:200],
+                       changes={"entry_id": str(entry.id), "type": type_, "customer_visible": customer_visible})
+    await db.refresh(entry)
+    return entry
+
+
+# --- Analysis ------------------------------------------------------------------
+
+async def analyses(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID) -> list[Analysis]:
+    alarm = await get_alarm(db, actor, alarm_id)
+    return list((await db.scalars(select(Analysis).where(Analysis.alarm_id == alarm.id)
+                                  .order_by(Analysis.version.desc()))).all())
+
+
+async def save_analysis(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, base_version: int,
+                        fields: dict[str, str | None]) -> Analysis:
+    _require(actor, Perm.ALARM_HANDLE)
+    alarm = await get_alarm(db, actor, alarm_id)
+    latest = await db.scalar(select(func.max(Analysis.version)).where(Analysis.alarm_id == alarm.id)) or 0
+    if base_version != latest:
+        raise Conflict("version_conflict", "The analysis was changed by someone else. Reload and try again.",
+                       current_version=latest)
+    outcome = fields.get("proposed_outcome")
+    if outcome is not None and outcome not in alarm_states.OUTCOMES:
+        raise Invalid("invalid_outcome", "Unknown outcome.")
+    rec = Analysis(tenant_id=alarm.tenant_id, alarm_id=alarm.id, version=latest + 1, author_id=actor.user_id,
+                   author_label=actor.name or actor.label or "", **{k: (v.strip() or None) if isinstance(v, str) else v
+                                                     for k, v in fields.items()})
+    db.add(rec)
+    try:
+        await db.flush()
+    except IntegrityError as exc:  # someone saved the same version a moment earlier
+        raise Conflict("version_conflict", "The analysis was changed by someone else. Reload and try again.") from exc
+    await audit.record(db, actor, "analysis.saved", tenant_id=alarm.tenant_id, target_type="alarm", target_id=alarm.id,
+                       target_label=(alarm.external_ref or "") + " " + alarm.title[:200], changes={"version": rec.version})
+    return rec
+
+
+async def assignable_users(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID) -> list[User]:
+    """Active users who can handle this alarm: the permission, and the alarm's customer in their scope."""
+    alarm = await get_alarm(db, actor, alarm_id)
+    users = (await db.scalars(select(User).where(User.tenant_id == alarm.tenant_id, User.status == "active")
+                              .order_by(func.lower(User.display_name)))).all()
+    scoped_ids = set((await db.scalars(select(UserCustomer.user_id)
+                                       .where(UserCustomer.customer_id == alarm.customer_id))).all())
+    return [u for u in users if has(u.role, Perm.ALARM_HANDLE)
+            and (u.all_customers or is_tenant_wide(u.role) or u.id in scoped_ids)]

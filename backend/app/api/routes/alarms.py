@@ -1,0 +1,193 @@
+"""Alarm queue, detail and handling."""
+
+import uuid
+from typing import Literal
+
+from fastapi import APIRouter, Depends, Header, Query, Request, Response
+from fastapi.responses import JSONResponse
+from sqlalchemy import select
+
+from app.api.deps import Signed, require, tenant_of
+from app.api.routes.audit import _out as audit_out
+from app.api.schemas import (
+    AlarmListItem,
+    AlarmOut,
+    AlarmPage,
+    AnalysisIn,
+    AnalysisOut,
+    AssigneeOut,
+    AssignIn,
+    AuditOut,
+    CloseIn,
+    ConnectorRef,
+    CustomerRef,
+    EntityOut,
+    JournalIn,
+    JournalOut,
+    Ref,
+    ReopenIn,
+    StateIn,
+    VersionIn,
+)
+from app.core.permissions import Perm
+from app.models import Alarm, AlarmEntity, AuditRecord, Connector, Customer, User
+from app.services import alarms, idempotency
+from app.services.alarm_queries import Filters, get_alarm, list_alarms, view_counts
+
+router = APIRouter(prefix="/api/v1/alarms", tags=["alarms"])
+
+READ = require(Perm.ALARM_READ)
+HANDLE = require(Perm.ALARM_HANDLE)
+
+
+def item(a: Alarm, customer_name: str, customer_code: str, connector_name: str, owner_name: str | None) -> AlarmListItem:
+    return AlarmListItem(
+        id=a.id, severity=a.severity, title=a.title, state=a.state, outcome=a.outcome,
+        customer=CustomerRef(id=a.customer_id, name=customer_name, code=customer_code),
+        connector=ConnectorRef(id=a.connector_id, name=connector_name, type=a.source_type),
+        external_ref=a.external_ref, owner=Ref(id=a.owner_id, name=owner_name) if a.owner_id and owner_name else None,
+        created_at=a.created_at, source_created_at=a.source_created_at, version=a.version,
+    )
+
+
+async def detail(s: Signed, a: Alarm) -> AlarmOut:
+    customer = await s.db.get(Customer, a.customer_id)
+    connector = await s.db.get(Connector, a.connector_id)
+    owner = await s.db.scalar(select(User.display_name).where(User.id == a.owner_id)) if a.owner_id else None
+    entities = (await s.db.scalars(select(AlarmEntity).where(AlarmEntity.alarm_id == a.id)
+                                   .order_by(AlarmEntity.type, AlarmEntity.value))).all()
+    base = item(a, customer.name, customer.code, connector.name, owner)
+    return AlarmOut(
+        **base.model_dump(), description=a.description, source_type=a.source_type, source_severity=a.source_severity,
+        source_status=a.source_status, rule_name=a.rule_name, external_url=a.external_url,
+        mitre_tactics=a.mitre_tactics, mitre_techniques=a.mitre_techniques, products=a.products,
+        duplicate_of=a.duplicate_of, acknowledged_at=a.acknowledged_at, closed_at=a.closed_at,
+        first_event_at=a.first_event_at, last_event_at=a.last_event_at, source_updated_at=a.source_updated_at,
+        entities=[EntityOut(type=e.type, value=e.value, details=e.details) for e in entities],
+    )
+
+
+@router.get("", response_model=AlarmPage)
+async def queue(
+    view: Literal["open", "unassigned", "mine", "waiting_customer", "closed_recent", "all"] = "open",
+    severity: list[Literal["critical", "high", "medium", "low"]] | None = Query(None),
+    state: list[Literal["new", "acknowledged", "in_progress", "waiting_customer", "escalated", "closed"]] | None = Query(None),
+    customer_id: list[uuid.UUID] | None = Query(None),
+    connector_id: list[uuid.UUID] | None = Query(None),
+    owner_id: uuid.UUID | None = None,
+    q: str | None = Query(None, max_length=200),
+    sort: Literal["priority", "newest"] = "priority",
+    cursor: str | None = Query(None, max_length=300),
+    limit: int = Query(50, ge=1, le=200),
+    s: Signed = Depends(READ),
+) -> AlarmPage:
+    tenant_of(s)
+    f = Filters(view=view, severity=severity, state=state, customer_id=customer_id, connector_id=connector_id,
+                owner_id=owner_id, q=q or None)
+    rows, next_cursor, total = await list_alarms(s.db, s.actor, f, sort, cursor, limit)
+    return AlarmPage(items=[item(r.alarm, r.customer_name, r.customer_code, r.connector_name, r.owner_name)
+                            for r in rows], next_cursor=next_cursor, total=total)
+
+
+@router.get("/counts", response_model=dict[str, int])
+async def counts(s: Signed = Depends(READ)) -> dict[str, int]:
+    tenant_of(s)
+    return await view_counts(s.db, s.actor)
+
+
+@router.get("/{alarm_id}", response_model=AlarmOut)
+async def get_one(alarm_id: uuid.UUID, s: Signed = Depends(READ)) -> AlarmOut:
+    return await detail(s, await get_alarm(s.db, s.actor, alarm_id))
+
+
+@router.get("/{alarm_id}/raw")
+async def raw(alarm_id: uuid.UUID, s: Signed = Depends(READ)) -> dict:
+    a = await get_alarm(s.db, s.actor, alarm_id)
+    return a.raw or {}
+
+
+async def _done(s: Signed, a: Alarm) -> AlarmOut:
+    await s.db.commit()
+    return await detail(s, await get_alarm(s.db, s.actor, a.id))
+
+
+@router.post("/{alarm_id}/take", response_model=AlarmOut)
+async def take(alarm_id: uuid.UUID, s: Signed = Depends(HANDLE)) -> AlarmOut:
+    return await _done(s, await alarms.take(s.db, s.actor, alarm_id))
+
+
+@router.post("/{alarm_id}/release", response_model=AlarmOut)
+async def release(alarm_id: uuid.UUID, body: VersionIn, s: Signed = Depends(HANDLE)) -> AlarmOut:
+    return await _done(s, await alarms.release(s.db, s.actor, alarm_id, body.version))
+
+
+@router.post("/{alarm_id}/assign", response_model=AlarmOut)
+async def assign(alarm_id: uuid.UUID, body: AssignIn, s: Signed = Depends(require(Perm.ALARM_ASSIGN_ANY))) -> AlarmOut:
+    return await _done(s, await alarms.assign(s.db, s.actor, alarm_id, body.user_id, body.version))
+
+
+@router.get("/{alarm_id}/assignees", response_model=list[AssigneeOut])
+async def assignees(alarm_id: uuid.UUID, s: Signed = Depends(require(Perm.ALARM_ASSIGN_ANY))) -> list[AssigneeOut]:
+    return [AssigneeOut(id=u.id, display_name=u.display_name, role=u.role)
+            for u in await alarms.assignable_users(s.db, s.actor, alarm_id)]
+
+
+@router.post("/{alarm_id}/state", response_model=AlarmOut)
+async def change_state(alarm_id: uuid.UUID, body: StateIn, s: Signed = Depends(HANDLE)) -> AlarmOut:
+    return await _done(s, await alarms.change_state(s.db, s.actor, alarm_id, body.state, body.version, body.note))
+
+
+@router.post("/{alarm_id}/close", response_model=AlarmOut)
+async def close(alarm_id: uuid.UUID, body: CloseIn, s: Signed = Depends(require(Perm.ALARM_CLOSE))) -> AlarmOut:
+    return await _done(s, await alarms.close(s.db, s.actor, alarm_id, body.outcome, body.note, body.version,
+                                             body.duplicate_of))
+
+
+@router.post("/{alarm_id}/reopen", response_model=AlarmOut)
+async def reopen(alarm_id: uuid.UUID, body: ReopenIn, s: Signed = Depends(require(Perm.ALARM_REOPEN))) -> AlarmOut:
+    return await _done(s, await alarms.reopen(s.db, s.actor, alarm_id, body.note, body.version))
+
+
+@router.get("/{alarm_id}/journal", response_model=list[JournalOut])
+async def journal(alarm_id: uuid.UUID, s: Signed = Depends(READ)) -> list:
+    return await alarms.journal(s.db, s.actor, alarm_id)
+
+
+@router.post("/{alarm_id}/journal", response_model=JournalOut, status_code=201)
+async def add_journal(alarm_id: uuid.UUID, body: JournalIn, request: Request,
+                      idempotency_key: str | None = Header(None, alias="Idempotency-Key"),
+                      s: Signed = Depends(HANDLE)) -> Response:
+    key = idempotency.check_key(idempotency_key)
+    sig = f"POST {request.url.path}"
+    if key:
+        stored = await idempotency.lookup(s.db, s.user.id, key, sig)
+        if stored:
+            return JSONResponse(stored[1], status_code=stored[0])
+    entry = await alarms.add_entry(s.db, s.actor, alarm_id, body.type, body.body, body.customer_visible)
+    out = JournalOut.model_validate(entry).model_dump(mode="json")
+    if key:
+        await idempotency.store(s.db, s.user.id, s.actor.tenant_id, key, sig, 201, out)
+    await s.db.commit()
+    return JSONResponse(out, status_code=201)
+
+
+@router.get("/{alarm_id}/analysis", response_model=list[AnalysisOut])
+async def analysis_versions(alarm_id: uuid.UUID, s: Signed = Depends(READ)) -> list:
+    return await alarms.analyses(s.db, s.actor, alarm_id)
+
+
+@router.post("/{alarm_id}/analysis", response_model=AnalysisOut, status_code=201)
+async def save_analysis(alarm_id: uuid.UUID, body: AnalysisIn, s: Signed = Depends(HANDLE)):
+    rec = await alarms.save_analysis(s.db, s.actor, alarm_id, body.base_version,
+                                     body.model_dump(exclude={"base_version"}))
+    await s.db.commit()
+    return rec
+
+
+@router.get("/{alarm_id}/audit", response_model=list[AuditOut])
+async def alarm_audit(alarm_id: uuid.UUID, s: Signed = Depends(READ)) -> list[AuditOut]:
+    a = await get_alarm(s.db, s.actor, alarm_id)
+    rows = (await s.db.scalars(select(AuditRecord).where(
+        AuditRecord.tenant_id == a.tenant_id, AuditRecord.target_type == "alarm", AuditRecord.target_id == str(a.id))
+        .order_by(AuditRecord.id.desc()).limit(500))).all()
+    return [audit_out(r) for r in rows]
