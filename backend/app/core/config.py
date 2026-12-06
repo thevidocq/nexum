@@ -16,7 +16,7 @@ class Settings(BaseSettings):
 
     # "production" refuses placeholder secrets at startup; "development" and "test" allow them.
     env: str = "production"
-    version: str = "0.1.0"
+    version: str = "0.2.0"
     service: str = "api"
 
     # The API connects as the application role (row-level security applies to it).

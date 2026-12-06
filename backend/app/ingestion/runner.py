@@ -189,7 +189,7 @@ async def _finish(connector: Connector, run_id: uuid.UUID, status: str, duration
         after = values["health"]
         component = f"connector:{connector.id}"
         if after != before:
-            emit("connector.state.changed", before=before, after=after)
+            emit("connector.state.recovered" if after == "healthy" else "connector.state.changed", before=before, after=after)
         if after == "failing" and before != "failing":
             await platform_events.open_problem(
                 db, component, "connector.state.changed",

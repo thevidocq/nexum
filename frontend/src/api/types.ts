@@ -96,3 +96,171 @@ export interface SessionInfo {
   user_agent: string | null;
   current: boolean;
 }
+
+export type Severity = "critical" | "high" | "medium" | "low";
+export type AlarmState = "new" | "acknowledged" | "in_progress" | "waiting_customer" | "escalated" | "closed";
+export type Outcome = "true_positive_malicious" | "true_positive_authorized" | "benign" | "false_positive" | "duplicate";
+export type AlarmView = "open" | "unassigned" | "mine" | "waiting_customer" | "closed_recent" | "all";
+
+export interface Ref {
+  id: string;
+  name: string;
+}
+
+export interface AlarmListItem {
+  id: string;
+  severity: Severity;
+  title: string;
+  state: AlarmState;
+  outcome: Outcome | null;
+  customer: Ref & { code: string };
+  connector: Ref & { type: string };
+  external_ref: string | null;
+  owner: Ref | null;
+  created_at: string;
+  source_created_at: string | null;
+  version: number;
+}
+
+export interface AlarmPage {
+  items: AlarmListItem[];
+  next_cursor: string | null;
+  total: number;
+}
+
+export interface AlarmEntity {
+  type: string;
+  value: string;
+  details: Record<string, unknown> | null;
+}
+
+export interface Alarm extends AlarmListItem {
+  description: string | null;
+  source_type: string;
+  source_severity: string | null;
+  source_status: string | null;
+  rule_name: string | null;
+  external_url: string | null;
+  mitre_tactics: string[];
+  mitre_techniques: string[];
+  products: string[];
+  duplicate_of: string | null;
+  acknowledged_at: string | null;
+  closed_at: string | null;
+  first_event_at: string | null;
+  last_event_at: string | null;
+  source_updated_at: string;
+  entities: AlarmEntity[];
+}
+
+export interface JournalEntry {
+  id: string;
+  type: "note" | "action" | "customer_communication" | "state_change" | "assignment" | "enrichment" | "mentis" | "ingestion" | "sync";
+  body: string;
+  author_id: string | null;
+  author_label: string;
+  customer_visible: boolean;
+  details: Record<string, string | boolean | null> | null;
+  created_at: string;
+}
+
+export interface AnalysisVersion {
+  version: number;
+  hypothesis: string | null;
+  evidence: string | null;
+  impact: string | null;
+  recommendations: string | null;
+  proposed_outcome: Outcome | null;
+  author_label: string;
+  created_at: string;
+}
+
+export interface ConnectorField {
+  name: string;
+  kind: "text" | "secret" | "select" | "number" | "bool";
+  required: boolean;
+  options: string[];
+  default: string | number | boolean | null;
+  max_length: number;
+}
+
+export interface ConnectorType {
+  type: string;
+  category: "siem" | "edr";
+  fields: ConnectorField[];
+  source_severities: string[];
+  default_severity_map: Record<string, Severity>;
+}
+
+export type Health = "unknown" | "healthy" | "degraded" | "failing" | "disabled";
+
+export interface Connector {
+  id: string;
+  type: string;
+  name: string;
+  customer: Ref;
+  enabled: boolean;
+  settings: Record<string, string | number | boolean>;
+  secrets_set: string[];
+  poll_interval_s: number;
+  min_severity: Severity;
+  severity_map: Record<string, Severity>;
+  import_closed: boolean;
+  initial_lookback_hours: number;
+  version: number;
+  created_at: string;
+  state: {
+    health: Health;
+    last_run_at: string | null;
+    last_success_at: string | null;
+    consecutive_failures: number;
+    circuit_open_until: string | null;
+    last_error_code: string | null;
+    last_error_message: string | null;
+    last_ingestion_lag_ms: number | null;
+  } | null;
+  alarms_24h: number;
+}
+
+export interface ConnectorRun {
+  id: string;
+  kind: "fetch" | "sync" | "test";
+  status: "running" | "succeeded" | "partial" | "failed" | "skipped";
+  started_at: string;
+  finished_at: string | null;
+  duration_ms: number | null;
+  fetched: number;
+  created: number;
+  updated: number;
+  unchanged: number;
+  filtered: number;
+  quarantined: number;
+  http_calls: number;
+  rate_limited: number;
+  retries: number;
+  ingestion_lag_ms: number | null;
+  error_code: string | null;
+  error_message: string | null;
+}
+
+export interface ConnectorErrorRow {
+  id: number;
+  run_id: string;
+  ts: string;
+  operation: string;
+  endpoint: string | null;
+  http_status: number | null;
+  vendor_code: string | null;
+  error_code: string;
+  attempt: number;
+  will_retry: boolean;
+  message: string | null;
+}
+
+export interface QuarantineRow {
+  id: number;
+  run_id: string | null;
+  ts: string;
+  external_id: string | null;
+  error: string;
+}

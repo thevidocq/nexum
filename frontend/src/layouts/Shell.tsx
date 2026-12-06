@@ -1,3 +1,4 @@
+import { useQuery } from "@tanstack/react-query";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { api } from "../api/client";
@@ -12,6 +13,7 @@ interface Item {
   icon: string;
   label: string;
   perm: string;
+  badge?: number;
 }
 
 export function Shell() {
@@ -21,9 +23,21 @@ export function Shell() {
   // The router's location (not window.location): Shell re-renders on navigation, so the error
   // boundary resets when the page changes and only then.
   const { pathname } = useLocation();
+  const counts = useQuery({
+    queryKey: ["alarm-counts"],
+    queryFn: () => api.get<Record<string, number>>("/api/v1/alarms/counts"),
+    enabled: can("alarm.read"),
+    refetchInterval: 30_000,
+  });
   if (!me) return null;
 
   const sections: { title: string; items: Item[] }[] = [
+    { title: t("nav.operations"), items: [
+      { to: "/alarms", icon: "bell", label: t("nav.alarms"), perm: "alarm.read", badge: counts.data?.open },
+    ] },
+    { title: t("nav.integrations"), items: [
+      { to: "/connectors", icon: "plug", label: t("nav.connectors"), perm: "connector.read" },
+    ] },
     { title: t("nav.platform"), items: [
       { to: "/platform/tenants", icon: "building", label: t("nav.tenants"), perm: "platform.manage" },
       { to: "/platform/admins", icon: "shield", label: t("nav.super_admins"), perm: "platform.manage" },
@@ -82,6 +96,7 @@ export function Shell() {
                 {items.map((i) => (
                   <NavLink key={i.to} to={i.to} className={({ isActive }) => (isActive ? "active" : undefined)}>
                     <Icon name={i.icon} /> {i.label}
+                    {!!i.badge && <span className="mono" style={{ marginLeft: "auto", fontSize: 11, padding: "1px 6px", borderRadius: 4, background: "#232d3a", color: "var(--text)" }}>{i.badge}</span>}
                   </NavLink>
                 ))}
               </div>

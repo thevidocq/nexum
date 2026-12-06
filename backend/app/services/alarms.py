@@ -37,7 +37,7 @@ def _require(actor: Actor, perm: Perm) -> None:
 def _entry(alarm: Alarm, actor: Actor, type_: str, body: str, details: dict | None = None,
            customer_visible: bool = False) -> JournalEntry:
     return JournalEntry(tenant_id=alarm.tenant_id, alarm_id=alarm.id, author_id=actor.user_id,
-                        author_label=actor.label or "system", type=type_, body=body, details=details,
+                        author_label=actor.name or actor.label or "system", type=type_, body=body, details=details,
                         customer_visible=customer_visible)
 
 
@@ -82,8 +82,8 @@ async def take(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID) -> Alarm:
         emit("alarm.ownership.conflict", alarm_id=alarm.id)
         raise Conflict("ownership_conflict", "Another analyst took this alarm first.", owner=owner)
     await db.refresh(alarm)
-    db.add(_entry(alarm, actor, "assignment", f"{actor.label} took ownership",
-                  {"event": "taken", "user": actor.label, "from_state": before_state, "to_state": alarm.state}))
+    db.add(_entry(alarm, actor, "assignment", f"{actor.name or actor.label} took ownership",
+                  {"event": "taken", "user": actor.name or actor.label, "from_state": before_state, "to_state": alarm.state}))
     await _record(db, actor, "alarm.ownership.taken", alarm, {"state": [before_state, alarm.state]})
     return alarm
 
@@ -96,8 +96,8 @@ async def release(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, version: 
     _must_own(actor, alarm)
     before = (alarm.state, alarm.owner_id)
     await _guarded_update(db, alarm, version, {"owner_id": None, "state": alarm_states.state_after_release(alarm.state)})
-    db.add(_entry(alarm, actor, "assignment", f"{actor.label} released ownership",
-                  {"event": "released", "user": actor.label, "from_state": before[0], "to_state": alarm.state}))
+    db.add(_entry(alarm, actor, "assignment", f"{actor.name or actor.label} released ownership",
+                  {"event": "released", "user": actor.name or actor.label, "from_state": before[0], "to_state": alarm.state}))
     await _record(db, actor, "alarm.ownership.released", alarm, {"owner_id": [before[1], None],
                                                                    "state": [before[0], alarm.state]})
     return alarm
@@ -121,8 +121,8 @@ async def assign(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, user_id: u
     await _guarded_update(db, alarm, version, {
         "owner_id": target.id, "state": alarm_states.state_after_take(alarm.state),
         "acknowledged_at": alarm.acknowledged_at or now()})
-    db.add(_entry(alarm, actor, "assignment", f"{actor.label} assigned to {target.display_name}",
-                  {"event": "assigned", "user": actor.label, "assignee": target.display_name,
+    db.add(_entry(alarm, actor, "assignment", f"{actor.name or actor.label} assigned to {target.display_name}",
+                  {"event": "assigned", "user": actor.name or actor.label, "assignee": target.display_name,
                    "from_state": before[0], "to_state": alarm.state}))
     await _record(db, actor, "alarm.ownership.assigned", alarm, {"owner_id": [before[1], target.id],
                                                                    "state": [before[0], alarm.state]})
@@ -240,7 +240,7 @@ async def save_analysis(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, bas
     if outcome is not None and outcome not in alarm_states.OUTCOMES:
         raise Invalid("invalid_outcome", "Unknown outcome.")
     rec = Analysis(tenant_id=alarm.tenant_id, alarm_id=alarm.id, version=latest + 1, author_id=actor.user_id,
-                   author_label=actor.label or "", **{k: (v.strip() or None) if isinstance(v, str) else v
+                   author_label=actor.name or actor.label or "", **{k: (v.strip() or None) if isinstance(v, str) else v
                                                      for k, v in fields.items()})
     db.add(rec)
     try:

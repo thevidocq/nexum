@@ -13,7 +13,7 @@ Nexum runs with Docker Compose. Only the `web` container publishes a port (127.0
 ```sh
 git clone https://github.com/thevidocq/nexum.git /opt/nexum
 cd /opt/nexum
-git checkout v0.1.0
+git checkout v0.2.0
 cp .env.example .env
 sed -i "s|^NEXUM_SECRET_KEY=.*|NEXUM_SECRET_KEY=$(openssl rand -base64 48 | tr -d '\n')|" .env
 sed -i "s|^NEXUM_DB_PASSWORD=.*|NEXUM_DB_PASSWORD=$(openssl rand -hex 24)|" .env
@@ -37,7 +37,8 @@ Open `NEXUM_PUBLIC_URL`, sign in with that e-mail and password, and scan the QR 
 | --- | --- |
 | `web` | nginx: the React app and the reverse proxy to the API. Only `/api/` is proxied |
 | `api` | FastAPI behind Gunicorn (`NEXUM_API_WORKERS`, default 4). Applies database migrations at start |
-| `scheduler` | Periodic jobs: purge of expired sessions and links (hourly), audit chain verification (daily) |
+| `worker` | Runs connectors: reads the sources, stores alarms (`NEXUM_WORKER_CONCURRENCY` runs at a time, default 4). Needs outbound HTTPS to the sources |
+| `scheduler` | Queues due connector runs (every 5 s), closes abandoned runs, purges expired sessions, links and idempotency keys (hourly), verifies the audit chains (daily) |
 | `postgres` | PostgreSQL 16. Two roles: the owner (migrations) and `nexum_app` (the API; row-level security applies) |
 | `redis` | Rate limits, scheduler leadership; later queues and real-time events |
 
@@ -55,14 +56,25 @@ PostgreSQL and Redis are on an internal network without outbound access. Contain
 | `NEXUM_WEB_BIND` / `NEXUM_WEB_PORT` | `127.0.0.1` / `8080` | Published address of `web` |
 | `NEXUM_COOKIE_SECURE` | `true` | `false` only for a test install over plain HTTP |
 | `NEXUM_API_WORKERS` | `4` | API processes |
+| `NEXUM_WORKER_CONCURRENCY` | `4` | Connector runs in parallel per worker container; scale with `docker compose up -d --scale worker=N` |
 | `NEXUM_LOG_LEVEL` | `info` | `debug`, `info`, `warning`, `error` |
 
 The database passwords are read by PostgreSQL only on the first start of an empty volume. To change them later, change them in PostgreSQL (`ALTER ROLE`) and in `.env`.
 
+## Connecting a source
+
+**Microsoft Sentinel**
+
+1. In Entra ID, register an application and create a client secret.
+2. On the Log Analytics workspace (or its resource group), assign the application the role **Microsoft Sentinel Reader**.
+3. In Nexum: **Connettori → Nuovo connettore**, type *Microsoft Sentinel*, the customer, and: cloud, tenant ID, application (client) ID, client secret, subscription ID, resource group, workspace name. Save, then **Test connessione**.
+
+The worker container must reach `login.microsoftonline.com` and `management.azure.com` (or the US Government / China equivalents) over HTTPS.
+
 ## Logs and health
 
 ```sh
-docker compose logs -f api scheduler
+docker compose logs -f api worker scheduler
 docker compose exec api python -c "import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:8000/health/ready').read().decode())"
 docker compose exec api python -m app.cli audit-verify
 ```

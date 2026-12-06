@@ -7,6 +7,21 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ## [Unreleased]
 
 ### Added
+- **0.2 alarm core** (`docs/releases/v0.2.0.md`):
+  - Migration `0002`: connectors and their state, integration log (runs, errors, quarantine), alarms with entities, append-only journal and analysis versions, idempotency keys; row-level security on all of them.
+  - Connector contract (`backend/app/connectors/base.py`), plugin registry, resilient HTTP layer (timeouts, retries with backoff and jitter, `Retry-After`, normalised error codes); Microsoft Sentinel plugin (`connectors/sentinel/`).
+  - Ingestion: `worker` service on Redis Streams (consumer group, reclaim of abandoned jobs, one run per connector at a time), scheduler queueing due connectors and closing abandoned runs; idempotent upsert with the cursor committed per page, overlap window, quarantine, minimum severity and closed-incident filters, health states, circuit breaker, platform events.
+  - Alarm handling API and UI: queue with views, filters, search and keyset pagination; detail with journal, analysis, entities, original event and audit; take, release, assign, state machine, close with outcome, reopen; idempotent journal entries.
+  - Connectors API and UI: types and fields from the plugin, write-only secrets, test connection, runs, errors, quarantine.
+  - Tests: Sentinel contract (fake Azure endpoint), ingestion guarantees, alarm handling including the take-ownership race and append-only journal.
+
+### Changed
+- Customers with connectors or alarms cannot be deleted (`customer_in_use`); deactivate them instead.
+- Backend image built from the repository root (it now contains `connectors/`).
+- Journal entries and analyses show the author's display name.
+- New log event `connector.state.recovered` (info) for a connector back to healthy; `connector.state.changed` is now only for degradation.
+
+### Added
 - **0.1 foundations** (`docs/releases/v0.1.0.md`):
   - Docker Compose stack (`web`, `api`, `scheduler`, `postgres`, `redis`) with hardened containers and an internal data network; `.env.example`, `INSTALL.md`.
   - Backend: FastAPI, async SQLAlchemy 2 on PostgreSQL 16, Alembic migration `0001` with the application role, grants and row-level security on every tenant-owned table; Redis client; scheduler with leader lock (purge of expired sessions and links, daily audit chain verification).
