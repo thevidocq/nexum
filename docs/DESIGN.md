@@ -277,7 +277,7 @@ Mockup: Claude Design canvas *Nexum — Mockup* (dashboard, queue, detail, conne
 
 - Professional, dense, data-first console. No decorative elements, no emoji, no playful copy.
 - One inline-SVG icon family (24 px grid, 1.75 stroke, `currentColor`).
-- **Themes:** dark (`#0D1117` base), light and grey, as in Mentis (values taken from the Mentis palette). Every colour is a CSS variable; the theme is a user preference stored on the server, with a tenant default, applied before the first paint. Severity colours are reserved for severity: critical `#E5484D`, high `#F76B15`, medium `#E2B93B`, low `#5B6776`. Accent `#4C8DFF` (on light `#2F6FE0`) for actions and selection only.
+- **Themes:** dark (`#0D1117` base), light and grey, as in Mentis (values taken from the Mentis palette). Every colour is a CSS variable (`frontend/src/styles/app.css`, one block per theme on `<html data-theme>`); the theme is a user preference stored on the server (`users.theme`), else the tenant default (`tenants.default_theme`, page *Settings*, Tenant Admin), applied before the first paint from the last known value (`public/theme-init.js`). Implemented in 0.3. Severity colours are reserved for severity: critical `#E5484D`, high `#F76B15`, medium `#E2B93B`, low `#5B6776`. Accent `#4C8DFF` (on light `#2F6FE0`) for actions and selection only.
 - **No badges or chips:** states, types and tags are plain text in a line separated by middle dots; colour only for severity and for the states that need attention (escalated, failing).
 - **No buttons in list rows:** a row opens its item; actions live in the item. One primary action per page; the others in a *More* menu.
 - Type: Inter for UI, IBM Plex Mono for IDs, timestamps and numbers (tabular figures).

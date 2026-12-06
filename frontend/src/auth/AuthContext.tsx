@@ -3,6 +3,7 @@ import { createContext, useCallback, useContext, useEffect, type ReactNode } fro
 import { api, ApiError } from "../api/client";
 import type { Me } from "../api/types";
 import { setLanguage } from "../i18n";
+import { applyTheme } from "../theme";
 
 interface AuthState {
   me: Me | null;
@@ -33,6 +34,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (me?.language) setLanguage(me.language);
   }, [me?.language]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (me?.theme) applyTheme(me.theme);
+  }, [me?.theme]);
 
   useEffect(() => {
     const onLost = () => qc.setQueryData(["me"], null);

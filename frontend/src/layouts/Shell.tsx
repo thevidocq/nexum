@@ -45,6 +45,7 @@ export function Shell() {
     { title: t("nav.administration"), items: [
       { to: "/customers", icon: "building", label: t("nav.customers"), perm: "customer.read" },
       { to: "/users", icon: "users", label: t("nav.users"), perm: "user.read" },
+      { to: "/settings", icon: "sliders", label: t("nav.settings"), perm: "settings.manage" },
     ] },
     { title: t("nav.governance"), items: [
       { to: "/audit", icon: "file", label: t("nav.audit"), perm: me.role === "super_admin" ? "platform.audit.read" : "audit.read" },
@@ -96,7 +97,7 @@ export function Shell() {
                 {items.map((i) => (
                   <NavLink key={i.to} to={i.to} className={({ isActive }) => (isActive ? "active" : undefined)}>
                     <Icon name={i.icon} /> {i.label}
-                    {!!i.badge && <span className="mono" style={{ marginLeft: "auto", fontSize: 11, padding: "1px 6px", borderRadius: 4, background: "#232d3a", color: "var(--text)" }}>{i.badge}</span>}
+                    {!!i.badge && <span className="mono" style={{ marginLeft: "auto", fontSize: 11, padding: "1px 6px", borderRadius: 4, background: "var(--selected)", color: "var(--text)" }}>{i.badge}</span>}
                   </NavLink>
                 ))}
               </div>

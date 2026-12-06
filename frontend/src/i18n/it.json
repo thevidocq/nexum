@@ -40,7 +40,8 @@
     "operations": "Operazioni",
     "alarms": "Allarmi",
     "integrations": "Integrazioni",
-    "connectors": "Connettori"
+    "connectors": "Connettori",
+    "settings": "Impostazioni"
   },
   "roles": {
     "super_admin": "Super admin",
@@ -524,5 +525,19 @@
     "reason": "Motivo",
     "no_quarantine": "Nessun record in quarantena.",
     "quarantine_hint": "Record inviati dalla sorgente che non è stato possibile leggere. Restano qui invece di essere scartati; il resto dell'esecuzione è proseguito."
+  },
+  "theme": {
+    "label": "Tema",
+    "dark": "Scuro",
+    "grey": "Grigio",
+    "light": "Chiaro",
+    "hint": "Vale per te su ogni browser. Finché non scegli, vale quello predefinito dell'organizzazione."
+  },
+  "settings": {
+    "title": "Impostazioni",
+    "defaults": "Predefiniti per gli utenti",
+    "defaults_hint": "Valgono per chi nell'organizzazione non ha scelto lingua o tema.",
+    "default_language": "Lingua predefinita",
+    "default_theme": "Tema predefinito"
   }
 }

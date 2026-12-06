@@ -1,3 +1,5 @@
+import type { Theme } from "../theme";
+
 export type Language = "en" | "it";
 export type TenantRole = "tenant_admin" | "soc_lead" | "analyst" | "viewer";
 export type Role = TenantRole | "super_admin";
@@ -11,10 +13,18 @@ export interface Me {
   tenant_id: string | null;
   tenant_name: string | null;
   language: Language | null;
+  theme: Theme;
   all_customers: boolean;
   customer_ids: string[];
   mfa_enabled: boolean;
   mfa_required: boolean;
+}
+
+export interface TenantSettings {
+  name: string;
+  default_language: Language;
+  default_theme: Theme;
+  version: number;
 }
 
 export interface LoginStep {
@@ -64,6 +74,7 @@ export interface Tenant {
   slug: string;
   status: "active" | "suspended";
   default_language: Language;
+  default_theme: Theme;
   simulated: boolean;
   version: number;
   created_at: string;

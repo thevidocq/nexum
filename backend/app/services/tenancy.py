@@ -53,12 +53,18 @@ async def get_tenant(db: AsyncSession, tenant_id: uuid.UUID) -> Tenant:
     return tenant
 
 
+def _tenant_snapshot(t: Tenant) -> dict:
+    return {"name": t.name, "default_language": t.default_language, "default_theme": t.default_theme,
+            "status": t.status}
+
+
 async def update_tenant(db: AsyncSession, actor: Actor, tenant_id: uuid.UUID, *, version: int,
-                        name: str | None, default_language: str | None, status: str | None) -> Tenant:
+                        name: str | None = None, default_language: str | None = None,
+                        default_theme: str | None = None, status: str | None = None) -> Tenant:
     tenant = await get_tenant(db, tenant_id)
-    before = {"name": tenant.name, "default_language": tenant.default_language, "status": tenant.status}
-    values = {k: v for k, v in {"name": name, "default_language": default_language, "status": status}.items()
-              if v is not None}
+    before = _tenant_snapshot(tenant)
+    values = {k: v for k, v in {"name": name, "default_language": default_language, "default_theme": default_theme,
+                                "status": status}.items() if v is not None}
     try:
         res = await db.execute(update(Tenant).where(Tenant.id == tenant_id, Tenant.version == version)
                                .values(**values, version=Tenant.version + 1))
@@ -67,14 +73,15 @@ async def update_tenant(db: AsyncSession, actor: Actor, tenant_id: uuid.UUID, *,
     if res.rowcount != 1:
         raise Conflict("version_conflict", "This tenant was changed by someone else. Reload and try again.")
     await db.refresh(tenant)
-    after = {"name": tenant.name, "default_language": tenant.default_language, "status": tenant.status}
+    after = _tenant_snapshot(tenant)
     diff = audit.diff(before, after)
     if diff.get("status", [None, None])[1] == "suspended":
         await audit.record(db, actor, "tenant.suspended", tenant_id=None, target_type="tenant", target_id=tenant.id,
                            target_label=tenant.name)
     if diff:
-        await audit.record(db, actor, "tenant.updated", tenant_id=None, target_type="tenant", target_id=tenant.id,
-                           target_label=tenant.name, changes=diff)
+        # Super Admin changes go to the platform chain, a Tenant Admin's to the tenant's own chain.
+        await audit.record(db, actor, "tenant.updated", tenant_id=actor.tenant_id, target_type="tenant",
+                           target_id=tenant.id, target_label=tenant.name, changes=diff)
     return tenant
 
 

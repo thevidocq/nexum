@@ -20,6 +20,7 @@ class User(Base):
         # Super admins belong to the platform, everyone else to exactly one tenant.
         CheckConstraint("(role = 'super_admin') = (tenant_id IS NULL)", name="tenant_matches_role"),
         CheckConstraint("language IS NULL OR language IN ('en', 'it')", name="language"),
+        CheckConstraint("theme IS NULL OR theme IN ('dark', 'grey', 'light')", name="theme"),
         Index("uq_users_email_lower", text("lower(email)"), unique=True),
     )
 
@@ -31,6 +32,7 @@ class User(Base):
     role: Mapped[str] = mapped_column(String(24), nullable=False)
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="invited")
     language: Mapped[str | None] = mapped_column(String(8))
+    theme: Mapped[str | None] = mapped_column(String(8))  # None: the tenant default applies
     all_customers: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
 
     password_hash: Mapped[str | None] = mapped_column(String(255))
