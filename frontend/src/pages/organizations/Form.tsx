@@ -1,65 +1,18 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { api } from "../api/client";
-import type { Organization } from "../api/types";
-import { useAuth } from "../auth/AuthContext";
-import { ErrorAlert, useToast } from "../components/Feedback";
-import { Icon } from "../components/Icon";
-import { Modal } from "../components/Modal";
-import { PageHead } from "../layouts/Shell";
+import { useNavigate } from "react-router-dom";
+import { api } from "../../api/client";
+import type { Organization } from "../../api/types";
+import { ErrorAlert, useToast } from "../../components/Feedback";
+import { Modal } from "../../components/Modal";
 
-export function Organizations() {
-  const { t } = useTranslation();
-  const { can } = useAuth();
-  const q = useQuery({ queryKey: ["organizations"], queryFn: () => api.get<Organization[]>("/api/v1/organizations") });
-  const [editing, setEditing] = useState<Organization | "new" | null>(null);
-  const manage = can("organization.manage");
-
-  return (
-    <>
-      <PageHead crumb={t("nav.administration")} title={t("organizations.title")}>
-        {manage && (
-          <button className="btn primary" type="button" onClick={() => setEditing("new")}>
-            <Icon name="plus" /> {t("organizations.new")}
-          </button>
-        )}
-      </PageHead>
-      <section className="panel">
-        <ErrorAlert error={q.error} />
-        <div className="table-wrap">
-          <table className="tbl">
-            <thead>
-              <tr>
-                <th>{t("organizations.name")}</th>
-                <th>{t("organizations.code")}</th>
-                <th>{t("organizations.description")}</th>
-                <th>{t("common.status")}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {q.data?.map((c) => (
-                <tr key={c.id} className={manage ? "clickable" : ""} onClick={manage ? () => setEditing(c) : undefined}>
-                  <td style={{ fontWeight: 500 }}>{manage ? <button type="button" className="cell-link" onClick={(e) => { e.stopPropagation(); setEditing(c); }}>{c.name}</button> : c.name}</td>
-                  <td className="mono">{c.code}</td>
-                  <td className="muted">{c.description ?? "—"}</td>
-                  <td><span className={`tag ${c.active ? "" : "warn"}`}>{c.active ? t("common.active") : t("common.inactive")}</span></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          {q.data?.length === 0 && <div className="empty">{t("organizations.empty")}</div>}
-        </div>
-      </section>
-      {editing && <OrganizationForm organization={editing === "new" ? null : editing} onClose={() => setEditing(null)} />}
-    </>
-  );
-}
-
-function OrganizationForm({ organization, onClose }: { organization: Organization | null; onClose: () => void }) {
+/** Create (organization null) or edit an organization. A new one opens its page. */
+export function OrganizationForm({ organization, onClose }: { organization: Organization | null; onClose: () => void }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
   const toast = useToast();
+  const navigate = useNavigate();
   const [name, setName] = useState(organization?.name ?? "");
   const [code, setCode] = useState(organization?.code ?? "");
   const [description, setDescription] = useState(organization?.description ?? "");
@@ -69,12 +22,14 @@ function OrganizationForm({ organization, onClose }: { organization: Organizatio
   const save = useMutation({
     mutationFn: () =>
       organization
-        ? api.patch(`/api/v1/organizations/${organization.id}`, { version: organization.version, name, code, description, active })
-        : api.post("/api/v1/organizations", { name, code, description: description || null }),
-    onSuccess: () => {
+        ? api.patch<Organization>(`/api/v1/organizations/${organization.id}`, { version: organization.version, name, code, description, active })
+        : api.post<Organization>("/api/v1/organizations", { name, code, description: description || null }),
+    onSuccess: (saved) => {
       void qc.invalidateQueries({ queryKey: ["organizations"] });
+      if (organization) qc.setQueryData(["organization", organization.id], saved);
       toast.success(t("common.saved"));
       onClose();
+      if (!organization && saved) navigate(`/organizations/${saved.id}`);
     },
   });
   const remove = useMutation({
@@ -83,6 +38,7 @@ function OrganizationForm({ organization, onClose }: { organization: Organizatio
       void qc.invalidateQueries({ queryKey: ["organizations"] });
       toast.success(t("organizations.deleted"));
       onClose();
+      navigate("/organizations", { replace: true });
     },
   });
 

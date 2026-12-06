@@ -10,6 +10,7 @@ from app.api.routes.admin import user_out
 from app.api.schemas import (
     AdminInviteIn,
     LinkOut,
+    PlatformStatusOut,
     TenantCreatedOut,
     TenantIn,
     TenantOut,
@@ -20,7 +21,7 @@ from app.api.schemas import (
 from app.core.errors import NotFound
 from app.core.permissions import Perm, Role
 from app.models import User
-from app.services import tenancy, users
+from app.services import system_status, tenancy, users
 
 router = APIRouter(prefix="/api/v1/platform", tags=["platform"])
 
@@ -96,3 +97,8 @@ async def reissue_invitation(user_id: uuid.UUID, s: Signed = Depends(require(Per
     url, expires = await users.reinvite(s.db, s.actor, user)
     await s.db.commit()
     return LinkOut(url=url, expires_at=expires)
+
+
+@router.get("/status", response_model=PlatformStatusOut)
+async def platform_status(s: Signed = Depends(require(Perm.PLATFORM_MANAGE))) -> PlatformStatusOut:
+    return PlatformStatusOut(**await system_status.platform_status(s.db))

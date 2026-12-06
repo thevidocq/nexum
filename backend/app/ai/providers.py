@@ -1,0 +1,151 @@
+"""Language model providers: a tenant's own, and the platform's (offered to tenants when shared).
+
+The API key is encrypted at rest and write-only. A tenant never sees a platform provider's key or endpoint.
+"""
+
+import uuid
+from dataclasses import dataclass
+
+from sqlalchemy import func, or_, select, update
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core import crypto
+from app.core.config import get_settings
+from app.core.db import session_scope
+from app.core.errors import Conflict, Invalid, NotFound
+from app.models import LlmProvider
+from app.models.ai import PROVIDER_KINDS
+from app.services import audit
+from app.services.context import Actor
+
+NEEDS_ENDPOINT = ("azure_openai", "openai_compatible")
+
+
+@dataclass
+class ProviderAccess:
+    """Everything a client needs to call a provider (key decrypted)."""
+
+    id: uuid.UUID
+    name: str
+    kind: str
+    model: str
+    endpoint: str | None
+    api_version: str | None
+    context_window: int
+    api_key: str | None
+
+
+def _validate(kind: str, model: str, endpoint: str | None, api_key: str | None, creating: bool) -> str | None:
+    if kind not in PROVIDER_KINDS:
+        raise Invalid("invalid_provider", "Unknown provider type.", field="kind")
+    if kind == "simulated":
+        raise Invalid("invalid_provider", "Simulated providers are created by the simulator only.", field="kind")
+    if not model.strip():
+        raise Invalid("invalid_provider", "The model is required.", field="model")
+    endpoint = (endpoint or "").strip().rstrip("/") or None
+    if kind in NEEDS_ENDPOINT and not endpoint:
+        raise Invalid("invalid_provider", "The endpoint is required for this provider.", field="endpoint")
+    if endpoint and not endpoint.startswith(("https://", "http://")):
+        raise Invalid("invalid_provider", "Use an http(s) address.", field="endpoint")
+    if creating and kind != "openai_compatible" and not api_key:
+        raise Invalid("invalid_provider", "The API key is required.", field="api_key")
+    return endpoint
+
+
+async def list_own(db: AsyncSession, tenant_id: uuid.UUID | None) -> list[LlmProvider]:
+    q = select(LlmProvider).where(LlmProvider.tenant_id.is_(None) if tenant_id is None else LlmProvider.tenant_id == tenant_id)
+    return list((await db.scalars(q.order_by(func.lower(LlmProvider.name)))).all())
+
+
+async def list_shared() -> list[LlmProvider]:
+    async with session_scope("platform") as pdb:
+        rows = await pdb.scalars(select(LlmProvider).where(LlmProvider.tenant_id.is_(None), LlmProvider.shared.is_(True),
+                                                           LlmProvider.enabled.is_(True)).order_by(func.lower(LlmProvider.name)))
+        return list(rows.all())
+
+
+async def create(db: AsyncSession, actor: Actor, tenant_id: uuid.UUID | None, *, name: str, kind: str, model: str,
+                 endpoint: str | None, api_version: str | None, context_window: int, api_key: str | None,
+                 shared: bool = False, enabled: bool = True) -> LlmProvider:
+    endpoint = _validate(kind, model, endpoint, api_key, True)
+    p = LlmProvider(tenant_id=tenant_id, name=name.strip(), kind=kind, model=model.strip(), endpoint=endpoint,
+                    api_version=(api_version or "").strip() or None, context_window=context_window,
+                    api_key_enc=crypto.encrypt(api_key) if api_key else None,
+                    shared=bool(shared and tenant_id is None), enabled=enabled)
+    db.add(p)
+    try:
+        await db.flush()
+    except IntegrityError as exc:
+        raise Conflict("provider_exists", "A provider with this name already exists.") from exc
+    await audit.record(db, actor, "ai.provider.created", tenant_id=tenant_id, target_type="llm_provider",
+                       target_id=p.id, target_label=p.name, changes={"kind": kind, "model": p.model})
+    return p
+
+
+async def get_own(db: AsyncSession, tenant_id: uuid.UUID | None, provider_id: uuid.UUID) -> LlmProvider:
+    q = select(LlmProvider).where(LlmProvider.id == provider_id)
+    q = q.where(LlmProvider.tenant_id.is_(None) if tenant_id is None else LlmProvider.tenant_id == tenant_id)
+    p = await db.scalar(q)
+    if p is None:
+        raise NotFound("provider_not_found", "Provider not found.")
+    return p
+
+
+async def update_one(db: AsyncSession, actor: Actor, tenant_id: uuid.UUID | None, provider_id: uuid.UUID, *,
+                     version: int, name: str, model: str, endpoint: str | None, api_version: str | None,
+                     context_window: int, api_key: str | None, shared: bool, enabled: bool) -> LlmProvider:
+    p = await get_own(db, tenant_id, provider_id)
+    endpoint = _validate(p.kind, model, endpoint, api_key, False) if p.kind != "simulated" else p.endpoint
+    before = {"name": p.name, "model": p.model, "endpoint": p.endpoint, "api_version": p.api_version,
+              "context_window": p.context_window, "shared": p.shared, "enabled": p.enabled}
+    values = {"name": name.strip(), "model": model.strip(), "endpoint": endpoint,
+              "api_version": (api_version or "").strip() or None, "context_window": context_window,
+              "shared": bool(shared and tenant_id is None), "enabled": enabled}
+    if api_key:
+        values["api_key_enc"] = crypto.encrypt(api_key)
+    try:
+        res = await db.execute(update(LlmProvider).where(LlmProvider.id == p.id, LlmProvider.version == version)
+                               .values(**values, version=LlmProvider.version + 1))
+    except IntegrityError as exc:
+        raise Conflict("provider_exists", "A provider with this name already exists.") from exc
+    if res.rowcount != 1:
+        raise Conflict("version_conflict", "This provider was changed by someone else. Reload and try again.")
+    await db.refresh(p)
+    changes = audit.diff(before, {k: v for k, v in values.items() if k != "api_key_enc"})
+    if api_key:
+        changes["api_key"] = ["set", "replaced"]
+    if changes:
+        await audit.record(db, actor, "ai.provider.updated", tenant_id=tenant_id, target_type="llm_provider",
+                           target_id=p.id, target_label=p.name, changes=changes)
+    return p
+
+
+async def delete_one(db: AsyncSession, actor: Actor, tenant_id: uuid.UUID | None, provider_id: uuid.UUID) -> None:
+    p = await get_own(db, tenant_id, provider_id)
+    await db.delete(p)
+    await audit.record(db, actor, "ai.provider.deleted", tenant_id=tenant_id, target_type="llm_provider",
+                       target_id=p.id, target_label=p.name)
+
+
+async def access(db: AsyncSession, tenant_id: uuid.UUID | None, provider_id: str | uuid.UUID | None) -> ProviderAccess | None:
+    """A provider the tenant may use (its own, or a shared platform one), with its key. None if not usable."""
+    if not provider_id:
+        return None
+    pid = uuid.UUID(str(provider_id))
+    p = await db.scalar(select(LlmProvider).where(LlmProvider.id == pid, LlmProvider.enabled.is_(True)))
+    if p is None:
+        async with session_scope("platform") as pdb:
+            p = await pdb.scalar(select(LlmProvider).where(
+                LlmProvider.id == pid, LlmProvider.enabled.is_(True), LlmProvider.tenant_id.is_(None),
+                or_(LlmProvider.shared.is_(True), tenant_id is None)))
+    if p is None or (p.tenant_id is not None and p.tenant_id != tenant_id):
+        return None
+    endpoint = p.endpoint
+    if p.kind == "simulated":
+        settings = get_settings()
+        if not settings.simulator_enabled:
+            return None
+        endpoint = settings.simulator_url.rstrip("/") + "/_sim/llm/v1"
+    return ProviderAccess(p.id, p.name, p.kind, p.model, endpoint, p.api_version, p.context_window,
+                          crypto.decrypt(p.api_key_enc) if p.api_key_enc else None)

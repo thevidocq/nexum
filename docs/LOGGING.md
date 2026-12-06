@@ -270,8 +270,13 @@ The catalogue lives in `backend/app/core/events.py`; `backend/tests/test_event_c
 | `incident.updated` | info | yes | Incident updated |
 | `incident.closed` | info | yes | Incident closed |
 | `incident.alarm_added` | info | yes | Alarm added to an incident |
-| `mentis.request.completed` | info | yes | Mentis request completed |
-| `mentis.request.failed` | warning | yes | Mentis request failed |
+| `ai.analysis.requested` | info | yes | AI analysis of an alarm requested |
+| `ai.analysis.completed` | info | no | AI analysis finished with a proposal |
+| `ai.analysis.failed` | warning | no | AI analysis ended without a proposal |
+| `ai.settings.updated` | info | yes | AI analysis settings changed (platform, tenant or organization) |
+| `ai.provider.created` | info | yes | Language model provider added |
+| `ai.provider.updated` | info | yes | Language model provider changed |
+| `ai.provider.deleted` | info | yes | Language model provider removed |
 | `ws.connected` | debug | no | WebSocket connected |
 | `ws.disconnected` | debug | no | WebSocket disconnected |
 | `ws.resync` | info | no | Client caught up after reconnect |

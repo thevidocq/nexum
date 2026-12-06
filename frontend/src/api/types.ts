@@ -277,3 +277,91 @@ export interface QuarantineRow {
   external_id: string | null;
   error: string;
 }
+
+export interface PlatformStatus {
+  generated_at: string;
+  components: { name: string; status: string; detail: string | null }[];
+  instances: { service: string; instance: string; version: string; seen_at: string; leader: boolean | null }[];
+  jobs: { queued: number | null; pending: number | null };
+  tenants: { id: string; name: string; simulated: boolean; sources: number; healthy: number; degraded: number; failing: number; alarms_24h: number }[];
+}
+
+export type AiMode = "mentis" | "llm" | "hybrid";
+export type AiLevel = "platform" | "tenant" | "organization";
+export type AiSection = "mode" | "provider" | "mentis" | "knowledge_base" | "automatic" | "data" | "limits" | "enforced";
+export type AiValues = {
+  mode: { mode: AiMode };
+  provider: { provider_id: string | null };
+  mentis: { url: string | null };
+  knowledge_base: { customer_id: string | null; name: string | null };
+  automatic: { enabled: boolean; min_severity: Severity; max_iterations: number };
+  data: { pseudonymize: boolean; raw_logs: boolean; exclude_llm: boolean };
+  limits: { analyses_per_hour: number; tokens_per_day: number };
+  enforced: { pseudonymize: boolean; no_raw_logs: boolean; max_analyses_per_hour: number; max_tokens_per_day: number };
+};
+
+export interface AiLevelView {
+  level: AiLevel;
+  version: number;
+  sections: AiSection[];
+  own: Partial<AiValues>;
+  effective: AiValues;
+  source: Record<AiSection, "default" | AiLevel>;
+  enforced: AiValues["enforced"];
+  mentis_key_set: boolean;
+  notes: string[];
+  providers?: AiProvider[];
+}
+
+export type ProviderKind = "anthropic" | "openai" | "azure_openai" | "openai_compatible" | "simulated";
+
+export interface AiProvider {
+  id: string;
+  scope: "tenant" | "platform";
+  name: string;
+  kind: ProviderKind;
+  model: string;
+  endpoint: string | null;
+  api_version: string | null;
+  context_window: number;
+  key_set: boolean;
+  shared: boolean;
+  enabled: boolean;
+  version: number;
+}
+
+export interface AiTest { ok: boolean; error_code: string | null; message: string | null; duration_ms: number | null }
+
+export interface AiRunResult {
+  hypothesis?: string;
+  evidence?: { finding: string; source: string }[];
+  impact?: string | null;
+  recommendations?: string;
+  proposed_outcome?: Outcome | null;
+  confidence?: number | null;
+  mode?: AiMode;
+  notes?: string[];
+  steps?: { tool: string; summary?: string }[];
+}
+
+export interface AiRun {
+  id: string;
+  mode: AiMode;
+  trigger: "manual" | "automatic";
+  status: "queued" | "running" | "succeeded" | "failed";
+  model: string | null;
+  result: AiRunResult | null;
+  error_code: string | null;
+  error_message: string | null;
+  input_tokens: number;
+  output_tokens: number;
+  requested_label: string;
+  created_at: string;
+  started_at: string | null;
+  finished_at: string | null;
+}
+
+export interface AiUsage {
+  services: { key: string; kind: "llm" | "mentis"; label: string; requests_24h: number; errors_24h: number;
+    p95_ms: number | null; tokens_today: number; tokens_limit: number | null }[];
+}

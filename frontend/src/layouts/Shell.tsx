@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { api } from "../api/client";
@@ -20,6 +21,9 @@ export function Shell() {
   // The router's location (not window.location): Shell re-renders on navigation, so the error
   // boundary resets when the page changes and only then.
   const { pathname } = useLocation();
+  // Narrow screens: the sidebar is a drawer, closed again on every navigation.
+  const [menuOpen, setMenuOpen] = useState(false);
+  useEffect(() => setMenuOpen(false), [pathname]);
   const counts = useQuery({
     queryKey: ["alarm-counts"],
     queryFn: () => api.get<Record<string, number>>("/api/v1/alarms/counts"),
@@ -31,13 +35,13 @@ export function Shell() {
   const sections: { title: string; items: Item[] }[] = [
     { title: t("nav.operations"), items: [
       { to: "/alarms", icon: "bell", label: t("nav.alarms"), perm: "alarm.read", badge: counts.data?.open },
-    ] },
-    { title: t("nav.integrations"), items: [
-      { to: "/connectors", icon: "plug", label: t("nav.connectors"), perm: "connector.read" },
+      { to: "/status", icon: "activity", label: t("nav.status"), perm: "connector.read" },
     ] },
     { title: t("nav.platform"), items: [
       { to: "/platform/tenants", icon: "building", label: t("nav.tenants"), perm: "platform.manage" },
       { to: "/platform/admins", icon: "shield", label: t("nav.super_admins"), perm: "platform.manage" },
+      { to: "/platform/ai", icon: "spark", label: t("nav.ai"), perm: "platform.manage" },
+      { to: "/platform/status", icon: "activity", label: t("nav.status"), perm: "platform.manage" },
     ] },
     { title: t("nav.administration"), items: [
       { to: "/organizations", icon: "building", label: t("nav.organizations"), perm: "organization.read" },
@@ -52,11 +56,16 @@ export function Shell() {
   return (
     <>
       <header className="topbar">
+        <button type="button" className="icon-btn menu-toggle" aria-label={t("nav.menu")} aria-expanded={menuOpen}
+          onClick={() => setMenuOpen((o) => !o)}>
+          <Icon name={menuOpen ? "x" : "menu"} size={20} />
+        </button>
         <NavLink to="/" aria-label={t("nav.home")}><Wordmark /></NavLink>
         {me.tenant_name && <span className="tenant">{me.tenant_name}</span>}
       </header>
       <div className="body">
-        <nav className="nav" aria-label={t("nav.main")}>
+        {menuOpen && <div className="nav-backdrop" onClick={() => setMenuOpen(false)} />}
+        <nav className={`nav${menuOpen ? " open" : ""}`} aria-label={t("nav.main")}>
           {sections.map((sec) => {
             const items = sec.items.filter((i) => can(i.perm));
             if (!items.length) return null;

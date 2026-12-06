@@ -17,6 +17,7 @@ from app.api.schemas import (
     UserOut,
     UserUpdateIn,
 )
+from app.core.errors import NotFound
 from app.core.permissions import Perm
 from app.models import User
 from app.services import tenancy, users
@@ -58,6 +59,14 @@ async def update_settings(body: TenantSettingsIn,
 @router.get("/organizations", response_model=list[OrganizationOut])
 async def list_organizations(s: Signed = Depends(require(Perm.ORGANIZATION_READ))) -> list:
     return await tenancy.list_organizations(s.db, tenant_of(s), s.actor.organization_scope())
+
+
+@router.get("/organizations/{organization_id}", response_model=OrganizationOut)
+async def get_organization(organization_id: uuid.UUID, s: Signed = Depends(require(Perm.ORGANIZATION_READ))):
+    scope = s.actor.organization_scope()
+    if scope is not None and organization_id not in scope:
+        raise NotFound("organization_not_found", "Organization not found.")
+    return await tenancy.get_organization(s.db, tenant_of(s), organization_id)
 
 
 @router.post("/organizations", response_model=OrganizationOut, status_code=201)

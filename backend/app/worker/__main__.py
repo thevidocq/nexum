@@ -12,7 +12,9 @@ import uuid
 
 from redis.exceptions import RedisError
 
+from app.ai.engine import run_analysis
 from app.core.db import dispose_engine
+from app.core.heartbeat import HEARTBEAT_EVERY, beat
 from app.core.logging import bind_context, clear_context, configure_logging, emit, emit_error
 from app.core.redis import blocking_redis, close_redis, get_redis
 from app.ingestion import queue
@@ -33,8 +35,11 @@ class Worker:
         r = get_redis()
         connector_id = fields.get("connector_id", "")
         clear_context()
-        bind_context(job_id=message_id, connector_id=connector_id)
+        bind_context(job_id=message_id, connector_id=connector_id or None)
         try:
+            if fields.get("kind") == "analysis":
+                await run_analysis(uuid.UUID(fields["run_id"]))
+                return
             cid = uuid.UUID(connector_id)
             if await r.set(queue.lock_key(cid), self.name, nx=True, ex=queue.LOCK_TTL):
                 try:
@@ -46,7 +51,8 @@ class Worker:
         finally:
             try:
                 await r.xack(queue.STREAM, queue.GROUP, message_id)
-                await r.delete(queue.queued_key(connector_id))
+                if connector_id:
+                    await r.delete(queue.queued_key(connector_id))
             except RedisError as exc:
                 # Not acknowledged: the job is redelivered after CLAIM_IDLE_MS; processing is idempotent.
                 emit_error("system.dependency.unavailable", exc, dependency="redis")
@@ -58,10 +64,19 @@ class Worker:
         self.tasks.add(task)
         task.add_done_callback(self.tasks.discard)
 
+    async def heartbeat(self) -> None:
+        while not self.stopping.is_set():
+            await beat(get_redis(), "worker", self.name, concurrency=CONCURRENCY, running=len(self.tasks))
+            try:
+                await asyncio.wait_for(self.stopping.wait(), timeout=HEARTBEAT_EVERY)
+            except TimeoutError:
+                pass
+
     async def run(self) -> None:
         emit("system.startup", instance=self.name, concurrency=CONCURRENCY)
         r = get_redis()
         reader = blocking_redis(READ_BLOCK_MS)
+        pulse = asyncio.create_task(self.heartbeat())
         try:
             while not self.stopping.is_set():
                 await self.slots.acquire()
@@ -92,6 +107,7 @@ class Worker:
                         self.slots.release()
         finally:
             await reader.aclose()
+            pulse.cancel()
         # Finish what is running; unfinished jobs are redelivered to another worker.
         if self.tasks:
             await asyncio.wait(self.tasks, timeout=60)

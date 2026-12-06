@@ -509,3 +509,43 @@ class QuarantineOut(Out):
     ts: datetime
     external_id: str | None
     error: str
+
+
+class ComponentOut(Out):
+    name: str
+    status: str
+    detail: str | None = None
+
+
+class InstanceOut(Out):
+    service: str
+    instance: str
+    version: str
+    seen_at: datetime
+    leader: bool | None = None
+    running: int | None = None
+    concurrency: int | None = None
+
+
+class TenantHealthOut(Out):
+    id: uuid.UUID
+    name: str
+    simulated: bool
+    sources: int
+    healthy: int
+    degraded: int
+    failing: int
+    alarms_24h: int
+
+
+class JobsOut(Out):
+    queued: int | None
+    pending: int | None
+
+
+class PlatformStatusOut(Out):
+    generated_at: datetime
+    components: list[ComponentOut]
+    instances: list[InstanceOut]
+    jobs: JobsOut
+    tenants: list[TenantHealthOut]

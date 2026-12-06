@@ -1,7 +1,7 @@
 """Scheduler: one active instance (Redis lock with TTL), runs periodic jobs.
 
-Jobs: queue due connectors (every 5 s), close runs abandoned by a dead worker (5 min), purge expired
-sessions, one-time links and idempotency keys (hourly), verify every audit chain (daily).
+Jobs: queue due connectors (every 5 s), queue automatic AI analyses (30 s), close runs abandoned by a dead
+worker (5 min), purge expired sessions, one-time links and idempotency keys (hourly), verify every audit chain (daily).
 """
 
 import asyncio
@@ -16,8 +16,10 @@ from datetime import UTC, datetime, timedelta
 from redis.exceptions import RedisError
 from sqlalchemy import delete
 
+from app.ai.runs import queue_automatic
 from app.cli import audit_verify
 from app.core.db import dispose_engine, session_scope
+from app.core.heartbeat import HEARTBEAT_EVERY, beat
 from app.core.logging import bind_context, configure_logging, emit, emit_error
 from app.core.redis import close_redis, get_redis
 from app.ingestion.schedule import close_abandoned_runs, enqueue_due
@@ -53,8 +55,14 @@ async def verify_audit() -> dict:
     return {"ok": code == 0}
 
 
+async def automatic_analyses() -> dict:
+    async with session_scope("platform") as db:
+        return await queue_automatic(db)
+
+
 JOBS = [
     Job("enqueue_connectors", 5, enqueue_due),
+    Job("automatic_analyses", 30, automatic_analyses),
     Job("close_abandoned_runs", 300, close_abandoned_runs),
     Job("purge_expired", 3600, purge_expired),
     Job("audit_verify", 86400, verify_audit),
@@ -89,8 +97,13 @@ class Scheduler:
 
     async def run(self) -> None:
         emit("system.startup", instance=self.instance)
+        last_beat = 0.0
         while not self.stopping.is_set():
-            if await self._hold_lock():
+            leader = await self._hold_lock()
+            if time.monotonic() - last_beat >= HEARTBEAT_EVERY:
+                last_beat = time.monotonic()
+                await beat(get_redis(), "scheduler", self.instance, leader=leader)
+            if leader:
                 now = time.monotonic()
                 for job in JOBS:
                     if now - job.last_run >= job.every_seconds or job.last_run == 0.0:

@@ -7,9 +7,13 @@ import { Account } from "./pages/Account";
 import { AlarmDetail } from "./pages/alarms/Detail";
 import { AlarmQueue } from "./pages/alarms/Queue";
 import { ConnectorEditor } from "./pages/connectors/Editor";
-import { ConnectorList } from "./pages/connectors/List";
 import { Audit } from "./pages/Audit";
-import { Organizations } from "./pages/Organizations";
+import { Organizations } from "./pages/organizations/List";
+import { OrganizationPage } from "./pages/organizations/Page";
+import { ConnectorRedirect } from "./pages/connectors/Redirect";
+import { SystemStatus } from "./pages/status/SystemStatus";
+import { PlatformStatus } from "./pages/status/PlatformStatus";
+import { PlatformAi } from "./pages/ai/PlatformAi";
 import { SuperAdmins, Tenants } from "./pages/Platform";
 import { TenantSettingsPage } from "./pages/Settings";
 import { SignIn } from "./pages/SignIn";
@@ -46,11 +50,16 @@ function Routed() {
           <Route index element={<Home />} />
           <Route path="/platform/tenants" element={<Guard perm="platform.manage"><Tenants /></Guard>} />
           <Route path="/platform/admins" element={<Guard perm="platform.manage"><SuperAdmins /></Guard>} />
+          <Route path="/platform/ai" element={<Guard perm="platform.manage"><PlatformAi /></Guard>} />
+          <Route path="/platform/status" element={<Guard perm="platform.manage"><PlatformStatus /></Guard>} />
           <Route path="/alarms" element={<Guard perm="alarm.read"><AlarmQueue /></Guard>} />
           <Route path="/alarms/:id" element={<Guard perm="alarm.read"><AlarmDetail /></Guard>} />
-          <Route path="/connectors" element={<Guard perm="connector.read"><ConnectorList /></Guard>} />
-          <Route path="/connectors/:id" element={<Guard perm="connector.read"><ConnectorEditor /></Guard>} />
+          <Route path="/status" element={<Guard perm="connector.read"><SystemStatus /></Guard>} />
+          <Route path="/connectors" element={<Navigate to="/status" replace />} />
+          <Route path="/connectors/:id" element={<Guard perm="connector.read"><ConnectorRedirect /></Guard>} />
           <Route path="/organizations" element={<Guard perm="organization.read"><Organizations /></Guard>} />
+          <Route path="/organizations/:id" element={<Guard perm="organization.read"><OrganizationPage /></Guard>} />
+          <Route path="/organizations/:orgId/sources/:id" element={<Guard perm="connector.read"><ConnectorEditor /></Guard>} />
           <Route path="/users" element={<Guard perm="user.read"><Users /></Guard>} />
           <Route path="/settings" element={<Guard perm="settings.manage"><TenantSettingsPage /></Guard>} />
           <Route path="/audit" element={<Guard perm={["audit.read", "platform.audit.read"]}><Audit /></Guard>} />

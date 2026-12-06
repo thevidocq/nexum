@@ -1,4 +1,4 @@
-"""The ingestion job queue: a Redis Stream with a consumer group (at-least-once delivery).
+"""The job queue (connector fetches and AI analyses): a Redis Stream with a consumer group (at-least-once delivery).
 
 A job names a connector. Duplicate jobs are avoided with a per-connector "queued" key; two runs of the same
 connector never overlap thanks to a per-connector lock. A job held by a dead worker is reclaimed after
@@ -38,3 +38,8 @@ async def enqueue(r: Redis, connector_id: uuid.UUID, ttl_seconds: int) -> bool:
         return False
     await r.xadd(STREAM, {"connector_id": str(connector_id), "kind": "fetch"}, maxlen=100_000, approximate=True)
     return True
+
+
+async def enqueue_analysis(r: Redis, run_id: uuid.UUID) -> None:
+    """Queue an AI analysis run. A run is taken once (status guard), so a duplicate job is harmless."""
+    await r.xadd(STREAM, {"run_id": str(run_id), "kind": "analysis"}, maxlen=100_000, approximate=True)

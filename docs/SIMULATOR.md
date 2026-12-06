@@ -40,7 +40,17 @@ installation.**
 - In the interface the only sign is the word **Simulated** next to the source type of a connector, and in
   the tenant list of the Super Admin.
 
-What is emulated today: **Microsoft Sentinel** (token, incidents with paging and `$filter`, entities). Each
+- The simulated tenant also gets **AI analysis** on the simulator: a *Simulated model* (an OpenAI-compatible
+  language model emulation, `/_sim/llm/v1/chat/completions`) and the **Mentis public API** emulation
+  (`/_sim/mentis/api/v1/…`: `me`, `customers`, `chats`, answers with citations), hybrid mode, each
+  organization mapped to its Mentis customer, automatic analysis from severity *high*. The answers are
+  deterministic and plausible, never smart: they exercise the whole analysis path (tool calls, pseudonyms,
+  Mentis questions, the proposal in the Analysis tab, the request log, System status) without any key and
+  without sending anything outside the installation. To try a real model or your Mentis on the simulated
+  tenant, change them in *Settings › AI analysis*.
+
+What is emulated today: **Microsoft Sentinel** (token, incidents with paging and `$filter`, entities), a
+**language model** and the **Mentis public API**. Each
 new connector comes with its emulation (Google SecOps, Splunk ES, CrowdStrike Falcon…); the scenario then
 uses `type: secops`, `type: crowdstrike` and so on.
 
