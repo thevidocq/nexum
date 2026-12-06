@@ -410,8 +410,8 @@ docs/         DESIGN.md, LOGGING.md, RELIABILITY.md, release notes, manuals
 | Version | Scope |
 | --- | --- |
 | 0.1 | Foundations: Compose stack, logging foundation (structured log, request ids, event catalogue, audit log with hash chain, health endpoints, metrics), auth (password + TOTP, sessions), tenants, customers, users, roles/permissions, i18n (en/it), app shell |
-| 0.2 | Alarm core: normalized model, queue with filters and saved views, detail, state machine, journal, take-ownership, optimistic locking, idempotency keys; ingestion pipeline with cursor-in-transaction, quarantine, connector runs/errors; Sentinel connector |
-| 0.3 | Source simulator (Sentinel emulation, scenarios `mssp-demo` and `load`); extracted fields (rules per connector, preview, recompute, indexed values), observables, source events tab (`source_query` capability), themes (dark, light, grey) |
+| 0.2 | Alarm core: normalized model, queue with filters and saved views, detail, state machine, journal, take-ownership, optimistic locking, idempotency keys; ingestion pipeline with cursor-in-transaction, quarantine, connector runs/errors; Sentinel connector; source simulator (Sentinel emulation, scenarios `mssp-demo` and `load`) |
+| 0.3 | Extracted fields (rules per connector, preview, recompute, indexed values), observables, source events tab (`source_query` capability), themes (dark, light, grey) |
 | 0.4 | Real time (WebSocket with sequence and resync, presence); outbox, two-way sync, dead letter; Google SecOps and Splunk ES connectors |
 | 0.5 | Mentis integration: triage (manual and automatic) with queries to the sources through Nexum, sidebar |
 | 0.6 | CrowdStrike Falcon and Microsoft Defender XDR connectors; cross-source linking; reconciliation job |

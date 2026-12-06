@@ -7,7 +7,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ## [Unreleased]
 
 ### Added
-- **Source simulator** (`docs/SIMULATOR.md`): use Nexum without real SIEMs.
+- **Source simulator** (`docs/SIMULATOR.md`, part of 0.2.0): use Nexum without real SIEMs.
   - `simulator/`: emulation of the Entra ID token endpoint and the Sentinel incidents API (paging, `$filter`, entities, error responses); deterministic scenarios in YAML with customers, sources, twelve alarm templates with entities and MITRE data, evolution in the source (active, severity raised, closed), faults (429, 500, 503, 401, malformed records).
   - Scenarios `mssp-demo` (three customers, about 60 incidents a day, faults) and `load` (about 5,000 a day, for load tests).
   - Compose service `simulator` (profile `sim`), setting `NEXUM_SIMULATOR_ENABLED` (off by default).
