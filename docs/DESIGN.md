@@ -291,6 +291,7 @@ Nexum uses Mentis's public API with a Mentis **API key** (Mentis *Tenant Admin �
 | `GET /api/v1/customers` | Choose the Mentis customer of an organization (*Organization › AI analysis › Mentis knowledge base*) |
 | `POST /api/v1/chats` with `Prefer: respond-async`, then `GET /api/v1/chats/{chat}/messages/{message}` until not `pending` | Mentis mode (a triage question with the alarm) and hybrid tool `organization_context`; the answer's Markdown and citations become evidence |
 
+- **Wait for an answer** (`mentis.answer_minutes`, platform or tenant level, 1–15, default 10): how long an analysis polls one Mentis answer before failing with `mentis_timeout`. Mentis answers in seconds to minutes (its reranker runs on CPU; a long question searches more), and itself gives up on an answer still pending after 15 minutes, so a longer wait is refused. While it waits the run stays *running* (the alarm shows *Analysis running…*); each call to Mentis keeps its own 60 s read timeout.
 - An organization without a Mentis customer mapped has no Mentis features (hybrid runs as language model).
 - Mentis calling Nexum back (queries on the sources from Mentis) is not used: the investigation is driven by Nexum.
 

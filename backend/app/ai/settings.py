@@ -20,11 +20,14 @@ from app.services import audit
 from app.services.context import Actor
 
 MODES = ("mentis", "llm", "hybrid")
+# How long an analysis waits for one Mentis answer, in minutes. Mentis itself gives up on an answer
+# still being written after 15 minutes (an interrupted one), so waiting longer is pointless.
+MENTIS_MINUTES = (1, 15)
 
 DEFAULTS: dict[str, dict[str, Any]] = {
     "mode": {"mode": "hybrid"},
     "provider": {"provider_id": None},
-    "mentis": {"url": None},
+    "mentis": {"url": None, "answer_minutes": 10},
     "knowledge_base": {"customer_id": None, "name": None},
     "automatic": {"enabled": False, "min_severity": "high", "max_iterations": 6},
     "data": {"raw_logs": False, "exclude_llm": False},
@@ -79,6 +82,8 @@ def _check(section: str, value: dict[str, Any]) -> dict[str, Any]:
             out["provider_id"] = str(uuid.UUID(str(out["provider_id"])))
         except ValueError as exc:
             raise Invalid("invalid_ai_setting", "Value not valid.", section=section, field="provider_id") from exc
+    if section == "mentis" and not MENTIS_MINUTES[0] <= out["answer_minutes"] <= MENTIS_MINUTES[1]:
+        raise Invalid("invalid_ai_setting", "Value not valid.", section=section, field="answer_minutes")
     if section == "mentis" and out["url"] is not None:
         url = str(out["url"]).strip().rstrip("/")
         if not url.startswith(("https://", "http://")) or len(url) > 300:

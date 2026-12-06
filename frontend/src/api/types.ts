@@ -292,7 +292,7 @@ export type AiSection = "mode" | "provider" | "mentis" | "knowledge_base" | "aut
 export type AiValues = {
   mode: { mode: AiMode };
   provider: { provider_id: string | null };
-  mentis: { url: string | null };
+  mentis: { url: string | null; answer_minutes: number };
   knowledge_base: { customer_id: string | null; name: string | null };
   automatic: { enabled: boolean; min_severity: Severity; max_iterations: number };
   data: { raw_logs: boolean; exclude_llm: boolean };

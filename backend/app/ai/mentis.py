@@ -19,7 +19,7 @@ from app.ai.llm import LlmError
 
 TIMEOUT = httpx.Timeout(connect=10, read=60, write=30, pool=10)
 POLL_EVERY = 2.0
-ANSWER_WITHIN = 240.0
+DEFAULT_WAIT_S = 600.0  # the setting "mentis.answer_minutes" (10) when none is given
 
 
 def _api(url: str) -> str:
@@ -73,8 +73,9 @@ async def customers(url: str, key: str | None, transport: httpx.AsyncBaseTranspo
 
 
 async def ask(url: str, key: str | None, customer_id: str | None, question: str,
-              transport: httpx.AsyncBaseTransport | None = None) -> tuple[dict[str, Any], int]:
-    """Ask one question on one Mentis customer and wait for the answer. Returns (answer, duration in ms)."""
+              transport: httpx.AsyncBaseTransport | None = None, wait_s: float = DEFAULT_WAIT_S) -> tuple[dict[str, Any], int]:
+    """Ask one question on one Mentis customer and wait for the answer, at most `wait_s` seconds (the
+    setting *Wait for an answer*). Returns (answer, duration in ms)."""
     if not customer_id:
         raise LlmError("mentis_no_knowledge_base", "The organization has no Mentis customer mapped.")
     start = time.perf_counter()
@@ -87,7 +88,7 @@ async def ask(url: str, key: str | None, customer_id: str | None, question: str,
     except (KeyError, TypeError) as exc:
         raise LlmError("mentis_bad_response", "Unexpected response from Mentis.") from exc
     while answer.get("status") == "pending":
-        if time.perf_counter() - start > ANSWER_WITHIN:
+        if time.perf_counter() - start > wait_s:
             raise LlmError("mentis_timeout", "Mentis did not answer in time.")
         await asyncio.sleep(POLL_EVERY)
         answer = await _call("GET", f"{base}/chats/{chat_id}/messages/{answer['id']}", key, transport)
