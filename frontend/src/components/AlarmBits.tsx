@@ -14,13 +14,14 @@ export function SeverityLabel({ severity }: { severity: Severity }) {
   );
 }
 
+// Colour only for the state that needs attention; severity carries the rest.
 const STATE_CLASS: Record<AlarmState, string> = {
-  new: "warn",
-  acknowledged: "info",
-  in_progress: "info",
+  new: "",
+  acknowledged: "",
+  in_progress: "",
   waiting_customer: "",
   escalated: "danger",
-  closed: "ok",
+  closed: "",
 };
 
 export function StateTag({ state }: { state: AlarmState }) {

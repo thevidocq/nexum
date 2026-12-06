@@ -8,6 +8,7 @@ import { useAuth } from "../../auth/AuthContext";
 import { SeverityLabel, StateTag } from "../../components/AlarmBits";
 import { ErrorAlert, useToast } from "../../components/Feedback";
 import { Icon } from "../../components/Icon";
+import { Menu, type MenuItem } from "../../components/Menu";
 import { formatDateTime } from "../../i18n";
 import { PageHead } from "../../layouts/Shell";
 import { AnalysisTab } from "./AnalysisTab";
@@ -21,24 +22,6 @@ const NEXT: Partial<Record<AlarmState, AlarmState[]>> = {
   waiting_customer: ["in_progress", "escalated"],
   escalated: ["in_progress", "waiting_customer"],
 };
-
-function Stepper({ alarm }: { alarm: Alarm }) {
-  const { t } = useTranslation();
-  const order: AlarmState[][] = [["new"], ["acknowledged"], ["in_progress", "waiting_customer", "escalated"], ["closed"]];
-  const reached = order.findIndex((g) => g.includes(alarm.state));
-  const labels = ["state.new", "state.acknowledged", "alarm.phase_handling", "state.closed"];
-  const subs = [formatDateTime(alarm.created_at), alarm.acknowledged_at ? formatDateTime(alarm.acknowledged_at) : "",
-    reached === 2 ? t(`state.${alarm.state}`) : "", alarm.closed_at ? formatDateTime(alarm.closed_at) : ""];
-  return (
-    <ol className="stepper" aria-label={t("alarm.progress")}>
-      {labels.map((l, i) => (
-        <li key={l} className={i <= reached ? "done" : ""} aria-current={i === reached ? "step" : undefined}>
-          {t(l)}<div className="sub">{subs[i] || " "}</div>
-        </li>
-      ))}
-    </ol>
-  );
-}
 
 export function AlarmDetail() {
   const { id = "" } = useParams();
@@ -75,44 +58,48 @@ export function AlarmDetail() {
   const canAct = can("alarm.handle") && (mine || lead);
   const next = NEXT[a.state] ?? [];
 
+  // One primary action; the others in a menu.
+  const canTake = open && !a.owner && can("alarm.handle");
+  const canClose = open && can("alarm.close") && (!a.owner || mine || lead);
+  const more: MenuItem[] = [
+    ...(open && canAct ? next.map((s) => ({ label: t(`alarm.to_${s}`), onSelect: () => setDialog(s) })) : []),
+    ...(open && lead ? [{ label: t("alarm.assign"), onSelect: () => setDialog("assign") }] : []),
+    ...(open && a.owner && canAct ? [{ label: t("alarm.release"), disabled: act.isPending,
+      onSelect: () => act.mutate({ path: "release", body: { version: a.version } }) }] : []),
+    ...(canTake && canClose ? [{ label: t("alarm.close"), onSelect: () => setDialog("close") }] : []),
+  ];
+
   return (
     <>
-      <PageHead crumb={t("nav.operations")} title={a.title}>
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-          {open && !a.owner && can("alarm.handle") && (
+      <PageHead crumb={<Link to="/alarms">{t("alarms.title")}</Link>} title={a.title} titleClass={`sev-mark ${a.severity}`}>
+        <div style={{ display: "flex", gap: 8 }}>
+          {canTake && (
             <button className="btn primary" type="button" disabled={act.isPending} onClick={() => act.mutate({ path: "take" })}>{t("alarm.take")}</button>
           )}
-          {open && canAct && next.map((s) => (
-            <button key={s} className="btn" type="button" onClick={() => setDialog(s)}>{t(`alarm.to_${s}`)}</button>
-          ))}
-          {open && lead && <button className="btn" type="button" onClick={() => setDialog("assign")}>{t("alarm.assign")}</button>}
-          {open && a.owner && canAct && (
-            <button className="btn" type="button" disabled={act.isPending} onClick={() => act.mutate({ path: "release", body: { version: a.version } })}>{t("alarm.release")}</button>
-          )}
-          {open && can("alarm.close") && (!a.owner || mine || lead) && (
-            <button className="btn" type="button" onClick={() => setDialog("close")}>{t("alarm.close")}</button>
-          )}
+          {!canTake && canClose && <button className="btn primary" type="button" onClick={() => setDialog("close")}>{t("alarm.close")}</button>}
           {!open && can("alarm.reopen") && <button className="btn" type="button" onClick={() => setDialog("reopen")}>{t("alarm.reopen")}</button>}
+          <Menu label={t("alarm.more")} items={more} />
         </div>
       </PageHead>
 
-      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, marginTop: -6 }}>
-        <Link to="/alarms" className="muted" style={{ fontSize: 12 }}>{t("alarms.title")}</Link>
-        <span className="muted">/</span>
-        <SeverityLabel severity={a.severity} />
-        <StateTag state={a.state} />
-        {a.outcome && <span className="tag">{t(`outcome.${a.outcome}`)}</span>}
-        <span className="tag">{a.customer.name}</span>
-        <span className="tag">{a.connector.name}{a.external_ref ? ` · ${a.external_ref}` : ""}</span>
-        {a.mitre_tactics.map((x) => <span key={x} className="tag mono">{x}</span>)}
-        {a.external_url && (
-          <a href={a.external_url} target="_blank" rel="noopener noreferrer" style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 12 }}>
-            {t("alarm.open_in_source")} <Icon name="external" size={14} />
-          </a>
-        )}
+      <div style={{ display: "flex", flexDirection: "column", gap: 4, paddingLeft: 15, marginTop: -4 }}>
+        <div className="meta-line">
+          <SeverityLabel severity={a.severity} />
+          <StateTag state={a.state} />
+          {a.outcome && <span>{t(`outcome.${a.outcome}`)}</span>}
+          <span className={a.owner ? "" : "unassigned"}>{a.owner?.name ?? t("alarm.unassigned")}</span>
+        </div>
+        <div className="meta-line">
+          <span>{a.customer.name}</span>
+          <span>{a.connector.name}{a.external_ref ? ` ${a.external_ref}` : ""}</span>
+          {a.mitre_tactics.length > 0 && <span className="mono">{a.mitre_tactics.join(", ")}</span>}
+          {a.external_url && (
+            <a href={a.external_url} target="_blank" rel="noopener noreferrer" style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+              {t("alarm.open_in_source")} <Icon name="external" size={13} />
+            </a>
+          )}
+        </div>
       </div>
-
-      <Stepper alarm={a} />
 
       <div className="split">
         <section className="panel primary">

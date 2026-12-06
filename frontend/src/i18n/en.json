@@ -368,8 +368,6 @@
     "to_in_progress": "Start analysis",
     "to_waiting_customer": "Set waiting for customer",
     "to_escalated": "Escalate",
-    "phase_handling": "Handling",
-    "progress": "Progress",
     "open_in_source": "Open in the source",
     "tab_journal": "Journal",
     "tab_analysis": "Analysis",
@@ -388,7 +386,8 @@
     "no_entities": "The source reported no entities.",
     "entity_type": "Type",
     "entity_value": "Value",
-    "entity_details": "Details"
+    "entity_details": "Details",
+    "more": "More"
   },
   "journal": {
     "type": "Entry type",

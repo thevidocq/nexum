@@ -57,24 +57,18 @@ export function Users() {
                 <th>{t("users.mfa")}</th>
                 <th>{t("common.status")}</th>
                 <th>{t("users.last_login")}</th>
-                {manage && <th />}
               </tr>
             </thead>
             <tbody>
               {users.data?.map((u) => (
-                <tr key={u.id}>
-                  <td style={{ fontWeight: 500 }}>{u.display_name}{u.id === me?.id && <span className="muted"> · {t("users.you")}</span>}</td>
+                <tr key={u.id} className={manage ? "clickable" : ""} onClick={manage ? () => setEditing(u) : undefined}>
+                  <td style={{ fontWeight: 500 }}>{manage ? <button type="button" className="cell-link" onClick={(e) => { e.stopPropagation(); setEditing(u); }}>{u.display_name}</button> : u.display_name}{u.id === me?.id && <span className="muted"> · {t("users.you")}</span>}</td>
                   <td className="mono muted">{u.email}</td>
                   <td>{t(`roles.${u.role}`)}</td>
                   <td className="muted" style={{ maxWidth: 260, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{scopeText(u)}</td>
                   <td>{u.mfa_required ? (u.mfa_enabled ? <span className="tag ok">{t("users.mfa_on")}</span> : <span className="tag warn">{t("users.mfa_pending")}</span>) : <span className="tag">{t("users.mfa_exempt")}</span>}</td>
                   <td><StatusTag user={u} /></td>
                   <td className="mono muted">{formatDateTime(u.last_login_at)}</td>
-                  {manage && (
-                    <td className="actions">
-                      <button className="btn small" type="button" onClick={() => setEditing(u)}>{t("common.edit")}</button>
-                    </td>
-                  )}
                 </tr>
               ))}
             </tbody>

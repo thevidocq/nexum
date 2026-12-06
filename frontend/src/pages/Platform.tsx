@@ -36,20 +36,18 @@ export function Tenants() {
                 <th style={{ textAlign: "right" }}>{t("tenants.customers")}</th>
                 <th>{t("common.status")}</th>
                 <th>{t("tenants.created")}</th>
-                <th />
               </tr>
             </thead>
             <tbody>
               {q.data?.map((x) => (
-                <tr key={x.id}>
-                  <td style={{ fontWeight: 500 }}>{x.name}</td>
+                <tr key={x.id} className="clickable" onClick={() => setOpen(x)}>
+                  <td style={{ fontWeight: 500 }}><button type="button" className="cell-link" onClick={(e) => { e.stopPropagation(); setOpen(x); }}>{x.name}</button></td>
                   <td className="mono muted">{x.slug}</td>
                   <td>{x.default_language.toUpperCase()}</td>
                   <td className="mono" style={{ textAlign: "right" }}>{x.users}</td>
                   <td className="mono" style={{ textAlign: "right" }}>{x.customers}</td>
                   <td><span className={`tag ${x.status === "active" ? "ok" : "danger"}`}>{t(`tenants.status_${x.status}`)}</span></td>
                   <td className="mono muted">{formatDateTime(x.created_at)}</td>
-                  <td className="actions"><button className="btn small" type="button" onClick={() => setOpen(x)}>{t("common.manage")}</button></td>
                 </tr>
               ))}
             </tbody>

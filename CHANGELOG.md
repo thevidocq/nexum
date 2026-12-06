@@ -16,6 +16,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   - Tests: Sentinel contract (fake Azure endpoint), ingestion guarantees, alarm handling including the take-ownership race and append-only journal.
 
 ### Changed
+- **Interface without badges or row buttons:** states, journal types and tags are plain text, colour only for severity and escalation; the alarm detail has a severity mark beside the title, two lines of metadata and no progress bar; one primary action (take ownership, or close with outcome), the others in a *More* menu; journal entries as rows with author, type and visibility in one line; list rows open their item (alarm queue, users, customers, tenants), with no take/edit/manage buttons; queue without the refresh button (it refreshes every 30 s), severity filter as one segmented control.
+- DESIGN: extracted fields, observables and source events (0.3); Mentis as the mind and Nexum as the hands (triage with queries to the sources through Nexum, parameters sent per request, maximums set by the Mentis API key); themes (dark, light, grey); interface rules; roadmap reordered (0.3 fields and themes, 0.4 real time and sync, 0.5 Mentis).
 - Customers with connectors or alarms cannot be deleted (`customer_in_use`); deactivate them instead.
 - Backend image built from the repository root (it now contains `connectors/`).
 - Journal entries and analyses show the author's display name.

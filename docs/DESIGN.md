@@ -177,31 +177,67 @@ scheduler ──(due connectors)──▶ Redis Stream "ingest.jobs"
 - Ingestion never runs inside the API process: analyst pages are not slowed by a SIEM.
 - The cursor is committed with the alarms of each page; outbound sync uses a transactional outbox; failed sync ends in a visible dead-letter list. Full rules in [`RELIABILITY.md`](RELIABILITY.md).
 
+## Extracted fields, observables and source events (0.3)
+
+### Extracted fields
+
+- Each connector has **extraction rules**: field key (`src_user`), label, path in the raw record (dot syntax, `[*]` for every list element, e.g. `alerts[*].customDetails.Location`), optional regex (first capture group), type (user, ip, host, domain, url, hash, process, text, number), role (source, destination, actor, target), *indexed* (searchable and filterable in the queue), *queue column*.
+- The plugin ships **default rules** for its source (Sentinel: entities, alert custom details and extended properties); the Tenant Admin adds custom ones. Rules are data, versioned and audited; a connector without rules still gets its defaults.
+- Applied at ingestion, in `normalize`, after the plugin's own mapping. A rule that fails on a record leaves that field empty and is counted on the run; it never quarantines the alarm.
+- **Preview before saving:** the rule runs on the last 20 raw records of the connector and shows what it extracts and how many alarms will be recomputed.
+- **Recompute:** changing rules queues a job that recomputes the fields of the connector's alarms from the stored raw record (`alarms.raw`).
+- Values are stored in `alarm_fields` (tenant, alarm, key, value, normalised value, type, role), indexed on `(tenant_id, key, value_norm)`: the queue filters on any indexed field (`src_ip = 10.20.4.17`), and correlation queries ("other alarms with this value") use the same index.
+
+### Observables
+
+- The alarm detail shows the **observables** first: entities from the source and extracted fields, merged and grouped by role (user, source IP, destination, host, process, hash, URL).
+- Each value links to the other alarms with the same value in the last 7 days, across the customers the reader may see.
+
+### Source events
+
+- Tab **Events**: the alerts that make up the incident and, for each, the raw log rows behind it, with each row expandable to all its fields and a link that opens the same query in the source.
+- Read **on demand** when the tab opens, cached for the alarm, with a row limit and a time window; Nexum does not bulk-import logs.
+- A plugin capability (`Capabilities.source_query`): the plugin declares its query dialect (KQL, UDM search, SPL, Falcon event search) and a description of what can be queried (tables and fields). Connectors without it do not show the tab.
+- The same executor serves Mentis (below): read-only, scoped to the alarm's customer, with time window, row limit and timeout enforced by Nexum.
+- Sentinel: alerts from the incident API, rows from Log Analytics through the alerts' queries. Whether *Microsoft Sentinel Reader* is enough to read the rows or *Log Analytics Reader* is also needed is to be verified, then documented in INSTALL.
+
 ## Mentis integration
 
-Nexum uses Mentis as its AI assistant. Two entry points, one integration.
+**Mentis is the mind, Nexum the hands.** Mentis reasons on the alarm and decides what to look at; Nexum is the only component connected to the SIEMs and EDRs it ingests from, and runs the queries Mentis asks for.
 
-### 1. Mentis sidebar (chat)
+### 1. Triage
 
-- A right-hand panel available on every page. On an alarm or incident page, Nexum sends its context: alarm fields, entities, original event, journal, analysis, customer.
-- The analyst asks free questions; Mentis answers with its integrations and the customer's documentation, with a link to every record it cites.
-- **Add to journal** copies an answer into the journal as a `mentis` entry (with the question and the links). Nothing is written automatically.
-
-### 2. Triage
-
-- Action *Triage with Mentis* on the alarm. The result fills a proposal in the Analysis tab: hypothesis, evidence (with links), proposed outcome, confidence.
+- Started by the analyst (*Triage with Mentis*, in the alarm's actions) or **automatically on ingestion** (tenant setting, off by default, from a minimum severity).
+- Nexum sends the alarm context: fields, observables, extracted fields, source events already read, similar alarms, customer. Mentis adds its own integrations (EDR, identity, ticketing) and the customer's documentation.
+- Nexum also sends what can be queried for that alarm: the connector's dialect, the schema description and the limits.
+- Mentis plans and runs the investigation, in the mode chosen for the request:
+  - **Standard:** the queries are decided from the context in one model call, run, then the result is written.
+  - **Function calling:** the model reads each result and asks for further queries (sign-ins of the user → other sign-ins from that IP → EDR on the host), within the step and query limits. A model without function calling falls back to Standard (Mentis behaviour), and the result says so.
+- Each query goes to Nexum, which checks it (read-only, the alarm's customer, time window, row limit, timeout), runs it with the connector and returns rows or the source's error (so the model can correct a syntax error).
+- The result fills a proposal in the Analysis tab: hypothesis, evidence with a link to each query in the source, proposed outcome, confidence. Every query is a `mentis` journal entry (query text, row count, link) and an audit record.
 - **Suggestion only:** state and outcome never change without the analyst's confirmation.
-- **Automatic triage on ingestion** is a tenant setting, per customer and minimum severity, **off by default** (one LLM call per alarm).
+
+### 2. Mentis sidebar (chat)
+
+- A right-hand panel available on every page. On an alarm page Nexum sends the same context; Mentis may query the sources through Nexum the same way.
+- **Add to journal** copies an answer into the journal as a `mentis` entry (with the question and the links). Nothing else is written automatically.
+
+### Configuration in Nexum (Tenant Admin, page Integrations → Mentis)
+
+- Mentis URL, API key (encrypted, write-only), *Test connection*; mapping *Nexum customer → Mentis customer* (a customer without a mapping has no Mentis features).
+- **Mode** (Standard or Function calling), **investigation limits** (steps, queries to the sources), **automatic triage** (off, or from a minimum severity), **query approval** (the analyst approves each query, or Mentis runs them within the limits).
+- These parameters travel in every request; **Mentis decides**. The API key carries the maximums set in Mentis: a request can stay below them, never above. The investigation logic and the modes live in Mentis only.
 
 ### Contract (to be implemented on the Mentis side)
 
 | Endpoint | Purpose |
 | --- | --- |
-| `POST /api/v1/assist/chat` | Question + alarm context → answer, cited links, conversation id (streamed) |
-| `POST /api/v1/assist/triage` | Alarm context → hypothesis, evidence[], proposed outcome, confidence, links |
+| `POST /api/v1/assist/triage` | Alarm context + parameters → hypothesis, evidence[], proposed outcome, confidence, links, queries run |
+| `POST /api/v1/assist/chat` | Question + alarm context + parameters → answer, cited links, conversation id (streamed) |
+| Nexum integration in Mentis | Operations `source_query` (alarm id, query, time window), `alarm_events`, `alarms_by_observable`, called on Nexum's API with a Nexum service account |
 
-- Auth: Mentis service token bound to one Mentis tenant scope.
-- Configuration in Nexum (Tenant Admin): Mentis URL, service token (write-only), mapping *Nexum customer → Mentis customer*. A customer without a mapping has no Mentis features.
+- Nexum side: service account for Mentis with permission `source.query` only, rate limited, audited.
+- Mentis side: a "Nexum" integration type (read operations, argument patterns), step and query limits for triage higher than the chat's (3 steps, 8 lookups today), the two endpoints.
 - Timeouts and failures are shown to the analyst; they never block alarm handling.
 
 ## User interface
@@ -222,7 +258,9 @@ Mockup: Claude Design canvas *Nexum — Mockup* (dashboard, queue, detail, conne
 
 - Professional, dense, data-first console. No decorative elements, no emoji, no playful copy.
 - One inline-SVG icon family (24 px grid, 1.75 stroke, `currentColor`).
-- Dark theme first (`#0D1117` base); light theme planned. Severity colours are reserved for severity: critical `#E5484D`, high `#F76B15`, medium `#E2B93B`, low `#5B6776`. Accent `#4C8DFF` (on light `#2F6FE0`) for actions and selection only.
+- **Themes:** dark (`#0D1117` base), light and grey, as in Mentis (values taken from the Mentis palette). Every colour is a CSS variable; the theme is a user preference stored on the server, with a tenant default, applied before the first paint. Severity colours are reserved for severity: critical `#E5484D`, high `#F76B15`, medium `#E2B93B`, low `#5B6776`. Accent `#4C8DFF` (on light `#2F6FE0`) for actions and selection only.
+- **No badges or chips:** states, types and tags are plain text in a line separated by middle dots; colour only for severity and for the states that need attention (escalated, failing).
+- **No buttons in list rows:** a row opens its item; actions live in the item. One primary action per page; the others in a *More* menu.
 - Type: Inter for UI, IBM Plex Mono for IDs, timestamps and numbers (tabular figures).
 - Tables: server-side sort, filter and pagination; saved views (Unassigned, Mine, SLA at risk, Waiting customer, Closed today); bulk actions (assign, change state, merge into incident, close).
 
@@ -329,7 +367,7 @@ Full specification: [`RELIABILITY.md`](RELIABILITY.md).
 
 ## Data model (main tables)
 
-`tenants`, `customers`, `users`, `user_customers`, `roles` (seeded), `sessions`, `invitations`, `service_accounts`, `idempotency_keys`, `connectors`, `connector_state` (cursor, health, circuit), `connector_runs`, `connector_errors`, `ingest_quarantine`, `alarms`, `alarm_entities`, `alarm_origin_refs`, `alarm_links`, `incidents`, `incident_alarms`, `journal_entries`, `analyses` (versioned), `outbox`, `sync_dead_letter`, `sla_policies`, `tenant_settings`, `mentis_mappings`, `audit_log`, `platform_events`.
+`tenants`, `customers`, `users`, `user_customers`, `roles` (seeded), `sessions`, `invitations`, `service_accounts`, `idempotency_keys`, `connectors`, `connector_state` (cursor, health, circuit), `connector_runs`, `connector_errors`, `ingest_quarantine`, `alarms`, `alarm_entities`, `extraction_rules`, `alarm_fields`, `source_query_cache`, `alarm_origin_refs`, `alarm_links`, `incidents`, `incident_alarms`, `journal_entries`, `analyses` (versioned), `outbox`, `sync_dead_letter`, `sla_policies`, `tenant_settings`, `mentis_mappings`, `audit_log`, `platform_events`.
 
 Every tenant-owned table has `tenant_id NOT NULL` and is covered by row-level security.
 
@@ -354,18 +392,19 @@ docs/         DESIGN.md, LOGGING.md, RELIABILITY.md, release notes, manuals
 | --- | --- |
 | 0.1 | Foundations: Compose stack, logging foundation (structured log, request ids, event catalogue, audit log with hash chain, health endpoints, metrics), auth (password + TOTP, sessions), tenants, customers, users, roles/permissions, i18n (en/it), app shell |
 | 0.2 | Alarm core: normalized model, queue with filters and saved views, detail, state machine, journal, take-ownership, optimistic locking, idempotency keys; ingestion pipeline with cursor-in-transaction, quarantine, connector runs/errors; Sentinel connector |
-| 0.3 | Real time (WebSocket with sequence and resync, presence); outbox, two-way sync, dead letter; circuit breaker and connector health; Google SecOps and Splunk ES connectors |
-| 0.4 | CrowdStrike Falcon and Microsoft Defender XDR connectors; cross-source linking; reconciliation job |
-| 0.5 | SLA policies, dashboard, incidents, bulk actions |
-| 0.6 | Mentis integration: sidebar and triage |
-| 0.7 | Service status, platform events and notifications, Viewer role and customer reports; Trend Vision One, SentinelOne, QRadar, Elastic, Cortex XDR, generic webhook |
+| 0.3 | Extracted fields (rules per connector, preview, recompute, indexed values), observables, source events tab (`source_query` capability), themes (dark, light, grey) |
+| 0.4 | Real time (WebSocket with sequence and resync, presence); outbox, two-way sync, dead letter; Google SecOps and Splunk ES connectors |
+| 0.5 | Mentis integration: triage (manual and automatic) with queries to the sources through Nexum, sidebar |
+| 0.6 | CrowdStrike Falcon and Microsoft Defender XDR connectors; cross-source linking; reconciliation job |
+| 0.7 | SLA policies, dashboard, incidents, bulk actions |
+| 0.8 | Service status, platform events and notifications, Viewer role and customer reports; Trend Vision One, SentinelOne, QRadar, Elastic, Cortex XDR, generic webhook |
 | 1.0 | Hardening, load and fault-injection tests at target, backup/restore verified, manuals complete |
 
 ## Open points
 
 - Production host for Nexum (sizing above; not on the current shared VPS).
 - EDR response actions (contain host, disable user) from Nexum: out of scope for now; if added, behind a dedicated permission, a tenant setting off by default, and a confirmation with audit.
-- Mentis API endpoints (`/assist/chat`, `/assist/triage`) to be designed and built in the Mentis repository.
+- Mentis side of the integration (endpoints `/assist/triage` and `/assist/chat`, "Nexum" integration type, triage limits): specification to be written for the Mentis repository before 0.5.
 - Notification channels (email, Microsoft Teams, webhook) and which events notify whom.
 - Data retention per tenant (closed alarms, journal, raw events cache).
 - Customer reports: format (PDF export of the alarm summary and customer-visible journal) and schedule.
