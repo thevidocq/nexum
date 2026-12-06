@@ -63,11 +63,12 @@ async def list_(s: Signed = Depends(READ)) -> list[ConnectorOut]:
     since = datetime.now(UTC) - timedelta(hours=24)
     counts = dict((await s.db.execute(select(Alarm.connector_id, func.count()).where(
         Alarm.tenant_id == tid, Alarm.created_at >= since).group_by(Alarm.connector_id))).all())
-    return [_out(c, st, cn, counts.get(c.id, 0)) for c, st, cn in await connectors.list_connectors(s.db, tid)]
+    rows = await connectors.list_connectors(s.db, tid, s.actor.customer_scope())
+    return [_out(c, st, cn, counts.get(c.id, 0)) for c, st, cn in rows]
 
 
 async def _one(s: Signed, connector_id: uuid.UUID) -> ConnectorOut:
-    c = await connectors.get_connector(s.db, tenant_of(s), connector_id)
+    c = await connectors.get_connector(s.db, tenant_of(s), connector_id, s.actor.customer_scope())
     st = await s.db.get(ConnectorState, c.id)
     name = await s.db.scalar(select(Customer.name).where(Customer.id == c.customer_id))
     return _out(c, st, name or "")
@@ -118,7 +119,7 @@ async def test(connector_id: uuid.UUID, s: Signed = Depends(MANAGE)):
 @router.get("/connectors/{connector_id}/runs", response_model=list[RunOut])
 async def runs(connector_id: uuid.UUID, status: str | None = Query(None, max_length=16),
                limit: int = Query(50, ge=1, le=200), s: Signed = Depends(READ)) -> list:
-    c = await connectors.get_connector(s.db, tenant_of(s), connector_id)
+    c = await connectors.get_connector(s.db, tenant_of(s), connector_id, s.actor.customer_scope())
     q = select(ConnectorRun).where(ConnectorRun.connector_id == c.id)
     if status:
         q = q.where(ConnectorRun.status == status)
@@ -128,7 +129,7 @@ async def runs(connector_id: uuid.UUID, status: str | None = Query(None, max_len
 @router.get("/connectors/{connector_id}/errors", response_model=list[RunErrorOut])
 async def errors(connector_id: uuid.UUID, run_id: uuid.UUID | None = None, limit: int = Query(100, ge=1, le=500),
                  s: Signed = Depends(READ)) -> list:
-    c = await connectors.get_connector(s.db, tenant_of(s), connector_id)
+    c = await connectors.get_connector(s.db, tenant_of(s), connector_id, s.actor.customer_scope())
     q = select(ConnectorError).where(ConnectorError.connector_id == c.id)
     if run_id:
         q = q.where(ConnectorError.run_id == run_id)
@@ -138,6 +139,6 @@ async def errors(connector_id: uuid.UUID, run_id: uuid.UUID | None = None, limit
 @router.get("/connectors/{connector_id}/quarantine", response_model=list[QuarantineOut])
 async def quarantined(connector_id: uuid.UUID, limit: int = Query(100, ge=1, le=500),
                       s: Signed = Depends(READ)) -> list:
-    c = await connectors.get_connector(s.db, tenant_of(s), connector_id)
+    c = await connectors.get_connector(s.db, tenant_of(s), connector_id, s.actor.customer_scope())
     return list((await s.db.scalars(select(IngestQuarantine).where(IngestQuarantine.connector_id == c.id)
                                     .order_by(IngestQuarantine.id.desc()).limit(limit))).all())

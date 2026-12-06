@@ -6,6 +6,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Fixed
+- **Sign out left the app on screen:** the session was closed on the server but the page stayed until reloaded, with the queue polling and answering 401. The cache was cleared before "no user" was set, detaching the session query; now "no user" comes first, then the rest of the cache is dropped (also when the session expires).
+- **Connectors ignored the customer scope:** an analyst limited to some customers could list and open the connectors of the others, with their health, runs, errors and quarantine. Connector reads now apply the same scope as alarms; outside it a connector looks absent (404).
+- **Taking an alarm you already own** (double click, second tab) answered "another analyst took it first" naming yourself; it is now a no-op.
+- Alarm audit tab: changes in words ("state: In progress → Waiting for customer") instead of raw JSON (the audit page keeps the full record).
+- Normal states (active user, active customer, successful run, two-factor on, successful audit outcome) are no longer green: colour is kept for what needs attention.
+
 ### Added
 - **Themes** dark, grey and light (surfaces and text from the Mentis palettes, Nexum accent and severity colours). Every colour of the interface is now a CSS token; the theme is the user's choice (Account → Theme, saved on the server) or else the tenant default, applied before the first paint (`public/theme-init.js`).
 - **Settings** page for Tenant Admins (permission `settings.manage`): default language and default theme of the organisation (`GET/PATCH /api/v1/settings`, optimistic locking).

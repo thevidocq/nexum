@@ -40,7 +40,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [me?.theme]);
 
   useEffect(() => {
-    const onLost = () => qc.setQueryData(["me"], null);
+    const onLost = () => {
+      qc.setQueryData(["me"], null);
+      qc.removeQueries({ predicate: (q) => q.queryKey[0] !== "me" });
+    };
     window.addEventListener("nexum:unauthenticated", onLost);
     return () => window.removeEventListener("nexum:unauthenticated", onLost);
   }, [qc]);
@@ -53,8 +56,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       await api.post("/api/v1/auth/logout");
     } finally {
-      qc.clear();
+      // First "no user": the sign-in page replaces the app and every other query unmounts with it.
+      // Then drop the rest of the cache. Clearing first would detach the "me" observer from the cache,
+      // leaving the app on screen with a signed-out session (and polling queries answering 401).
+      await qc.cancelQueries();
       qc.setQueryData(["me"], null);
+      qc.removeQueries({ predicate: (q) => q.queryKey[0] !== "me" });
     }
   }, [qc]);
 

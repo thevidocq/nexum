@@ -85,19 +85,24 @@ def _snapshot(c: Connector) -> dict[str, Any]:
             "simulated": c.simulated}
 
 
-async def list_connectors(db: AsyncSession, tenant_id: uuid.UUID) -> list[tuple[Connector, ConnectorState | None, str]]:
-    rows = (await db.execute(
-        select(Connector, ConnectorState, Customer.name)
-        .outerjoin(ConnectorState, ConnectorState.connector_id == Connector.id)
-        .join(Customer, Customer.id == Connector.customer_id)
-        .where(Connector.tenant_id == tenant_id).order_by(func.lower(Connector.name))
-    )).all()
+async def list_connectors(db: AsyncSession, tenant_id: uuid.UUID, scope: frozenset[uuid.UUID] | None = None
+                          ) -> list[tuple[Connector, ConnectorState | None, str]]:
+    """Connectors of the tenant; with a customer scope, only those of the customers in it."""
+    q = (select(Connector, ConnectorState, Customer.name)
+         .outerjoin(ConnectorState, ConnectorState.connector_id == Connector.id)
+         .join(Customer, Customer.id == Connector.customer_id)
+         .where(Connector.tenant_id == tenant_id))
+    if scope is not None:
+        q = q.where(Connector.customer_id.in_(scope))
+    rows = (await db.execute(q.order_by(func.lower(Connector.name)))).all()
     return [(c, st, cn) for c, st, cn in rows]
 
 
-async def get_connector(db: AsyncSession, tenant_id: uuid.UUID, connector_id: uuid.UUID) -> Connector:
+async def get_connector(db: AsyncSession, tenant_id: uuid.UUID, connector_id: uuid.UUID,
+                        scope: frozenset[uuid.UUID] | None = None) -> Connector:
+    """One connector; outside the caller's customer scope it looks absent."""
     c = await db.scalar(select(Connector).where(Connector.id == connector_id, Connector.tenant_id == tenant_id))
-    if c is None:
+    if c is None or (scope is not None and c.customer_id not in scope):
         raise NotFound("connector_not_found", "Connector not found.")
     return c
 

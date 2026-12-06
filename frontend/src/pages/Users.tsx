@@ -16,7 +16,8 @@ const TENANT_WIDE: TenantRole[] = ["tenant_admin", "soc_lead"];
 export function StatusTag({ user }: { user: User }) {
   const { t } = useTranslation();
   if (user.locked) return <span className="tag danger">{t("users.locked")}</span>;
-  const cls = user.status === "active" ? "ok" : user.status === "invited" ? "info" : "";
+  // Colour only for what needs attention: a disabled account. Active and invited are normal states.
+  const cls = user.status === "disabled" ? "danger" : "";
   return <span className={`tag ${cls}`}>{t(`users.status_${user.status}`)}</span>;
 }
 
@@ -66,7 +67,7 @@ export function Users() {
                   <td className="mono muted">{u.email}</td>
                   <td>{t(`roles.${u.role}`)}</td>
                   <td className="muted" style={{ maxWidth: 260, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{scopeText(u)}</td>
-                  <td>{u.mfa_required ? (u.mfa_enabled ? <span className="tag ok">{t("users.mfa_on")}</span> : <span className="tag warn">{t("users.mfa_pending")}</span>) : <span className="tag">{t("users.mfa_exempt")}</span>}</td>
+                  <td>{u.mfa_required ? (u.mfa_enabled ? <span className="tag">{t("users.mfa_on")}</span> : <span className="tag warn">{t("users.mfa_pending")}</span>) : <span className="tag">{t("users.mfa_exempt")}</span>}</td>
                   <td><StatusTag user={u} /></td>
                   <td className="mono muted">{formatDateTime(u.last_login_at)}</td>
                 </tr>

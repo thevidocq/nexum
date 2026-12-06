@@ -36,7 +36,8 @@ export function Audit() {
     getNextPageParam: (last) => last.next_before_id ?? undefined,
   });
   const rows = q.data?.pages.flatMap((p) => p.items) ?? [];
-  const outcomeClass = { succeeded: "ok", denied: "danger", failed: "warn" } as const;
+  // Colour only where someone must look: denied and failed. Success is the normal case.
+  const outcomeClass = { succeeded: "", denied: "danger", failed: "warn" } as const;
 
   return (
     <>

@@ -21,7 +21,9 @@
     "link_expires": "Works once, until {{date}}. Send it to the person over a trusted channel.",
     "refresh": "Refresh",
     "confirm": "Confirm",
-    "simulated": "Simulated"
+    "simulated": "Simulated",
+    "yes": "Yes",
+    "no": "No"
   },
   "nav": {
     "main": "Main navigation",

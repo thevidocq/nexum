@@ -78,6 +78,8 @@ async def take(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID) -> Alarm:
         await db.refresh(alarm)
         if alarm.state == "closed":
             raise Invalid("alarm_closed", "The alarm is closed.")
+        if alarm.owner_id == actor.user_id:
+            return alarm  # already ours (double click, second tab): nothing to do, no conflict
         owner = await db.scalar(select(User.display_name).where(User.id == alarm.owner_id))
         emit("alarm.ownership.conflict", alarm_id=alarm.id)
         raise Conflict("ownership_conflict", "Another analyst took this alarm first.", owner=owner)

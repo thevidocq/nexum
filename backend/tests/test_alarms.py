@@ -38,7 +38,7 @@ def world():
     a1 = make_alarm(tid, bo, k_bo, "Impossible travel", "critical", minutes_ago=5)
     a2 = make_alarm(tid, bo, k_bo, "Encoded PowerShell", "high", minutes_ago=10)
     a3 = make_alarm(tid, en, k_en, "SSH brute force", "medium", minutes_ago=1)
-    return dict(tid=tid, bo=bo, en=en, lead=lead, ana=ana, ben=ben, view=view, a1=a1, a2=a2, a3=a3)
+    return dict(tid=tid, bo=bo, en=en, k_bo=k_bo, k_en=k_en, lead=lead, ana=ana, ben=ben, view=view, a1=a1, a2=a2, a3=a3)
 
 
 async def test_queue_scope_order_filters_and_pagination(client):
@@ -216,3 +216,30 @@ async def test_connectors_api_keeps_secrets_write_only(client, monkeypatch):
         actions = [r[0] for r in conn.execute("SELECT action FROM audit_log WHERE action LIKE 'connector.%%' ORDER BY id")]
     # The update changed nothing (an empty secret keeps the stored one), so it has no audit record.
     assert actions == ["connector.created", "connector.test.failed"]
+
+
+async def test_connectors_follow_the_customer_scope(client):
+    """An analyst limited to some customers sees only their connectors, health and integration log."""
+    w = world()
+    await sign_in(client, "ana@acme.test")
+    names = [c["name"] for c in (await client.get("/api/v1/connectors")).json()]
+    assert names == ["BO-PROD"]
+    for path in ("", "/runs", "/errors", "/quarantine"):
+        assert (await client.get(f"/api/v1/connectors/{w['k_en']}{path}")).status_code == 404
+        assert (await client.get(f"/api/v1/connectors/{w['k_bo']}{path}")).status_code == 200
+    async with browser() as lead:
+        await sign_in(lead, "lead@acme.test")
+        assert len((await lead.get("/api/v1/connectors")).json()) == 2  # tenant-wide role
+
+
+async def test_taking_an_alarm_you_own_is_a_no_op(client):
+    w = world()
+    await sign_in(client, "ana@acme.test")
+    first = await client.post(f"/api/v1/alarms/{w['a1']}/take")
+    again = await client.post(f"/api/v1/alarms/{w['a1']}/take")
+    assert first.status_code == 200 and again.status_code == 200
+    assert again.json()["version"] == first.json()["version"]
+    with owner_conn() as c:
+        taken = c.execute("SELECT count(*) FROM journal_entries WHERE alarm_id = %s AND details->>'event' = 'taken'",
+                          (w["a1"],)).fetchone()[0]
+    assert taken == 1

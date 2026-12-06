@@ -46,7 +46,7 @@ export function Tenants() {
                   <td>{x.default_language.toUpperCase()}</td>
                   <td className="mono" style={{ textAlign: "right" }}>{x.users}</td>
                   <td className="mono" style={{ textAlign: "right" }}>{x.customers}</td>
-                  <td><span className={`tag ${x.status === "active" ? "ok" : "danger"}`}>{t(`tenants.status_${x.status}`)}</span></td>
+                  <td><span className={`tag ${x.status === "active" ? "" : "danger"}`}>{t(`tenants.status_${x.status}`)}</span></td>
                   <td className="mono muted">{formatDateTime(x.created_at)}</td>
                 </tr>
               ))}
