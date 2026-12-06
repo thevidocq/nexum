@@ -112,7 +112,7 @@ export interface SessionInfo {
 export type Severity = "critical" | "high" | "medium" | "low";
 export type AlarmState = "new" | "acknowledged" | "in_progress" | "waiting_customer" | "escalated" | "closed";
 export type Outcome = "true_positive_malicious" | "true_positive_authorized" | "benign" | "false_positive" | "duplicate";
-export type AlarmView = "open" | "unassigned" | "mine" | "waiting_customer" | "closed_recent" | "all";
+export type AlarmView = "open" | "unassigned" | "mine" | "waiting_customer" | "escalated" | "closed_recent" | "all";
 
 export interface Ref {
   id: string;

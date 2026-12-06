@@ -335,7 +335,15 @@
     "sort_newest": "Newest",
     "empty": "No alarms match.",
     "shown": "{{shown}} of {{total}}",
-    "updated": "Updated {{time}}"
+    "updated": "Updated {{time}}",
+    "view": "View",
+    "view_escalated": "Escalated",
+    "all_severities": "All",
+    "only_this": "Only this",
+    "filtered": "{{shown}} of {{total}} alarms",
+    "clear_filters": "Clear filters",
+    "all_m": "All",
+    "all_f": "All"
   },
   "alarm": {
     "severity": "Severity",

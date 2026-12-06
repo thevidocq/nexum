@@ -55,7 +55,14 @@ async def test_queue_scope_order_filters_and_pagination(client):
     assert (await client.get("/api/v1/alarms?severity=high")).json()["total"] == 1
     assert (await client.get("/api/v1/alarms?q=powershell")).json()["total"] == 1
     counts = (await client.get("/api/v1/alarms/counts")).json()
-    assert counts == {"open": 2, "unassigned": 2, "mine": 0, "waiting_customer": 0, "closed_recent": 0}
+    assert counts == {"open": 2, "unassigned": 2, "mine": 0, "waiting_customer": 0, "escalated": 0, "closed_recent": 0}
+    # Severity menu: the other filters apply, the severity filter itself does not.
+    sev = (await client.get("/api/v1/alarms/severity-counts?severity=high")).json()
+    assert sev == {"critical": 1, "high": 1, "medium": 0, "low": 0}
+    assert (await client.get("/api/v1/alarms/severity-counts?q=powershell")).json()["critical"] == 0
+    with owner_conn() as c:
+        c.execute("UPDATE alarms SET state = 'escalated' WHERE id = %s", (w["a2"],))
+    assert (await client.get("/api/v1/alarms?view=escalated")).json()["total"] == 1
 
     async with browser() as lead:
         await sign_in(lead, "lead@acme.test")

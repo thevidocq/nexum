@@ -300,7 +300,6 @@ h1.sev-mark.low { border-left-color: var(--sev-low); }
 .menu-list button:hover, .menu-list button:focus-visible { background: var(--hover); outline: none; }
 .menu-list button:disabled { color: var(--muted); cursor: default; }
 .crumb a { color: inherit; } .crumb a:hover { color: var(--text-2); }
-.segmented .sev-filter { display: inline-flex; align-items: center; gap: 7px; }
 /* A list row opens its item; the name is the keyboard target. */
 .cell-link { border: 0; padding: 0; background: none; color: inherit; font: inherit; cursor: pointer; text-align: left; }
 .cell-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
@@ -319,3 +318,33 @@ h1.sev-mark.low { border-left-color: var(--sev-low); }
 .theme-swatch .sw-line { height: 5px; width: 80%; border-radius: 2px; background: var(--text-2); opacity: .6; }
 .theme-swatch .sw-line.short { width: 50%; }
 .theme-swatch .sw-accent { margin-top: auto; height: 8px; width: 34px; border-radius: 2px; background: var(--accent-strong); }
+
+/* Toolbar filters: one kind of control for view, severity, customer, source and order. */
+.filter { position: relative; }
+.filter-btn { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px; border: 1px solid var(--border-strong);
+  border-radius: 6px; background: var(--field); color: var(--text); font: 13px var(--sans); cursor: pointer; white-space: nowrap; }
+.filter-btn:hover { border-color: var(--border-hover); }
+.filter-btn.active { border-color: var(--accent); }
+.filter-btn .filter-value { color: var(--text-2); display: inline-flex; align-items: center; gap: 6px; }
+.filter-btn.view .filter-value { color: var(--text-strong); font-weight: 600; }
+.filter-btn svg { color: var(--muted); }
+.filter-count { font-family: var(--mono); font-size: 12px; color: var(--muted); margin-left: auto; padding-left: 12px; }
+.filter-btn .filter-count { margin-left: 0; padding-left: 0; font-weight: 400; }
+.filter-list { position: absolute; top: calc(100% + 4px); z-index: 20; min-width: 220px; max-height: 360px; overflow: auto; padding: 4px;
+  background: var(--bg-nav); border: 1px solid var(--border-strong); border-radius: 6px; box-shadow: 0 8px 24px var(--shadow); }
+.filter-list.left { left: 0; }
+.filter-list.right { right: 0; }
+.filter-list > button { display: flex; align-items: center; width: 100%; height: 32px; padding: 0 10px; border: 0; border-radius: 4px;
+  background: transparent; color: var(--text); font: 13px var(--sans); text-align: left; cursor: pointer; }
+.filter-list > button:hover, .filter-list > button:focus-visible { background: var(--hover); outline: none; }
+.filter-list > button.selected { box-shadow: inset 2px 0 0 var(--accent); color: var(--text-strong); }
+.filter-check { display: flex; align-items: center; border-radius: 4px; }
+.filter-check:hover { background: var(--hover); }
+.filter-check label { flex: 1; display: flex; align-items: center; gap: 9px; height: 32px; padding: 0 4px 0 10px; font-size: 13px; cursor: pointer; }
+.filter-only { visibility: hidden; border: 0; background: none; color: var(--accent-text); font: 12px var(--sans); padding: 0 10px; cursor: pointer; }
+.filter-check:hover .filter-only, .filter-only:focus-visible { visibility: visible; }
+.filter-foot { border-top: 1px solid var(--border); margin-top: 4px; padding: 6px 4px 2px; }
+.filter-foot button { border: 0; background: none; color: var(--accent-text); font: 12px var(--sans); padding: 4px 6px; cursor: pointer; }
+.toolbar .divider { width: 1px; height: 20px; background: var(--border-strong); margin: 0 2px; }
+.filters-applied { display: flex; gap: 10px; align-items: center; padding: 0 16px 10px; font-size: 12px; color: var(--text-2); }
+.filters-applied button { border: 0; background: none; color: var(--accent-text); font: 12px var(--sans); padding: 0; cursor: pointer; }

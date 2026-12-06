@@ -32,7 +32,7 @@ from app.api.schemas import (
 from app.core.permissions import Perm
 from app.models import Alarm, AlarmEntity, AuditRecord, Connector, Customer, User
 from app.services import alarms, idempotency
-from app.services.alarm_queries import Filters, get_alarm, list_alarms, view_counts
+from app.services.alarm_queries import Filters, get_alarm, list_alarms, severity_counts, view_counts
 
 router = APIRouter(prefix="/api/v1/alarms", tags=["alarms"])
 
@@ -67,23 +67,28 @@ async def detail(s: Signed, a: Alarm) -> AlarmOut:
     )
 
 
-@router.get("", response_model=AlarmPage)
-async def queue(
-    view: Literal["open", "unassigned", "mine", "waiting_customer", "closed_recent", "all"] = "open",
+def queue_filters(
+    view: Literal["open", "unassigned", "mine", "waiting_customer", "escalated", "closed_recent", "all"] = "open",
     severity: list[Literal["critical", "high", "medium", "low"]] | None = Query(None),
     state: list[Literal["new", "acknowledged", "in_progress", "waiting_customer", "escalated", "closed"]] | None = Query(None),
     customer_id: list[uuid.UUID] | None = Query(None),
     connector_id: list[uuid.UUID] | None = Query(None),
     owner_id: uuid.UUID | None = None,
     q: str | None = Query(None, max_length=200),
+) -> Filters:
+    return Filters(view=view, severity=severity, state=state, customer_id=customer_id, connector_id=connector_id,
+                   owner_id=owner_id, q=q or None)
+
+
+@router.get("", response_model=AlarmPage)
+async def queue(
+    f: Filters = Depends(queue_filters),
     sort: Literal["priority", "newest"] = "priority",
     cursor: str | None = Query(None, max_length=300),
     limit: int = Query(50, ge=1, le=200),
     s: Signed = Depends(READ),
 ) -> AlarmPage:
     tenant_of(s)
-    f = Filters(view=view, severity=severity, state=state, customer_id=customer_id, connector_id=connector_id,
-                owner_id=owner_id, q=q or None)
     rows, next_cursor, total = await list_alarms(s.db, s.actor, f, sort, cursor, limit)
     return AlarmPage(items=[item(r.alarm, r.customer_name, r.customer_code, r.connector_name, r.owner_name)
                             for r in rows], next_cursor=next_cursor, total=total)
@@ -93,6 +98,13 @@ async def queue(
 async def counts(s: Signed = Depends(READ)) -> dict[str, int]:
     tenant_of(s)
     return await view_counts(s.db, s.actor)
+
+
+@router.get("/severity-counts", response_model=dict[str, int])
+async def severity_count(f: Filters = Depends(queue_filters), s: Signed = Depends(READ)) -> dict[str, int]:
+    """Per severity, with the queue's other filters applied: the counts shown in the severity menu."""
+    tenant_of(s)
+    return await severity_counts(s.db, s.actor, f)
 
 
 @router.get("/{alarm_id}", response_model=AlarmOut)

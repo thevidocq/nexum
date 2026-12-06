@@ -335,7 +335,15 @@
     "sort_newest": "Più recenti",
     "empty": "Nessun allarme corrisponde.",
     "shown": "{{shown}} di {{total}}",
-    "updated": "Aggiornato {{time}}"
+    "updated": "Aggiornato {{time}}",
+    "view": "Vista",
+    "view_escalated": "In escalation",
+    "all_severities": "Tutte",
+    "only_this": "Solo questa",
+    "filtered": "{{shown}} di {{total}} allarmi",
+    "clear_filters": "Azzera filtri",
+    "all_m": "Tutti",
+    "all_f": "Tutte"
   },
   "alarm": {
     "severity": "Severità",
