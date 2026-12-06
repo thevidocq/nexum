@@ -5,6 +5,7 @@ import type { LoginStep } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
 import { ErrorAlert } from "../components/Feedback";
 import { Wordmark } from "../components/Icon";
+import { LanguageChoice } from "../components/LanguageChoice";
 
 export function SignIn() {
   const { t } = useTranslation();
@@ -93,6 +94,7 @@ export function SignIn() {
           </button>
         </form>
       )}
+      <LanguageChoice />
     </div>
   );
 }

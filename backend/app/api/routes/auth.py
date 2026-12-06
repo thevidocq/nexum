@@ -5,7 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import Signed, anonymous_actor, client_ip, platform_db, signed_in
-from app.api.schemas import InvitationInfoOut, LoginIn, LoginOut, MeOut, MfaIn, TokenPasswordIn
+from app.api.schemas import InvitationAcceptIn, InvitationInfoOut, LoginIn, LoginOut, MeOut, MfaIn, TokenPasswordIn
 from app.core import ratelimit
 from app.core.config import get_settings
 from app.core.permissions import permissions_of
@@ -85,10 +85,10 @@ async def invitation_info(token: str, request: Request, db: AsyncSession = Depen
 
 
 @router.post("/invitations/accept", status_code=204)
-async def accept_invitation(body: TokenPasswordIn, request: Request,
+async def accept_invitation(body: InvitationAcceptIn, request: Request,
                             db: AsyncSession = Depends(platform_db)) -> Response:
     await ratelimit.auth_limit(client_ip(request) or "unknown")
-    await users.accept_invitation(db, anonymous_actor(request), body.token, body.password)
+    await users.accept_invitation(db, anonymous_actor(request), body.token, body.password, body.language)
     await db.commit()
     return Response(status_code=204)
 

@@ -4,9 +4,7 @@ import { useTranslation } from "react-i18next";
 import { api } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
 import { ErrorBoundary } from "../components/ErrorBoundary";
-import { useToast } from "../components/Feedback";
 import { Icon, Wordmark } from "../components/Icon";
-import { LANGUAGES, setLanguage } from "../i18n";
 
 interface Item {
   to: string;
@@ -17,9 +15,8 @@ interface Item {
 }
 
 export function Shell() {
-  const { t, i18n } = useTranslation();
-  const { me, can, signOut, refresh } = useAuth();
-  const toast = useToast();
+  const { t } = useTranslation();
+  const { me, can, signOut } = useAuth();
   // The router's location (not window.location): Shell re-renders on navigation, so the error
   // boundary resets when the page changes and only then.
   const { pathname } = useLocation();
@@ -52,39 +49,11 @@ export function Shell() {
     ] },
   ];
 
-  const changeLanguage = async (lang: string) => {
-    setLanguage(lang);
-    try {
-      await api.patch("/api/v1/account", { language: lang });
-      await refresh();
-    } catch (e) {
-      toast.error(e);
-    }
-  };
-
   return (
     <>
       <header className="topbar">
         <NavLink to="/" aria-label={t("nav.home")}><Wordmark /></NavLink>
         {me.tenant_name && <span className="tenant">{me.tenant_name}</span>}
-        <div className="spacer">
-          <div className="segmented" role="group" aria-label={t("account.language")}>
-            {LANGUAGES.map((l) => (
-              <button key={l} type="button" aria-pressed={i18n.language === l} onClick={() => void changeLanguage(l)}>
-                {l.toUpperCase()}
-              </button>
-            ))}
-          </div>
-          <NavLink to="/account" className="btn ghost" style={{ height: 40, gap: 10 }}>
-            <span style={{ textAlign: "left", lineHeight: 1.25 }}>
-              <span style={{ display: "block", fontSize: 12, fontWeight: 600, color: "var(--text)" }}>{me.display_name}</span>
-              <span style={{ display: "block", fontSize: 11 }} className="muted">{t(`roles.${me.role}`)}</span>
-            </span>
-          </NavLink>
-          <button type="button" className="btn ghost" aria-label={t("nav.sign_out")} title={t("nav.sign_out")} onClick={() => void signOut()}>
-            <Icon name="logout" />
-          </button>
-        </div>
       </header>
       <div className="body">
         <nav className="nav" aria-label={t("nav.main")}>
@@ -103,11 +72,8 @@ export function Shell() {
               </div>
             );
           })}
-          <div className="sec">{t("nav.personal")}</div>
-          <NavLink to="/account" className={({ isActive }) => (isActive ? "active" : undefined)}>
-            <Icon name="user" /> {t("nav.account")}
-          </NavLink>
           <div className="version">Nexum v{__APP_VERSION__}</div>
+          <AccountCard name={me.display_name} role={t(`roles.${me.role}`)} onSignOut={() => void signOut()} />
         </nav>
         <main className="main">
           <ErrorBoundary key={pathname}>
@@ -116,6 +82,29 @@ export function Shell() {
         </main>
       </div>
     </>
+  );
+}
+
+export function initials(name: string): string {
+  return name.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]?.toUpperCase()).join("") || "?";
+}
+
+/** Who is signed in, at the bottom of the sidebar (as in Mentis): opens the account page; sign out at hand. */
+function AccountCard({ name, role, onSignOut }: { name: string; role: string; onSignOut: () => void }) {
+  const { t } = useTranslation();
+  return (
+    <div className="account-card">
+      <NavLink to="/account" className={({ isActive }) => `account-who${isActive ? " active" : ""}`} title={t("nav.account")}>
+        <span className="avatar" aria-hidden="true">{initials(name)}</span>
+        <span className="account-names">
+          <span className="account-name">{name}</span>
+          <span className="account-role">{role}</span>
+        </span>
+      </NavLink>
+      <button type="button" className="icon-btn" aria-label={t("nav.sign_out")} title={t("nav.sign_out")} onClick={onSignOut}>
+        <Icon name="logout" />
+      </button>
+    </div>
   );
 }
 

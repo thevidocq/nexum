@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import { api } from "../api/client";
 import { ErrorAlert } from "../components/Feedback";
 import { Wordmark } from "../components/Icon";
+import { LanguageChoice } from "../components/LanguageChoice";
 
 /** The token travels in the URL fragment: it never reaches server logs or Referer headers. */
 function tokenFromHash(): string {
@@ -19,7 +20,7 @@ export function passwordProblems(pw: string): string[] {
 }
 
 export function TokenPassword({ mode }: { mode: "invite" | "reset" }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const token = useMemo(tokenFromHash, []);
   const [who, setWho] = useState<{ email: string; display_name: string } | null>(null);
   const [password, setPassword] = useState("");
@@ -44,7 +45,7 @@ export function TokenPassword({ mode }: { mode: "invite" | "reset" }) {
     setBusy(true);
     setError(null);
     try {
-      await api.post(mode === "invite" ? "/api/v1/auth/invitations/accept" : "/api/v1/auth/password-reset", { token, password });
+      await api.post(mode === "invite" ? "/api/v1/auth/invitations/accept" : "/api/v1/auth/password-reset", mode === "invite" ? { token, password, language: i18n.language } : { token, password });
       history.replaceState(null, "", location.pathname);
       setDone(true);
     } catch (err) {
@@ -88,6 +89,7 @@ export function TokenPassword({ mode }: { mode: "invite" | "reset" }) {
           </>
         )}
       </form>
+      {!done && <LanguageChoice />}
     </div>
   );
 }

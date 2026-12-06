@@ -201,18 +201,20 @@ def _validate_password(password: str) -> None:
         raise Invalid(problem, "The password does not meet the policy.")
 
 
-async def accept_invitation(db: AsyncSession, actor: Actor, token: str, password: str) -> User:
+async def accept_invitation(db: AsyncSession, actor: Actor, token: str, password: str,
+                            language: str | None = None) -> User:
     _validate_password(password)
     user = await tokens.consume(db, token, "invite")
     if user.status != "invited":
         raise Invalid("link_invalid", "This link is not valid or has expired. Ask an administrator for a new one.")
     await db.execute(update(User).where(User.id == user.id).values(
         password_hash=security.hash_password(password), password_changed_at=datetime.now(UTC), status="active",
-        version=User.version + 1))
+        **({"language": language} if language else {}), version=User.version + 1))
     a = Actor(user_id=user.id, tenant_id=user.tenant_id, role=user.role, label=user.email, ip=actor.ip,
               user_agent=actor.user_agent, request_id=actor.request_id)
     await audit.record(db, a, "auth.invitation.accepted", tenant_id=user.tenant_id, target_type="user",
-                       target_id=user.id, target_label=user.email)
+                       target_id=user.id, target_label=user.email,
+                       changes={"language": [None, language]} if language else None)
     return user
 
 

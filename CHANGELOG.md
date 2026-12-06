@@ -13,6 +13,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 - Alarm queue: view **Escalated**; `GET /api/v1/alarms/severity-counts` (per severity, with the other queue filters applied).
 
 ### Changed
+- **Account card at the bottom of the sidebar** (as in Mentis): initials, name and role open the account page, sign out beside them. The top bar keeps only the logo and the organisation; the sidebar keeps the window's height and only the content scrolls.
+- **Language:** chosen on the account page (with the theme, panel *Interface*); before sign-in, *English · Italiano* under the sign-in, first-access and password-reset forms. The language chosen when accepting an invitation is saved for the user (`language` in `POST /api/v1/auth/invitations/accept`).
 - **Accent colour navy** (`#3D62B0`) instead of the bright blue, in the three themes, the logo, the favicon and the app icon.
 - **Alarm queue toolbar:** one row of identical menus instead of view tabs and severity buttons: *View* (with counts), search, *Severity* (check boxes with counts, *Only this*, *All*), *Customer*, *Source*, *Order*; a line with the filtered count and *Clear filters* appears only when a filter is active.
 - `tenant.updated` by a Tenant Admin is recorded in the tenant's own audit chain (by a Super Admin, in the platform chain as before).

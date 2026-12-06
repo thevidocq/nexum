@@ -42,6 +42,11 @@ class TokenPasswordIn(BaseModel):
     password: str = Field(min_length=1, max_length=256)
 
 
+class InvitationAcceptIn(TokenPasswordIn):
+    # Chosen on the first access; None keeps the tenant default.
+    language: Language | None = None
+
+
 class InvitationInfoOut(BaseModel):
     email: str
     display_name: str
