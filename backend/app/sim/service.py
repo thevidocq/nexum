@@ -17,11 +17,11 @@ import httpx
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import create_async_engine
 
-from app.core import crypto, security
+from app.core import security
 from app.core.config import get_settings
 from app.core.db import session_scope
 from app.core.logging import emit
-from app.models import AiSettings, Alarm, Connector, LlmProvider, Tenant, User
+from app.models import Alarm, Connector, Tenant, User
 from app.services import audit, connectors, tenancy
 from app.services.context import system_actor
 
@@ -139,7 +139,6 @@ async def _create(scenario: dict[str, Any], language: str) -> LoadResult:
                 settings={**SENTINEL_SETTINGS, "workspace_name": s["key"]}, poll_interval_s=60, min_severity="low",
                 severity_map=None, import_closed=False, initial_lookback_hours=lookback, enabled=True,
                 simulated=True)
-        await _ai(db, tenant.id, organization_ids)
         await audit.record(db, actor, "simulator.loaded", tenant_id=None, target_type="tenant", target_id=tenant.id,
                            target_label=tenant.name, changes={"scenario": scenario["name"],
                                                               "organizations": len(organization_ids),
@@ -147,29 +146,6 @@ async def _create(scenario: dict[str, Any], language: str) -> LoadResult:
         await db.commit()
     emit("simulator.loaded", scenario=scenario["name"], tenant=slug, connectors=len(scenario["sources"]))
     return LoadResult(f"Simulation – {scenario['name']}", len(organization_ids), len(scenario["sources"]), creds)
-
-
-# Mentis customer ids of the simulator's Mentis emulation (simulator/assistants.py, same namespace).
-MENTIS_NS = uuid.UUID("6a3c3b0e-6f4e-4b4f-9d60-1f2a1c0c0a11")
-
-
-async def _ai(db, tenant_id: uuid.UUID, organization_ids: dict[str, uuid.UUID]) -> None:
-    """AI analysis of the simulated tenant: the simulator's language model and Mentis emulations, hybrid mode,
-    automatic analysis from severity high. Nothing leaves the installation."""
-    provider = LlmProvider(tenant_id=tenant_id, name="Simulated model", kind="simulated", model="simulated-analyst",
-                           context_window=128000, enabled=True)
-    db.add(provider)
-    await db.flush()
-    db.add(AiSettings(level="tenant", tenant_id=tenant_id, data={
-        "mode": {"mode": "hybrid"},
-        "provider": {"provider_id": str(provider.id)},
-        "mentis": {"url": get_settings().simulator_url.rstrip("/") + "/_sim/mentis"},
-        "automatic": {"enabled": True, "min_severity": "high", "max_iterations": 6},
-    }, mentis_key_enc=crypto.encrypt("simulated-mentis-key")))
-    for code, org_id in organization_ids.items():
-        db.add(AiSettings(level="organization", tenant_id=tenant_id, organization_id=org_id, data={
-            "knowledge_base": {"customer_id": str(uuid.uuid5(MENTIS_NS, f"customer:{code}")), "name": code}}))
-    await db.flush()
 
 
 async def status() -> dict[str, Any]:

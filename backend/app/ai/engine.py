@@ -19,7 +19,6 @@ from sqlalchemy import func, select, update
 
 from app.ai import llm, mentis
 from app.ai import settings as ai_settings
-from app.ai.privacy import Pseudonymizer
 from app.ai.providers import ProviderAccess, access
 from app.core.db import session_scope
 from app.core.logging import bind_context, emit
@@ -83,7 +82,7 @@ def _system_prompt(language: str, organization: str, hybrid: bool, single_pass: 
         f"You triage one alarm of the organization '{organization}'. Reason as an incident responder: map the "
         "activity to MITRE ATT&CK, form a hypothesis, look for corroborating or contradicting evidence, and "
         "say what the analyst should verify or contain. Base every finding on the data you were given or on tool "
-        "results; never invent log content. Values such as user-1, host-2, ip-1 are pseudonyms: keep them as they are. "
+        "results; never invent log content. "
         f"{how} Your result is a proposal: the analyst decides. Write in {LANG.get(language, 'English')}."
     )
 
@@ -196,14 +195,11 @@ class Runner:
 
         if provider is None:
             raise AnalysisFailed("no_provider", "No language model is configured for this organization.")
-        p = Pseudonymizer(data["pseudonymize"])
-        for e in entities:
-            p.register(e.type, e.value)
         hybrid = mode == "hybrid"
         tools = [RELATED_TOOL, *([CONTEXT_TOOL] if hybrid else []), SUBMIT_TOOL]
         messages: list[dict[str, Any]] = [
             {"role": "system", "content": _system_prompt(language, org.name, hybrid, False)},
-            {"role": "user", "content": "Alarm to triage:\n" + json.dumps(p.apply(context), ensure_ascii=False, indent=1)},
+            {"role": "user", "content": "Alarm to triage:\n" + json.dumps(context, ensure_ascii=False, indent=1)},
         ]
         iterations = conf.values["automatic"]["max_iterations"]
         for i in range(iterations):
@@ -212,7 +208,7 @@ class Runner:
             if not reply.tool_calls:
                 parsed = _parse_json(reply.text)
                 if parsed is not None:
-                    return {**_normalize(p.restore(parsed)), "mode": mode, "notes": [*notes, "single_pass"],
+                    return {**_normalize(parsed), "mode": mode, "notes": [*notes, "single_pass"],
                             "steps": self.steps}
                 messages += [{"role": "assistant", "content": reply.text or ""},
                              {"role": "user", "content": "Call submit_analysis with your result."}]
@@ -220,8 +216,8 @@ class Runner:
             messages.append({"role": "assistant", "content": reply.text, "tool_calls": reply.tool_calls})
             for call in reply.tool_calls:
                 if call["name"] == "submit_analysis":
-                    return {**_normalize(p.restore(call["arguments"])), "mode": mode, "notes": notes, "steps": self.steps}
-                output = await self._tool(call, alarm, p, mentis_url, conf.mentis_key, kb)
+                    return {**_normalize(call["arguments"]), "mode": mode, "notes": notes, "steps": self.steps}
+                output = await self._tool(call, alarm, mentis_url, conf.mentis_key, kb)
                 messages.append({"role": "tool", "tool_call_id": call["id"], "name": call["name"],
                                  "content": json.dumps(output, ensure_ascii=False)[:12000]})
         raise AnalysisFailed("no_result", "The model did not submit an analysis within the iteration limit.")
@@ -238,16 +234,16 @@ class Runner:
                        ms=reply.duration_ms)
         return reply
 
-    async def _tool(self, call: dict[str, Any], alarm: Alarm, p: Pseudonymizer, mentis_url: str | None,
+    async def _tool(self, call: dict[str, Any], alarm: Alarm, mentis_url: str | None,
                     mentis_key: str | None, kb: str | None) -> Any:
         args = call["arguments"] or {}
         if call["name"] == "related_alarms":
-            value = p.restore(str(args.get("value", "")))
+            value = str(args.get("value", ""))
             found = await self.related(alarm, value) if value else []
-            self.steps.append({"tool": "related_alarms", "summary": f"{p.apply(value)}: {len(found)}"})
-            return p.apply(found)
+            self.steps.append({"tool": "related_alarms", "summary": f"{value}: {len(found)}"})
+            return found
         if call["name"] == "organization_context" and mentis_url:
-            question = p.restore(str(args.get("question", "")))[:1000]
+            question = str(args.get("question", ""))[:1000]
             try:
                 answer, ms = await mentis.ask(mentis_url, mentis_key, kb, question, self.transport)
             except llm.LlmError as exc:
@@ -256,9 +252,9 @@ class Runner:
                 return {"error": exc.code}
             await self.log("mentis", "context", ms=ms)
             self.steps.append({"tool": "organization_context",
-                               "summary": f"{p.apply(question)[:200]} ({len(answer['citations'])})"})
-            return p.apply({"status": answer["status"], "answer": answer["content"][:6000],
-                            "sources": [_cite(c) for c in answer["citations"]]})
+                               "summary": f"{question[:200]} ({len(answer['citations'])})"})
+            return {"status": answer["status"], "answer": answer["content"][:6000],
+                    "sources": [_cite(c) for c in answer["citations"]]}
         return {"error": "unknown_tool"}
 
 

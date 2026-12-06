@@ -1,14 +1,12 @@
-"""AI analysis: settings on three levels, providers, the analysis engine (with the simulator's emulations),
-pseudonymization, automatic analysis, usage; System status of the platform."""
+"""AI analysis: settings on three levels, providers, the analysis engine (against a fake model and a fake Mentis),
+automatic analysis, usage; System status of the platform."""
 
 import json
 import uuid
 
 import httpx
-from simulator import assistants
 
 from app.ai import engine, runs
-from app.ai.privacy import Pseudonymizer
 from app.core.db import session_scope
 from app.core.heartbeat import beat
 from app.core.redis import get_redis
@@ -18,23 +16,41 @@ from tests.test_alarms import browser
 CUSTOMER = "11111111-1111-4111-8111-111111111111"
 
 
+def _fake_model(body: dict) -> dict:
+    """An OpenAI-compatible model that looks up related alarms, asks Mentis, then concludes."""
+    tools = {t["function"]["name"] for t in body.get("tools") or []}
+    called = [c["function"]["name"] for m in body["messages"] if m.get("role") == "assistant" for c in m.get("tool_calls") or []]
+    if not tools:
+        msg = {"role": "assistant", "content": "OK"}
+    else:
+        if "related_alarms" in tools and "related_alarms" not in called:
+            name, args = "related_alarms", {"value": "a.ferri@bancaorizzonte.it"}
+        elif "organization_context" in tools and "organization_context" not in called:
+            name, args = "organization_context", {"question": "Procedure for an unusual sign-in of a.ferri"}
+        else:
+            name, args = "submit_analysis", {
+                "hypothesis": "Likely account compromise of a.ferri@bancaorizzonte.it.",
+                "evidence": [{"finding": "Sign-in from 185.220.101.4 (Tor exit).", "source": "alarm"}],
+                "recommendations": "Reset the password, revoke sessions.", "proposed_outcome": "true_positive_malicious",
+                "confidence": 0.8}
+        msg = {"role": "assistant", "content": None, "tool_calls": [
+            {"id": f"call_{len(called)}", "type": "function", "function": {"name": name, "arguments": json.dumps(args)}}]}
+    return {"choices": [{"message": msg}], "usage": {"prompt_tokens": 100, "completion_tokens": 20}}
+
+
 class Fakes(httpx.AsyncBaseTransport):
-    """The simulator's language model emulation, and a Mentis answering on one customer. Records what was sent."""
+    """A fake model behind an OpenAI-compatible endpoint, and a Mentis answering on one customer."""
 
     def __init__(self):
-        self.llm = httpx.ASGITransport(app=_sim_app())
         self.sent: list[dict] = []
         self.mentis_questions: list[str] = []
 
     async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
         path = request.url.path
         if path.endswith("/chat/completions"):
-            self.sent.append(json.loads(request.content))
-            sim = httpx.Request("POST", "http://sim/_sim/llm/v1/chat/completions", content=request.content,
-                                headers={"content-type": "application/json"})
-            resp = await self.llm.handle_async_request(sim)
-            await resp.aread()
-            return httpx.Response(resp.status_code, content=resp.content, headers={"content-type": "application/json"})
+            body = json.loads(request.content)
+            self.sent.append(body)
+            return httpx.Response(200, json=_fake_model(body))
         if path.endswith("/api/v1/me"):
             return httpx.Response(200, json={"name": "nexum", "kind": "tenant", "scopes": ["chat:ask"],
                                              "expires_at": "2099-01-01T00:00:00Z", "customers": []})
@@ -48,14 +64,6 @@ class Fakes(httpx.AsyncBaseTransport):
                                              "citations": [{"n": 1, "document": "Playbook.pdf", "page": "3",
                                                             "text": "Call the IT contact on duty."}]})
         return httpx.Response(404)
-
-
-def _sim_app():
-    from fastapi import FastAPI
-
-    app = FastAPI()
-    app.include_router(assistants.router)
-    return app
 
 
 def world():
@@ -87,7 +95,7 @@ async def test_settings_inherit_customize_and_enforced_rules(client):
     await sign_in(client, "root@nexum.test")
     p = (await client.get("/api/v1/platform/ai")).json()
     r = await client.patch("/api/v1/platform/ai", json={"version": p["version"], "sections": {
-        "enforced": {"pseudonymize": True, "no_raw_logs": True, "max_analyses_per_hour": 50, "max_tokens_per_day": 1000000},
+        "enforced": {"no_raw_logs": True, "max_analyses_per_hour": 50, "max_tokens_per_day": 1000000},
         "limits": {"analyses_per_hour": 40, "tokens_per_day": 900000}}})
     assert r.status_code == 200, r.text
 
@@ -100,7 +108,7 @@ async def test_settings_inherit_customize_and_enforced_rules(client):
             "limits": {"analyses_per_hour": 80, "tokens_per_day": 1000}}})
         assert r.status_code == 422 and r.json()["error"]["code"] == "ai_limit_above_platform"
         r = await admin.patch("/api/v1/ai/settings", json={"version": t["version"], "sections": {
-            "data": {"pseudonymize": False, "raw_logs": False, "exclude_llm": False}}})
+            "data": {"raw_logs": True, "exclude_llm": False}}})
         assert r.status_code == 422 and r.json()["error"]["code"] == "ai_rule_enforced"
         pid = await _provider(admin)
         t = (await admin.patch("/api/v1/ai/settings", json={"version": t["version"], "mentis_key": "secret-key", "sections": {
@@ -127,17 +135,6 @@ async def test_settings_inherit_customize_and_enforced_rules(client):
     assert actions.count("ai.settings.updated") == 4 and "ai.provider.created" in actions
 
 
-def test_pseudonymizer_hides_internal_entities_and_restores_them():
-    p = Pseudonymizer(True)
-    p.register("account", "a.ferri@bancaorizzonte.it")
-    p.register("host", "BO-WS-0114.corp.local")
-    p.register("ip", "10.10.4.7")
-    p.register("ip", "185.220.101.4")  # public: kept
-    sent = p.apply({"t": "a.ferri signed in on BO-WS-0114 from 10.10.4.7 and 185.220.101.4"})
-    assert sent == {"t": "user-1 signed in on host-1 from ip-1 and 185.220.101.4"}
-    assert p.restore("Isolate host-1, reset user-1") == "Isolate BO-WS-0114.corp.local, reset a.ferri@bancaorizzonte.it"
-
-
 async def test_hybrid_analysis_end_to_end(client):
     w = world()
     await sign_in(client, "admin@acme.test")
@@ -162,13 +159,11 @@ async def test_hybrid_analysis_end_to_end(client):
     assert run["status"] == "succeeded" and res["mode"] == "hybrid"
     assert res["proposed_outcome"] == "true_positive_malicious" and 0 < res["confidence"] <= 1
     assert [s["tool"] for s in res["steps"]] == ["related_alarms", "organization_context"]
-    assert "a.ferri@bancaorizzonte.it" in res["hypothesis"]  # restored for the analyst
-    # Nothing internal reached the model; the public IP did.
+    assert "a.ferri@bancaorizzonte.it" in res["hypothesis"]
     sent = json.dumps(fakes.sent)
-    assert "a.ferri" not in sent and "BO-WS-0114" not in sent and "10.10.4.7" not in sent and "user-1" in sent
-    assert "185.220.101.4" in sent
-    # Mentis is internal: it receives the real names, which its procedures and inventory use.
-    assert fakes.mentis_questions and "a.ferri@bancaorizzonte.it" in fakes.mentis_questions[0]
+    assert "BO-WS-0114" in sent and "10.10.4.7" in sent  # private models: the alarm goes as it is
+    assert "\"raw\"" not in sent  # raw logs are off by default
+    assert fakes.mentis_questions and "a.ferri" in fakes.mentis_questions[0]
     journal = (await client.get(f"/api/v1/alarms/{w['alarm']}/journal")).json()
     assert journal[0]["details"]["event"] == "ai_analysis" and journal[0]["author_label"] == "AI"
     with owner_conn() as c:
@@ -188,7 +183,7 @@ async def test_mentis_mode_and_exclusion(client):
     o = (await client.get(f"/api/v1/organizations/{w['bo']}/ai")).json()
     # Excluded from the language model: the analysis runs on Mentis only.
     await client.patch(f"/api/v1/organizations/{w['bo']}/ai", json={"version": o["version"], "sections": {
-        "knowledge_base": {"customer_id": CUSTOMER}, "data": {"pseudonymize": True, "raw_logs": False, "exclude_llm": True}}})
+        "knowledge_base": {"customer_id": CUSTOMER}, "data": {"raw_logs": False, "exclude_llm": True}}})
     run = (await client.post(f"/api/v1/alarms/{w['alarm']}/ai-runs")).json()
     fakes = Fakes()
     assert await engine.run_analysis(uuid.UUID(run["id"]), transport=fakes) == "succeeded"

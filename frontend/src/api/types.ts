@@ -295,9 +295,9 @@ export type AiValues = {
   mentis: { url: string | null };
   knowledge_base: { customer_id: string | null; name: string | null };
   automatic: { enabled: boolean; min_severity: Severity; max_iterations: number };
-  data: { pseudonymize: boolean; raw_logs: boolean; exclude_llm: boolean };
+  data: { raw_logs: boolean; exclude_llm: boolean };
   limits: { analyses_per_hour: number; tokens_per_day: number };
-  enforced: { pseudonymize: boolean; no_raw_logs: boolean; max_analyses_per_hour: number; max_tokens_per_day: number };
+  enforced: { no_raw_logs: boolean; max_analyses_per_hour: number; max_tokens_per_day: number };
 };
 
 export interface AiLevelView {
@@ -313,7 +313,7 @@ export interface AiLevelView {
   providers?: AiProvider[];
 }
 
-export type ProviderKind = "anthropic" | "openai" | "azure_openai" | "openai_compatible" | "simulated";
+export type ProviderKind = "anthropic" | "openai" | "azure_openai" | "openai_compatible";
 
 export interface AiProvider {
   id: string;

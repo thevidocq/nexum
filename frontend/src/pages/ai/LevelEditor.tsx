@@ -134,9 +134,6 @@ export function LevelEditor({ view, endpoint, onSaved, providers, testMentis }: 
         )}
         {has("data") && (
           <Section title={t("ai.data_title")} head={head("data")}>
-            <Check label={t("ai.pseudonymize")} hint={enforced.pseudonymize && !top ? t("ai.enforced_by_platform") : t("ai.pseudonymize_hint")}
-              disabled={ro("data") || (enforced.pseudonymize && !top)} checked={value("data").pseudonymize}
-              onChange={(v) => set("data", { pseudonymize: v })} />
             <Check label={t("ai.raw_logs")} hint={enforced.no_raw_logs && !top ? t("ai.forbidden_by_platform") : t("ai.raw_logs_hint")}
               disabled={ro("data") || (enforced.no_raw_logs && !top)} checked={value("data").raw_logs}
               onChange={(v) => set("data", { raw_logs: v })} />
@@ -166,7 +163,6 @@ export function LevelEditor({ view, endpoint, onSaved, providers, testMentis }: 
         {has("enforced") && (
           <Section title={t("ai.enforced_title")} head={null}>
             <p className="muted" style={{ margin: 0, fontSize: 12 }}>{t("ai.enforced_hint")}</p>
-            <Check label={t("ai.require_pseudonymize")} checked={value("enforced").pseudonymize} onChange={(v) => set("enforced", { pseudonymize: v })} />
             <Check label={t("ai.forbid_raw_logs")} checked={value("enforced").no_raw_logs} onChange={(v) => set("enforced", { no_raw_logs: v })} />
             <div className="grid-2">
               <label className="field"><span>{t("ai.max_analyses_per_hour")}</span>

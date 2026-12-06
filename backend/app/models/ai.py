@@ -10,7 +10,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.models.base import Base, created_at, updated_at, uuid_pk
 
 LEVELS = ("platform", "tenant", "organization")
-PROVIDER_KINDS = ("anthropic", "openai", "azure_openai", "openai_compatible", "simulated")
+PROVIDER_KINDS = ("anthropic", "openai", "azure_openai", "openai_compatible")
 MODES = ("mentis", "llm", "hybrid")
 RUN_STATES = ("queued", "running", "succeeded", "failed")
 
@@ -49,7 +49,7 @@ class LlmProvider(Base):
 
     __tablename__ = "llm_providers"
     __table_args__ = (
-        CheckConstraint("kind IN ('anthropic', 'openai', 'azure_openai', 'openai_compatible', 'simulated')", name="kind"),
+        CheckConstraint("kind IN ('anthropic', 'openai', 'azure_openai', 'openai_compatible')", name="kind"),
         Index("uq_llm_providers_owner_name", text("coalesce(tenant_id, '00000000-0000-0000-0000-000000000000'::uuid)"),
               text("lower(name)"), unique=True),
     )

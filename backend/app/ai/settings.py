@@ -27,9 +27,9 @@ DEFAULTS: dict[str, dict[str, Any]] = {
     "mentis": {"url": None},
     "knowledge_base": {"customer_id": None, "name": None},
     "automatic": {"enabled": False, "min_severity": "high", "max_iterations": 6},
-    "data": {"pseudonymize": True, "raw_logs": False, "exclude_llm": False},
+    "data": {"raw_logs": False, "exclude_llm": False},
     "limits": {"analyses_per_hour": 30, "tokens_per_day": 2_000_000},
-    "enforced": {"pseudonymize": False, "no_raw_logs": False, "max_analyses_per_hour": 120,
+    "enforced": {"no_raw_logs": False, "max_analyses_per_hour": 120,
                  "max_tokens_per_day": 10_000_000},
 }
 
@@ -125,9 +125,6 @@ def resolve_rows(platform: AiSettings | None, tenant: AiSettings | None, org: Ai
     enforced = values["enforced"]
     notes: list[str] = []
     data, limits = values["data"], values["limits"]
-    if enforced["pseudonymize"] and not data["pseudonymize"]:
-        data["pseudonymize"] = True
-        notes.append("pseudonymize_enforced")
     if enforced["no_raw_logs"] and data["raw_logs"]:
         data["raw_logs"] = False
         notes.append("raw_logs_forbidden")
@@ -225,7 +222,5 @@ async def _check_limits(data: dict[str, Any]) -> None:
                       max_analyses_per_hour=enforced["max_analyses_per_hour"],
                       max_tokens_per_day=enforced["max_tokens_per_day"])
     data_section = data.get("data")
-    if data_section and enforced["pseudonymize"] and not data_section["pseudonymize"]:
-        raise Invalid("ai_rule_enforced", "The platform requires pseudonymization.", rule="pseudonymize")
     if data_section and enforced["no_raw_logs"] and data_section["raw_logs"]:
         raise Invalid("ai_rule_enforced", "The platform does not allow raw logs.", rule="no_raw_logs")

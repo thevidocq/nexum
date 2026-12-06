@@ -79,7 +79,6 @@ function ProviderForm({ base, provider, platform, queryKey, onClose }: {
   const remove = useMutation({ mutationFn: () => api.del(`${base}/${provider!.id}`), onSuccess: done });
   const [confirmDelete, setConfirmDelete] = useState(false);
   const needsEndpoint = f.kind === "azure_openai" || f.kind === "openai_compatible";
-  const simulated = f.kind === "simulated";
 
   return (
     <Modal title={provider ? provider.name : t("ai.add_provider")} onClose={onClose}
@@ -101,31 +100,27 @@ function ProviderForm({ base, provider, platform, queryKey, onClose }: {
           <input className="input" required maxLength={80} value={f.name} onChange={(e) => set({ name: e.target.value })} /></label>
         <label className="field"><span>{t("ai.kind")}</span>
           <select className="input" disabled={!!provider} value={f.kind} onChange={(e) => set({ kind: e.target.value as ProviderKind })}>
-            {(simulated ? ["simulated" as ProviderKind] : KINDS).map((k) => <option key={k} value={k}>{t(`ai.kind_${k}`)}</option>)}
+            {KINDS.map((k) => <option key={k} value={k}>{t(`ai.kind_${k}`)}</option>)}
           </select>
           <span className="hint">{t(`ai.kind_${f.kind}_hint`)}</span></label>
         <div className="grid-2">
           <label className="field"><span>{f.kind === "azure_openai" ? t("ai.deployment") : t("ai.model")}</span>
-            <input className="input mono" required disabled={simulated} value={f.model} onChange={(e) => set({ model: e.target.value })} /></label>
+            <input className="input mono" required value={f.model} onChange={(e) => set({ model: e.target.value })} /></label>
           <label className="field"><span>{t("ai.context_window")}</span>
             <input className="input mono" type="number" min={1000} value={f.context_window} onChange={(e) => set({ context_window: Number(e.target.value) })} /></label>
         </div>
-        {!simulated && (
           <label className="field"><span>{t("ai.endpoint")}</span>
             <input className="input mono" type="url" required={needsEndpoint} value={f.endpoint} onChange={(e) => set({ endpoint: e.target.value })}
               placeholder={f.kind === "azure_openai" ? "https://<resource>.openai.azure.com" : f.kind === "openai_compatible" ? "http://vllm.internal:8000/v1" : t("ai.endpoint_default")} /></label>
-        )}
         {f.kind === "azure_openai" && (
           <label className="field"><span>{t("ai.api_version")}</span>
             <input className="input mono" value={f.api_version} placeholder="2024-10-21" onChange={(e) => set({ api_version: e.target.value })} /></label>
         )}
-        {!simulated && (
           <label className="field"><span>{t("ai.api_key")}</span>
             <input className="input mono" type="password" autoComplete="off" value={f.api_key}
               required={!provider && f.kind !== "openai_compatible"}
               placeholder={provider?.key_set ? t("ai.key_kept") : ""} onChange={(e) => set({ api_key: e.target.value })} />
             <span className="hint">{t("ai.key_hint")}</span></label>
-        )}
         {platform && <label className="check"><input type="checkbox" checked={f.shared} onChange={(e) => set({ shared: e.target.checked })} /> {t("ai.shared_label")}</label>}
         <label className="check"><input type="checkbox" checked={f.enabled} onChange={(e) => set({ enabled: e.target.checked })} /> {t("ai.enabled")}</label>
         {provider && <TestButton endpoint={`${base}/${provider.id}/test`} />}

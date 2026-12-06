@@ -11,7 +11,6 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import crypto
-from app.core.config import get_settings
 from app.core.db import session_scope
 from app.core.errors import Conflict, Invalid, NotFound
 from app.models import LlmProvider
@@ -39,8 +38,6 @@ class ProviderAccess:
 def _validate(kind: str, model: str, endpoint: str | None, api_key: str | None, creating: bool) -> str | None:
     if kind not in PROVIDER_KINDS:
         raise Invalid("invalid_provider", "Unknown provider type.", field="kind")
-    if kind == "simulated":
-        raise Invalid("invalid_provider", "Simulated providers are created by the simulator only.", field="kind")
     if not model.strip():
         raise Invalid("invalid_provider", "The model is required.", field="model")
     endpoint = (endpoint or "").strip().rstrip("/") or None
@@ -96,7 +93,7 @@ async def update_one(db: AsyncSession, actor: Actor, tenant_id: uuid.UUID | None
                      version: int, name: str, model: str, endpoint: str | None, api_version: str | None,
                      context_window: int, api_key: str | None, shared: bool, enabled: bool) -> LlmProvider:
     p = await get_own(db, tenant_id, provider_id)
-    endpoint = _validate(p.kind, model, endpoint, api_key, False) if p.kind != "simulated" else p.endpoint
+    endpoint = _validate(p.kind, model, endpoint, api_key, False)
     before = {"name": p.name, "model": p.model, "endpoint": p.endpoint, "api_version": p.api_version,
               "context_window": p.context_window, "shared": p.shared, "enabled": p.enabled}
     values = {"name": name.strip(), "model": model.strip(), "endpoint": endpoint,
@@ -141,11 +138,5 @@ async def access(db: AsyncSession, tenant_id: uuid.UUID | None, provider_id: str
                 or_(LlmProvider.shared.is_(True), tenant_id is None)))
     if p is None or (p.tenant_id is not None and p.tenant_id != tenant_id):
         return None
-    endpoint = p.endpoint
-    if p.kind == "simulated":
-        settings = get_settings()
-        if not settings.simulator_enabled:
-            return None
-        endpoint = settings.simulator_url.rstrip("/") + "/_sim/llm/v1"
-    return ProviderAccess(p.id, p.name, p.kind, p.model, endpoint, p.api_version, p.context_window,
+    return ProviderAccess(p.id, p.name, p.kind, p.model, p.endpoint, p.api_version, p.context_window,
                           crypto.decrypt(p.api_key_enc) if p.api_key_enc else None)

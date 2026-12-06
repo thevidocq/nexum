@@ -55,7 +55,7 @@ def upgrade() -> None:
     sa.Column('version', sa.Integer(), nullable=False),
     sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
-    sa.CheckConstraint("kind IN ('anthropic', 'openai', 'azure_openai', 'openai_compatible', 'simulated')", name=op.f('ck_llm_providers_kind')),
+    sa.CheckConstraint("kind IN ('anthropic', 'openai', 'azure_openai', 'openai_compatible')", name=op.f('ck_llm_providers_kind')),
     sa.ForeignKeyConstraint(['tenant_id'], ['tenants.id'], name=op.f('fk_llm_providers_tenant_id_tenants'), ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('id', name=op.f('pk_llm_providers'))
     )

@@ -13,12 +13,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 - **AI settings on three levels:** *Platform › AI analysis* (shared models, defaults, enforced rules), *Settings › AI analysis* (tenant models and defaults), *Organization › AI analysis* (mode, model, Mentis customer, automatic analysis, exclusion from the language model, limits). Inherited or customized per section; optimistic locking; audit `ai.settings.updated`, `ai.provider.*`, `ai.analysis.requested`.
 - **Models:** Anthropic, OpenAI, Azure OpenAI, OpenAI-compatible endpoints (vLLM, Ollama); keys encrypted and write-only; *Test connection*.
 - **Mentis** through its public API (Mentis 0.11, API key with *Ask questions*): test, list of Mentis customers to map each organization, questions with `Prefer: respond-async` and polling.
-- **Data protection:** pseudonymization of users, hosts and private IP addresses towards the model (restored in the answer), raw logs off by default, exclusion per organization, limits per hour and per day, request log `ai_requests` (append-only).
+- **Data protection:** raw logs off by default, exclusion per organization, limits per hour and per day, request log `ai_requests` (append-only). Models are private: no pseudonymization.
 - **Organization page** (Overview, Sources, AI analysis): sources are added and configured inside their organization; the Connectors menu entry is gone (old links redirect).
 - **System status** under Operations for every tenant role except viewers (read only for analysts, scoped to their organizations): sources by organization and AI services (requests, p95 latency, tokens against the limit, errors). *Platform › System status* for the Super Admin: database, Redis, workers and scheduler (heartbeats), job queue, running instances with version, sources by tenant.
 - **Phone layout:** below 900 px the sidebar is a drawer opened from the top bar, fields are finger-sized, tabs and tables scroll sideways.
-- **Simulator:** language model emulation (OpenAI-compatible) and Mentis public API emulation; `sim load` configures AI analysis of the simulated tenant on them.
-- Tests: `tests/test_ai.py` (levels and enforced rules, pseudonymization, hybrid and Mentis runs end to end, failures, automatic queueing, platform status, organization scope).
+- **Simulator:** emulates the sources only; simulated alarms are analysed by the real AI configured (the simulated tenant inherits the platform's AI settings).
+- Tests: `tests/test_ai.py` (levels and enforced rules, hybrid and Mentis runs end to end against a fake model and Mentis, failures, automatic queueing, platform status, organization scope).
 
 ### Changed
 - Permission `mentis.use` is now `ai.use`; events `mentis.request.*` replaced by `ai.*`.

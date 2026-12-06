@@ -221,6 +221,7 @@ deterministic (seed, source, day).
 - A plugin capability (`Capabilities.source_query`): the plugin declares its query dialect (KQL, UDM search, SPL, Falcon event search) and a description of what can be queried (tables and fields). Connectors without it do not show the tab.
 - The same executor serves Mentis (below): read-only, scoped to the alarm's organization, with time window, row limit and timeout enforced by Nexum.
 - Sentinel: alerts from the incident API, rows from Log Analytics through the alerts' queries. Whether *Microsoft Sentinel Reader* is enough to read the rows or *Log Analytics Reader* is also needed is to be verified, then documented in INSTALL.
+- The simulator emulates the **sources only**. The alarms of a simulated tenant are analysed by the real AI analysis configured (the simulated tenant inherits *Platform › AI analysis*, or gets its own settings like any tenant).
 
 ## AI analysis
 
@@ -259,7 +260,7 @@ Hybrid without a Mentis connection or without a Mentis customer mapped runs as *
 
 ### Data protection
 
-- **Pseudonymization** of internal entities (users and mailboxes, hosts, private IP addresses) with consistent identifiers (`user-1`, `host-1`, `ip-1`) in everything sent to a language model; the answer is restored before it is stored. Public IP addresses, domains, hashes and MITRE identifiers are kept: they are the threat intelligence. Mentis is internal and receives the real values (its procedures and inventory use them).
+- The models are **private** (the tenant's or the platform's own deployments, or contracts that keep the data): the alarm is sent as it is, with its real users, hosts and addresses. There is no pseudonymization.
 - **Raw logs** are not sent unless enabled.
 - **Exclusion:** an organization can be excluded from the language model; its analyses run on Mentis only.
 - **Usage limits** (per tenant): analyses per hour, tokens per day; a run beyond them fails with `ai_limit_hourly` / `ai_limit_tokens`.
@@ -271,14 +272,14 @@ Settings resolve from the most specific level that defines them; a level stores 
 
 | Level | Who | Sections |
 | --- | --- | --- |
-| Platform (*Platform › AI analysis*) | Super Admin | Models (offered to tenants when *shared*), mode, default model, Mentis, automatic analysis, data protection, limits, **enforced rules** (pseudonymization required, raw logs never sent, maximum analyses per hour and tokens per day) |
+| Platform (*Platform › AI analysis*) | Super Admin | Models (offered to tenants when *shared*), mode, default model, Mentis, automatic analysis, data protection, limits, **enforced rules** (raw logs never sent, maximum analyses per hour and tokens per day) |
 | Tenant (*Settings › AI analysis*) | Tenant Admin | Its own models, mode, default model, Mentis connection, automatic analysis, data protection, limits |
 | Organization (*Organization › AI analysis*) | Tenant Admin | Mode, model (from the tenant's own and the platform's shared ones), Mentis customer, automatic analysis, data protection (with *Exclude from the language model*), limits |
 
 - Each section shows *Inherited from the platform / tenant*, *Default value* or *Customized*, with *Customize* / *Restore … values*. Inherited sections are read only. Saving uses the level's version (optimistic locking) and writes `ai.settings.updated` with the changes.
 - Enforced rules can only be made stricter at lower levels; a lower level asking for more than the platform maximums is refused (`ai_limit_above_platform`, `ai_rule_enforced`), and the effective values are clamped in any case.
 - Keys (model providers, Mentis) are encrypted at rest and write-only; a tenant never sees a platform model's key or endpoint.
-- Providers: Anthropic Messages, OpenAI Chat Completions, Azure OpenAI (deployment, API version), OpenAI-compatible endpoints (vLLM, Ollama, LM Studio: data stays in the customer's network), and *simulated* (created by the source simulator only). Each has *Test connection*.
+- Providers: Anthropic Messages, OpenAI Chat Completions, Azure OpenAI (deployment, API version), OpenAI-compatible endpoints (vLLM, Ollama, LM Studio). Each has *Test connection*.
 
 ### Mentis integration (Mentis 0.11 or later)
 
@@ -320,7 +321,7 @@ Mockup: Claude Design canvas *Nexum — Mockup* (dashboard, queue, detail, conne
 - One inline-SVG icon family (24 px grid, 1.75 stroke, `currentColor`).
 - **Themes:** dark (`#0D1117` base), light and grey, as in Mentis (values taken from the Mentis palette). Every colour is a CSS variable (`frontend/src/styles/app.css`, one block per theme on `<html data-theme>`); the theme is a user preference stored on the server (`users.theme`), else the tenant default (`tenants.default_theme`, page *Settings*, Tenant Admin), applied before the first paint from the last known value (`public/theme-init.js`). Implemented in 0.3. Severity colours are reserved for severity: critical `#E5484D`, high `#F76B15`, medium `#E2B93B`, low `#5B6776`. Accent **navy** for actions and selection only: buttons `#3D62B0`, indicators `#93B0E2` on dark (`#3D62B0` on light), links `#BCCFEE` on dark (`#33549A` on light).
 - **No badges or chips:** states, types and tags are plain text in a line separated by middle dots; colour only for severity and for the states that need attention (escalated, failing).
-- **Wording:** formal, precise titles and descriptions (e.g. *Analysis mode*, *Data protection*, *Pseudonymization of internal entities*), never conversational. Choices among a few options are a select with a short description of the selected option, not tiles.
+- **Wording:** formal, precise titles and descriptions (e.g. *Analysis mode*, *Data protection*, *Inclusion of raw logs*), never conversational. Choices among a few options are a select with a short description of the selected option, not tiles.
 - **No buttons in list rows:** a row opens its item; actions live in the item. One primary action per page; the others in a *More* menu.
 - Type: Inter for UI, IBM Plex Mono for IDs, timestamps and numbers (tabular figures).
 - Tables: server-side sort, filter and pagination; saved views (Unassigned, Mine, SLA at risk, Waiting organization, Closed today); bulk actions (assign, change state, merge into incident, close).
