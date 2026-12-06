@@ -65,7 +65,7 @@ export function Shell() {
     <>
       <header className="topbar">
         <NavLink to="/" aria-label={t("nav.home")}><Wordmark /></NavLink>
-        {me.tenant_name && <span className="tag">{me.tenant_name}</span>}
+        {me.tenant_name && <span className="tenant">{me.tenant_name}</span>}
         <div className="spacer">
           <div className="segmented" role="group" aria-label={t("account.language")}>
             {LANGUAGES.map((l) => (
@@ -118,12 +118,12 @@ export function Shell() {
   );
 }
 
-export function PageHead({ crumb, title, children }: { crumb: string; title: string; children?: React.ReactNode }) {
+export function PageHead({ crumb, title, titleClass, children }: { crumb: React.ReactNode; title: string; titleClass?: string; children?: React.ReactNode }) {
   return (
     <div className="page-head">
       <div>
         <div className="crumb">{crumb}</div>
-        <h1>{title}</h1>
+        <h1 className={titleClass}>{title}</h1>
       </div>
       {children}
     </div>

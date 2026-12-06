@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useSearchParams } from "react-router-dom";
@@ -6,7 +6,7 @@ import { api } from "../../api/client";
 import type { AlarmPage, AlarmView, Connector, Customer, Severity } from "../../api/types";
 import { useAuth } from "../../auth/AuthContext";
 import { SEVERITIES, SeverityLabel, StateTag } from "../../components/AlarmBits";
-import { ErrorAlert, useToast } from "../../components/Feedback";
+import { ErrorAlert } from "../../components/Feedback";
 import { formatDateTime, formatRelative } from "../../i18n";
 import { PageHead } from "../../layouts/Shell";
 
@@ -18,8 +18,6 @@ export function AlarmQueue() {
   const { t } = useTranslation();
   const { can } = useAuth();
   const navigate = useNavigate();
-  const qc = useQueryClient();
-  const toast = useToast();
   const [params, setParams] = useSearchParams();
   const view = (params.get("view") as AlarmView) || "open";
   const severity = params.getAll("severity") as Severity[];
@@ -58,15 +56,6 @@ export function AlarmQueue() {
   const rows = list.data?.pages.flatMap((p) => p.items) ?? [];
   const total = list.data?.pages[0]?.total ?? 0;
 
-  const take = useMutation({
-    mutationFn: (id: string) => api.post(`/api/v1/alarms/${id}/take`),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ["alarms"] });
-      void qc.invalidateQueries({ queryKey: ["alarm-counts"] });
-      toast.success(t("alarm.taken"));
-    },
-    onError: (e) => toast.error(e),
-  });
 
   return (
     <>
@@ -74,7 +63,6 @@ export function AlarmQueue() {
         <span className="muted" style={{ fontSize: 12 }}>
           {t("alarms.updated", { time: list.dataUpdatedAt ? formatDateTime(new Date(list.dataUpdatedAt).toISOString()) : "—" })}
         </span>
-        <button className="btn" type="button" onClick={() => void list.refetch()}>{t("common.refresh")}</button>
       </PageHead>
 
       <div className="tabs" role="tablist" aria-label={t("alarms.views")}>
@@ -91,9 +79,9 @@ export function AlarmQueue() {
             <input className="input" type="search" value={search} onChange={(e) => setSearch(e.target.value)}
               placeholder={t("alarms.search")} aria-label={t("alarms.search")} />
           </form>
-          <div role="group" aria-label={t("alarm.severity")} style={{ display: "flex", gap: 6 }}>
+          <div className="segmented" role="group" aria-label={t("alarm.severity")}>
             {SEVERITIES.map((s) => (
-              <button key={s} type="button" className="chip" aria-pressed={severity.includes(s)}
+              <button key={s} type="button" className="sev-filter" aria-pressed={severity.includes(s)}
                 onClick={() => update({ severity: severity.includes(s) ? severity.filter((x) => x !== s) : [...severity, s] })}>
                 <span className={`sq ${s}`} aria-hidden="true" />{t(`severity.${s}`)}
               </button>
@@ -130,7 +118,6 @@ export function AlarmQueue() {
                 <th>{t("alarm.state")}</th>
                 <th>{t("alarm.owner")}</th>
                 <th style={{ textAlign: "right" }}>{t("alarm.age")}</th>
-                <th />
               </tr>
             </thead>
             <tbody>
@@ -147,12 +134,6 @@ export function AlarmQueue() {
                   <td className="mono muted" style={{ textAlign: "right" }}
                     title={`${t("alarm.created_at_source")}: ${formatDateTime(a.source_created_at)} · ${t("alarm.imported_at")}: ${formatDateTime(a.created_at)}`}>
                     {formatRelative(a.source_created_at ?? a.created_at)}</td>
-                  <td className="actions">
-                    {!a.owner && a.state !== "closed" && can("alarm.handle") && (
-                      <button className="btn small" type="button" disabled={take.isPending}
-                        onClick={(e) => { e.stopPropagation(); take.mutate(a.id); }}>{t("alarm.take")}</button>
-                    )}
-                  </td>
                 </tr>
               ))}
             </tbody>

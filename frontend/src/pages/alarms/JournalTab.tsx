@@ -105,19 +105,20 @@ export function JournalTab({ alarmId, canWrite }: { alarmId: string; canWrite: b
       )}
       <ErrorAlert error={add.error ?? q.error} />
       {q.data && q.data.length === 0 && <div className="empty">{t("journal.empty")}</div>}
-      <ol className="timeline">
+      <ol className="journal">
         {q.data?.map((e) => {
           const system = !["note", "action", "customer_communication"].includes(e.type);
-          const cls = e.type === "customer_communication" ? "customer" : system ? "" : "user";
           const sysText = system ? <SystemText e={e} /> : null;
           const hasNote = e.type === "state_change" && (e.details?.note || e.details?.event === "closed" || e.details?.event === "reopened");
           return (
-            <li key={e.id} className={cls}>
+            <li key={e.id} className={system ? "system" : ""}>
               <div className="meta">
-                <b style={{ fontWeight: 600 }}>{e.author_label.startsWith("connector:") ? e.author_label.slice(10) : e.author_label}</b>
-                <span className="tag">{t(`journal.type_${e.type}`)}</span>
-                {e.customer_visible && <span className="tag info">{t("journal.visible_tag")}</span>}
-                <span className="mono muted" style={{ marginLeft: "auto" }}>{formatDateTime(e.created_at)}</span>
+                <span>
+                  <span className="who">{e.author_label.startsWith("connector:") ? e.author_label.slice(10) : e.author_label}</span>
+                  {" · "}{t(`journal.type_${e.type}`).toLowerCase()}
+                  {e.customer_visible && <>{" · "}<span style={{ color: "var(--accent-text)" }}>{t("journal.visible_tag").toLowerCase()}</span></>}
+                </span>
+                <time dateTime={e.created_at}>{formatDateTime(e.created_at)}</time>
               </div>
               {sysText && <div className="body">{sysText}</div>}
               {(!system || hasNote) && <div className="body">{e.body}</div>}

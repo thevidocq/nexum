@@ -368,8 +368,6 @@
     "to_in_progress": "Avvia analisi",
     "to_waiting_customer": "Metti in attesa del cliente",
     "to_escalated": "Avvia escalation",
-    "phase_handling": "Gestione",
-    "progress": "Avanzamento",
     "open_in_source": "Apri nella sorgente",
     "tab_journal": "Diario",
     "tab_analysis": "Analisi",
@@ -388,7 +386,8 @@
     "no_entities": "La sorgente non ha riportato entità.",
     "entity_type": "Tipo",
     "entity_value": "Valore",
-    "entity_details": "Dettagli"
+    "entity_details": "Dettagli",
+    "more": "Altro"
   },
   "journal": {
     "type": "Tipo di voce",
