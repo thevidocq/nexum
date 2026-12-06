@@ -8,6 +8,7 @@ import { ErrorAlert, useToast } from "../components/Feedback";
 import { ThemePicker } from "../components/ThemePicker";
 import { PageHead } from "../layouts/Shell";
 import type { Theme } from "../theme";
+import { LanguageOptions } from "../components/LanguageOptions";
 
 /** Settings of the Tenant Admin's own tenant: defaults for users who have not chosen their own. */
 export function TenantSettingsPage() {
@@ -42,8 +43,7 @@ export function TenantSettingsPage() {
           <ErrorAlert error={q.error ?? save.error} />
           <label className="field" style={{ maxWidth: 280 }}><span>{t("settings.default_language")}</span>
             <select className="input" value={lang} onChange={(e) => setLang(e.target.value as Language)}>
-              <option value="en">English</option>
-              <option value="it">Italiano</option>
+              <LanguageOptions />
             </select>
           </label>
           <div className="field"><span>{t("settings.default_theme")}</span>

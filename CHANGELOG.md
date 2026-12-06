@@ -6,6 +6,15 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+## [0.3.0-alpha.2] – 2026-12-06
+
+### Changed
+- **Sign-in pages:** fields and buttons 40 px high with 8 px corners and full-width primary button, as in Mentis. No language links under the forms: before sign-in the language is the browser's (or the last one chosen in that browser); the invitation form has a *Language* field, saved for the user.
+- One list of interface languages (`components/LanguageOptions.tsx`) for every language field (account, settings, tenants, invitation).
+
+### Fixed
+- The version reported in logs, health and the interface was still `0.2.0`. It is now `0.3.0-alpha.2`, and `tests/test_version.py` fails when `backend/pyproject.toml`, `app/core/config.py` and `frontend/package.json` disagree.
+
 ## [0.3.0-alpha.1] – 2026-12-06
 
 ### Fixed

@@ -4,7 +4,8 @@ import { Link } from "react-router-dom";
 import { api } from "../api/client";
 import { ErrorAlert } from "../components/Feedback";
 import { Wordmark } from "../components/Icon";
-import { LanguageChoice } from "../components/LanguageChoice";
+import { setLanguage } from "../i18n";
+import { LanguageOptions } from "../components/LanguageOptions";
 
 /** The token travels in the URL fragment: it never reaches server logs or Referer headers. */
 function tokenFromHash(): string {
@@ -69,6 +70,14 @@ export function TokenPassword({ mode }: { mode: "invite" | "reset" }) {
           </>
         ) : (
           <>
+            {mode === "invite" && (
+              <label className="field">
+                <span>{t("account.language")}</span>
+                <select className="input" value={i18n.language} onChange={(e) => setLanguage(e.target.value)}>
+                  <LanguageOptions />
+                </select>
+              </label>
+            )}
             <label className="field">
               <span>{t("password.new")}</span>
               <input className="input" type="password" autoComplete="new-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
@@ -89,7 +98,6 @@ export function TokenPassword({ mode }: { mode: "invite" | "reset" }) {
           </>
         )}
       </form>
-      {!done && <LanguageChoice />}
     </div>
   );
 }
