@@ -66,7 +66,7 @@ def _drop_empty(_logger: Any, _method: str, event_dict: dict[str, Any]) -> dict[
     return {k: v for k, v in event_dict.items() if v is not None and v != ""}
 
 
-def configure_logging(service: str | None = None) -> None:
+def configure_logging(service: str | None = None, *, to_stderr: bool = False) -> None:
     s = get_settings()
     if service:
         s.service = service
@@ -86,13 +86,14 @@ def configure_logging(service: str | None = None) -> None:
     structlog.configure(
         processors=processors,
         wrapper_class=structlog.make_filtering_bound_logger(level),
-        # Resolve sys.stdout at each write: it can be replaced (test capture, reopened streams).
-        logger_factory=lambda *_: structlog.PrintLogger(sys.stdout),
+        # Resolve the stream at each write: it can be replaced (test capture, reopened streams).
+        # Interactive commands log to stderr so that their own output on stdout stays readable.
+        logger_factory=lambda *_: structlog.PrintLogger(sys.stderr if to_stderr else sys.stdout),
         cache_logger_on_first_use=False,
     )
     # Libraries using the standard logging module: route to stdout at WARNING and above, as JSON.
     handler = logging.StreamHandler()
-    handler.stream = sys.stdout
+    handler.stream = sys.stderr if to_stderr else sys.stdout
     handler.setFormatter(_StdlibJsonFormatter())
     root = logging.getLogger()
     root.handlers[:] = [handler]

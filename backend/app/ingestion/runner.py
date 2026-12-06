@@ -32,7 +32,7 @@ CIRCUIT_AFTER = 5
 CIRCUIT_OPEN_FOR = timedelta(minutes=5)
 # A run stops after this long (between pages); the next run continues from the saved cursor.
 MAX_RUN_SECONDS = 300
-HARD_FAILURES = {"auth_failed", "permission_denied", "not_found", "configuration"}
+HARD_FAILURES = {"auth_failed", "permission_denied", "not_found", "configuration", "simulator_disabled"}
 
 
 @dataclass

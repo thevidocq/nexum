@@ -41,6 +41,7 @@ Open `NEXUM_PUBLIC_URL`, sign in with that e-mail and password, and scan the QR 
 | `scheduler` | Queues due connector runs (every 5 s), closes abandoned runs, purges expired sessions, links and idempotency keys (hourly), verifies the audit chains (daily) |
 | `postgres` | PostgreSQL 16. Two roles: the owner (migrations) and `nexum_app` (the API; row-level security applies) |
 | `redis` | Rate limits, scheduler leadership; later queues and real-time events |
+| `simulator` | Only with `--profile sim`: emulates the SIEM/EDR APIs for trying Nexum without real sources ([docs/SIMULATOR.md](docs/SIMULATOR.md)). Never in production |
 
 PostgreSQL and Redis are on an internal network without outbound access. Containers run with dropped capabilities and `no-new-privileges`; `web`, `api` and `scheduler` run as non-root on a read-only filesystem.
 
@@ -58,8 +59,25 @@ PostgreSQL and Redis are on an internal network without outbound access. Contain
 | `NEXUM_API_WORKERS` | `4` | API processes |
 | `NEXUM_WORKER_CONCURRENCY` | `4` | Connector runs in parallel per worker container; scale with `docker compose up -d --scale worker=N` |
 | `NEXUM_LOG_LEVEL` | `info` | `debug`, `info`, `warning`, `error` |
+| `NEXUM_SIMULATOR_ENABLED` | `false` | Source simulator for tests and demos ([docs/SIMULATOR.md](docs/SIMULATOR.md)). Never `true` in production |
 
 The database passwords are read by PostgreSQL only on the first start of an empty volume. To change them later, change them in PostgreSQL (`ALTER ROLE`) and in `.env`.
+
+## Trying Nexum without a SIEM
+
+No source to connect yet? The source simulator plays the part of your customers' SIEMs: three customers
+with Microsoft Sentinel, alarms arriving every few minutes, occasional faults.
+
+```sh
+echo "NEXUM_SIMULATOR_ENABLED=true" >> .env
+docker compose --profile sim up -d simulator
+docker compose up -d api worker scheduler
+docker compose exec api python -m app.cli sim load mssp-demo --language it
+```
+
+The last command prints three accounts (tenant admin, SOC lead, analyst) to sign in with. Full guide,
+scenarios and how to switch it off: [docs/SIMULATOR.md](docs/SIMULATOR.md). Do not enable it on a
+production installation.
 
 ## Connecting a source
 

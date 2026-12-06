@@ -33,6 +33,11 @@ class Settings(BaseSettings):
 
     redis_url: str = "redis://localhost:6379/0"
 
+    # Source simulator (development and demo, docs/SIMULATOR.md). Off: simulated connectors do not run,
+    # `sim load` refuses, and no connector can read anything but its vendor's official endpoints.
+    simulator_enabled: bool = False
+    simulator_url: str = "http://simulator:8090"
+
     # Signs MFA challenges and derives the key that encrypts stored secrets. Long and random in production.
     secret_key: str = Field(default=DEV_SECRET_KEY, min_length=24)
     # Previous secret keys (comma separated): stored secrets encrypted with them still decrypt.

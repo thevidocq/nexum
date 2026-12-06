@@ -177,6 +177,25 @@ scheduler ──(due connectors)──▶ Redis Stream "ingest.jobs"
 - Ingestion never runs inside the API process: analyst pages are not slowed by a SIEM.
 - The cursor is committed with the alarms of each page; outbound sync uses a transactional outbox; failed sync ends in a visible dead-letter list. Full rules in [`RELIABILITY.md`](RELIABILITY.md).
 
+## Source simulator
+
+Nexum must be usable before any real SIEM is connected, and every connector must be testable without
+the vendor. The **source simulator** (`simulator/`, Compose service `simulator`, profile `sim`) emulates
+the vendor APIs (Sentinel first; each new connector comes with its emulation); scenarios in YAML describe
+customers, sources, alarm rates and kinds, their evolution in the source and the faults. Generation is
+deterministic (seed, source, day).
+
+- `python -m app.cli sim load <scenario>` creates a **simulated tenant** (`tenants.simulated`), its
+  customers, three demo users and **simulated connectors** (`connectors.simulated`, set only by the CLI).
+  For a simulated connector the factory replaces the plugin's base URLs (`ConnectorType.endpoints`) with
+  the simulator's; the plugin code is unchanged, so the whole ingestion path is exercised.
+- Off by default (`NEXUM_SIMULATOR_ENABLED=false`): with it off, simulated connectors never run (hard
+  failure `simulator_disabled`) and never fall back to the vendor; the CLI refuses.
+- `sim reset` deletes simulated tenants only, with the owner role (journal, analyses and audit are
+  append-only for the application role). `simulator.loaded` and `simulator.reset` are audited.
+- Uses: daily use and demos (`mssp-demo`), load tests before a release (`load`), contract tests in CI.
+- Guide: [`SIMULATOR.md`](SIMULATOR.md).
+
 ## Extracted fields, observables and source events (0.3)
 
 ### Extracted fields
@@ -391,7 +410,7 @@ docs/         DESIGN.md, LOGGING.md, RELIABILITY.md, release notes, manuals
 | Version | Scope |
 | --- | --- |
 | 0.1 | Foundations: Compose stack, logging foundation (structured log, request ids, event catalogue, audit log with hash chain, health endpoints, metrics), auth (password + TOTP, sessions), tenants, customers, users, roles/permissions, i18n (en/it), app shell |
-| 0.2 | Alarm core: normalized model, queue with filters and saved views, detail, state machine, journal, take-ownership, optimistic locking, idempotency keys; ingestion pipeline with cursor-in-transaction, quarantine, connector runs/errors; Sentinel connector |
+| 0.2 | Alarm core: normalized model, queue with filters and saved views, detail, state machine, journal, take-ownership, optimistic locking, idempotency keys; ingestion pipeline with cursor-in-transaction, quarantine, connector runs/errors; Sentinel connector; source simulator (Sentinel emulation, scenarios `mssp-demo` and `load`) |
 | 0.3 | Extracted fields (rules per connector, preview, recompute, indexed values), observables, source events tab (`source_query` capability), themes (dark, light, grey) |
 | 0.4 | Real time (WebSocket with sequence and resync, presence); outbox, two-way sync, dead letter; Google SecOps and Splunk ES connectors |
 | 0.5 | Mentis integration: triage (manual and automatic) with queries to the sources through Nexum, sidebar |

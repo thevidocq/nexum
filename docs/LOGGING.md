@@ -32,7 +32,7 @@ Every log line, audit record, run and event carries the identifiers needed to fo
 
 ### Format
 
-One JSON object per line, UTF-8, on stdout. Docker rotates the files (`max-size`, `max-file`); forwarding is optional (see *Forwarding*).
+One JSON object per line, UTF-8, on stdout. Docker rotates the files (`max-size`, `max-file`); forwarding is optional (see *Forwarding*). Command-line tools (`python -m app.cli`) write the same lines to stderr, keeping their own output on stdout.
 
 ```json
 {
@@ -246,6 +246,8 @@ The catalogue lives in `backend/app/core/events.py`; `backend/tests/test_event_c
 | `connector.circuit.closed` | info | no | Circuit breaker closed |
 | `connector.state.changed` | warning | no | Connector health state got worse (degraded or failing) |
 | `connector.state.recovered` | info | no | Connector health state is back to healthy |
+| `simulator.loaded` | info | yes | Simulated tenant created from a scenario and the scenario started |
+| `simulator.reset` | warning | yes | Simulated tenants and all their data deleted, scenario stopped |
 | `connector.reconciliation.mismatch` | warning | no | Source and Nexum counts differ |
 | `sync.job.failed` | warning | no | Outbound sync attempt failed, will retry |
 | `sync.job.dead_lettered` | error | no | Outbound sync gave up after max attempts |

@@ -31,6 +31,8 @@ class Connector(Base):
     type: Mapped[str] = mapped_column(String(40), nullable=False)
     name: Mapped[str] = mapped_column(String(60), nullable=False)
     enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    # Reads the source simulator instead of the vendor (needs NEXUM_SIMULATOR_ENABLED). Set only by the CLI.
+    simulated: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
     # Non-secret settings, validated by the plugin's field definitions.
     config: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
     # Secret settings, one encrypted JSON object. Never returned by the API.

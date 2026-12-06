@@ -37,10 +37,16 @@ export function ConnectorEditor() {
 
   return (
     <>
-      <PageHead crumb={t("nav.integrations")} title={isNew ? t("connectors.new") : c?.name ?? "…"}>
+      <PageHead crumb={<Link to="/connectors">{t("connectors.title")}</Link>} title={isNew ? t("connectors.new") : c?.name ?? "…"}>
         {c && <HealthLabel health={health(c)} />}
       </PageHead>
-      <div style={{ marginTop: -6 }}><Link to="/connectors" className="muted" style={{ fontSize: 12 }}>{t("connectors.title")}</Link></div>
+      {c && (
+        <div className="meta-line" style={{ marginTop: -6 }}>
+          <span>{t(`connector_types.${c.type}`, { defaultValue: c.type })}</span>
+          <span>{c.customer.name}</span>
+          {c.simulated && <span>{t("common.simulated")}</span>}
+        </div>
+      )}
       {!isNew && (
         <div className="tabs" role="tablist">
           {(["config", "runs", "errors", "quarantine"] as Tab[]).map((x) => (

@@ -20,7 +20,8 @@
     "one_time_link": "One-time link",
     "link_expires": "Works once, until {{date}}. Send it to the person over a trusted channel.",
     "refresh": "Refresh",
-    "confirm": "Confirm"
+    "confirm": "Confirm",
+    "simulated": "Simulated"
   },
   "nav": {
     "main": "Main navigation",
@@ -268,7 +269,8 @@
     "network": "The source cannot be reached.",
     "configuration": "The connector configuration is not valid.",
     "abandoned": "The run was interrupted (worker restarted).",
-    "internal": "Unexpected error during the run: see the logs with the run ID."
+    "internal": "Unexpected error during the run: see the logs with the run ID.",
+    "simulator_disabled": "Simulated connector, but the source simulator is off (NEXUM_SIMULATOR_ENABLED)."
   },
   "severity": {
     "critical": "Critical",
