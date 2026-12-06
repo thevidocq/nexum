@@ -6,6 +6,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+## [0.3.0-alpha.3] – 2026-12-06
+
+### Fixed
+- **Tabs missing on phones** (organization page, settings): the page column let its blocks shrink when the content was taller than the screen, and the tab bar, which scrolls sideways on narrow screens, shrank to nothing. The page's blocks now keep their height (`.main > * { flex-shrink: 0 }`).
+
 ## [0.3.0-alpha.2] – 2026-12-06
 
 ### Added
