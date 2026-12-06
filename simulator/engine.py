@@ -46,13 +46,13 @@ class Source:
     key: str            # unique in the scenario, lower case: also the workspace name
     name: str           # connector name in Nexum
     type: str
-    customer: str       # customer code
+    organization: str       # organization code
     incidents_per_day: float
     templates: tuple[Template, ...]
 
 
 @dataclass(frozen=True)
-class Customer:
+class Organization:
     code: str
     name: str
     domain: str
@@ -67,15 +67,15 @@ class Scenario:
     description: str
     seed: int
     backlog_hours: float
-    customers: dict[str, Customer]
+    organizations: dict[str, Organization]
     sources: dict[str, Source]
     faults: tuple[Fault, ...] = ()
 
     def summary(self) -> dict[str, Any]:
         return {
             "name": self.name, "description": self.description, "backlog_hours": self.backlog_hours,
-            "customers": [{"code": c.code, "name": c.name} for c in self.customers.values()],
-            "sources": [{"key": s.key, "name": s.name, "type": s.type, "customer": s.customer,
+            "organizations": [{"code": c.code, "name": c.name} for c in self.organizations.values()],
+            "sources": [{"key": s.key, "name": s.name, "type": s.type, "organization": s.organization,
                          "incidents_per_day": s.incidents_per_day} for s in self.sources.values()],
             "faults": [f.__dict__ for f in self.faults],
         }
@@ -94,11 +94,11 @@ def load(name: str) -> Scenario:
 
 def parse(data: dict[str, Any]) -> Scenario:
     try:
-        customers: dict[str, Customer] = {}
+        organizations: dict[str, Organization] = {}
         sources: dict[str, Source] = {}
-        for c in data["customers"]:
+        for c in data["organizations"]:
             code = str(c["code"])
-            customers[code] = Customer(code, c["name"], c["domain"], tuple(c["users"]), tuple(c["hosts"]),
+            organizations[code] = Organization(code, c["name"], c["domain"], tuple(c["users"]), tuple(c["hosts"]),
                                        ipaddress.IPv4Network(c.get("network", "10.0.0.0/16")))
             for s in c["sources"]:
                 if s["type"] not in SOURCE_TYPES:
@@ -118,7 +118,7 @@ def parse(data: dict[str, Any]) -> Scenario:
             faults.append(Fault(f["source"].lower(), f["kind"], float(f.get("every_hours", 0)),
                                 float(f.get("minutes", 0)), int(f.get("every_incidents", 0))))
         return Scenario(data["name"], data.get("description", ""), int(data.get("seed", 1)),
-                        float(data.get("backlog_hours", 24)), customers, sources, tuple(faults))
+                        float(data.get("backlog_hours", 24)), organizations, sources, tuple(faults))
     except (KeyError, TypeError) as exc:
         raise ScenarioError(f"invalid scenario: missing or wrong field {exc}") from exc
 
@@ -180,7 +180,7 @@ class Timeline:
         count = max(0, round(rng.gauss(source.incidents_per_day, source.incidents_per_day * 0.25)))
         start = self.origin + day * DAY
         times = sorted(start + timedelta(seconds=rng.uniform(0, 86400)) for _ in range(count))
-        customer = self.scenario.customers[source.customer]
+        organization = self.scenario.organizations[source.organization]
         malformed_every = next((f.every_incidents for f in self.scenario.faults
                                 if f.source == source.key and f.kind == "malformed" and f.every_incidents), 0)
         out = []
@@ -188,7 +188,7 @@ class Timeline:
             number = self._numbers.get(source.key, 1000) + 1
             self._numbers[source.key] = number
             template = rng.choices(source.templates, weights=[t.weight for t in source.templates])[0]
-            values = _values(rng, customer)
+            values = _values(rng, organization)
             inc = Incident(
                 name=str(uuid.uuid5(uuid.NAMESPACE_URL, f"nexum-sim:{self.scenario.name}:{source.key}:{day}:{i}")),
                 number=number, source=source.key, template=template, created=created,
@@ -238,7 +238,7 @@ class Timeline:
         return None
 
 
-def _values(rng: random.Random, c: Customer) -> dict[str, str]:
+def _values(rng: random.Random, c: Organization) -> dict[str, str]:
     user = rng.choice(c.users)
     country, city = rng.choice(COUNTRIES)
     hosts = list(c.hosts)

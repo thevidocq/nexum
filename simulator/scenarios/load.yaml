@@ -1,23 +1,23 @@
-# High volume for load tests: five customers, about 5,000 incidents a day, 72 hours of history
+# High volume for load tests: five organizations, about 5,000 incidents a day, 72 hours of history
 # (about 15,000 alarms at load). No faults. See docs/SIMULATOR.md.
 name: load
-description: Five customers, about 5,000 incidents a day, 72 hours of history, no faults
+description: Five organizations, about 5,000 incidents a day, 72 hours of history, no faults
 seed: 7
 backlog_hours: 72
 
-customers:
-  - {code: L1, name: Load Customer 1, domain: load1.example, network: 10.101.0.0/16,
+organizations:
+  - {code: L1, name: Load Organization 1, domain: load1.example, network: 10.101.0.0/16,
      users: [u01, u02, u03, u04, u05, u06], hosts: [L1-WS-01, L1-WS-02, L1-SRV-01, L1-DC01],
      sources: [{name: L1-SENTINEL, type: sentinel, incidents_per_day: 1000}]}
-  - {code: L2, name: Load Customer 2, domain: load2.example, network: 10.102.0.0/16,
+  - {code: L2, name: Load Organization 2, domain: load2.example, network: 10.102.0.0/16,
      users: [u01, u02, u03, u04, u05, u06], hosts: [L2-WS-01, L2-WS-02, L2-SRV-01, L2-DC01],
      sources: [{name: L2-SENTINEL, type: sentinel, incidents_per_day: 1000}]}
-  - {code: L3, name: Load Customer 3, domain: load3.example, network: 10.103.0.0/16,
+  - {code: L3, name: Load Organization 3, domain: load3.example, network: 10.103.0.0/16,
      users: [u01, u02, u03, u04, u05, u06], hosts: [L3-WS-01, L3-WS-02, L3-SRV-01, L3-DC01],
      sources: [{name: L3-SENTINEL, type: sentinel, incidents_per_day: 1000}]}
-  - {code: L4, name: Load Customer 4, domain: load4.example, network: 10.104.0.0/16,
+  - {code: L4, name: Load Organization 4, domain: load4.example, network: 10.104.0.0/16,
      users: [u01, u02, u03, u04, u05, u06], hosts: [L4-WS-01, L4-WS-02, L4-SRV-01, L4-DC01],
      sources: [{name: L4-SENTINEL, type: sentinel, incidents_per_day: 1000}]}
-  - {code: L5, name: Load Customer 5, domain: load5.example, network: 10.105.0.0/16,
+  - {code: L5, name: Load Organization 5, domain: load5.example, network: 10.105.0.0/16,
      users: [u01, u02, u03, u04, u05, u06], hosts: [L5-WS-01, L5-WS-02, L5-SRV-01, L5-DC01],
      sources: [{name: L5-SENTINEL, type: sentinel, incidents_per_day: 1000}]}

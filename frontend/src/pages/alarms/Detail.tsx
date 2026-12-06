@@ -19,9 +19,9 @@ import { Changes } from "../../components/Changes";
 type Tab = "journal" | "analysis" | "entities" | "raw" | "audit";
 const NEXT: Partial<Record<AlarmState, AlarmState[]>> = {
   acknowledged: ["in_progress"],
-  in_progress: ["waiting_customer", "escalated"],
-  waiting_customer: ["in_progress", "escalated"],
-  escalated: ["in_progress", "waiting_customer"],
+  in_progress: ["waiting_organization", "escalated"],
+  waiting_organization: ["in_progress", "escalated"],
+  escalated: ["in_progress", "waiting_organization"],
 };
 
 export function AlarmDetail() {
@@ -91,7 +91,7 @@ export function AlarmDetail() {
           <span className={a.owner ? "" : "unassigned"}>{a.owner?.name ?? t("alarm.unassigned")}</span>
         </div>
         <div className="meta-line">
-          <span>{a.customer.name}</span>
+          <span>{a.organization.name}</span>
           <span>{a.connector.name}{a.external_ref ? ` ${a.external_ref}` : ""}</span>
           {a.mitre_tactics.length > 0 && <span className="mono">{a.mitre_tactics.join(", ")}</span>}
           {a.external_url && (
@@ -123,7 +123,7 @@ export function AlarmDetail() {
             <dl className="props" style={{ padding: "10px 16px 14px", gridTemplateColumns: "140px 1fr" }}>
               <dt>{t("alarm.state")}</dt><dd>{t(`state.${a.state}`)}</dd>
               <dt>{t("alarm.owner")}</dt><dd className={a.owner ? "" : "unassigned"}>{a.owner?.name ?? t("alarm.unassigned")}</dd>
-              <dt>{t("alarm.customer")}</dt><dd>{a.customer.name}</dd>
+              <dt>{t("alarm.organization")}</dt><dd>{a.organization.name}</dd>
               <dt>{t("alarm.source")}</dt><dd>{a.connector.name}</dd>
               <dt>{t("alarm.reference")}</dt><dd className="mono">{a.external_ref ?? "—"}</dd>
               <dt>{t("alarm.source_severity")}</dt><dd>{a.source_severity ?? "—"} → {t(`severity.${a.severity}`)}</dd>

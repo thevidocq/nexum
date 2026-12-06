@@ -40,7 +40,7 @@ export function Shell() {
       { to: "/platform/admins", icon: "shield", label: t("nav.super_admins"), perm: "platform.manage" },
     ] },
     { title: t("nav.administration"), items: [
-      { to: "/customers", icon: "building", label: t("nav.customers"), perm: "customer.read" },
+      { to: "/organizations", icon: "building", label: t("nav.organizations"), perm: "organization.read" },
       { to: "/users", icon: "users", label: t("nav.users"), perm: "user.read" },
       { to: "/settings", icon: "sliders", label: t("nav.settings"), perm: "settings.manage" },
     ] },

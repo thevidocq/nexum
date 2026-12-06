@@ -25,10 +25,10 @@ from app.services import tenancy, users
 router = APIRouter(prefix="/api/v1/platform", tags=["platform"])
 
 
-def tenant_out(t, n_users: int = 0, n_customers: int = 0) -> TenantOut:
+def tenant_out(t, n_users: int = 0, n_organizations: int = 0) -> TenantOut:
     return TenantOut(id=t.id, name=t.name, slug=t.slug, status=t.status, default_language=t.default_language,
                      default_theme=t.default_theme, simulated=t.simulated,
-                     version=t.version, created_at=t.created_at, users=n_users, customers=n_customers)
+                     version=t.version, created_at=t.created_at, users=n_users, organizations=n_organizations)
 
 
 @router.get("/tenants", response_model=list[TenantOut])

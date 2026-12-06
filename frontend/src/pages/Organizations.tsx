@@ -2,26 +2,26 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../api/client";
-import type { Customer } from "../api/types";
+import type { Organization } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
 import { ErrorAlert, useToast } from "../components/Feedback";
 import { Icon } from "../components/Icon";
 import { Modal } from "../components/Modal";
 import { PageHead } from "../layouts/Shell";
 
-export function Customers() {
+export function Organizations() {
   const { t } = useTranslation();
   const { can } = useAuth();
-  const q = useQuery({ queryKey: ["customers"], queryFn: () => api.get<Customer[]>("/api/v1/customers") });
-  const [editing, setEditing] = useState<Customer | "new" | null>(null);
-  const manage = can("customer.manage");
+  const q = useQuery({ queryKey: ["organizations"], queryFn: () => api.get<Organization[]>("/api/v1/organizations") });
+  const [editing, setEditing] = useState<Organization | "new" | null>(null);
+  const manage = can("organization.manage");
 
   return (
     <>
-      <PageHead crumb={t("nav.administration")} title={t("customers.title")}>
+      <PageHead crumb={t("nav.administration")} title={t("organizations.title")}>
         {manage && (
           <button className="btn primary" type="button" onClick={() => setEditing("new")}>
-            <Icon name="plus" /> {t("customers.new")}
+            <Icon name="plus" /> {t("organizations.new")}
           </button>
         )}
       </PageHead>
@@ -31,9 +31,9 @@ export function Customers() {
           <table className="tbl">
             <thead>
               <tr>
-                <th>{t("customers.name")}</th>
-                <th>{t("customers.code")}</th>
-                <th>{t("customers.description")}</th>
+                <th>{t("organizations.name")}</th>
+                <th>{t("organizations.code")}</th>
+                <th>{t("organizations.description")}</th>
                 <th>{t("common.status")}</th>
               </tr>
             </thead>
@@ -48,40 +48,40 @@ export function Customers() {
               ))}
             </tbody>
           </table>
-          {q.data?.length === 0 && <div className="empty">{t("customers.empty")}</div>}
+          {q.data?.length === 0 && <div className="empty">{t("organizations.empty")}</div>}
         </div>
       </section>
-      {editing && <CustomerForm customer={editing === "new" ? null : editing} onClose={() => setEditing(null)} />}
+      {editing && <OrganizationForm organization={editing === "new" ? null : editing} onClose={() => setEditing(null)} />}
     </>
   );
 }
 
-function CustomerForm({ customer, onClose }: { customer: Customer | null; onClose: () => void }) {
+function OrganizationForm({ organization, onClose }: { organization: Organization | null; onClose: () => void }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
   const toast = useToast();
-  const [name, setName] = useState(customer?.name ?? "");
-  const [code, setCode] = useState(customer?.code ?? "");
-  const [description, setDescription] = useState(customer?.description ?? "");
-  const [active, setActive] = useState(customer?.active ?? true);
+  const [name, setName] = useState(organization?.name ?? "");
+  const [code, setCode] = useState(organization?.code ?? "");
+  const [description, setDescription] = useState(organization?.description ?? "");
+  const [active, setActive] = useState(organization?.active ?? true);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   const save = useMutation({
     mutationFn: () =>
-      customer
-        ? api.patch(`/api/v1/customers/${customer.id}`, { version: customer.version, name, code, description, active })
-        : api.post("/api/v1/customers", { name, code, description: description || null }),
+      organization
+        ? api.patch(`/api/v1/organizations/${organization.id}`, { version: organization.version, name, code, description, active })
+        : api.post("/api/v1/organizations", { name, code, description: description || null }),
     onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ["customers"] });
+      void qc.invalidateQueries({ queryKey: ["organizations"] });
       toast.success(t("common.saved"));
       onClose();
     },
   });
   const remove = useMutation({
-    mutationFn: () => api.del(`/api/v1/customers/${customer!.id}`),
+    mutationFn: () => api.del(`/api/v1/organizations/${organization!.id}`),
     onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ["customers"] });
-      toast.success(t("customers.deleted"));
+      void qc.invalidateQueries({ queryKey: ["organizations"] });
+      toast.success(t("organizations.deleted"));
       onClose();
     },
   });
@@ -93,14 +93,14 @@ function CustomerForm({ customer, onClose }: { customer: Customer | null; onClos
 
   return (
     <Modal
-      title={customer ? t("customers.edit_title") : t("customers.new")}
+      title={organization ? t("organizations.edit_title") : t("organizations.new")}
       onClose={onClose}
       footer={
         <>
-          {customer && (
+          {organization && (
             confirmDelete ? (
               <button className="btn danger" type="button" style={{ marginRight: "auto" }} onClick={() => remove.mutate()} disabled={remove.isPending}>
-                {t("customers.confirm_delete")}
+                {t("organizations.confirm_delete")}
               </button>
             ) : (
               <button className="btn danger" type="button" style={{ marginRight: "auto" }} onClick={() => setConfirmDelete(true)}>
@@ -109,31 +109,31 @@ function CustomerForm({ customer, onClose }: { customer: Customer | null; onClos
             )
           )}
           <button className="btn" type="button" onClick={onClose}>{t("common.cancel")}</button>
-          <button className="btn primary" type="submit" form="customer-form" disabled={save.isPending}>{t("common.save")}</button>
+          <button className="btn primary" type="submit" form="organization-form" disabled={save.isPending}>{t("common.save")}</button>
         </>
       }
     >
-      <form id="customer-form" onSubmit={submit} style={{ display: "contents" }}>
+      <form id="organization-form" onSubmit={submit} style={{ display: "contents" }}>
         <ErrorAlert error={save.error ?? remove.error} />
         <label className="field">
-          <span>{t("customers.name")}</span>
+          <span>{t("organizations.name")}</span>
           <input className="input" required maxLength={120} value={name} onChange={(e) => setName(e.target.value)} />
         </label>
         <label className="field">
-          <span>{t("customers.code")}</span>
+          <span>{t("organizations.code")}</span>
           <input className="input mono" required maxLength={24} value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} />
-          <span className="hint">{t("customers.code_hint")}</span>
+          <span className="hint">{t("organizations.code_hint")}</span>
         </label>
         <label className="field">
-          <span>{t("customers.description")}</span>
+          <span>{t("organizations.description")}</span>
           <textarea className="input" rows={3} maxLength={2000} value={description} onChange={(e) => setDescription(e.target.value)} />
         </label>
-        {customer && (
+        {organization && (
           <label className="check">
             <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} /> {t("common.active")}
           </label>
         )}
-        {confirmDelete && <div className="alert error">{t("customers.delete_warning")}</div>}
+        {confirmDelete && <div className="alert error">{t("organizations.delete_warning")}</div>}
       </form>
     </Modal>
   );

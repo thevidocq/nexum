@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 const HIDDEN = new Set(["entry_id"]);
 const TRANSLATED: Record<string, string> = { state: "state", outcome: "outcome", from_state: "state", to_state: "state" };
 
-/** Audit changes in words: "state: In progress → Waiting for customer", one per line (the raw JSON is on the audit page). */
+/** Audit changes in words: "state: In progress → Waiting for organization", one per line (the raw JSON is on the audit page). */
 export function Changes({ changes }: { changes: Record<string, unknown> | null }) {
   const { t } = useTranslation();
   if (!changes) return null;

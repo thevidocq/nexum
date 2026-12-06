@@ -29,12 +29,12 @@ function Popover({ label, value, active, children, align = "left", strong }: {
 export interface Option<T extends string> {
   value: T;
   label: ReactNode;
-  /** Shorter text for the button ("All" instead of "All customers"); the list shows `label`. */
+  /** Shorter text for the button ("All" instead of "All organizations"); the list shows `label`. */
   short?: string;
   count?: number;
 }
 
-/** One value out of a list (view, customer, source, order). */
+/** One value out of a list (view, organization, source, order). */
 export function SelectFilter<T extends string>({ label, value, options, onChange, active, align, strong }: {
   label: string; value: T; options: Option<T>[]; onChange: (v: T) => void; active?: boolean; align?: "left" | "right"; strong?: boolean;
 }) {

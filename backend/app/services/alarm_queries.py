@@ -12,11 +12,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import Invalid, NotFound
 from app.domain.alarm_states import OPEN_STATES
-from app.models import Alarm, AlarmEntity, Connector, Customer, User
+from app.models import Alarm, AlarmEntity, Connector, Organization, User
 from app.services.context import Actor
 
-View = Literal["open", "unassigned", "mine", "waiting_customer", "escalated", "closed_recent", "all"]
-VIEWS: tuple[str, ...] = ("open", "unassigned", "mine", "waiting_customer", "escalated", "closed_recent")
+View = Literal["open", "unassigned", "mine", "waiting_organization", "escalated", "closed_recent", "all"]
+VIEWS: tuple[str, ...] = ("open", "unassigned", "mine", "waiting_organization", "escalated", "closed_recent")
 Sort = Literal["priority", "newest"]
 CLOSED_RECENT = timedelta(hours=24)
 
@@ -26,18 +26,18 @@ class Filters:
     view: View = "open"
     severity: list[str] | None = None
     state: list[str] | None = None
-    customer_id: list[uuid.UUID] | None = None
+    organization_id: list[uuid.UUID] | None = None
     connector_id: list[uuid.UUID] | None = None
     owner_id: uuid.UUID | None = None
     q: str | None = None
 
 
 def scoped(actor: Actor, q: Select) -> Select:
-    """Tenant (row-level security does it too) and customer scope."""
+    """Tenant (row-level security does it too) and organization scope."""
     q = q.where(Alarm.tenant_id == actor.tenant_id)
-    scope = actor.customer_scope()
+    scope = actor.organization_scope()
     if scope is not None:
-        q = q.where(Alarm.customer_id.in_(scope))
+        q = q.where(Alarm.organization_id.in_(scope))
     return q
 
 
@@ -52,8 +52,8 @@ def apply_view(q: Select, view: View, actor: Actor) -> Select:
         return q.where(Alarm.state.in_(OPEN_STATES), Alarm.owner_id.is_(None))
     if view == "mine":
         return q.where(Alarm.state.in_(OPEN_STATES), Alarm.owner_id == actor.user_id)
-    if view == "waiting_customer":
-        return q.where(Alarm.state == "waiting_customer")
+    if view == "waiting_organization":
+        return q.where(Alarm.state == "waiting_organization")
     if view == "escalated":
         return q.where(Alarm.state == "escalated")
     if view == "closed_recent":
@@ -67,8 +67,8 @@ def apply_filters(q: Select, f: Filters, actor: Actor) -> Select:
         q = q.where(Alarm.severity.in_(f.severity))
     if f.state:
         q = q.where(Alarm.state.in_(f.state))
-    if f.customer_id:
-        q = q.where(Alarm.customer_id.in_(f.customer_id))
+    if f.organization_id:
+        q = q.where(Alarm.organization_id.in_(f.organization_id))
     if f.connector_id:
         q = q.where(Alarm.connector_id.in_(f.connector_id))
     if f.owner_id:
@@ -98,8 +98,8 @@ def decode_cursor(cursor: str) -> list:
 @dataclass
 class QueueRow:
     alarm: Alarm
-    customer_name: str
-    customer_code: str
+    organization_name: str
+    organization_code: str
     connector_name: str
     owner_name: str | None
 
@@ -109,8 +109,8 @@ async def list_alarms(db: AsyncSession, actor: Actor, f: Filters, sort: Sort, cu
     base = apply_filters(scoped(actor, select(Alarm.id)), f, actor)
     total = await db.scalar(select(func.count()).select_from(base.subquery()))
 
-    q = apply_filters(scoped(actor, select(Alarm, Customer.name, Customer.code, Connector.name, User.display_name)
-                             .join(Customer, Customer.id == Alarm.customer_id)
+    q = apply_filters(scoped(actor, select(Alarm, Organization.name, Organization.code, Connector.name, User.display_name)
+                             .join(Organization, Organization.id == Alarm.organization_id)
                              .join(Connector, Connector.id == Alarm.connector_id)
                              .outerjoin(User, User.id == Alarm.owner_id)), f, actor)
     if sort == "priority":

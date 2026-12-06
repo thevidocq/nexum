@@ -65,7 +65,7 @@ The database passwords are read by PostgreSQL only on the first start of an empt
 
 ## Trying Nexum without a SIEM
 
-No source to connect yet? The source simulator plays the part of your customers' SIEMs: three customers
+No source to connect yet? The source simulator plays the part of your organizations' SIEMs: three organizations
 with Microsoft Sentinel, alarms arriving every few minutes, occasional faults.
 
 ```sh
@@ -85,7 +85,7 @@ production installation.
 
 1. In Entra ID, register an application and create a client secret.
 2. On the Log Analytics workspace (or its resource group), assign the application the role **Microsoft Sentinel Reader**.
-3. In Nexum: **Connettori → Nuovo connettore**, type *Microsoft Sentinel*, the customer, and: cloud, tenant ID, application (client) ID, client secret, subscription ID, resource group, workspace name. Save, then **Test connessione**.
+3. In Nexum: **Connettori → Nuovo connettore**, type *Microsoft Sentinel*, the organization, and: cloud, tenant ID, application (client) ID, client secret, subscription ID, resource group, workspace name. Save, then **Test connessione**.
 
 The worker container must reach `login.microsoftonline.com` and `management.azure.com` (or the US Government / China equivalents) over HTTPS.
 

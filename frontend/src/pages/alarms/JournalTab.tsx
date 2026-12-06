@@ -7,8 +7,8 @@ import { newKey } from "../../components/AlarmBits";
 import { ErrorAlert } from "../../components/Feedback";
 import { formatDateTime } from "../../i18n";
 
-type EntryType = "note" | "action" | "customer_communication";
-const TYPES: EntryType[] = ["note", "action", "customer_communication"];
+type EntryType = "note" | "action" | "organization_communication";
+const TYPES: EntryType[] = ["note", "action", "organization_communication"];
 
 /** Unsent text is kept per alarm in the browser, so a reload or an expired session does not lose it. */
 function useDraft(alarmId: string): [string, (v: string) => void] {
@@ -63,7 +63,7 @@ export function JournalTab({ alarmId, canWrite }: { alarmId: string; canWrite: b
   const add = useMutation({
     // The same key until the entry is stored: a resend after a network error cannot create it twice.
     mutationFn: () => api.create<JournalEntry>(`/api/v1/alarms/${alarmId}/journal`,
-      { type, body, customer_visible: visible }, keyRef.current),
+      { type, body, organization_visible: visible }, keyRef.current),
     onSuccess: () => {
       setBody("");
       setVisible(false);
@@ -95,7 +95,7 @@ export function JournalTab({ alarmId, canWrite }: { alarmId: string; canWrite: b
           </label>
           <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10, padding: 8, borderTop: "1px solid var(--border)" }}>
             <label className="check" style={{ fontSize: 12, color: "var(--text-2)" }}>
-              <input type="checkbox" checked={visible} onChange={(e) => setVisible(e.target.checked)} /> {t("journal.customer_visible")}
+              <input type="checkbox" checked={visible} onChange={(e) => setVisible(e.target.checked)} /> {t("journal.organization_visible")}
             </label>
             <button className="btn primary small" type="submit" style={{ marginLeft: "auto" }} disabled={add.isPending || !body.trim()}>
               {t("journal.add")}
@@ -107,7 +107,7 @@ export function JournalTab({ alarmId, canWrite }: { alarmId: string; canWrite: b
       {q.data && q.data.length === 0 && <div className="empty">{t("journal.empty")}</div>}
       <ol className="journal">
         {q.data?.map((e) => {
-          const system = !["note", "action", "customer_communication"].includes(e.type);
+          const system = !["note", "action", "organization_communication"].includes(e.type);
           const sysText = system ? <SystemText e={e} /> : null;
           const hasNote = e.type === "state_change" && (e.details?.note || e.details?.event === "closed" || e.details?.event === "reopened");
           return (
@@ -116,7 +116,7 @@ export function JournalTab({ alarmId, canWrite }: { alarmId: string; canWrite: b
                 <span>
                   <span className="who">{e.author_label.startsWith("connector:") ? e.author_label.slice(10) : e.author_label}</span>
                   {" · "}{t(`journal.type_${e.type}`).toLowerCase()}
-                  {e.customer_visible && <>{" · "}<span style={{ color: "var(--accent-text)" }}>{t("journal.visible_tag").toLowerCase()}</span></>}
+                  {e.organization_visible && <>{" · "}<span style={{ color: "var(--accent-text)" }}>{t("journal.visible_tag").toLowerCase()}</span></>}
                 </span>
                 <time dateTime={e.created_at}>{formatDateTime(e.created_at)}</time>
               </div>

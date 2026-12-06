@@ -1,4 +1,4 @@
-"""Users, customer scope, sessions and one-time tokens (invitations, password resets)."""
+"""Users, organization scope, sessions and one-time tokens (invitations, password resets)."""
 
 import uuid
 from datetime import datetime
@@ -33,7 +33,7 @@ class User(Base):
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="invited")
     language: Mapped[str | None] = mapped_column(String(8))
     theme: Mapped[str | None] = mapped_column(String(8))  # None: the tenant default applies
-    all_customers: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    all_organizations: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
 
     password_hash: Mapped[str | None] = mapped_column(String(255))
     password_changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -52,14 +52,14 @@ class User(Base):
     updated_at: Mapped[datetime] = updated_at()
 
 
-class UserCustomer(Base):
-    """Customers an Analyst or Viewer may see (unless all_customers)."""
+class UserOrganization(Base):
+    """Organizations an Analyst or Viewer may see (unless all_organizations)."""
 
-    __tablename__ = "user_customers"
+    __tablename__ = "user_organizations"
 
     user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"),
                                                primary_key=True)
-    customer_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("customers.id", ondelete="CASCADE"),
+    organization_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("organizations.id", ondelete="CASCADE"),
                                                    primary_key=True, index=True)
     tenant_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("tenants.id", ondelete="CASCADE"),
                                                  nullable=False, index=True)

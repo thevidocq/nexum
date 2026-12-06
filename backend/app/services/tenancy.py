@@ -1,4 +1,4 @@
-"""Tenants (platform side) and customers (tenant side)."""
+"""Tenants (platform side) and organizations (tenant side)."""
 
 import re
 import uuid
@@ -8,7 +8,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import Conflict, Invalid, NotFound
-from app.models import Customer, Tenant, User
+from app.models import Organization, Tenant, User
 from app.services import audit
 from app.services.context import Actor
 
@@ -19,13 +19,13 @@ CODE = re.compile(r"^[A-Z0-9][A-Z0-9_-]{0,23}$")
 # --- Tenants -----------------------------------------------------------------
 
 async def list_tenants(db: AsyncSession) -> list[tuple[Tenant, int, int]]:
-    """Tenants with their user and customer counts."""
+    """Tenants with their user and organization counts."""
     users = select(User.tenant_id, func.count().label("n")).group_by(User.tenant_id).subquery()
-    customers = select(Customer.tenant_id, func.count().label("n")).group_by(Customer.tenant_id).subquery()
+    organizations = select(Organization.tenant_id, func.count().label("n")).group_by(Organization.tenant_id).subquery()
     rows = (await db.execute(
-        select(Tenant, func.coalesce(users.c.n, 0), func.coalesce(customers.c.n, 0))
+        select(Tenant, func.coalesce(users.c.n, 0), func.coalesce(organizations.c.n, 0))
         .outerjoin(users, users.c.tenant_id == Tenant.id)
-        .outerjoin(customers, customers.c.tenant_id == Tenant.id)
+        .outerjoin(organizations, organizations.c.tenant_id == Tenant.id)
         .order_by(func.lower(Tenant.name))
     )).all()
     return [(t, u, c) for t, u, c in rows]
@@ -85,72 +85,72 @@ async def update_tenant(db: AsyncSession, actor: Actor, tenant_id: uuid.UUID, *,
     return tenant
 
 
-# --- Customers ---------------------------------------------------------------
+# --- Organizations ---------------------------------------------------------------
 
-async def list_customers(db: AsyncSession, tenant_id: uuid.UUID, scope: frozenset[uuid.UUID] | None) -> list[Customer]:
-    q = select(Customer).where(Customer.tenant_id == tenant_id)
+async def list_organizations(db: AsyncSession, tenant_id: uuid.UUID, scope: frozenset[uuid.UUID] | None) -> list[Organization]:
+    q = select(Organization).where(Organization.tenant_id == tenant_id)
     if scope is not None:
-        q = q.where(Customer.id.in_(scope))
-    return list((await db.scalars(q.order_by(func.lower(Customer.name)))).all())
+        q = q.where(Organization.id.in_(scope))
+    return list((await db.scalars(q.order_by(func.lower(Organization.name)))).all())
 
 
-async def get_customer(db: AsyncSession, tenant_id: uuid.UUID, customer_id: uuid.UUID) -> Customer:
-    c = await db.scalar(select(Customer).where(Customer.id == customer_id, Customer.tenant_id == tenant_id))
+async def get_organization(db: AsyncSession, tenant_id: uuid.UUID, organization_id: uuid.UUID) -> Organization:
+    c = await db.scalar(select(Organization).where(Organization.id == organization_id, Organization.tenant_id == tenant_id))
     if c is None:
-        raise NotFound("customer_not_found", "Customer not found.")
+        raise NotFound("organization_not_found", "Organization not found.")
     return c
 
 
-def _snap(c: Customer) -> dict:
+def _snap(c: Organization) -> dict:
     return {"name": c.name, "code": c.code, "description": c.description, "active": c.active}
 
 
-async def create_customer(db: AsyncSession, actor: Actor, tenant_id: uuid.UUID, *, name: str, code: str,
-                          description: str | None) -> Customer:
+async def create_organization(db: AsyncSession, actor: Actor, tenant_id: uuid.UUID, *, name: str, code: str,
+                          description: str | None) -> Organization:
     code = code.strip().upper()
     if not CODE.match(code):
-        raise Invalid("invalid_customer_code", "Use 1-24 upper-case letters, digits, '-' or '_'.")
-    c = Customer(tenant_id=tenant_id, name=name.strip(), code=code, description=(description or "").strip() or None)
+        raise Invalid("invalid_organization_code", "Use 1-24 upper-case letters, digits, '-' or '_'.")
+    c = Organization(tenant_id=tenant_id, name=name.strip(), code=code, description=(description or "").strip() or None)
     db.add(c)
     try:
         await db.flush()
     except IntegrityError as exc:
-        raise Conflict("customer_exists", "A customer with this name or code already exists.") from exc
-    await audit.record(db, actor, "customer.created", tenant_id=tenant_id, target_type="customer", target_id=c.id,
+        raise Conflict("organization_exists", "An organization with this name or code already exists.") from exc
+    await audit.record(db, actor, "organization.created", tenant_id=tenant_id, target_type="organization", target_id=c.id,
                        target_label=c.name, changes=_snap(c))
     return c
 
 
-async def update_customer(db: AsyncSession, actor: Actor, tenant_id: uuid.UUID, customer_id: uuid.UUID, *,
-                          version: int, **changes) -> Customer:
-    c = await get_customer(db, tenant_id, customer_id)
+async def update_organization(db: AsyncSession, actor: Actor, tenant_id: uuid.UUID, organization_id: uuid.UUID, *,
+                          version: int, **changes) -> Organization:
+    c = await get_organization(db, tenant_id, organization_id)
     before = _snap(c)
     values = {k: v for k, v in changes.items() if v is not None}
     if "code" in values:
         values["code"] = values["code"].strip().upper()
         if not CODE.match(values["code"]):
-            raise Invalid("invalid_customer_code", "Use 1-24 upper-case letters, digits, '-' or '_'.")
+            raise Invalid("invalid_organization_code", "Use 1-24 upper-case letters, digits, '-' or '_'.")
     try:
-        res = await db.execute(update(Customer).where(Customer.id == c.id, Customer.version == version)
-                               .values(**values, version=Customer.version + 1))
+        res = await db.execute(update(Organization).where(Organization.id == c.id, Organization.version == version)
+                               .values(**values, version=Organization.version + 1))
     except IntegrityError as exc:
-        raise Conflict("customer_exists", "A customer with this name or code already exists.") from exc
+        raise Conflict("organization_exists", "An organization with this name or code already exists.") from exc
     if res.rowcount != 1:
-        raise Conflict("version_conflict", "This customer was changed by someone else. Reload and try again.")
+        raise Conflict("version_conflict", "This organization was changed by someone else. Reload and try again.")
     await db.refresh(c)
     diff = audit.diff(before, _snap(c))
     if diff:
-        await audit.record(db, actor, "customer.updated", tenant_id=tenant_id, target_type="customer",
+        await audit.record(db, actor, "organization.updated", tenant_id=tenant_id, target_type="organization",
                            target_id=c.id, target_label=c.name, changes=diff)
     return c
 
 
-async def delete_customer(db: AsyncSession, actor: Actor, tenant_id: uuid.UUID, customer_id: uuid.UUID) -> None:
-    c = await get_customer(db, tenant_id, customer_id)
-    await audit.record(db, actor, "customer.deleted", tenant_id=tenant_id, target_type="customer", target_id=c.id,
+async def delete_organization(db: AsyncSession, actor: Actor, tenant_id: uuid.UUID, organization_id: uuid.UUID) -> None:
+    c = await get_organization(db, tenant_id, organization_id)
+    await audit.record(db, actor, "organization.deleted", tenant_id=tenant_id, target_type="organization", target_id=c.id,
                        target_label=c.name, changes=_snap(c))
     await db.delete(c)
     try:
         await db.flush()
-    except IntegrityError as exc:  # connectors and alarms keep their customer (ON DELETE RESTRICT)
-        raise Conflict("customer_in_use", "The customer has connectors or alarms: deactivate it instead.") from exc
+    except IntegrityError as exc:  # connectors and alarms keep their organization (ON DELETE RESTRICT)
+        raise Conflict("organization_in_use", "The organization has connectors or alarms: deactivate it instead.") from exc

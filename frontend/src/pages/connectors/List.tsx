@@ -42,7 +42,7 @@ export function ConnectorList() {
           <table className="tbl" style={{ minWidth: 960 }}>
             <thead>
               <tr>
-                <th>{t("connectors.health")}</th><th>{t("connectors.name")}</th><th>{t("alarm.customer")}</th>
+                <th>{t("connectors.health")}</th><th>{t("connectors.name")}</th><th>{t("alarm.organization")}</th>
                 <th>{t("connectors.type")}</th><th style={{ textAlign: "right" }}>{t("connectors.interval")}</th>
                 <th style={{ textAlign: "right" }}>{t("connectors.lag")}</th><th style={{ textAlign: "right" }}>{t("connectors.alarms_24h")}</th>
                 <th>{t("connectors.last_success")}</th>
@@ -53,7 +53,7 @@ export function ConnectorList() {
                 <tr key={c.id} className="clickable" onClick={() => navigate(`/connectors/${c.id}`)}>
                   <td><HealthLabel health={health(c)} /></td>
                   <td className="mono" style={{ fontWeight: 500 }}><Link to={`/connectors/${c.id}`}>{c.name}</Link></td>
-                  <td>{c.customer.name}</td>
+                  <td>{c.organization.name}</td>
                   <td>{t(`connector_types.${c.type}`, { defaultValue: c.type })}{c.simulated && <span className="muted"> · {t("common.simulated")}</span>}</td>
                   <td className="mono" style={{ textAlign: "right" }}>{formatDuration(c.poll_interval_s * 1000)}</td>
                   <td className="mono" style={{ textAlign: "right" }}>{formatDuration(c.state?.last_ingestion_lag_ms)}</td>

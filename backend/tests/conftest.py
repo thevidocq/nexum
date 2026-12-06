@@ -40,7 +40,7 @@ os.environ.update({
 
 TABLES = ["idempotency_keys", "analyses", "journal_entries", "alarm_entities", "alarms", "ingest_quarantine",
           "connector_errors", "connector_runs", "connector_state", "connectors", "audit_log", "platform_events",
-          "sessions", "user_tokens", "user_customers", "users", "customers", "tenants"]
+          "sessions", "user_tokens", "user_organizations", "users", "organizations", "tenants"]
 PASSWORD = "Correct-Horse-42"
 HEADERS = {"X-Nexum-Client": "web"}
 
@@ -107,7 +107,7 @@ def make_user(email: str, role: str, tenant_id: uuid.UUID | None = None, *, pass
     uid = uuid.uuid4()
     with owner_conn() as c:
         c.execute(
-            "INSERT INTO users (id, tenant_id, email, display_name, role, status, all_customers, password_hash, "
+            "INSERT INTO users (id, tenant_id, email, display_name, role, status, all_organizations, password_hash, "
             "mfa_required, totp_enabled, failed_logins, version) VALUES (%s,%s,%s,%s,%s,%s,false,%s,%s,false,0,1)",
             (uid, tenant_id, email, email.split("@")[0], role, status, hash_password(password), mfa_required))
     return uid
@@ -121,10 +121,10 @@ def make_tenant(name: str) -> uuid.UUID:
     return tid
 
 
-def make_customer(tenant_id: uuid.UUID, name: str) -> uuid.UUID:
+def make_organization(tenant_id: uuid.UUID, name: str) -> uuid.UUID:
     cid = uuid.uuid4()
     with owner_conn() as c:
-        c.execute("INSERT INTO customers (id, tenant_id, name, code, active, version) VALUES (%s,%s,%s,%s,true,1)",
+        c.execute("INSERT INTO organizations (id, tenant_id, name, code, active, version) VALUES (%s,%s,%s,%s,true,1)",
                   (cid, tenant_id, name, name.upper().replace(" ", "")[:20]))
     return cid
 
@@ -162,7 +162,7 @@ async def sign_in(client, email: str, password: str = PASSWORD, secret: str | No
     return secret
 
 
-def make_connector(tenant_id: uuid.UUID, customer_id: uuid.UUID, name: str = "BO-PROD", **overrides) -> uuid.UUID:
+def make_connector(tenant_id: uuid.UUID, organization_id: uuid.UUID, name: str = "BO-PROD", **overrides) -> uuid.UUID:
     """A Sentinel connector with test settings (secrets encrypted like the API does)."""
     import json
 
@@ -175,10 +175,10 @@ def make_connector(tenant_id: uuid.UUID, customer_id: uuid.UUID, name: str = "BO
               "enabled": True, **overrides}
     with owner_conn() as c:
         c.execute(
-            "INSERT INTO connectors (id, tenant_id, customer_id, type, name, enabled, config, secrets_enc, "
+            "INSERT INTO connectors (id, tenant_id, organization_id, type, name, enabled, config, secrets_enc, "
             "poll_interval_s, min_severity, severity_map, import_closed, initial_lookback_hours, version) "
             "VALUES (%s,%s,%s,'sentinel',%s,%s,%s,%s,%s,%s,%s,%s,%s,1)",
-            (cid, tenant_id, customer_id, name, values["enabled"], json.dumps(config),
+            (cid, tenant_id, organization_id, name, values["enabled"], json.dumps(config),
              crypto.encrypt(json.dumps({"client_secret": "s3cret"})), values["poll_interval_s"],
              values["min_severity"], json.dumps({"High": "high", "Medium": "medium", "Low": "low",
                                                   "Informational": "low"}),
@@ -188,7 +188,7 @@ def make_connector(tenant_id: uuid.UUID, customer_id: uuid.UUID, name: str = "BO
     return cid
 
 
-def make_alarm(tenant_id: uuid.UUID, customer_id: uuid.UUID, connector_id: uuid.UUID, title: str,
+def make_alarm(tenant_id: uuid.UUID, organization_id: uuid.UUID, connector_id: uuid.UUID, title: str,
                severity: str = "high", external_id: str | None = None, minutes_ago: int = 0) -> uuid.UUID:
     import datetime as dt
 
@@ -196,10 +196,10 @@ def make_alarm(tenant_id: uuid.UUID, customer_id: uuid.UUID, connector_id: uuid.
     created = dt.datetime.now(dt.UTC) - dt.timedelta(minutes=minutes_ago)
     with owner_conn() as c:
         c.execute(
-            "INSERT INTO alarms (id, tenant_id, customer_id, connector_id, source_type, external_id, external_ref, "
+            "INSERT INTO alarms (id, tenant_id, organization_id, connector_id, source_type, external_id, external_ref, "
             "title, severity, source_severity, source_status, mitre_tactics, mitre_techniques, products, state, "
             "source_updated_at, content_hash, version, created_at, updated_at) VALUES "
             "(%s,%s,%s,%s,'sentinel',%s,%s,%s,%s,'High','New','{}','{}','{}','new',%s,'h',1,%s,%s)",
-            (aid, tenant_id, customer_id, connector_id, external_id or str(aid), f"#{str(aid)[:4]}", title, severity,
+            (aid, tenant_id, organization_id, connector_id, external_id or str(aid), f"#{str(aid)[:4]}", title, severity,
              created, created, created))
     return aid

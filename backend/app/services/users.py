@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core import security
 from app.core.errors import Conflict, Forbidden, Invalid, NotFound
 from app.core.permissions import TENANT_ROLES, Perm, Role, is_tenant_wide
-from app.models import Customer, User, UserCustomer
+from app.models import Organization, User, UserOrganization
 from app.services import audit, auth, tokens
 from app.services.context import Actor
 
@@ -19,27 +19,27 @@ from app.services.context import Actor
 @dataclass
 class UserView:
     user: User
-    customer_ids: list[uuid.UUID]
+    organization_ids: list[uuid.UUID]
 
 
-async def customer_ids_of(db: AsyncSession, user_id: uuid.UUID) -> list[uuid.UUID]:
-    return list((await db.scalars(select(UserCustomer.customer_id).where(UserCustomer.user_id == user_id))).all())
+async def organization_ids_of(db: AsyncSession, user_id: uuid.UUID) -> list[uuid.UUID]:
+    return list((await db.scalars(select(UserOrganization.organization_id).where(UserOrganization.user_id == user_id))).all())
 
 
-def _snapshot(u: User, customer_ids: list[uuid.UUID]) -> dict:
+def _snapshot(u: User, organization_ids: list[uuid.UUID]) -> dict:
     return {"display_name": u.display_name, "role": u.role, "status": u.status, "language": u.language,
-            "all_customers": u.all_customers, "mfa_required": u.mfa_required,
-            "customer_ids": sorted(str(c) for c in customer_ids)}
+            "all_organizations": u.all_organizations, "mfa_required": u.mfa_required,
+            "organization_ids": sorted(str(c) for c in organization_ids)}
 
 
-async def _check_customers(db: AsyncSession, tenant_id: uuid.UUID, ids: list[uuid.UUID]) -> None:
+async def _check_organizations(db: AsyncSession, tenant_id: uuid.UUID, ids: list[uuid.UUID]) -> None:
     if not ids:
         return
-    found = set((await db.scalars(select(Customer.id).where(Customer.tenant_id == tenant_id,
-                                                            Customer.id.in_(ids)))).all())
+    found = set((await db.scalars(select(Organization.id).where(Organization.tenant_id == tenant_id,
+                                                            Organization.id.in_(ids)))).all())
     missing = [str(i) for i in ids if i not in found]
     if missing:
-        raise Invalid("unknown_customer", "One or more customers do not exist.", customer_ids=missing)
+        raise Invalid("unknown_organization", "One or more organizations do not exist.", organization_ids=missing)
 
 
 def _check_role(role: str) -> None:
@@ -47,16 +47,16 @@ def _check_role(role: str) -> None:
         raise Invalid("invalid_role", "This role cannot be assigned here.", role=role)
 
 
-async def _set_customers(db: AsyncSession, user: User, ids: list[uuid.UUID]) -> None:
-    await db.execute(delete(UserCustomer).where(UserCustomer.user_id == user.id))
+async def _set_organizations(db: AsyncSession, user: User, ids: list[uuid.UUID]) -> None:
+    await db.execute(delete(UserOrganization).where(UserOrganization.user_id == user.id))
     for cid in dict.fromkeys(ids):
-        db.add(UserCustomer(user_id=user.id, customer_id=cid, tenant_id=user.tenant_id))
+        db.add(UserOrganization(user_id=user.id, organization_id=cid, tenant_id=user.tenant_id))
 
 
 async def list_tenant_users(db: AsyncSession, tenant_id: uuid.UUID) -> list[UserView]:
     users = (await db.scalars(select(User).where(User.tenant_id == tenant_id).order_by(func.lower(User.display_name)))).all()
-    links = (await db.execute(select(UserCustomer.user_id, UserCustomer.customer_id)
-                              .where(UserCustomer.tenant_id == tenant_id))).all()
+    links = (await db.execute(select(UserOrganization.user_id, UserOrganization.organization_id)
+                              .where(UserOrganization.tenant_id == tenant_id))).all()
     by_user: dict[uuid.UUID, list[uuid.UUID]] = {}
     for uid, cid in links:
         by_user.setdefault(uid, []).append(cid)
@@ -71,30 +71,30 @@ async def get_tenant_user(db: AsyncSession, tenant_id: uuid.UUID, user_id: uuid.
 
 
 async def invite(db: AsyncSession, actor: Actor, tenant_id: uuid.UUID | None, *, email: str, display_name: str,
-                 role: str, all_customers: bool = False, customer_ids: list[uuid.UUID] | None = None,
+                 role: str, all_organizations: bool = False, organization_ids: list[uuid.UUID] | None = None,
                  language: str | None = None) -> tuple[User, str, datetime]:
     """Create an invited user and its invitation link. tenant_id None = a platform super admin."""
-    customer_ids = customer_ids or []
+    organization_ids = organization_ids or []
     if tenant_id is None:
         if role != Role.SUPER_ADMIN:
             raise Invalid("invalid_role", "Platform users are super admins.")
     else:
         _check_role(role)
-        await _check_customers(db, tenant_id, customer_ids)
+        await _check_organizations(db, tenant_id, organization_ids)
     if is_tenant_wide(role) or role == Role.SUPER_ADMIN:
-        all_customers, customer_ids = False, []
+        all_organizations, organization_ids = False, []
     user = User(tenant_id=tenant_id, email=email.strip(), display_name=display_name.strip(), role=role,
-                status="invited", all_customers=all_customers, language=language)
+                status="invited", all_organizations=all_organizations, language=language)
     db.add(user)
     try:
         await db.flush()
     except IntegrityError as exc:
         raise Conflict("email_taken", "A user with this e-mail already exists.") from exc
     if tenant_id is not None:
-        await _set_customers(db, user, customer_ids)
+        await _set_organizations(db, user, organization_ids)
     url, expires = await tokens.issue(db, user, "invite", actor.user_id)
     await audit.record(db, actor, "user.invited", tenant_id=tenant_id, target_type="user", target_id=user.id,
-                       target_label=user.email, changes=_snapshot(user, customer_ids))
+                       target_label=user.email, changes=_snapshot(user, organization_ids))
     return user, url, expires
 
 
@@ -104,21 +104,21 @@ async def update_user(db: AsyncSession, actor: Actor, tenant_id: uuid.UUID, user
     if user.version != version:
         raise Conflict("version_conflict", "This user was changed by someone else. Reload and try again.",
                        current_version=user.version)
-    if user.id == actor.user_id and ({"role", "all_customers", "customer_ids", "status", "mfa_required"} & {
+    if user.id == actor.user_id and ({"role", "all_organizations", "organization_ids", "status", "mfa_required"} & {
             k for k, v in changes.items() if v is not None}):
         raise Forbidden("cannot_change_self", "You cannot change your own role, scope, status or second factor.")
-    before_ids = await customer_ids_of(db, user.id)
+    before_ids = await organization_ids_of(db, user.id)
     before = _snapshot(user, before_ids)
 
     role = changes.get("role") or user.role
     _check_role(role)
-    new_ids = before_ids if changes.get("customer_ids") is None else list(changes["customer_ids"])
-    await _check_customers(db, tenant_id, new_ids)
-    all_customers = user.all_customers if changes.get("all_customers") is None else changes["all_customers"]
+    new_ids = before_ids if changes.get("organization_ids") is None else list(changes["organization_ids"])
+    await _check_organizations(db, tenant_id, new_ids)
+    all_organizations = user.all_organizations if changes.get("all_organizations") is None else changes["all_organizations"]
     if is_tenant_wide(role):
-        all_customers, new_ids = False, []
+        all_organizations, new_ids = False, []
 
-    values: dict = {"role": role, "all_customers": all_customers}
+    values: dict = {"role": role, "all_organizations": all_organizations}
     for key in ("display_name", "language", "mfa_required"):
         if changes.get(key) is not None:
             values[key] = changes[key]
@@ -132,23 +132,23 @@ async def update_user(db: AsyncSession, actor: Actor, tenant_id: uuid.UUID, user
     if res.rowcount != 1:
         raise Conflict("version_conflict", "This user was changed by someone else. Reload and try again.")
     if new_ids != before_ids:
-        await _set_customers(db, user, new_ids)
+        await _set_organizations(db, user, new_ids)
     await db.refresh(user)
     after = _snapshot(user, new_ids)
     diff = audit.diff(before, after)
 
-    revoke = any(k in diff for k in ("role", "all_customers", "customer_ids", "status"))
+    revoke = any(k in diff for k in ("role", "all_organizations", "organization_ids", "status"))
     if "role" in diff:
         await audit.record(db, actor, "user.role.changed", tenant_id=tenant_id, target_type="user", target_id=user.id,
                            target_label=user.email, changes={"role": diff["role"]})
-    if "all_customers" in diff or "customer_ids" in diff:
+    if "all_organizations" in diff or "organization_ids" in diff:
         await audit.record(db, actor, "user.scope.changed", tenant_id=tenant_id, target_type="user", target_id=user.id,
                            target_label=user.email,
-                           changes={k: diff[k] for k in ("all_customers", "customer_ids") if k in diff})
+                           changes={k: diff[k] for k in ("all_organizations", "organization_ids") if k in diff})
     if diff.get("status", [None, None])[1] == "disabled":
         await audit.record(db, actor, "user.disabled", tenant_id=tenant_id, target_type="user", target_id=user.id,
                            target_label=user.email)
-    rest = {k: v for k, v in diff.items() if k not in ("role", "all_customers", "customer_ids")}
+    rest = {k: v for k, v in diff.items() if k not in ("role", "all_organizations", "organization_ids")}
     if rest:
         await audit.record(db, actor, "user.updated", tenant_id=tenant_id, target_type="user", target_id=user.id,
                            target_label=user.email, changes=rest)

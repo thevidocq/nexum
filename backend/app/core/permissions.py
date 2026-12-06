@@ -12,8 +12,8 @@ class Perm(StrEnum):
     PLATFORM_MANAGE = "platform.manage"        # tenants, platform settings, super admins
     PLATFORM_AUDIT_READ = "platform.audit.read"
     # Tenant administration
-    CUSTOMER_READ = "customer.read"
-    CUSTOMER_MANAGE = "customer.manage"
+    ORGANIZATION_READ = "organization.read"
+    ORGANIZATION_MANAGE = "organization.manage"
     USER_READ = "user.read"
     USER_MANAGE = "user.manage"
     SETTINGS_MANAGE = "settings.manage"
@@ -48,18 +48,18 @@ ROLE_PERMISSIONS: dict[Role, frozenset[Perm]] = {
     # Platform operator: no alarm handling.
     Role.SUPER_ADMIN: frozenset({Perm.PLATFORM_MANAGE, Perm.PLATFORM_AUDIT_READ}),
     Role.TENANT_ADMIN: frozenset({
-        Perm.CUSTOMER_READ, Perm.CUSTOMER_MANAGE, Perm.USER_READ, Perm.USER_MANAGE, Perm.SETTINGS_MANAGE,
+        Perm.ORGANIZATION_READ, Perm.ORGANIZATION_MANAGE, Perm.USER_READ, Perm.USER_MANAGE, Perm.SETTINGS_MANAGE,
         Perm.AUDIT_READ, Perm.CONNECTOR_READ, Perm.CONNECTOR_MANAGE, *_OPERATIONS_FULL,
     }),
-    Role.SOC_LEAD: frozenset({Perm.CUSTOMER_READ, Perm.USER_READ, Perm.CONNECTOR_READ, *_OPERATIONS_FULL}),
+    Role.SOC_LEAD: frozenset({Perm.ORGANIZATION_READ, Perm.USER_READ, Perm.CONNECTOR_READ, *_OPERATIONS_FULL}),
     Role.ANALYST: frozenset({
-        Perm.CUSTOMER_READ, Perm.CONNECTOR_READ, Perm.ALARM_READ, Perm.ALARM_HANDLE, Perm.ALARM_CLOSE,
+        Perm.ORGANIZATION_READ, Perm.CONNECTOR_READ, Perm.ALARM_READ, Perm.ALARM_HANDLE, Perm.ALARM_CLOSE,
         Perm.MENTIS_USE,
     }),
-    Role.VIEWER: frozenset({Perm.CUSTOMER_READ, Perm.ALARM_READ, Perm.REPORT_READ}),
+    Role.VIEWER: frozenset({Perm.ORGANIZATION_READ, Perm.ALARM_READ, Perm.REPORT_READ}),
 }
 
-# Roles whose customer scope is always the whole tenant.
+# Roles whose organization scope is always the whole tenant.
 TENANT_WIDE_ROLES = frozenset({Role.TENANT_ADMIN, Role.SOC_LEAD})
 
 # Roles a tenant user manager may grant (super admins are created on the platform side only).

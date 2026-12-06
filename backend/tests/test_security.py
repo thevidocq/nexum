@@ -69,7 +69,7 @@ def test_log_redaction(capsys):
 
 def test_roles():
     assert Perm.ALARM_READ not in permissions_of(Role.SUPER_ADMIN)
-    assert permissions_of(Role.VIEWER) == {Perm.CUSTOMER_READ, Perm.ALARM_READ, Perm.REPORT_READ}
+    assert permissions_of(Role.VIEWER) == {Perm.ORGANIZATION_READ, Perm.ALARM_READ, Perm.REPORT_READ}
     assert Perm.USER_MANAGE in permissions_of(Role.TENANT_ADMIN)
     assert Perm.USER_MANAGE not in permissions_of(Role.SOC_LEAD)
     assert Perm.ALARM_ASSIGN_ANY in permissions_of(Role.SOC_LEAD)

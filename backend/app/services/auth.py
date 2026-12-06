@@ -101,7 +101,7 @@ async def password_step(db: AsyncSession, email: str, password: str, actor: Acto
         await _register_failure(db, user, actor, "password")
         raise AppError(*INVALID, status_code=401)
     if not await _tenant_active(db, user):
-        raise AppError("tenant_suspended", "Your organisation's access is suspended.", 403)
+        raise AppError("tenant_suspended", "Your tenant's access is suspended.", 403)
 
     if not user.mfa_required:
         return SignedIn(await _create_session(db, user, actor), user)
@@ -152,7 +152,7 @@ async def mfa_step(db: AsyncSession, challenge: str, code: str, actor: Actor) ->
                            target_type="user", target_id=user.id, target_label=user.email)
     if not await _tenant_active(db, user):
         await db.commit()
-        raise AppError("tenant_suspended", "Your organisation's access is suspended.", 403)
+        raise AppError("tenant_suspended", "Your tenant's access is suspended.", 403)
     return SignedIn(await _create_session(db, user, actor), user)
 
 
@@ -184,7 +184,7 @@ async def resolve_session(db: AsyncSession, token: str) -> tuple[User, AuthSessi
         raise NotAuthenticated("session_expired", "Your session has ended. Sign in again.")
     user, sess = row
     if not await _tenant_active(db, user):
-        raise NotAuthenticated("tenant_suspended", "Your organisation's access is suspended.")
+        raise NotAuthenticated("tenant_suspended", "Your tenant's access is suspended.")
     if sess.last_seen_at < now() - LAST_SEEN_RESOLUTION:
         await db.execute(update(AuthSession).where(AuthSession.id == sess.id).values(last_seen_at=now()))
         await db.commit()

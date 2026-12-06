@@ -65,7 +65,7 @@ export function Account() {
             <dl className="props">
               <dt>{t("users.email")}</dt><dd className="mono">{me.email}</dd>
               <dt>{t("users.role")}</dt><dd>{t(`roles.${me.role}`)}</dd>
-              {me.tenant_name && <><dt>{t("account.organisation")}</dt><dd>{me.tenant_name}</dd></>}
+              {me.tenant_name && <><dt>{t("account.tenant")}</dt><dd>{me.tenant_name}</dd></>}
               <dt>{t("users.mfa")}</dt><dd>{me.mfa_enabled ? <span className="tag">{t("users.mfa_on")}</span> : <span className="tag">{t("users.mfa_exempt")}</span>}</dd>
             </dl>
             <label className="field"><span>{t("users.name")}</span>
