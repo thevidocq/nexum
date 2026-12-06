@@ -99,7 +99,8 @@
     "expires": "Expires",
     "device": "Browser",
     "this_session": "This session",
-    "end_session": "End"
+    "end_session": "End",
+    "interface": "Interface"
   },
   "customers": {
     "title": "Customers",

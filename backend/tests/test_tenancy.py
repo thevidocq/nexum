@@ -52,14 +52,14 @@ async def test_tenant_onboarding_and_administration(client):
     assert info.json()["email"] == "lead@acme.test"
     r = await client.post("/api/v1/auth/invitations/accept", json={"token": token, "password": "weak"})
     assert r.status_code == 422 and r.json()["error"]["code"] == "password_too_short"
-    r = await client.post("/api/v1/auth/invitations/accept", json={"token": token, "password": PASSWORD})
+    r = await client.post("/api/v1/auth/invitations/accept", json={"token": token, "password": PASSWORD, "language": "en"})
     assert r.status_code == 204
     r = await client.post("/api/v1/auth/invitations/accept", json={"token": token, "password": PASSWORD})
     assert r.status_code == 400 and r.json()["error"]["code"] == "link_invalid"
 
     await sign_in(client, "lead@acme.test")
     me = (await client.get("/api/v1/auth/me")).json()
-    assert me["role"] == "tenant_admin" and me["tenant_name"] == "Acme SOC" and me["language"] == "it"
+    assert me["role"] == "tenant_admin" and me["tenant_name"] == "Acme SOC" and me["language"] == "en"  # chosen at first access
 
     c1 = (await client.post("/api/v1/customers", json={"name": "Banca Orizzonte", "code": "bo"})).json()
     c2 = (await client.post("/api/v1/customers", json={"name": "Energia Nord", "code": "EN"})).json()

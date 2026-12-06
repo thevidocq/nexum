@@ -2,17 +2,17 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../api/client";
-import type { SessionInfo } from "../api/types";
+import type { Language, SessionInfo } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
 import { ErrorAlert, useToast } from "../components/Feedback";
-import { formatDateTime } from "../i18n";
+import { formatDateTime, setLanguage } from "../i18n";
 import { PageHead } from "../layouts/Shell";
 import { ThemePicker } from "../components/ThemePicker";
 import { applyTheme, type Theme } from "../theme";
 import { passwordProblems } from "./TokenPassword";
 
 export function Account() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { me, refresh } = useAuth();
   const qc = useQueryClient();
   const toast = useToast();
@@ -23,6 +23,12 @@ export function Account() {
   const saveProfile = useMutation({
     mutationFn: () => api.patch("/api/v1/account", { display_name: name }),
     onSuccess: async () => { await refresh(); toast.success(t("common.saved")); },
+  });
+  const saveLanguage = useMutation({
+    mutationFn: (language: Language) => api.patch("/api/v1/account", { language }),
+    onMutate: (language) => setLanguage(language), // the page switches at once; the server call follows
+    onSuccess: () => refresh(),
+    onError: (e) => { if (me?.language) setLanguage(me.language); toast.error(e); },
   });
   const saveTheme = useMutation({
     mutationFn: (theme: Theme) => api.patch("/api/v1/account", { theme }),
@@ -68,8 +74,15 @@ export function Account() {
           </form>
         </section>
         <section className="panel" style={{ flex: "1 1 360px" }}>
-          <div className="panel-head">{t("theme.label")}</div>
+          <div className="panel-head">{t("account.interface")}</div>
           <div className="panel-body" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+            <label className="field" style={{ maxWidth: 280 }}><span>{t("account.language")}</span>
+              <select className="input" value={i18n.language} onChange={(e) => saveLanguage.mutate(e.target.value as Language)}>
+                <option value="en">English</option>
+                <option value="it">Italiano</option>
+              </select>
+            </label>
+            <span className="field"><span>{t("theme.label")}</span></span>
             <ThemePicker value={saveTheme.isPending && saveTheme.variables ? saveTheme.variables : me.theme}
               onChange={(th) => saveTheme.mutate(th)} />
             <span className="muted" style={{ fontSize: 12 }}>{t("theme.hint")}</span>

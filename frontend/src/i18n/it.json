@@ -99,7 +99,8 @@
     "expires": "Scadenza",
     "device": "Browser",
     "this_session": "Questa sessione",
-    "end_session": "Chiudi"
+    "end_session": "Chiudi",
+    "interface": "Interfaccia"
   },
   "customers": {
     "title": "Clienti",

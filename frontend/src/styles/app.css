@@ -3,7 +3,7 @@
 
 /* Colours: every colour is a token. Three themes, switched with <html data-theme="dark|grey|light">
    (the user's choice, else the tenant default; public/theme-init.js applies it before the first paint).
-   Surfaces and text follow the Mentis palettes; accent and severity are Nexum's. */
+   Surfaces and text follow the Mentis palettes; accent (navy) and severity are Nexum's. */
 :root, [data-theme="dark"] {
   --bg: #0d1117;
   --bg-chrome: #0a0e13;
@@ -26,9 +26,9 @@
   --text-2: #a3aeba;
   --muted: #8b96a3;
   --nav-section: #7d8896;
-  --accent: #4c8dff;
-  --accent-strong: #2f6fe0;
-  --accent-text: #8fb4ff;
+  --accent: #93b0e2;
+  --accent-strong: #3d62b0;
+  --accent-text: #bccfee;
   --on-accent: #ffffff;
   --ok: #3dd68c;
   --ok-text: #7ee2b0;
@@ -71,9 +71,9 @@
   --text-2: #cbd5e1;
   --muted: #a9b4c4;
   --nav-section: #a9b4c4;
-  --accent: #5b9bff;
-  --accent-strong: #2f6fe0;
-  --accent-text: #a8c7ff;
+  --accent: #a3bdea;
+  --accent-strong: #3d62b0;
+  --accent-text: #c6d6f2;
   --on-accent: #ffffff;
   --ok: #4ade80;
   --ok-text: #86efac;
@@ -114,9 +114,9 @@
   --text-2: #475569;
   --muted: #64748b;
   --nav-section: #64748b;
-  --accent: #2563eb;
-  --accent-strong: #1d4ed8;
-  --accent-text: #1d4ed8;
+  --accent: #3d62b0;
+  --accent-strong: #3d62b0;
+  --accent-text: #33549a;
   --on-accent: #ffffff;
   --ok: #16a34a;
   --ok-text: #166534;
@@ -146,20 +146,33 @@ h1 { margin: 4px 0 0; font-size: 20px; font-weight: 600; }
 h2 { margin: 0; font-size: 13px; font-weight: 600; }
 
 /* Shell */
-.topbar { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; min-height: 52px; padding: 0 16px;
+.topbar { display: flex; align-items: center; gap: 14px; height: 52px; padding: 0 16px;
   background: var(--bg-chrome); border-bottom: 1px solid var(--border); }
 .wordmark { font-size: 15px; font-weight: 600; letter-spacing: .16em; color: var(--text); }
 .wordmark .x { color: var(--accent); }
-.topbar .spacer { margin-left: auto; display: flex; align-items: center; gap: 6px; }
-.body { display: flex; flex-wrap: wrap; min-height: calc(100% - 53px); }
+/* The sidebar keeps the window's height (account card always visible); only the content scrolls. */
+.body { display: flex; height: calc(100% - 53px); }
 .nav { flex: 1 1 220px; max-width: 220px; min-width: 200px; background: var(--bg-nav); border-right: 1px solid var(--border);
-  padding: 8px 10px 16px; display: flex; flex-direction: column; }
+  padding: 8px 10px 16px; display: flex; flex-direction: column; overflow-y: auto; }
 .nav .sec { font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--nav-section); padding: 18px 10px 6px; }
 .nav a { display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 10px; border-radius: 6px; color: var(--text-2); }
 .nav a:hover { background: var(--hover); color: var(--text-strong); }
 .nav a.active { background: var(--hover); color: var(--text-strong); box-shadow: inset 2px 0 0 var(--accent); }
-.nav .version { margin-top: auto; padding: 16px 10px 0; font-size: 11px; color: var(--muted); font-family: var(--mono); }
-.main { flex: 999 1 560px; min-width: 0; padding: 20px 24px 32px; display: flex; flex-direction: column; gap: 16px; }
+.nav .version { margin-top: auto; padding: 16px 10px 8px; font-size: 11px; color: var(--muted); font-family: var(--mono); }
+/* Account card at the bottom of the sidebar */
+.account-card { display: flex; align-items: center; gap: 4px; border-top: 1px solid var(--border); margin: 0 -10px -16px; padding: 10px; }
+.account-who { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 4px; border-radius: 6px; color: var(--text); }
+.account-who:hover, .account-who.active { background: var(--hover); color: var(--text-strong); }
+.avatar { flex: 0 0 32px; width: 32px; height: 32px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  background: var(--raised); border: 1px solid var(--border-strong); font-size: 12px; font-weight: 600; color: var(--text); }
+.account-names { min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
+.account-name { font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.account-role { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.icon-btn { flex: 0 0 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 6px;
+  background: transparent; color: var(--text-2); cursor: pointer; }
+.icon-btn:hover { background: var(--hover); color: var(--danger-text); }
+.icon-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.main { flex: 999 1 560px; min-width: 0; overflow-y: auto; padding: 20px 24px 32px; display: flex; flex-direction: column; gap: 16px; }
 .page-head { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; }
 .page-head > div:first-child { margin-right: auto; }
 .crumb { font-size: 12px; color: var(--muted); }
@@ -348,3 +361,9 @@ h1.sev-mark.low { border-left-color: var(--sev-low); }
 .toolbar .divider { width: 1px; height: 20px; background: var(--border-strong); margin: 0 2px; }
 .filters-applied { display: flex; gap: 10px; align-items: center; padding: 0 16px 10px; font-size: 12px; color: var(--text-2); }
 .filters-applied button { border: 0; background: none; color: var(--accent-text); font: 12px var(--sans); padding: 0; cursor: pointer; }
+
+/* Language before sign-in: two quiet words under the card */
+.language-choice { display: flex; gap: 14px; font-size: 12px; }
+.language-choice button { border: 0; background: none; padding: 2px 0; color: var(--muted); font: inherit; cursor: pointer; }
+.language-choice button:hover { color: var(--text-2); }
+.language-choice button[aria-current="true"] { color: var(--text); box-shadow: inset 0 -1px 0 var(--accent); }
