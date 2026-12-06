@@ -6,7 +6,7 @@ import { ErrorAlert } from "../../components/Feedback";
 import { formatDateTime, formatDuration } from "../../i18n";
 
 const STATUS_CLASS: Record<ConnectorRun["status"], string> = {
-  running: "info", succeeded: "ok", partial: "warn", failed: "danger", skipped: "",
+  running: "", succeeded: "", partial: "warn", failed: "danger", skipped: "",
 };
 
 export function RunsTab({ connectorId }: { connectorId: string }) {

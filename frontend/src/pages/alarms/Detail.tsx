@@ -14,6 +14,7 @@ import { PageHead } from "../../layouts/Shell";
 import { AnalysisTab } from "./AnalysisTab";
 import { AssignDialog, CloseDialog, NoteDialog } from "./Dialogs";
 import { JournalTab } from "./JournalTab";
+import { Changes } from "../../components/Changes";
 
 type Tab = "journal" | "analysis" | "entities" | "raw" | "audit";
 const NEXT: Partial<Record<AlarmState, AlarmState[]>> = {
@@ -205,7 +206,7 @@ function AlarmAudit({ alarmId }: { alarmId: string }) {
               <td className="mono muted">{formatDateTime(r.ts)}</td>
               <td>{r.actor_label ?? "—"}</td>
               <td className="mono">{r.action}</td>
-              <td className="mono muted" style={{ fontSize: 12 }}>{r.changes ? JSON.stringify(r.changes) : ""}</td>
+              <td className="muted" style={{ fontSize: 12 }}><Changes changes={r.changes} /></td>
             </tr>
           ))}
         </tbody>

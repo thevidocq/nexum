@@ -43,7 +43,7 @@ export function Customers() {
                   <td style={{ fontWeight: 500 }}>{manage ? <button type="button" className="cell-link" onClick={(e) => { e.stopPropagation(); setEditing(c); }}>{c.name}</button> : c.name}</td>
                   <td className="mono">{c.code}</td>
                   <td className="muted">{c.description ?? "—"}</td>
-                  <td><span className={`tag ${c.active ? "ok" : ""}`}>{c.active ? t("common.active") : t("common.inactive")}</span></td>
+                  <td><span className={`tag ${c.active ? "" : "warn"}`}>{c.active ? t("common.active") : t("common.inactive")}</span></td>
                 </tr>
               ))}
             </tbody>

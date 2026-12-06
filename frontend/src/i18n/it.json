@@ -21,7 +21,9 @@
     "link_expires": "Funziona una sola volta, fino al {{date}}. Invialo alla persona tramite un canale affidabile.",
     "refresh": "Aggiorna",
     "confirm": "Conferma",
-    "simulated": "Simulato"
+    "simulated": "Simulato",
+    "yes": "Sì",
+    "no": "No"
   },
   "nav": {
     "main": "Navigazione principale",
