@@ -202,56 +202,87 @@ Purges run in the scheduler, in batches, and are themselves logged (`retention.p
 
 ## Event reference
 
-Initial catalogue. The test in `backend/tests/test_event_catalogue.py` keeps this table and `events.py` identical.
+The catalogue lives in `backend/app/core/events.py`; `backend/tests/test_event_catalogue.py` keeps this table and the code identical, and checks that code logs only catalogue names.
 
 | Event | Level | Audit | Meaning |
 | --- | --- | --- | --- |
 | `auth.login.succeeded` | info | yes | Password and second factor accepted, session created |
-| `auth.login.failed` | warning | yes | Wrong password or code (reason in `reason`) |
+| `auth.login.failed` | warning | yes | Wrong password or code |
 | `auth.login.locked` | warning | yes | Account locked after repeated failures |
 | `auth.mfa.enrolled` | info | yes | TOTP activated |
 | `auth.mfa.reset` | info | yes | Admin reset a user's second factor |
 | `auth.session.revoked` | info | yes | Session ended by user, admin or password change |
-| `auth.password.changed` | info | yes | |
-| `auth.password.reset_requested` | info | yes | |
-| `access.denied` | warning | yes | Permission check failed (`permission` field) |
-| `tenant.created` / `.updated` / `.suspended` | info | yes | |
-| `customer.created` / `.updated` / `.deleted` | info | yes | |
-| `user.invited` / `.updated` / `.disabled` / `.deleted` | info | yes | |
-| `user.role.changed` / `user.scope.changed` | info | yes | |
-| `settings.changed` | info | yes | Tenant or platform setting (`key` field) |
-| `connector.created` / `.updated` / `.deleted` / `.enabled` / `.disabled` | info | yes | |
-| `connector.test.succeeded` / `.failed` | info / warning | yes | |
-| `connector.run.started` | debug | no | |
-| `connector.run.completed` | info | no | Counts in fields |
-| `connector.run.failed` | error | no | |
-| `connector.fetch.rate_limited` | warning | no | `retry_after_s` field |
-| `connector.fetch.retry` | warning | no | |
-| `connector.record.quarantined` | warning | no | Malformed vendor record kept for inspection |
-| `connector.circuit.opened` / `.closed` | warning / info | no | Also a platform event |
-| `connector.state.changed` | warning | no | healthy / degraded / failing; also a platform event |
-| `connector.reconciliation.mismatch` | warning | no | Source and Nexum counts differ; gap re-fetched; also a platform event |
+| `auth.password.changed` | info | yes | Password changed |
+| `auth.password.reset_requested` | info | yes | Password reset link created |
+| `auth.invitation.accepted` | info | yes | Invitation accepted and password set |
+| `access.denied` | warning | yes | Permission check failed |
+| `tenant.created` | info | yes | Tenant created |
+| `tenant.updated` | info | yes | Tenant updated |
+| `tenant.suspended` | info | yes | Tenant suspended |
+| `customer.created` | info | yes | Customer created |
+| `customer.updated` | info | yes | Customer updated |
+| `customer.deleted` | info | yes | Customer deleted |
+| `user.invited` | info | yes | User invited |
+| `user.updated` | info | yes | User updated |
+| `user.disabled` | info | yes | User disabled |
+| `user.deleted` | info | yes | User deleted |
+| `user.role.changed` | info | yes | User role changed |
+| `user.scope.changed` | info | yes | User customer scope changed |
+| `settings.changed` | info | yes | Tenant or platform setting changed |
+| `connector.created` | info | yes | Connector created |
+| `connector.updated` | info | yes | Connector updated |
+| `connector.deleted` | info | yes | Connector deleted |
+| `connector.enabled` | info | yes | Connector enabled |
+| `connector.disabled` | info | yes | Connector disabled |
+| `connector.test.succeeded` | info | yes | Connector test succeeded |
+| `connector.test.failed` | warning | yes | Connector test failed |
+| `connector.run.started` | debug | no | Connector run started |
+| `connector.run.completed` | info | no | Connector run completed |
+| `connector.run.failed` | error | no | Connector run failed |
+| `connector.fetch.rate_limited` | warning | no | Source answered with a rate limit |
+| `connector.fetch.retry` | warning | no | Source call retried |
+| `connector.record.quarantined` | warning | no | Malformed source record kept for inspection |
+| `connector.circuit.opened` | warning | no | Circuit breaker opened |
+| `connector.circuit.closed` | info | no | Circuit breaker closed |
+| `connector.state.changed` | warning | no | Connector health state changed |
+| `connector.reconciliation.mismatch` | warning | no | Source and Nexum counts differ |
 | `sync.job.failed` | warning | no | Outbound sync attempt failed, will retry |
-| `sync.job.dead_lettered` | error | no | Gave up after max attempts; also a platform event |
+| `sync.job.dead_lettered` | error | no | Outbound sync gave up after max attempts |
 | `sync.job.retried` | info | yes | Dead-letter job retried by a user |
-| `alarm.created` | info | no | New alarm stored (`source` field) |
-| `alarm.updated_from_source` | info | no | |
+| `alarm.created` | info | no | New alarm stored |
+| `alarm.updated_from_source` | info | no | Alarm updated from its source |
 | `alarm.linked` | info | yes | Same detection from another source linked |
-| `alarm.ownership.taken` / `.released` / `.assigned` | info | yes | |
-| `alarm.ownership.conflict` | info | no | Another analyst took it first (409) |
-| `alarm.version.conflict` | info | no | Stale write rejected (409) |
-| `alarm.state.changed` | info | yes | `from`, `to` |
-| `alarm.closed` / `.reopened` | info | yes | `outcome` |
-| `alarm.sla.breached` | warning | yes | `kind` = acknowledge / resolve |
-| `journal.entry.added` | info | yes | `type`, `sync`, `customer_visible` |
-| `analysis.saved` | info | yes | |
-| `incident.created` / `.updated` / `.closed` / `.alarm_added` | info | yes | |
-| `mentis.request.completed` / `.failed` | info / warning | yes | `kind` = chat / triage |
-| `ws.connected` / `ws.disconnected` | debug | no | |
+| `alarm.ownership.taken` | info | yes | Analyst took ownership |
+| `alarm.ownership.released` | info | yes | Ownership released |
+| `alarm.ownership.assigned` | info | yes | Alarm assigned to a user |
+| `alarm.ownership.conflict` | info | no | Another analyst took the alarm first |
+| `alarm.version.conflict` | info | no | Stale write rejected |
+| `alarm.state.changed` | info | yes | Alarm state changed |
+| `alarm.closed` | info | yes | Alarm closed with an outcome |
+| `alarm.reopened` | info | yes | Alarm reopened |
+| `alarm.sla.breached` | warning | yes | SLA breached |
+| `journal.entry.added` | info | yes | Journal entry added |
+| `analysis.saved` | info | yes | Analysis saved |
+| `incident.created` | info | yes | Incident created |
+| `incident.updated` | info | yes | Incident updated |
+| `incident.closed` | info | yes | Incident closed |
+| `incident.alarm_added` | info | yes | Alarm added to an incident |
+| `mentis.request.completed` | info | yes | Mentis request completed |
+| `mentis.request.failed` | warning | yes | Mentis request failed |
+| `ws.connected` | debug | no | WebSocket connected |
+| `ws.disconnected` | debug | no | WebSocket disconnected |
 | `ws.resync` | info | no | Client caught up after reconnect |
 | `ui.error.reported` | warning | no | Frontend error report |
-| `audit.chain.verified` / `.broken` | info / critical | no | |
-| `retention.purge.completed` | info | no | |
-| `system.startup` / `system.shutdown` | info | no | `version` |
-| `system.migration.applied` | info | no | |
+| `http.request.completed` | info | no | HTTP request served |
+| `http.request.failed` | error | no | Unhandled error while serving a request |
+| `audit.chain.verified` | info | no | Audit chain verified |
+| `audit.chain.broken` | critical | no | Audit chain verification failed |
+| `retention.purge.completed` | info | no | Retention purge completed |
+| `scheduler.job.completed` | debug | no | Scheduled job completed |
+| `scheduler.job.failed` | error | no | Scheduled job failed |
+| `scheduler.leadership.acquired` | info | no | This scheduler became the active one |
+| `system.startup` | info | no | Service started |
+| `system.shutdown` | info | no | Service stopped |
+| `system.migration.applied` | info | no | Database migrations applied |
 | `system.dependency.unavailable` | critical | no | Database or Redis unreachable |
+| `system.ratelimit.degraded` | warning | no | Rate limiter unavailable, requests allowed |

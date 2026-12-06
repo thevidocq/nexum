@@ -1,0 +1,119 @@
+"""The event catalogue: every event name the application may log or audit.
+
+Single source of truth, kept identical to the *Event reference* table in docs/LOGGING.md
+(tests/test_event_catalogue.py checks both directions). Code never logs an event name that is
+not here: `app.core.logging.emit` refuses unknown names.
+"""
+
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class Event:
+    name: str
+    level: str  # debug, info, warning, error, critical
+    audit: bool  # recorded in the audit log as well
+    description: str
+
+
+_DEFS: list[tuple[str, str, bool, str]] = [
+    # Authentication and access
+    ("auth.login.succeeded", "info", True, "Password and second factor accepted, session created"),
+    ("auth.login.failed", "warning", True, "Wrong password or code"),
+    ("auth.login.locked", "warning", True, "Account locked after repeated failures"),
+    ("auth.mfa.enrolled", "info", True, "TOTP activated"),
+    ("auth.mfa.reset", "info", True, "Admin reset a user's second factor"),
+    ("auth.session.revoked", "info", True, "Session ended by user, admin or password change"),
+    ("auth.password.changed", "info", True, "Password changed"),
+    ("auth.password.reset_requested", "info", True, "Password reset link created"),
+    ("auth.invitation.accepted", "info", True, "Invitation accepted and password set"),
+    ("access.denied", "warning", True, "Permission check failed"),
+    # Administration
+    ("tenant.created", "info", True, "Tenant created"),
+    ("tenant.updated", "info", True, "Tenant updated"),
+    ("tenant.suspended", "info", True, "Tenant suspended"),
+    ("customer.created", "info", True, "Customer created"),
+    ("customer.updated", "info", True, "Customer updated"),
+    ("customer.deleted", "info", True, "Customer deleted"),
+    ("user.invited", "info", True, "User invited"),
+    ("user.updated", "info", True, "User updated"),
+    ("user.disabled", "info", True, "User disabled"),
+    ("user.deleted", "info", True, "User deleted"),
+    ("user.role.changed", "info", True, "User role changed"),
+    ("user.scope.changed", "info", True, "User customer scope changed"),
+    ("settings.changed", "info", True, "Tenant or platform setting changed"),
+    # Connectors and sync
+    ("connector.created", "info", True, "Connector created"),
+    ("connector.updated", "info", True, "Connector updated"),
+    ("connector.deleted", "info", True, "Connector deleted"),
+    ("connector.enabled", "info", True, "Connector enabled"),
+    ("connector.disabled", "info", True, "Connector disabled"),
+    ("connector.test.succeeded", "info", True, "Connector test succeeded"),
+    ("connector.test.failed", "warning", True, "Connector test failed"),
+    ("connector.run.started", "debug", False, "Connector run started"),
+    ("connector.run.completed", "info", False, "Connector run completed"),
+    ("connector.run.failed", "error", False, "Connector run failed"),
+    ("connector.fetch.rate_limited", "warning", False, "Source answered with a rate limit"),
+    ("connector.fetch.retry", "warning", False, "Source call retried"),
+    ("connector.record.quarantined", "warning", False, "Malformed source record kept for inspection"),
+    ("connector.circuit.opened", "warning", False, "Circuit breaker opened"),
+    ("connector.circuit.closed", "info", False, "Circuit breaker closed"),
+    ("connector.state.changed", "warning", False, "Connector health state changed"),
+    ("connector.reconciliation.mismatch", "warning", False, "Source and Nexum counts differ"),
+    ("sync.job.failed", "warning", False, "Outbound sync attempt failed, will retry"),
+    ("sync.job.dead_lettered", "error", False, "Outbound sync gave up after max attempts"),
+    ("sync.job.retried", "info", True, "Dead-letter job retried by a user"),
+    # Alarms, incidents, journal
+    ("alarm.created", "info", False, "New alarm stored"),
+    ("alarm.updated_from_source", "info", False, "Alarm updated from its source"),
+    ("alarm.linked", "info", True, "Same detection from another source linked"),
+    ("alarm.ownership.taken", "info", True, "Analyst took ownership"),
+    ("alarm.ownership.released", "info", True, "Ownership released"),
+    ("alarm.ownership.assigned", "info", True, "Alarm assigned to a user"),
+    ("alarm.ownership.conflict", "info", False, "Another analyst took the alarm first"),
+    ("alarm.version.conflict", "info", False, "Stale write rejected"),
+    ("alarm.state.changed", "info", True, "Alarm state changed"),
+    ("alarm.closed", "info", True, "Alarm closed with an outcome"),
+    ("alarm.reopened", "info", True, "Alarm reopened"),
+    ("alarm.sla.breached", "warning", True, "SLA breached"),
+    ("journal.entry.added", "info", True, "Journal entry added"),
+    ("analysis.saved", "info", True, "Analysis saved"),
+    ("incident.created", "info", True, "Incident created"),
+    ("incident.updated", "info", True, "Incident updated"),
+    ("incident.closed", "info", True, "Incident closed"),
+    ("incident.alarm_added", "info", True, "Alarm added to an incident"),
+    ("mentis.request.completed", "info", True, "Mentis request completed"),
+    ("mentis.request.failed", "warning", True, "Mentis request failed"),
+    # Real time and UI
+    ("ws.connected", "debug", False, "WebSocket connected"),
+    ("ws.disconnected", "debug", False, "WebSocket disconnected"),
+    ("ws.resync", "info", False, "Client caught up after reconnect"),
+    ("ui.error.reported", "warning", False, "Frontend error report"),
+    # HTTP
+    ("http.request.completed", "info", False, "HTTP request served"),
+    ("http.request.failed", "error", False, "Unhandled error while serving a request"),
+    # Platform
+    ("audit.chain.verified", "info", False, "Audit chain verified"),
+    ("audit.chain.broken", "critical", False, "Audit chain verification failed"),
+    ("retention.purge.completed", "info", False, "Retention purge completed"),
+    ("scheduler.job.completed", "debug", False, "Scheduled job completed"),
+    ("scheduler.job.failed", "error", False, "Scheduled job failed"),
+    ("scheduler.leadership.acquired", "info", False, "This scheduler became the active one"),
+    ("system.startup", "info", False, "Service started"),
+    ("system.shutdown", "info", False, "Service stopped"),
+    ("system.migration.applied", "info", False, "Database migrations applied"),
+    ("system.dependency.unavailable", "critical", False, "Database or Redis unreachable"),
+    ("system.ratelimit.degraded", "warning", False, "Rate limiter unavailable, requests allowed"),
+]
+
+EVENTS: dict[str, Event] = {name: Event(name, level, audit, desc) for name, level, audit, desc in _DEFS}
+
+LEVELS = ("debug", "info", "warning", "error", "critical")
+assert all(e.level in LEVELS for e in EVENTS.values())
+
+
+def get(name: str) -> Event:
+    try:
+        return EVENTS[name]
+    except KeyError:
+        raise KeyError(f"Unknown event '{name}': add it to app/core/events.py and docs/LOGGING.md") from None

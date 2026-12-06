@@ -18,3 +18,10 @@ dist/
 .DS_Store
 .idea/
 .vscode/
+
+# Runtime
+backend/*.egg-info/
+frontend/node_modules/
+frontend/dist/
+.env
+*.rdb

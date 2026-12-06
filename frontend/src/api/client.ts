@@ -1,0 +1,65 @@
+// API client: JSON over fetch, session cookie, CSRF header, typed errors carrying code and request id.
+
+export class ApiError extends Error {
+  constructor(
+    public status: number,
+    public code: string,
+    message: string,
+    public requestId: string | null,
+    public details: Record<string, unknown> = {},
+  ) {
+    super(message);
+  }
+}
+
+type Method = "GET" | "POST" | "PATCH" | "DELETE";
+
+async function request<T>(method: Method, path: string, body?: unknown): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(path, {
+      method,
+      credentials: "same-origin",
+      headers: {
+        Accept: "application/json",
+        "X-Nexum-Client": "web",
+        ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
+      },
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+  } catch {
+    throw new ApiError(0, "network_error", "The server cannot be reached.", null);
+  }
+  const requestId = res.headers.get("x-request-id");
+  if (res.status === 204) return undefined as T;
+  const text = await res.text();
+  let data: unknown = null;
+  try {
+    data = text ? JSON.parse(text) : null;
+  } catch {
+    data = null;
+  }
+  if (!res.ok) {
+    const err = (data as { error?: { code?: string; message?: string; details?: Record<string, unknown>; request_id?: string } })?.error;
+    if (res.status === 401 && path !== "/api/v1/auth/me") window.dispatchEvent(new Event("nexum:unauthenticated"));
+    throw new ApiError(res.status, err?.code ?? `http_${res.status}`, err?.message ?? res.statusText, err?.request_id ?? requestId, err?.details ?? {});
+  }
+  return data as T;
+}
+
+export const api = {
+  get: <T>(path: string) => request<T>("GET", path),
+  post: <T>(path: string, body?: unknown) => request<T>("POST", path, body ?? {}),
+  patch: <T>(path: string, body: unknown) => request<T>("PATCH", path, body),
+  del: <T = void>(path: string) => request<T>("DELETE", path),
+};
+
+/** Report a frontend error (error boundary, failed request) to the server log. Never throws. */
+export function reportClientError(kind: string, message: string, requestId?: string | null): void {
+  void fetch("/api/v1/client-errors", {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { "Content-Type": "application/json", "X-Nexum-Client": "web" },
+    body: JSON.stringify({ kind, message: message.slice(0, 1000), route: location.pathname, request_id: requestId ?? null, build: __APP_VERSION__ }),
+  }).catch(() => undefined);
+}

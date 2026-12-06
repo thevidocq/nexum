@@ -1,0 +1,160 @@
+"""Test setup: a dedicated PostgreSQL database migrated from scratch, a Redis database, the ASGI app.
+
+Requires PostgreSQL and Redis. Environment (defaults suit a local install and the CI services):
+
+    NEXUM_TEST_PG_HOST / NEXUM_TEST_PG_PORT     localhost / 5432
+    NEXUM_TEST_OWNER_USER / _PASSWORD           nexum / nexum    (owner role, CREATEDB)
+    NEXUM_TEST_APP_USER / _PASSWORD             nexum_app / nexum_app (application role, must exist)
+    NEXUM_TEST_REDIS_URL                        redis://localhost:6379/15
+"""
+
+import os
+import time
+import uuid
+
+import psycopg
+import pyotp
+import pytest
+import pytest_asyncio
+
+PG_HOST = os.getenv("NEXUM_TEST_PG_HOST", "localhost")
+PG_PORT = os.getenv("NEXUM_TEST_PG_PORT", "5432")
+OWNER = os.getenv("NEXUM_TEST_OWNER_USER", "nexum")
+OWNER_PW = os.getenv("NEXUM_TEST_OWNER_PASSWORD", "nexum")
+APP = os.getenv("NEXUM_TEST_APP_USER", "nexum_app")
+APP_PW = os.getenv("NEXUM_TEST_APP_PASSWORD", "nexum_app")
+DB = f"nexum_test_{os.getpid()}"
+REDIS_URL = os.getenv("NEXUM_TEST_REDIS_URL", "redis://localhost:6379/15")
+
+os.environ.update({
+    "NEXUM_ENV": "test",
+    "NEXUM_DATABASE_URL": f"postgresql+psycopg://{APP}:{APP_PW}@{PG_HOST}:{PG_PORT}/{DB}",
+    "NEXUM_MIGRATION_DATABASE_URL": f"postgresql+psycopg://{OWNER}:{OWNER_PW}@{PG_HOST}:{PG_PORT}/{DB}",
+    "NEXUM_APP_DB_ROLE": APP,
+    "NEXUM_REDIS_URL": REDIS_URL,
+    "NEXUM_COOKIE_SECURE": "false",
+    "NEXUM_SECRET_KEY": "test-secret-key-0123456789abcdef",
+    "NEXUM_LOG_LEVEL": "warning",
+    "NEXUM_PUBLIC_URL": "https://nexum.test",
+})
+
+TABLES = ["audit_log", "platform_events", "sessions", "user_tokens", "user_customers", "users", "customers", "tenants"]
+PASSWORD = "Correct-Horse-42"
+HEADERS = {"X-Nexum-Client": "web"}
+
+
+def owner_conn(dbname: str = DB) -> psycopg.Connection:
+    return psycopg.connect(host=PG_HOST, port=PG_PORT, user=OWNER, password=OWNER_PW, dbname=dbname, autocommit=True)
+
+
+@pytest.fixture(scope="session", autouse=True)
+def database():
+    with owner_conn("postgres") as c:
+        c.execute(f'DROP DATABASE IF EXISTS "{DB}"')
+        c.execute(f'CREATE DATABASE "{DB}"')
+    from alembic import command
+    from alembic.config import Config
+
+    here = os.path.dirname(os.path.dirname(__file__))
+    cfg = Config(os.path.join(here, "alembic.ini"))
+    cfg.set_main_option("script_location", os.path.join(here, "migrations"))
+    command.upgrade(cfg, "head")
+    yield
+    with owner_conn("postgres") as c:
+        c.execute(f'DROP DATABASE IF EXISTS "{DB}" WITH (FORCE)')
+
+
+@pytest_asyncio.fixture(scope="session", autouse=True)
+async def release_connections(database):
+    """Close the app's pooled connections before the database is dropped."""
+    yield
+    from app.core.db import dispose_engine
+    from app.core.redis import close_redis
+
+    await dispose_engine()
+    await close_redis()
+
+
+@pytest_asyncio.fixture(autouse=True)
+async def clean(release_connections):
+    with owner_conn() as c:
+        c.execute(f"TRUNCATE {', '.join(TABLES)} RESTART IDENTITY CASCADE")
+    from app.core.redis import get_redis
+
+    await get_redis().flushdb()
+    yield
+
+
+@pytest_asyncio.fixture
+async def client():
+    import httpx
+
+    from app.main import app
+
+    transport = httpx.ASGITransport(app=app, client=("10.1.2.3", 50000))
+    async with httpx.AsyncClient(transport=transport, base_url="http://test", headers=HEADERS) as c:
+        yield c
+
+
+# --- Helpers -----------------------------------------------------------------
+
+def make_user(email: str, role: str, tenant_id: uuid.UUID | None = None, *, password: str = PASSWORD,
+              status: str = "active", mfa_required: bool = True) -> uuid.UUID:
+    from app.core.security import hash_password
+
+    uid = uuid.uuid4()
+    with owner_conn() as c:
+        c.execute(
+            "INSERT INTO users (id, tenant_id, email, display_name, role, status, all_customers, password_hash, "
+            "mfa_required, totp_enabled, failed_logins, version) VALUES (%s,%s,%s,%s,%s,%s,false,%s,%s,false,0,1)",
+            (uid, tenant_id, email, email.split("@")[0], role, status, hash_password(password), mfa_required))
+    return uid
+
+
+def make_tenant(name: str) -> uuid.UUID:
+    tid = uuid.uuid4()
+    with owner_conn() as c:
+        c.execute("INSERT INTO tenants (id, name, slug, status, default_language, version) "
+                  "VALUES (%s,%s,%s,'active','en',1)", (tid, name, name.lower().replace(" ", "-")))
+    return tid
+
+
+def make_customer(tenant_id: uuid.UUID, name: str) -> uuid.UUID:
+    cid = uuid.uuid4()
+    with owner_conn() as c:
+        c.execute("INSERT INTO customers (id, tenant_id, name, code, active, version) VALUES (%s,%s,%s,%s,true,1)",
+                  (cid, tenant_id, name, name.upper().replace(" ", "")[:20]))
+    return cid
+
+
+def totp_code(secret: str, offset_steps: int = 0) -> str:
+    return pyotp.TOTP(secret).at(time.time() + 30 * offset_steps)
+
+
+def forget_totp_step(email: str) -> None:
+    """Allow the same 30-second code again (tests sign in several times within one step)."""
+    with owner_conn() as c:
+        c.execute("UPDATE users SET totp_last_step = NULL WHERE lower(email) = lower(%s)", (email,))
+
+
+class Session:
+    """A signed-in browser: keeps the TOTP secret to sign in again."""
+
+    def __init__(self, client, email: str, secret: str):
+        self.client, self.email, self.secret = client, email, secret
+
+
+async def sign_in(client, email: str, password: str = PASSWORD, secret: str | None = None) -> str:
+    """Full sign-in (enrolment on first use). Returns the TOTP secret."""
+    r = await client.post("/api/v1/auth/login", json={"email": email, "password": password})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    if body["step"] == "done":
+        return secret or ""
+    if body["enroll"]:
+        secret = body["secret"]
+    assert secret, "user already enrolled: pass its secret"
+    forget_totp_step(email)
+    r = await client.post("/api/v1/auth/mfa", json={"challenge": body["challenge"], "code": totp_code(secret)})
+    assert r.status_code == 200, r.text
+    return secret

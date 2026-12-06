@@ -1,0 +1,133 @@
+"""Scheduler: one active instance (Redis lock with TTL), runs periodic jobs.
+
+0.1 jobs: purge expired sessions and one-time links (hourly), verify every audit chain (daily).
+Later versions add connector polling, SLA checks and reconciliation here.
+"""
+
+import asyncio
+import signal
+import socket
+import time
+import uuid
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
+from datetime import UTC, datetime
+
+from redis.exceptions import RedisError
+from sqlalchemy import delete
+
+from app.cli import audit_verify
+from app.core.db import dispose_engine, session_scope
+from app.core.logging import bind_context, configure_logging, emit, emit_error
+from app.core.redis import close_redis, get_redis
+from app.models import UserToken
+from app.services import auth
+
+LOCK_KEY = "scheduler:leader"
+LOCK_TTL = 30
+TICK = 5
+
+
+@dataclass
+class Job:
+    name: str
+    every_seconds: int
+    run: Callable[[], Awaitable[dict]]
+    last_run: float = 0.0
+
+
+async def purge_expired() -> dict:
+    async with session_scope("platform") as db:
+        sessions = await auth.purge_expired(db)
+        links = (await db.execute(delete(UserToken).where(UserToken.expires_at < datetime.now(UTC)))).rowcount or 0
+        await db.commit()
+    emit("retention.purge.completed", sessions=sessions, links=links)
+    return {"sessions": sessions, "links": links}
+
+
+async def verify_audit() -> dict:
+    code = await audit_verify()
+    return {"ok": code == 0}
+
+
+JOBS = [
+    Job("purge_expired", 3600, purge_expired),
+    Job("audit_verify", 86400, verify_audit),
+]
+
+
+class Scheduler:
+    def __init__(self) -> None:
+        self.instance = f"{socket.gethostname()}:{uuid.uuid4().hex[:8]}"
+        self.leader = False
+        self.stopping = asyncio.Event()
+
+    async def _hold_lock(self) -> bool:
+        r = get_redis()
+        try:
+            if self.leader:
+                # Extend only if we still hold it.
+                held = await r.eval(
+                    "if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('expire', KEYS[1], ARGV[2]) "
+                    "else return 0 end", 1, LOCK_KEY, self.instance, LOCK_TTL)
+                self.leader = bool(held)
+            else:
+                self.leader = bool(await r.set(LOCK_KEY, self.instance, nx=True, ex=LOCK_TTL))
+                if self.leader:
+                    emit("scheduler.leadership.acquired", instance=self.instance)
+        except RedisError as exc:
+            # Without Redis no instance can prove it is the only one: run nothing until it is back.
+            if self.leader:
+                emit_error("system.dependency.unavailable", exc, dependency="redis")
+            self.leader = False
+        return self.leader
+
+    async def run(self) -> None:
+        emit("system.startup", instance=self.instance)
+        while not self.stopping.is_set():
+            if await self._hold_lock():
+                now = time.monotonic()
+                for job in JOBS:
+                    if now - job.last_run >= job.every_seconds or job.last_run == 0.0:
+                        job.last_run = now
+                        await self._run_job(job)
+            try:
+                await asyncio.wait_for(self.stopping.wait(), timeout=TICK)
+            except TimeoutError:
+                pass
+        if self.leader:
+            try:
+                await get_redis().eval("if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) "
+                                       "else return 0 end", 1, LOCK_KEY, self.instance)
+            except RedisError:
+                pass
+        emit("system.shutdown", instance=self.instance)
+
+    async def _run_job(self, job: Job) -> None:
+        job_id = uuid.uuid4().hex
+        bind_context(job_id=job_id, job=job.name)
+        start = time.perf_counter()
+        try:
+            result = await job.run()
+            emit("scheduler.job.completed", duration_ms=round((time.perf_counter() - start) * 1000), **result)
+        except Exception as exc:  # noqa: BLE001 - a failing job must not stop the scheduler
+            emit_error("scheduler.job.failed", exc)
+        finally:
+            bind_context(job_id=None, job=None)
+
+
+async def main() -> None:
+    configure_logging("scheduler")
+    sched = Scheduler()
+    loop = asyncio.get_running_loop()
+    for sig in (signal.SIGTERM, signal.SIGINT):
+        loop.add_signal_handler(sig, sched.stopping.set)
+    try:
+        await sched.run()
+    finally:
+        await close_redis()
+        await dispose_engine()
+
+
+if __name__ == "__main__":
+    asyncio.run(main())

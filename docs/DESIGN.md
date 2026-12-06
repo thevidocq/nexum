@@ -1,6 +1,6 @@
 # Nexum – Project Design Document
 
-_Last updated: 2026-12-05. Source of truth for scope and decisions. Status: design phase, no code yet._
+_Last updated: 2026-12-05. Source of truth for scope and decisions. Status: 0.1 (foundations) implemented._
 
 ## Overview
 
@@ -252,7 +252,16 @@ Same model as Mentis.
 - Invitations: single use, 72 h. Password reset: single use, 60 min, TOTP still required.
 - Password policy: ≥ 12 characters, upper and lower case, a digit, ≤ 256.
 - **Audit log** (append-only table): every authentication event, every change to users, roles, customers, connectors, settings, and every alarm/incident action. Syslog forwarding (tenant setting).
-- CSRF protection on cookie-authenticated writes; strict CSP; no secrets in logs.
+- CSRF protection on cookie-authenticated writes: every `POST`/`PATCH`/`PUT`/`DELETE` under `/api/` must carry the `X-Nexum-Client` header (a cross-site form cannot set it; a cross-site script cannot send it without a CORS preflight, which the API never grants), plus `SameSite=Strict` cookies. Strict CSP from nginx; fonts are bundled, the browser loads nothing from third parties; no secrets in logs.
+- Until e-mail delivery exists, invitation and reset links are shown once to the admin who creates them; there is no self-service password reset. Links carry the token in the URL fragment, so it never reaches server logs.
+
+### Implementation notes (0.1)
+
+- **Database roles:** migrations run as the owner role; the API and scheduler connect as `nexum_app`, which owns nothing, so row-level security always applies. `nexum_app` has `SELECT, INSERT` only on `audit_log`.
+- **Scopes:** each transaction sets `app.scope` (`tenant`, `platform`, `none`) and `app.tenant_id` (`backend/app/core/db.py`, re-applied after every commit). Authentication and super admin routes run in `platform` scope; every other request in its user's tenant. A query without scope sees nothing.
+- **Language:** the user's choice, else the tenant's default language, else the browser's.
+- **Services in 0.1:** `web`, `api`, `scheduler`, `postgres`, `redis`. The `worker` service arrives with ingestion in 0.2.
+- **Rate limits** (sign-in, second factor, links) are counted in Redis, shared by all API workers. Without Redis they are skipped and the degradation is logged; the per-account lockout in PostgreSQL still applies.
 
 ## Logging and observability
 
