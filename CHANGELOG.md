@@ -19,6 +19,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 - Customers with connectors or alarms cannot be deleted (`customer_in_use`); deactivate them instead.
 - Backend image built from the repository root (it now contains `connectors/`).
 - Journal entries and analyses show the author's display name.
+- Worker blocking queue reads use a dedicated Redis connection (timeout longer than the block time); the shared client keeps its 2 s fail-fast timeout.
 - New log event `connector.state.recovered` (info) for a connector back to healthy; `connector.state.changed` is now only for degradation.
 
 ### Added
