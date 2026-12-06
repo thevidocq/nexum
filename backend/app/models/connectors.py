@@ -25,8 +25,8 @@ class Connector(Base):
     id: Mapped[uuid.UUID] = uuid_pk()
     tenant_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("tenants.id", ondelete="CASCADE"),
                                                  nullable=False, index=True)
-    # A customer with connectors cannot be deleted (its alarms would lose their owner).
-    customer_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("customers.id", ondelete="RESTRICT"),
+    # An organization with connectors cannot be deleted (its alarms would lose their owner).
+    organization_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("organizations.id", ondelete="RESTRICT"),
                                                    nullable=False, index=True)
     type: Mapped[str] = mapped_column(String(40), nullable=False)
     name: Mapped[str] = mapped_column(String(60), nullable=False)

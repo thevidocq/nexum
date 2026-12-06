@@ -23,7 +23,7 @@ Every log line, audit record, run and event carries the identifiers needed to fo
 | `job_id` | Producer when enqueuing to a Redis Stream | Worker log lines, `connector_runs.job_id` |
 | `run_id` | Worker at the start of a connector run | Every line and error of that run |
 | `session_id` (hashed) | Authentication | Audit records, application log |
-| `tenant_id`, `customer_id`, `user_id`, `connector_id`, `alarm_id`, `incident_id` | Request / job context | Every record where they apply |
+| `tenant_id`, `organization_id`, `user_id`, `connector_id`, `alarm_id`, `incident_id` | Request / job context | Every record where they apply |
 
 - The UI shows the `request_id` in every error message ("Error code: 7f3a9c21"), so a user's report leads straight to the log lines.
 - Context is bound once (structlog `contextvars`) at the edge of a request or job; code never passes identifiers by hand to the logger.
@@ -46,7 +46,7 @@ One JSON object per line, UTF-8, on stdout. Docker rotates the files (`max-size`
   "job_id": "1733433780412-0",
   "run_id": "r_01JEX6…",
   "tenant_id": "t_01JE…",
-  "customer_id": "c_01JE…",
+  "organization_id": "c_01JE…",
   "connector_id": "k_01JE…",
   "duration_ms": 1840,
   "fetched": 14,
@@ -82,7 +82,7 @@ No `print`, no unstructured logging. A handled exception is logged once, where i
 
 - **Allow-list serialisation:** only declared fields are logged. Request and response bodies are never logged whole.
 - Never logged: passwords, TOTP codes and secrets, session tokens, cookies, `Authorization` headers, API keys, client secrets, invitation and reset tokens.
-- Raw alarm payloads and entities (user names, host names, IPs of customers) are stored in the database, not in the application log. Log lines refer to them by `alarm_id`.
+- Raw alarm payloads and entities (user names, host names, IPs of organizations) are stored in the database, not in the application log. Log lines refer to them by `alarm_id`.
 - A redaction filter on the logger replaces any value matching secret patterns (bearer tokens, JWTs, private keys) with `[REDACTED]`, as a second barrier.
 
 ### Frontend errors
@@ -93,7 +93,7 @@ No `print`, no unstructured logging. A handled exception is logged once, where i
 
 ### What is recorded
 
-Every authentication event, every change to tenants, customers, users, roles, scopes, connectors, Mentis settings, SLA policies and tenant settings, and every action on alarms and incidents (ownership, state, outcome, journal entry, analysis save, merge, reopen, Mentis request). Permission denials are recorded too.
+Every authentication event, every change to tenants, organizations, users, roles, scopes, connectors, Mentis settings, SLA policies and tenant settings, and every action on alarms and incidents (ownership, state, outcome, journal entry, analysis save, merge, reopen, Mentis request). Permission denials are recorded too.
 
 ### Record
 
@@ -184,7 +184,7 @@ Labels never contain user-controlled free text. A Grafana dashboard definition s
 
 ## Forwarding
 
-- **Audit log → customer or SOC SIEM:** per tenant, syslog RFC 5424 over TLS or CEF; delivery through the outbox with retries, so a SIEM outage delays but never loses records.
+- **Audit log → organization or SOC SIEM:** per tenant, syslog RFC 5424 over TLS or CEF; delivery through the outbox with retries, so a SIEM outage delays but never loses records.
 - **Application log:** any Docker logging driver, or a log shipper reading the JSON lines; nothing in Nexum depends on it.
 
 ## Retention
@@ -219,15 +219,15 @@ The catalogue lives in `backend/app/core/events.py`; `backend/tests/test_event_c
 | `tenant.created` | info | yes | Tenant created |
 | `tenant.updated` | info | yes | Tenant updated |
 | `tenant.suspended` | info | yes | Tenant suspended |
-| `customer.created` | info | yes | Customer created |
-| `customer.updated` | info | yes | Customer updated |
-| `customer.deleted` | info | yes | Customer deleted |
+| `organization.created` | info | yes | Organization created |
+| `organization.updated` | info | yes | Organization updated |
+| `organization.deleted` | info | yes | Organization deleted |
 | `user.invited` | info | yes | User invited |
 | `user.updated` | info | yes | User updated |
 | `user.disabled` | info | yes | User disabled |
 | `user.deleted` | info | yes | User deleted |
 | `user.role.changed` | info | yes | User role changed |
-| `user.scope.changed` | info | yes | User customer scope changed |
+| `user.scope.changed` | info | yes | User organization scope changed |
 | `settings.changed` | info | yes | Tenant or platform setting changed |
 | `connector.created` | info | yes | Connector created |
 | `connector.updated` | info | yes | Connector updated |

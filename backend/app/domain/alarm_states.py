@@ -1,6 +1,6 @@
 """Alarm state machine: the only place that decides which state changes are allowed.
 
-    new ──take/assign──▶ acknowledged ──▶ in_progress ◀──▶ waiting_customer
+    new ──take/assign──▶ acknowledged ──▶ in_progress ◀──▶ waiting_organization
                                               ▲   │              │
                                               │   ▼              ▼
                                               └ escalated ◀──────┘
@@ -10,7 +10,7 @@ Ownership is separate from state: take/assign set the owner (and move `new` to `
 release clears it (and moves `acknowledged` back to `new`).
 """
 
-OPEN_STATES = ("new", "acknowledged", "in_progress", "waiting_customer", "escalated")
+OPEN_STATES = ("new", "acknowledged", "in_progress", "waiting_organization", "escalated")
 STATES = (*OPEN_STATES, "closed")
 OUTCOMES = ("true_positive_malicious", "true_positive_authorized", "benign", "false_positive", "duplicate")
 
@@ -18,9 +18,9 @@ OUTCOMES = ("true_positive_malicious", "true_positive_authorized", "benign", "fa
 TRANSITIONS: dict[str, frozenset[str]] = {
     "new": frozenset(),
     "acknowledged": frozenset({"in_progress"}),
-    "in_progress": frozenset({"waiting_customer", "escalated"}),
-    "waiting_customer": frozenset({"in_progress", "escalated"}),
-    "escalated": frozenset({"in_progress", "waiting_customer"}),
+    "in_progress": frozenset({"waiting_organization", "escalated"}),
+    "waiting_organization": frozenset({"in_progress", "escalated"}),
+    "escalated": frozenset({"in_progress", "waiting_organization"}),
     "closed": frozenset(),
 }
 

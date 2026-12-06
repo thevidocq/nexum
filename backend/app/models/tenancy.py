@@ -1,4 +1,4 @@
-"""Tenants and customers."""
+"""Tenants and organizations."""
 
 import uuid
 from datetime import datetime
@@ -31,8 +31,8 @@ class Tenant(Base):
     updated_at: Mapped[datetime] = updated_at()
 
 
-class Customer(Base):
-    __tablename__ = "customers"
+class Organization(Base):
+    __tablename__ = "organizations"
     __table_args__ = (
         UniqueConstraint("tenant_id", "code"),
         UniqueConstraint("tenant_id", "name"),

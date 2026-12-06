@@ -1,12 +1,12 @@
-# Three customers of an MSSP, each with its own Microsoft Sentinel workspace.
+# Three organizations of an MSSP, each with its own Microsoft Sentinel workspace.
 # About 60 incidents a day in total, 48 hours of history at load, a few faults to see the
 # connector health, retries and quarantine at work. See docs/SIMULATOR.md.
 name: mssp-demo
-description: Three customers with Microsoft Sentinel, about 60 incidents a day, occasional faults
+description: Three organizations with Microsoft Sentinel, about 60 incidents a day, occasional faults
 seed: 20261206
 backlog_hours: 48
 
-customers:
+organizations:
   - code: BO
     name: Banca Orizzonte
     domain: bancaorizzonte.it

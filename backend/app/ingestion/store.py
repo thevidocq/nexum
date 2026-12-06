@@ -91,7 +91,7 @@ async def store_page(db: AsyncSession, connector: Connector, default_map: dict[s
             result.filtered += 1
             continue
         values = dict(
-            tenant_id=connector.tenant_id, customer_id=connector.customer_id, connector_id=connector.id,
+            tenant_id=connector.tenant_id, organization_id=connector.organization_id, connector_id=connector.id,
             source_type=connector.type, external_id=a.external_id, external_ref=a.external_ref,
             external_url=a.external_url, title=a.title, description=a.description, severity=severity,
             source_severity=a.source_severity, source_status=a.source_status, rule_name=a.rule_name,

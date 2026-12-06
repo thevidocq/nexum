@@ -5,13 +5,13 @@ import httpx
 
 from app.ingestion import queue, runner
 from app.ingestion.schedule import enqueue_due
-from tests.conftest import make_connector, make_customer, make_tenant, owner_conn
+from tests.conftest import make_connector, make_organization, make_tenant, owner_conn
 from tests.sentinel_fake import FakeAzure, incident
 
 
 def setup():
     tid = make_tenant("Ingest SOC")
-    cust = make_customer(tid, "Banca Orizzonte")
+    cust = make_organization(tid, "Banca Orizzonte")
     return tid, cust, make_connector(tid, cust)
 
 
@@ -91,7 +91,7 @@ async def test_older_version_never_overwrites_newer():
 
 async def test_quarantine_and_filters():
     tid = make_tenant("Filter SOC")
-    cust = make_customer(tid, "Energia Nord")
+    cust = make_organization(tid, "Energia Nord")
     cid = make_connector(tid, cust, min_severity="medium")
     bad = incident("bad", 9)
     bad["properties"]["severity"] = "Catastrophic"
@@ -149,6 +149,6 @@ async def test_queue_deduplicates_jobs():
 
 async def test_disabled_connector_is_skipped():
     tid = make_tenant("Off SOC")
-    cid = make_connector(tid, make_customer(tid, "Gamma"), enabled=False)
+    cid = make_connector(tid, make_organization(tid, "Gamma"), enabled=False)
     out = await run(cid, FakeAzure([incident("a1", 1)]))
     assert out.status == "skipped" and q("SELECT count(*) FROM alarms")[0][0] == 0

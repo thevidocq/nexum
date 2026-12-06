@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../api/client";
-import type { Customer, Link, TenantRole, User } from "../api/types";
+import type { Organization, Link, TenantRole, User } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
 import { ErrorAlert, useToast } from "../components/Feedback";
 import { Icon } from "../components/Icon";
@@ -25,15 +25,15 @@ export function Users() {
   const { t } = useTranslation();
   const { can, me } = useAuth();
   const users = useQuery({ queryKey: ["users"], queryFn: () => api.get<User[]>("/api/v1/users") });
-  const customers = useQuery({ queryKey: ["customers"], queryFn: () => api.get<Customer[]>("/api/v1/customers") });
+  const organizations = useQuery({ queryKey: ["organizations"], queryFn: () => api.get<Organization[]>("/api/v1/organizations") });
   const [editing, setEditing] = useState<User | "new" | null>(null);
   const manage = can("user.manage");
-  const names = new Map(customers.data?.map((c) => [c.id, c.name]));
+  const names = new Map(organizations.data?.map((c) => [c.id, c.name]));
 
   const scopeText = (u: User) => {
-    if (u.role === "tenant_admin" || u.role === "soc_lead" || u.all_customers) return t("users.all_customers");
-    if (!u.customer_ids.length) return t("users.no_customers");
-    return u.customer_ids.map((id) => names.get(id) ?? "?").join(", ");
+    if (u.role === "tenant_admin" || u.role === "soc_lead" || u.all_organizations) return t("users.all_organizations");
+    if (!u.organization_ids.length) return t("users.no_organizations");
+    return u.organization_ids.map((id) => names.get(id) ?? "?").join(", ");
   };
 
   return (
@@ -54,7 +54,7 @@ export function Users() {
                 <th>{t("users.name")}</th>
                 <th>{t("users.email")}</th>
                 <th>{t("users.role")}</th>
-                <th>{t("users.customers")}</th>
+                <th>{t("users.organizations")}</th>
                 <th>{t("users.mfa")}</th>
                 <th>{t("common.status")}</th>
                 <th>{t("users.last_login")}</th>
@@ -76,12 +76,12 @@ export function Users() {
           </table>
         </div>
       </section>
-      {editing && <UserForm user={editing === "new" ? null : editing} customers={customers.data ?? []} onClose={() => setEditing(null)} />}
+      {editing && <UserForm user={editing === "new" ? null : editing} organizations={organizations.data ?? []} onClose={() => setEditing(null)} />}
     </>
   );
 }
 
-function UserForm({ user, customers, onClose }: { user: User | null; customers: Customer[]; onClose: () => void }) {
+function UserForm({ user, organizations, onClose }: { user: User | null; organizations: Organization[]; onClose: () => void }) {
   const { t } = useTranslation();
   const { me } = useAuth();
   const qc = useQueryClient();
@@ -90,8 +90,8 @@ function UserForm({ user, customers, onClose }: { user: User | null; customers: 
   const [email, setEmail] = useState(user?.email ?? "");
   const [name, setName] = useState(user?.display_name ?? "");
   const [role, setRole] = useState<TenantRole>((user?.role as TenantRole) ?? "analyst");
-  const [all, setAll] = useState(user?.all_customers ?? false);
-  const [ids, setIds] = useState<string[]>(user?.customer_ids ?? []);
+  const [all, setAll] = useState(user?.all_organizations ?? false);
+  const [ids, setIds] = useState<string[]>(user?.organization_ids ?? []);
   const [mfaRequired, setMfaRequired] = useState(user?.mfa_required ?? true);
   const [link, setLink] = useState<Link | null>(null);
   const wide = TENANT_WIDE.includes(role);
@@ -105,13 +105,13 @@ function UserForm({ user, customers, onClose }: { user: User | null; customers: 
     mutationFn: async () => {
       if (!user) {
         const res = await api.post<{ invitation: Link }>("/api/v1/users", {
-          email, display_name: name, role, all_customers: all, customer_ids: wide || all ? [] : ids,
+          email, display_name: name, role, all_organizations: all, organization_ids: wide || all ? [] : ids,
         });
         return res.invitation;
       }
       await api.patch(`/api/v1/users/${user.id}`, {
         version: user.version, display_name: name,
-        ...(self ? {} : { role, mfa_required: mfaRequired, all_customers: all, customer_ids: wide || all ? [] : ids }),
+        ...(self ? {} : { role, mfa_required: mfaRequired, all_organizations: all, organization_ids: wide || all ? [] : ids }),
       });
       return null;
     },
@@ -190,12 +190,12 @@ function UserForm({ user, customers, onClose }: { user: User | null; customers: 
         </label>
         {!wide && (
           <fieldset className="field" style={{ border: 0, padding: 0, margin: 0 }} disabled={self}>
-            <span>{t("users.customers")}</span>
-            <label className="check"><input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} /> {t("users.all_customers_future")}</label>
+            <span>{t("users.organizations")}</span>
+            <label className="check"><input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} /> {t("users.all_organizations_future")}</label>
             {!all && (
               <div style={{ maxHeight: 180, overflowY: "auto", border: "1px solid var(--border)", borderRadius: 6, padding: 8, display: "grid", gap: 6 }}>
-                {customers.length === 0 && <span className="muted">{t("users.no_customers_defined")}</span>}
-                {customers.map((c) => (
+                {organizations.length === 0 && <span className="muted">{t("users.no_organizations_defined")}</span>}
+                {organizations.map((c) => (
                   <label key={c.id} className="check">
                     <input type="checkbox" checked={ids.includes(c.id)}
                       onChange={(e) => setIds(e.target.checked ? [...ids, c.id] : ids.filter((x) => x !== c.id))} />

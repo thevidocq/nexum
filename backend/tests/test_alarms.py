@@ -12,7 +12,7 @@ from tests.conftest import (
     HEADERS,
     make_alarm,
     make_connector,
-    make_customer,
+    make_organization,
     make_tenant,
     make_user,
     owner_conn,
@@ -26,7 +26,7 @@ def browser():
 
 def world():
     tid = make_tenant("Acme SOC")
-    bo, en = make_customer(tid, "Banca Orizzonte"), make_customer(tid, "Energia Nord")
+    bo, en = make_organization(tid, "Banca Orizzonte"), make_organization(tid, "Energia Nord")
     k_bo, k_en = make_connector(tid, bo, "BO-PROD"), make_connector(tid, en, "EN-PROD")
     lead = make_user("lead@acme.test", "soc_lead", tid)
     ana = make_user("ana@acme.test", "analyst", tid)
@@ -34,7 +34,7 @@ def world():
     view = make_user("view@acme.test", "viewer", tid)
     with owner_conn() as c:
         for uid in (ana, ben, view):
-            c.execute("INSERT INTO user_customers (user_id, customer_id, tenant_id) VALUES (%s,%s,%s)", (uid, bo, tid))
+            c.execute("INSERT INTO user_organizations (user_id, organization_id, tenant_id) VALUES (%s,%s,%s)", (uid, bo, tid))
     a1 = make_alarm(tid, bo, k_bo, "Impossible travel", "critical", minutes_ago=5)
     a2 = make_alarm(tid, bo, k_bo, "Encoded PowerShell", "high", minutes_ago=10)
     a3 = make_alarm(tid, en, k_en, "SSH brute force", "medium", minutes_ago=1)
@@ -55,7 +55,7 @@ async def test_queue_scope_order_filters_and_pagination(client):
     assert (await client.get("/api/v1/alarms?severity=high")).json()["total"] == 1
     assert (await client.get("/api/v1/alarms?q=powershell")).json()["total"] == 1
     counts = (await client.get("/api/v1/alarms/counts")).json()
-    assert counts == {"open": 2, "unassigned": 2, "mine": 0, "waiting_customer": 0, "escalated": 0, "closed_recent": 0}
+    assert counts == {"open": 2, "unassigned": 2, "mine": 0, "waiting_organization": 0, "escalated": 0, "closed_recent": 0}
     # Severity menu: the other filters apply, the severity filter itself does not.
     sev = (await client.get("/api/v1/alarms/severity-counts?severity=high")).json()
     assert sev == {"critical": 1, "high": 1, "medium": 0, "low": 0}
@@ -93,9 +93,9 @@ async def test_state_machine_close_and_reopen(client):
     a = (await client.post(f"{url}/state", json={"version": a["version"], "state": "in_progress"})).json()
     stale = await client.post(f"{url}/state", json={"version": a["version"] - 1, "state": "escalated"})
     assert stale.status_code == 409 and stale.json()["error"]["code"] == "version_conflict"
-    a = (await client.post(f"{url}/state", json={"version": a["version"], "state": "waiting_customer",
-                                                  "note": "Asked the customer"})).json()
-    assert a["state"] == "waiting_customer"
+    a = (await client.post(f"{url}/state", json={"version": a["version"], "state": "waiting_organization",
+                                                  "note": "Asked the organization"})).json()
+    assert a["state"] == "waiting_organization"
     r = await client.post(f"{url}/close", json={"version": a["version"], "outcome": "duplicate", "note": "dup"})
     assert r.status_code == 422 and r.json()["error"]["code"] == "duplicate_of_required"
     r = await client.post(f"{url}/close", json={"version": a["version"], "outcome": "duplicate", "note": "Same",
@@ -143,12 +143,13 @@ async def test_journal_idempotency_and_viewer_visibility(client):
     r1 = await client.post(url, json={"type": "note", "body": "Internal note"}, headers=key)
     r2 = await client.post(url, json={"type": "note", "body": "Internal note"}, headers=key)
     assert r1.status_code == r2.status_code == 201 and r1.json()["id"] == r2.json()["id"]
-    await client.post(url, json={"type": "customer_communication", "body": "Called the customer", "customer_visible": True})
+    await client.post(url, json={"type": "organization_communication", "body": "Called the organization",
+                                 "organization_visible": True})
     assert len((await client.get(url)).json()) == 2
     async with browser() as v:
         await sign_in(v, "view@acme.test")
         entries = (await v.get(url)).json()
-        assert [e["body"] for e in entries] == ["Called the customer"]
+        assert [e["body"] for e in entries] == ["Called the organization"]
         assert (await v.post(url, json={"type": "note", "body": "x"})).status_code == 403
 
 
@@ -175,14 +176,14 @@ def test_journal_and_analyses_are_append_only():
 
 async def test_connectors_api_keeps_secrets_write_only(client, monkeypatch):
     tid = make_tenant("Conn SOC")
-    cust = make_customer(tid, "Delta")
+    cust = make_organization(tid, "Delta")
     make_user("admin@conn.test", "tenant_admin", tid)
     await sign_in(client, "admin@conn.test")
     types = (await client.get("/api/v1/connector-types")).json()
     assert types[0]["type"] == "sentinel" and any(f["kind"] == "secret" for f in types[0]["fields"])
     settings = {"cloud": "public", "tenant_id": "t", "client_id": "c", "client_secret": "top-secret",
                 "subscription_id": "s", "resource_group": "rg", "workspace_name": "ws"}
-    r = await client.post("/api/v1/connectors", json={"type": "sentinel", "customer_id": str(cust), "name": "DL-PROD",
+    r = await client.post("/api/v1/connectors", json={"type": "sentinel", "organization_id": str(cust), "name": "DL-PROD",
                                                       "settings": settings})
     assert r.status_code == 201, r.text
     c = r.json()
@@ -192,7 +193,7 @@ async def test_connectors_api_keeps_secrets_write_only(client, monkeypatch):
     r = await client.patch(f"/api/v1/connectors/{c['id']}", json={"version": c["version"],
                                                                  "settings": {**settings, "client_secret": ""}})
     assert r.status_code == 200 and r.json()["secrets_set"] == ["client_secret"]
-    bad = await client.post("/api/v1/connectors", json={"type": "sentinel", "customer_id": str(cust), "name": "X",
+    bad = await client.post("/api/v1/connectors", json={"type": "sentinel", "organization_id": str(cust), "name": "X",
                                                         "settings": {**settings, "cloud": "mars"}})
     assert bad.status_code == 422 and bad.json()["error"]["details"]["field"] == "cloud"
 
@@ -209,17 +210,17 @@ async def test_connectors_api_keeps_secrets_write_only(client, monkeypatch):
     errs = (await client.get(f"/api/v1/connectors/{c['id']}/errors")).json()
     assert errs[0]["http_status"] == 401
 
-    # A customer with a connector cannot be deleted.
-    r = await client.delete(f"/api/v1/customers/{cust}")
-    assert r.status_code == 409 and r.json()["error"]["code"] == "customer_in_use"
+    # An organization with a connector cannot be deleted.
+    r = await client.delete(f"/api/v1/organizations/{cust}")
+    assert r.status_code == 409 and r.json()["error"]["code"] == "organization_in_use"
     with owner_conn() as conn:
         actions = [r[0] for r in conn.execute("SELECT action FROM audit_log WHERE action LIKE 'connector.%%' ORDER BY id")]
     # The update changed nothing (an empty secret keeps the stored one), so it has no audit record.
     assert actions == ["connector.created", "connector.test.failed"]
 
 
-async def test_connectors_follow_the_customer_scope(client):
-    """An analyst limited to some customers sees only their connectors, health and integration log."""
+async def test_connectors_follow_the_organization_scope(client):
+    """An analyst limited to some organizations sees only their connectors, health and integration log."""
     w = world()
     await sign_in(client, "ana@acme.test")
     names = [c["name"] for c in (await client.get("/api/v1/connectors")).json()]

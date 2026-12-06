@@ -79,7 +79,7 @@ async def status() -> dict:
         items = tl.incidents(key, now)
         by_status = Counter(s["status"] for _, s in items)
         fault = tl.active_fault(key, now, engine.FAULT_KINDS)
-        sources.append({"key": key, "name": src.name, "type": src.type, "customer": src.customer,
+        sources.append({"key": key, "name": src.name, "type": src.type, "organization": src.organization,
                         "incidents": len(items), "by_status": dict(by_status),
                         "fault_now": fault.kind if fault else None})
     return {"running": tl.scenario.name, "started_at": tl.started_at.isoformat(), "sources": sources}

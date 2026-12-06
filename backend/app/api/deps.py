@@ -55,11 +55,11 @@ async def signed_in(request: Request) -> AsyncIterator[Signed]:
     db = new_session("platform")
     try:
         user, sess = await auth.resolve_session(db, token)
-        customer_ids = frozenset(await users.customer_ids_of(db, user.id)) if user.tenant_id else frozenset()
+        organization_ids = frozenset(await users.organization_ids_of(db, user.id)) if user.tenant_id else frozenset()
         await db.commit()  # end the platform-scope transaction before switching scope
         actor = Actor(
             user_id=user.id, tenant_id=user.tenant_id, role=user.role, label=user.email,
-            all_customers=user.all_customers, customer_ids=customer_ids, ip=client_ip(request),
+            all_organizations=user.all_organizations, organization_ids=organization_ids, ip=client_ip(request),
             user_agent=request.headers.get("user-agent"), session_ref=security.hash_token(token)[:12],
             request_id=request_id(request), name=user.display_name,
         )

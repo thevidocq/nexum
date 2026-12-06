@@ -76,7 +76,7 @@ async def sim_command(args: argparse.Namespace) -> int:
             return 0
         if args.sim_command == "load":
             r = await sim.load(args.scenario, args.language)
-            out(f"Tenant '{r.tenant}' created: {r.customers} customers, {r.connectors} simulated connectors.\n")
+            out(f"Tenant '{r.tenant}' created: {r.organizations} organizations, {r.connectors} simulated connectors.\n")
             out("The connectors read the simulator every 60 s; the first alarms appear within a minute.\n\n")
             out("Sign-in accounts (shown only now; no second factor, simulated tenant only):\n")
             for c in r.users:

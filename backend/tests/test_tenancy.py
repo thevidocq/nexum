@@ -8,7 +8,7 @@ import pytest
 
 from app.core.db import session_scope
 from app.services import audit
-from tests.conftest import PASSWORD, make_customer, make_tenant, make_user, owner_conn, sign_in
+from tests.conftest import PASSWORD, make_organization, make_tenant, make_user, owner_conn, sign_in
 
 APP_URL = lambda: os.environ["NEXUM_DATABASE_URL"].replace("postgresql+psycopg://", "postgresql://")  # noqa: E731
 
@@ -22,18 +22,18 @@ def app_conn(scope: str, tenant_id: uuid.UUID | None = None) -> psycopg.Connecti
 
 def test_row_level_security_isolates_tenants():
     a, b = make_tenant("Tenant A"), make_tenant("Tenant B")
-    make_customer(a, "Alpha"), make_customer(b, "Beta")
+    make_organization(a, "Alpha"), make_organization(b, "Beta")
     with app_conn("tenant", a) as c:
-        assert [r[0] for r in c.execute("SELECT name FROM customers")] == ["Alpha"]
+        assert [r[0] for r in c.execute("SELECT name FROM organizations")] == ["Alpha"]
         assert [r[0] for r in c.execute("SELECT name FROM tenants")] == ["Tenant A"]
         with pytest.raises(psycopg.errors.InsufficientPrivilege):
-            c.execute("INSERT INTO customers (id, tenant_id, name, code, active, version) "
+            c.execute("INSERT INTO organizations (id, tenant_id, name, code, active, version) "
                       "VALUES (gen_random_uuid(), %s, 'Sneaky', 'SNK', true, 1)", (b,))
-        assert c.execute("UPDATE customers SET name = 'X' WHERE tenant_id = %s", (b,)).rowcount == 0
+        assert c.execute("UPDATE organizations SET name = 'X' WHERE tenant_id = %s", (b,)).rowcount == 0
     with app_conn("none") as c:
-        assert c.execute("SELECT count(*) FROM customers").fetchone()[0] == 0
+        assert c.execute("SELECT count(*) FROM organizations").fetchone()[0] == 0
     with app_conn("platform") as c:
-        assert c.execute("SELECT count(*) FROM customers").fetchone()[0] == 2
+        assert c.execute("SELECT count(*) FROM organizations").fetchone()[0] == 2
 
 
 async def test_tenant_onboarding_and_administration(client):
@@ -61,22 +61,22 @@ async def test_tenant_onboarding_and_administration(client):
     me = (await client.get("/api/v1/auth/me")).json()
     assert me["role"] == "tenant_admin" and me["tenant_name"] == "Acme SOC" and me["language"] == "en"  # chosen at first access
 
-    c1 = (await client.post("/api/v1/customers", json={"name": "Banca Orizzonte", "code": "bo"})).json()
-    c2 = (await client.post("/api/v1/customers", json={"name": "Energia Nord", "code": "EN"})).json()
+    c1 = (await client.post("/api/v1/organizations", json={"name": "Banca Orizzonte", "code": "bo"})).json()
+    c2 = (await client.post("/api/v1/organizations", json={"name": "Energia Nord", "code": "EN"})).json()
     assert c1["code"] == "BO"
-    dup = await client.post("/api/v1/customers", json={"name": "Banca Orizzonte", "code": "BO2"})
-    assert dup.status_code == 409 and dup.json()["error"]["code"] == "customer_exists"
+    dup = await client.post("/api/v1/organizations", json={"name": "Banca Orizzonte", "code": "BO2"})
+    assert dup.status_code == 409 and dup.json()["error"]["code"] == "organization_exists"
 
     r = await client.post("/api/v1/users", json={"email": "ana@acme.test", "display_name": "Ana", "role": "analyst",
-                                                 "customer_ids": [c1["id"]]})
+                                                 "organization_ids": [c1["id"]]})
     assert r.status_code == 201, r.text
     analyst = r.json()["user"]
     analyst_token = r.json()["invitation"]["url"].split("token=")[1]
 
     # Optimistic locking: a stale version is refused.
-    r = await client.patch(f"/api/v1/customers/{c2['id']}", json={"version": 1, "description": "Utility"})
+    r = await client.patch(f"/api/v1/organizations/{c2['id']}", json={"version": 1, "description": "Utility"})
     assert r.status_code == 200 and r.json()["version"] == 2
-    r = await client.patch(f"/api/v1/customers/{c2['id']}", json={"version": 1, "description": "Again"})
+    r = await client.patch(f"/api/v1/organizations/{c2['id']}", json={"version": 1, "description": "Again"})
     assert r.status_code == 409 and r.json()["error"]["code"] == "version_conflict"
 
     # A user cannot change their own role.
@@ -87,24 +87,24 @@ async def test_tenant_onboarding_and_administration(client):
     assert r.status_code == 403 and r.json()["error"]["code"] == "cannot_change_self"
     await client.post("/api/v1/auth/logout")
 
-    # The analyst sees only the assigned customer and cannot manage customers.
+    # The analyst sees only the assigned organization and cannot manage organizations.
     await client.post("/api/v1/auth/invitations/accept", json={"token": analyst_token, "password": PASSWORD})
     await sign_in(client, "ana@acme.test")
-    names = [c["name"] for c in (await client.get("/api/v1/customers")).json()]
+    names = [c["name"] for c in (await client.get("/api/v1/organizations")).json()]
     assert names == ["Banca Orizzonte"]
-    r = await client.post("/api/v1/customers", json={"name": "X", "code": "X"})
-    assert r.status_code == 403 and r.json()["error"]["details"]["permission"] == "customer.manage"
+    r = await client.post("/api/v1/organizations", json={"name": "X", "code": "X"})
+    assert r.status_code == 403 and r.json()["error"]["details"]["permission"] == "organization.manage"
     assert (await client.get("/api/v1/audit")).status_code == 403
 
     with owner_conn() as c:
         rows = c.execute("SELECT action, outcome FROM audit_log WHERE action = 'access.denied'").fetchall()
     assert len(rows) == 2 and all(o == "denied" for _, o in rows)
-    assert analyst["customer_ids"] == [c1["id"]]
+    assert analyst["organization_ids"] == [c1["id"]]
 
 
 async def test_scope_change_revokes_sessions(client):
     tid = make_tenant("Scope SOC")
-    cid = make_customer(tid, "Gamma")
+    cid = make_organization(tid, "Gamma")
     make_user("admin@scope.test", "tenant_admin", tid)
     uid = make_user("viewer@scope.test", "viewer", tid)
 
@@ -116,10 +116,10 @@ async def test_scope_change_revokes_sessions(client):
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test",
                                  headers=HEADERS) as viewer:
         await sign_in(viewer, "viewer@scope.test")
-        assert (await viewer.get("/api/v1/customers")).json() == []
+        assert (await viewer.get("/api/v1/organizations")).json() == []
         await sign_in(client, "admin@scope.test")
-        r = await client.patch(f"/api/v1/users/{uid}", json={"version": 1, "customer_ids": [str(cid)]})
-        assert r.status_code == 200 and r.json()["customer_ids"] == [str(cid)]
+        r = await client.patch(f"/api/v1/users/{uid}", json={"version": 1, "organization_ids": [str(cid)]})
+        assert r.status_code == 200 and r.json()["organization_ids"] == [str(cid)]
         assert (await viewer.get("/api/v1/auth/me")).status_code == 401
 
 

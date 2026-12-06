@@ -33,7 +33,7 @@ export function Tenants() {
                 <th>{t("tenants.slug")}</th>
                 <th>{t("tenants.language")}</th>
                 <th style={{ textAlign: "right" }}>{t("tenants.users")}</th>
-                <th style={{ textAlign: "right" }}>{t("tenants.customers")}</th>
+                <th style={{ textAlign: "right" }}>{t("tenants.organizations")}</th>
                 <th>{t("common.status")}</th>
                 <th>{t("tenants.created")}</th>
               </tr>
@@ -45,7 +45,7 @@ export function Tenants() {
                   <td className="mono muted">{x.slug}</td>
                   <td>{x.default_language.toUpperCase()}</td>
                   <td className="mono" style={{ textAlign: "right" }}>{x.users}</td>
-                  <td className="mono" style={{ textAlign: "right" }}>{x.customers}</td>
+                  <td className="mono" style={{ textAlign: "right" }}>{x.organizations}</td>
                   <td><span className={`tag ${x.status === "active" ? "" : "danger"}`}>{t(`tenants.status_${x.status}`)}</span></td>
                   <td className="mono muted">{formatDateTime(x.created_at)}</td>
                 </tr>

@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { api } from "../../api/client";
-import type { Connector, ConnectorRun, ConnectorType, Customer, Severity } from "../../api/types";
+import type { Connector, ConnectorRun, ConnectorType, Organization, Severity } from "../../api/types";
 import { useAuth } from "../../auth/AuthContext";
 import { HealthLabel, newKey, SEVERITIES } from "../../components/AlarmBits";
 import { ErrorAlert, useToast } from "../../components/Feedback";
@@ -16,7 +16,7 @@ type Tab = "config" | "runs" | "errors" | "quarantine";
 
 interface FormState {
   name: string;
-  customer_id: string;
+  organization_id: string;
   enabled: boolean;
   settings: Record<string, string>;
   poll_interval_s: number;
@@ -43,7 +43,7 @@ export function ConnectorEditor() {
       {c && (
         <div className="meta-line" style={{ marginTop: -6 }}>
           <span>{t(`connector_types.${c.type}`, { defaultValue: c.type })}</span>
-          <span>{c.customer.name}</span>
+          <span>{c.organization.name}</span>
           {c.simulated && <span>{t("common.simulated")}</span>}
         </div>
       )}
@@ -69,7 +69,7 @@ function ConfigForm({ connector, readOnly }: { connector: Connector | null; read
   const toast = useToast();
   const navigate = useNavigate();
   const types = useQuery({ queryKey: ["connector-types"], queryFn: () => api.get<ConnectorType[]>("/api/v1/connector-types") });
-  const customers = useQuery({ queryKey: ["customers"], queryFn: () => api.get<Customer[]>("/api/v1/customers") });
+  const organizations = useQuery({ queryKey: ["organizations"], queryFn: () => api.get<Organization[]>("/api/v1/organizations") });
   const [type, setType] = useState(connector?.type ?? "");
   const spec = types.data?.find((x) => x.type === type);
   const [form, setForm] = useState<FormState | null>(null);
@@ -83,7 +83,7 @@ function ConfigForm({ connector, readOnly }: { connector: Connector | null; read
   useEffect(() => {
     if (!spec) return;
     setForm({
-      name: connector?.name ?? "", customer_id: connector?.customer.id ?? "", enabled: connector?.enabled ?? true,
+      name: connector?.name ?? "", organization_id: connector?.organization.id ?? "", enabled: connector?.enabled ?? true,
       settings: Object.fromEntries(spec.fields.map((f) => [f.name, f.kind === "secret" ? "" : String(connector?.settings[f.name] ?? f.default ?? "")])),
       poll_interval_s: connector?.poll_interval_s ?? 60, min_severity: connector?.min_severity ?? "low",
       severity_map: connector?.severity_map ?? spec.default_severity_map, import_closed: connector?.import_closed ?? false,
@@ -113,7 +113,7 @@ function ConfigForm({ connector, readOnly }: { connector: Connector | null; read
     onSuccess: () => { void qc.invalidateQueries({ queryKey: ["connectors"] }); navigate("/connectors", { replace: true }); },
   });
 
-  if (!types.data || !customers.data) return <div className="muted">{t("common.loading")}</div>;
+  if (!types.data || !organizations.data) return <div className="muted">{t("common.loading")}</div>;
   const set = <K extends keyof FormState>(k: K, v: FormState[K]) => setForm((f) => (f ? { ...f, [k]: v } : f));
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -132,10 +132,10 @@ function ConfigForm({ connector, readOnly }: { connector: Connector | null; read
                 <option value="" disabled>{t("connectors.choose_type")}</option>
                 {types.data.map((x) => <option key={x.type} value={x.type}>{t(`connector_types.${x.type}`, { defaultValue: x.type })}</option>)}
               </select></label>
-            <label className="field"><span>{t("alarm.customer")}</span>
-              <select className="input" required value={form?.customer_id ?? ""} onChange={(e) => set("customer_id", e.target.value)}>
-                <option value="" disabled>{t("connectors.choose_customer")}</option>
-                {customers.data.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+            <label className="field"><span>{t("alarm.organization")}</span>
+              <select className="input" required value={form?.organization_id ?? ""} onChange={(e) => set("organization_id", e.target.value)}>
+                <option value="" disabled>{t("connectors.choose_organization")}</option>
+                {organizations.data.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
               </select></label>
             <label className="field"><span>{t("connectors.name")}</span>
               <input className="input mono" required maxLength={60} value={form?.name ?? ""} onChange={(e) => set("name", e.target.value)} />
@@ -229,7 +229,7 @@ function ConfigForm({ connector, readOnly }: { connector: Connector | null; read
         <div style={{ display: "flex", flexWrap: "wrap", gap: 8, padding: "12px 16px", borderTop: "1px solid var(--border)" }}>
           {connector && (
             <button className="btn danger" type="button" onClick={() => (confirmDelete ? remove.mutate() : setConfirmDelete(true))}>
-              {confirmDelete ? t("customers.confirm_delete") : t("common.delete")}
+              {confirmDelete ? t("organizations.confirm_delete") : t("common.delete")}
             </button>
           )}
           {connector && <button className="btn" type="button" disabled={test.isPending} onClick={() => test.mutate()}>

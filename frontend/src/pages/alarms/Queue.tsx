@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../../api/client";
-import type { AlarmPage, AlarmView, Connector, Customer, Severity } from "../../api/types";
+import type { AlarmPage, AlarmView, Connector, Organization, Severity } from "../../api/types";
 import { useAuth } from "../../auth/AuthContext";
 import { SEVERITIES, SeverityLabel, StateTag } from "../../components/AlarmBits";
 import { ErrorAlert } from "../../components/Feedback";
@@ -11,7 +11,7 @@ import { MultiFilter, SelectFilter } from "../../components/FilterMenu";
 import { formatDateTime, formatRelative } from "../../i18n";
 import { PageHead } from "../../layouts/Shell";
 
-const VIEWS: AlarmView[] = ["open", "unassigned", "mine", "waiting_customer", "escalated", "closed_recent"];
+const VIEWS: AlarmView[] = ["open", "unassigned", "mine", "waiting_organization", "escalated", "closed_recent"];
 // Until real-time updates arrive (0.3), the queue refreshes on its own.
 const REFRESH_MS = 30_000;
 
@@ -22,7 +22,7 @@ export function AlarmQueue() {
   const [params, setParams] = useSearchParams();
   const view = (params.get("view") as AlarmView) || "open";
   const severity = params.getAll("severity") as Severity[];
-  const customer = params.get("customer_id") ?? "";
+  const organization = params.get("organization_id") ?? "";
   const connector = params.get("connector_id") ?? "";
   const sort = params.get("sort") ?? "priority";
   const q = params.get("q") ?? "";
@@ -40,12 +40,12 @@ export function AlarmQueue() {
 
   const query = new URLSearchParams({ view, sort, limit: "50" });
   severity.forEach((s) => query.append("severity", s));
-  if (customer) query.set("customer_id", customer);
+  if (organization) query.set("organization_id", organization);
   if (connector) query.set("connector_id", connector);
   if (q) query.set("q", q);
 
   const counts = useQuery({ queryKey: ["alarm-counts"], queryFn: () => api.get<Record<string, number>>("/api/v1/alarms/counts"), refetchInterval: REFRESH_MS });
-  const customers = useQuery({ queryKey: ["customers"], queryFn: () => api.get<Customer[]>("/api/v1/customers") });
+  const organizations = useQuery({ queryKey: ["organizations"], queryFn: () => api.get<Organization[]>("/api/v1/organizations") });
   const connectors = useQuery({ queryKey: ["connectors"], queryFn: () => api.get<Connector[]>("/api/v1/connectors"), enabled: can("connector.read") });
   const list = useInfiniteQuery({
     queryKey: ["alarms", query.toString()],
@@ -59,7 +59,7 @@ export function AlarmQueue() {
   sevQuery.delete("severity"); sevQuery.delete("sort"); sevQuery.delete("limit");
   const sevCounts = useQuery({ queryKey: ["alarm-severity-counts", sevQuery.toString()],
     queryFn: () => api.get<Record<Severity, number>>(`/api/v1/alarms/severity-counts?${sevQuery.toString()}`), refetchInterval: REFRESH_MS });
-  const filtered = severity.length > 0 || !!customer || !!connector || !!q;
+  const filtered = severity.length > 0 || !!organization || !!connector || !!q;
   const rows = list.data?.pages.flatMap((p) => p.items) ?? [];
   const total = list.data?.pages[0]?.total ?? 0;
 
@@ -84,8 +84,8 @@ export function AlarmQueue() {
           <MultiFilter<Severity> label={t("alarm.severity")} values={severity} onChange={(v) => update({ severity: v })}
             allLabel={t("alarms.all_severities")} onlyLabel={t("alarms.only_this")}
             options={SEVERITIES.map((sv) => ({ value: sv, label: <SeverityLabel severity={sv} />, short: t(`severity.${sv}`), count: sevCounts.data?.[sv] }))} />
-          <SelectFilter label={t("alarm.customer")} value={customer} active={!!customer} onChange={(v) => update({ customer_id: v })}
-            options={[{ value: "", label: t("alarms.all_customers"), short: t("alarms.all_m") }, ...(customers.data ?? []).map((c) => ({ value: c.id, label: c.name }))]} />
+          <SelectFilter label={t("alarm.organization")} value={organization} active={!!organization} onChange={(v) => update({ organization_id: v })}
+            options={[{ value: "", label: t("alarms.all_organizations"), short: t("alarms.all_m") }, ...(organizations.data ?? []).map((c) => ({ value: c.id, label: c.name }))]} />
           {connectors.data && (
             <SelectFilter label={t("alarm.source")} value={connector} active={!!connector} onChange={(v) => update({ connector_id: v })}
               options={[{ value: "", label: t("alarms.all_sources"), short: t("alarms.all_f") }, ...connectors.data.map((c) => ({ value: c.id, label: c.name }))]} />
@@ -98,7 +98,7 @@ export function AlarmQueue() {
         {filtered && (
           <div className="filters-applied">
             <span>{t("alarms.filtered", { shown: total, total: counts.data?.[view] ?? total })}</span>
-            <button type="button" onClick={() => { setSearch(""); update({ severity: [], customer_id: null, connector_id: null, q: null }); }}>
+            <button type="button" onClick={() => { setSearch(""); update({ severity: [], organization_id: null, connector_id: null, q: null }); }}>
               {t("alarms.clear_filters")}</button>
           </div>
         )}
@@ -110,7 +110,7 @@ export function AlarmQueue() {
                 <th>{t("alarm.severity")}</th>
                 <th>{t("alarm.reference")}</th>
                 <th>{t("alarm.title")}</th>
-                <th>{t("alarm.customer")}</th>
+                <th>{t("alarm.organization")}</th>
                 <th>{t("alarm.source")}</th>
                 <th>{t("alarm.state")}</th>
                 <th>{t("alarm.owner")}</th>
@@ -123,7 +123,7 @@ export function AlarmQueue() {
                   <td><SeverityLabel severity={a.severity} /></td>
                   <td className="mono muted">{a.external_ref ?? "—"}</td>
                   <td className="title-cell"><a href={`/alarms/${a.id}`} onClick={(e) => e.preventDefault()}>{a.title}</a></td>
-                  <td>{a.customer.name}</td>
+                  <td>{a.organization.name}</td>
                   <td className="muted">{a.connector.name}</td>
                   <td><StateTag state={a.state} /></td>
                   <td className={a.owner ? "" : "unassigned"}>{a.owner?.name ?? t("alarm.unassigned")}</td>

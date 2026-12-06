@@ -19,7 +19,7 @@ from app.connectors.factory import build_connector
 from app.connectors.http import ConnectorError, ErrorReport, SourceHttp, new_client
 from app.core import crypto
 from app.core.errors import Conflict, Invalid, NotFound
-from app.models import Alarm, Connector, ConnectorRun, ConnectorState, Customer
+from app.models import Alarm, Connector, ConnectorRun, ConnectorState, Organization
 from app.models import ConnectorError as ConnectorErrorRow
 from app.models.connectors import SEVERITIES
 from app.services import audit
@@ -79,7 +79,7 @@ def secret_names(c: Connector) -> list[str]:
 
 
 def _snapshot(c: Connector) -> dict[str, Any]:
-    return {"name": c.name, "customer_id": str(c.customer_id), "enabled": c.enabled, "config": c.config,
+    return {"name": c.name, "organization_id": str(c.organization_id), "enabled": c.enabled, "config": c.config,
             "poll_interval_s": c.poll_interval_s, "min_severity": c.min_severity, "severity_map": c.severity_map,
             "import_closed": c.import_closed, "initial_lookback_hours": c.initial_lookback_hours,
             "simulated": c.simulated}
@@ -87,39 +87,41 @@ def _snapshot(c: Connector) -> dict[str, Any]:
 
 async def list_connectors(db: AsyncSession, tenant_id: uuid.UUID, scope: frozenset[uuid.UUID] | None = None
                           ) -> list[tuple[Connector, ConnectorState | None, str]]:
-    """Connectors of the tenant; with a customer scope, only those of the customers in it."""
-    q = (select(Connector, ConnectorState, Customer.name)
+    """Connectors of the tenant; with an organization scope, only those of the organizations in it."""
+    q = (select(Connector, ConnectorState, Organization.name)
          .outerjoin(ConnectorState, ConnectorState.connector_id == Connector.id)
-         .join(Customer, Customer.id == Connector.customer_id)
+         .join(Organization, Organization.id == Connector.organization_id)
          .where(Connector.tenant_id == tenant_id))
     if scope is not None:
-        q = q.where(Connector.customer_id.in_(scope))
+        q = q.where(Connector.organization_id.in_(scope))
     rows = (await db.execute(q.order_by(func.lower(Connector.name)))).all()
     return [(c, st, cn) for c, st, cn in rows]
 
 
 async def get_connector(db: AsyncSession, tenant_id: uuid.UUID, connector_id: uuid.UUID,
                         scope: frozenset[uuid.UUID] | None = None) -> Connector:
-    """One connector; outside the caller's customer scope it looks absent."""
+    """One connector; outside the caller's organization scope it looks absent."""
     c = await db.scalar(select(Connector).where(Connector.id == connector_id, Connector.tenant_id == tenant_id))
-    if c is None or (scope is not None and c.customer_id not in scope):
+    if c is None or (scope is not None and c.organization_id not in scope):
         raise NotFound("connector_not_found", "Connector not found.")
     return c
 
 
-async def _check_customer(db: AsyncSession, tenant_id: uuid.UUID, customer_id: uuid.UUID) -> None:
-    if await db.scalar(select(Customer.id).where(Customer.id == customer_id, Customer.tenant_id == tenant_id)) is None:
-        raise Invalid("unknown_customer", "One or more customers do not exist.")
+async def _check_organization(db: AsyncSession, tenant_id: uuid.UUID, organization_id: uuid.UUID) -> None:
+    found = await db.scalar(select(Organization.id).where(Organization.id == organization_id,
+                                                          Organization.tenant_id == tenant_id))
+    if found is None:
+        raise Invalid("unknown_organization", "One or more organizations do not exist.")
 
 
-async def create(db: AsyncSession, actor: Actor, tenant_id: uuid.UUID, *, type: str, customer_id: uuid.UUID,
+async def create(db: AsyncSession, actor: Actor, tenant_id: uuid.UUID, *, type: str, organization_id: uuid.UUID,
                  name: str, settings: dict[str, Any], poll_interval_s: int, min_severity: str,
                  severity_map: dict[str, str] | None, import_closed: bool, initial_lookback_hours: int,
                  enabled: bool, simulated: bool = False) -> Connector:
     plugin = plugin_for(type)
-    await _check_customer(db, tenant_id, customer_id)
+    await _check_organization(db, tenant_id, organization_id)
     config, secrets = validate_settings(plugin, settings, creating=True, secrets_set=set())
-    c = Connector(tenant_id=tenant_id, customer_id=customer_id, type=type, name=name.strip()[:NAME_MAX],
+    c = Connector(tenant_id=tenant_id, organization_id=organization_id, type=type, name=name.strip()[:NAME_MAX],
                   enabled=enabled, config=config, secrets_enc=crypto.encrypt(json.dumps(secrets)) if secrets else None,
                   poll_interval_s=poll_interval_s, min_severity=min_severity,
                   severity_map=validate_severity_map(plugin, severity_map), import_closed=import_closed,
@@ -143,11 +145,11 @@ async def update_connector(db: AsyncSession, actor: Actor, tenant_id: uuid.UUID,
     values = {k: v for k, v in changes.items() if v is not None}
     if "name" in values:
         values["name"] = values["name"].strip()[:NAME_MAX]
-    if "customer_id" in values:
-        await _check_customer(db, tenant_id, values["customer_id"])
-        if values["customer_id"] != c.customer_id and await db.scalar(
+    if "organization_id" in values:
+        await _check_organization(db, tenant_id, values["organization_id"])
+        if values["organization_id"] != c.organization_id and await db.scalar(
                 select(exists().where(Alarm.connector_id == c.id))):
-            raise Conflict("connector_has_alarms", "The customer cannot change: the connector already has alarms.")
+            raise Conflict("connector_has_alarms", "The organization cannot change: the connector already has alarms.")
     if "severity_map" in values:
         values["severity_map"] = validate_severity_map(plugin, values["severity_map"])
     secrets_changed = False

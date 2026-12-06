@@ -13,6 +13,7 @@ from app.api.schemas import (
     AlarmListItem,
     AlarmOut,
     AlarmPage,
+    AlarmState,
     AnalysisIn,
     AnalysisOut,
     AssigneeOut,
@@ -20,17 +21,17 @@ from app.api.schemas import (
     AuditOut,
     CloseIn,
     ConnectorRef,
-    CustomerRef,
     EntityOut,
     JournalIn,
     JournalOut,
+    OrganizationRef,
     Ref,
     ReopenIn,
     StateIn,
     VersionIn,
 )
 from app.core.permissions import Perm
-from app.models import Alarm, AlarmEntity, AuditRecord, Connector, Customer, User
+from app.models import Alarm, AlarmEntity, AuditRecord, Connector, Organization, User
 from app.services import alarms, idempotency
 from app.services.alarm_queries import Filters, get_alarm, list_alarms, severity_counts, view_counts
 
@@ -40,10 +41,10 @@ READ = require(Perm.ALARM_READ)
 HANDLE = require(Perm.ALARM_HANDLE)
 
 
-def item(a: Alarm, customer_name: str, customer_code: str, connector_name: str, owner_name: str | None) -> AlarmListItem:
+def item(a: Alarm, organization_name: str, organization_code: str, connector_name: str, owner_name: str | None) -> AlarmListItem:
     return AlarmListItem(
         id=a.id, severity=a.severity, title=a.title, state=a.state, outcome=a.outcome,
-        customer=CustomerRef(id=a.customer_id, name=customer_name, code=customer_code),
+        organization=OrganizationRef(id=a.organization_id, name=organization_name, code=organization_code),
         connector=ConnectorRef(id=a.connector_id, name=connector_name, type=a.source_type),
         external_ref=a.external_ref, owner=Ref(id=a.owner_id, name=owner_name) if a.owner_id and owner_name else None,
         created_at=a.created_at, source_created_at=a.source_created_at, version=a.version,
@@ -51,12 +52,12 @@ def item(a: Alarm, customer_name: str, customer_code: str, connector_name: str, 
 
 
 async def detail(s: Signed, a: Alarm) -> AlarmOut:
-    customer = await s.db.get(Customer, a.customer_id)
+    organization = await s.db.get(Organization, a.organization_id)
     connector = await s.db.get(Connector, a.connector_id)
     owner = await s.db.scalar(select(User.display_name).where(User.id == a.owner_id)) if a.owner_id else None
     entities = (await s.db.scalars(select(AlarmEntity).where(AlarmEntity.alarm_id == a.id)
                                    .order_by(AlarmEntity.type, AlarmEntity.value))).all()
-    base = item(a, customer.name, customer.code, connector.name, owner)
+    base = item(a, organization.name, organization.code, connector.name, owner)
     return AlarmOut(
         **base.model_dump(), description=a.description, source_type=a.source_type, source_severity=a.source_severity,
         source_status=a.source_status, rule_name=a.rule_name, external_url=a.external_url,
@@ -68,15 +69,15 @@ async def detail(s: Signed, a: Alarm) -> AlarmOut:
 
 
 def queue_filters(
-    view: Literal["open", "unassigned", "mine", "waiting_customer", "escalated", "closed_recent", "all"] = "open",
+    view: Literal["open", "unassigned", "mine", "waiting_organization", "escalated", "closed_recent", "all"] = "open",
     severity: list[Literal["critical", "high", "medium", "low"]] | None = Query(None),
-    state: list[Literal["new", "acknowledged", "in_progress", "waiting_customer", "escalated", "closed"]] | None = Query(None),
-    customer_id: list[uuid.UUID] | None = Query(None),
+    state: list[AlarmState] | None = Query(None),
+    organization_id: list[uuid.UUID] | None = Query(None),
     connector_id: list[uuid.UUID] | None = Query(None),
     owner_id: uuid.UUID | None = None,
     q: str | None = Query(None, max_length=200),
 ) -> Filters:
-    return Filters(view=view, severity=severity, state=state, customer_id=customer_id, connector_id=connector_id,
+    return Filters(view=view, severity=severity, state=state, organization_id=organization_id, connector_id=connector_id,
                    owner_id=owner_id, q=q or None)
 
 
@@ -90,7 +91,7 @@ async def queue(
 ) -> AlarmPage:
     tenant_of(s)
     rows, next_cursor, total = await list_alarms(s.db, s.actor, f, sort, cursor, limit)
-    return AlarmPage(items=[item(r.alarm, r.customer_name, r.customer_code, r.connector_name, r.owner_name)
+    return AlarmPage(items=[item(r.alarm, r.organization_name, r.organization_code, r.connector_name, r.owner_name)
                             for r in rows], next_cursor=next_cursor, total=total)
 
 
@@ -175,7 +176,7 @@ async def add_journal(alarm_id: uuid.UUID, body: JournalIn, request: Request,
         stored = await idempotency.lookup(s.db, s.user.id, key, sig)
         if stored:
             return JSONResponse(stored[1], status_code=stored[0])
-    entry = await alarms.add_entry(s.db, s.actor, alarm_id, body.type, body.body, body.customer_visible)
+    entry = await alarms.add_entry(s.db, s.actor, alarm_id, body.type, body.body, body.organization_visible)
     out = JournalOut.model_validate(entry).model_dump(mode="json")
     if key:
         await idempotency.store(s.db, s.user.id, s.actor.tenant_id, key, sig, 201, out)

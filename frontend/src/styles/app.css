@@ -332,7 +332,7 @@ h1.sev-mark.low { border-left-color: var(--sev-low); }
 .theme-swatch .sw-line.short { width: 50%; }
 .theme-swatch .sw-accent { margin-top: auto; height: 8px; width: 34px; border-radius: 2px; background: var(--accent-strong); }
 
-/* Toolbar filters: one kind of control for view, severity, customer, source and order. */
+/* Toolbar filters: one kind of control for view, severity, organization, source and order. */
 .filter { position: relative; }
 .filter-btn { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px; border: 1px solid var(--border-strong);
   border-radius: 6px; background: var(--field); color: var(--text); font: 13px var(--sans); cursor: pointer; white-space: nowrap; }

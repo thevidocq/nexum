@@ -32,7 +32,7 @@ _Last updated: 2026-12-05. Part of the design; `docs/DESIGN.md` links here._
 The same detection can arrive twice: from an EDR directly and from the SIEM it forwards to (Defender XDR alerts in Sentinel, CrowdStrike detections in Splunk).
 
 - Connectors extract **origin references** (`vendor`, `original_id`) from each record (e.g. a Sentinel alert's provider name and provider alert id).
-- On ingest, an open alarm of the same customer with a matching origin reference is **linked** (`alarm_links`, type `same_detection`): the later one is collapsed under the first in the queue, its journal shows the link, and closing the primary closes the linked one with the same outcome.
+- On ingest, an open alarm of the same organization with a matching origin reference is **linked** (`alarm_links`, type `same_detection`): the later one is collapsed under the first in the queue, its journal shows the link, and closing the primary closes the linked one with the same outcome.
 - Nothing is merged or deleted automatically; an analyst can unlink.
 
 ## Outbound sync (Nexum → SIEM / EDR)
@@ -64,7 +64,7 @@ The same detection can arrive twice: from an EDR directly and from the SIEM it f
 | `failing` | Circuit open, authentication failed, or no success for 3 × poll interval (**staleness**) |
 | `disabled` | Switched off by an admin |
 
-A state change is a platform event and, from `failing`, a notification. Staleness matters most: a connector that returns nothing is indistinguishable from a quiet customer, so "no successful run" alarms on its own.
+A state change is a platform event and, from `failing`, a notification. Staleness matters most: a connector that returns nothing is indistinguishable from a quiet organization, so "no successful run" alarms on its own.
 
 ## Platform services
 

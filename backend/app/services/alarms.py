@@ -16,12 +16,12 @@ from app.core.errors import Conflict, Forbidden, Invalid
 from app.core.logging import emit
 from app.core.permissions import Perm, has, is_tenant_wide
 from app.domain import alarm_states
-from app.models import Alarm, Analysis, JournalEntry, User, UserCustomer
+from app.models import Alarm, Analysis, JournalEntry, User, UserOrganization
 from app.services import audit
 from app.services.alarm_queries import get_alarm
 from app.services.context import Actor
 
-USER_ENTRY_TYPES = ("note", "action", "customer_communication")
+USER_ENTRY_TYPES = ("note", "action", "organization_communication")
 MAX_BODY = 20_000
 
 
@@ -35,10 +35,10 @@ def _require(actor: Actor, perm: Perm) -> None:
 
 
 def _entry(alarm: Alarm, actor: Actor, type_: str, body: str, details: dict | None = None,
-           customer_visible: bool = False) -> JournalEntry:
+           organization_visible: bool = False) -> JournalEntry:
     return JournalEntry(tenant_id=alarm.tenant_id, alarm_id=alarm.id, author_id=actor.user_id,
                         author_label=actor.name or actor.label or "system", type=type_, body=body, details=details,
-                        customer_visible=customer_visible)
+                        organization_visible=organization_visible)
 
 
 async def _record(db: AsyncSession, actor: Actor, action: str, alarm: Alarm, changes: dict[str, Any]) -> None:
@@ -114,11 +114,11 @@ async def assign(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, user_id: u
                                                  User.status == "active"))
     if target is None or not has(target.role, Perm.ALARM_HANDLE):
         raise Invalid("invalid_assignee", "This user cannot handle alarms.")
-    if not (target.all_customers or is_tenant_wide(target.role)):
-        in_scope = await db.scalar(select(UserCustomer.user_id).where(
-            UserCustomer.user_id == target.id, UserCustomer.customer_id == alarm.customer_id))
+    if not (target.all_organizations or is_tenant_wide(target.role)):
+        in_scope = await db.scalar(select(UserOrganization.user_id).where(
+            UserOrganization.user_id == target.id, UserOrganization.organization_id == alarm.organization_id))
         if in_scope is None:
-            raise Invalid("assignee_out_of_scope", "This user is not assigned to the alarm's customer.")
+            raise Invalid("assignee_out_of_scope", "This user is not assigned to the alarm's organization.")
     before = (alarm.state, alarm.owner_id)
     await _guarded_update(db, alarm, version, {
         "owner_id": target.id, "state": alarm_states.state_after_take(alarm.state),
@@ -198,13 +198,13 @@ async def reopen(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, note: str,
 async def journal(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID) -> list[JournalEntry]:
     alarm = await get_alarm(db, actor, alarm_id)
     q = select(JournalEntry).where(JournalEntry.alarm_id == alarm.id)
-    if not actor.can(Perm.ALARM_HANDLE):  # viewers see what is meant for the customer
-        q = q.where(JournalEntry.customer_visible.is_(True))
+    if not actor.can(Perm.ALARM_HANDLE):  # viewers see what is meant for the organization
+        q = q.where(JournalEntry.organization_visible.is_(True))
     return list((await db.scalars(q.order_by(JournalEntry.created_at.desc(), JournalEntry.id))).all())
 
 
 async def add_entry(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, type_: str, body: str,
-                    customer_visible: bool) -> JournalEntry:
+                    organization_visible: bool) -> JournalEntry:
     _require(actor, Perm.ALARM_HANDLE)
     alarm = await get_alarm(db, actor, alarm_id)
     if type_ not in USER_ENTRY_TYPES:
@@ -212,12 +212,12 @@ async def add_entry(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, type_: 
     body = body.strip()
     if not body or len(body) > MAX_BODY:
         raise Invalid("invalid_entry_body", "The entry must contain 1 to 20000 characters.")
-    entry = _entry(alarm, actor, type_, body, None, customer_visible)
+    entry = _entry(alarm, actor, type_, body, None, organization_visible)
     db.add(entry)
     await db.flush()
     await audit.record(db, actor, "journal.entry.added", tenant_id=alarm.tenant_id, target_type="alarm",
                        target_id=alarm.id, target_label=(alarm.external_ref or "") + " " + alarm.title[:200],
-                       changes={"entry_id": str(entry.id), "type": type_, "customer_visible": customer_visible})
+                       changes={"entry_id": str(entry.id), "type": type_, "organization_visible": organization_visible})
     await db.refresh(entry)
     return entry
 
@@ -255,11 +255,11 @@ async def save_analysis(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, bas
 
 
 async def assignable_users(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID) -> list[User]:
-    """Active users who can handle this alarm: the permission, and the alarm's customer in their scope."""
+    """Active users who can handle this alarm: the permission, and the alarm's organization in their scope."""
     alarm = await get_alarm(db, actor, alarm_id)
     users = (await db.scalars(select(User).where(User.tenant_id == alarm.tenant_id, User.status == "active")
                               .order_by(func.lower(User.display_name)))).all()
-    scoped_ids = set((await db.scalars(select(UserCustomer.user_id)
-                                       .where(UserCustomer.customer_id == alarm.customer_id))).all())
+    scoped_ids = set((await db.scalars(select(UserOrganization.user_id)
+                                       .where(UserOrganization.organization_id == alarm.organization_id))).all())
     return [u for u in users if has(u.role, Perm.ALARM_HANDLE)
-            and (u.all_customers or is_tenant_wide(u.role) or u.id in scoped_ids)]
+            and (u.all_organizations or is_tenant_wide(u.role) or u.id in scoped_ids)]

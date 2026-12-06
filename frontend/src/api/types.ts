@@ -14,8 +14,8 @@ export interface Me {
   tenant_name: string | null;
   language: Language | null;
   theme: Theme;
-  all_customers: boolean;
-  customer_ids: string[];
+  all_organizations: boolean;
+  organization_ids: string[];
   mfa_enabled: boolean;
   mfa_required: boolean;
 }
@@ -41,7 +41,7 @@ export interface Link {
   expires_at: string;
 }
 
-export interface Customer {
+export interface Organization {
   id: string;
   name: string;
   code: string;
@@ -58,8 +58,8 @@ export interface User {
   role: Role;
   status: "invited" | "active" | "disabled";
   language: Language | null;
-  all_customers: boolean;
-  customer_ids: string[];
+  all_organizations: boolean;
+  organization_ids: string[];
   mfa_required: boolean;
   mfa_enabled: boolean;
   locked: boolean;
@@ -79,7 +79,7 @@ export interface Tenant {
   version: number;
   created_at: string;
   users: number;
-  customers: number;
+  organizations: number;
 }
 
 export interface AuditRecord {
@@ -110,9 +110,9 @@ export interface SessionInfo {
 }
 
 export type Severity = "critical" | "high" | "medium" | "low";
-export type AlarmState = "new" | "acknowledged" | "in_progress" | "waiting_customer" | "escalated" | "closed";
+export type AlarmState = "new" | "acknowledged" | "in_progress" | "waiting_organization" | "escalated" | "closed";
 export type Outcome = "true_positive_malicious" | "true_positive_authorized" | "benign" | "false_positive" | "duplicate";
-export type AlarmView = "open" | "unassigned" | "mine" | "waiting_customer" | "escalated" | "closed_recent" | "all";
+export type AlarmView = "open" | "unassigned" | "mine" | "waiting_organization" | "escalated" | "closed_recent" | "all";
 
 export interface Ref {
   id: string;
@@ -125,7 +125,7 @@ export interface AlarmListItem {
   title: string;
   state: AlarmState;
   outcome: Outcome | null;
-  customer: Ref & { code: string };
+  organization: Ref & { code: string };
   connector: Ref & { type: string };
   external_ref: string | null;
   owner: Ref | null;
@@ -167,11 +167,11 @@ export interface Alarm extends AlarmListItem {
 
 export interface JournalEntry {
   id: string;
-  type: "note" | "action" | "customer_communication" | "state_change" | "assignment" | "enrichment" | "mentis" | "ingestion" | "sync";
+  type: "note" | "action" | "organization_communication" | "state_change" | "assignment" | "enrichment" | "mentis" | "ingestion" | "sync";
   body: string;
   author_id: string | null;
   author_label: string;
-  customer_visible: boolean;
+  organization_visible: boolean;
   details: Record<string, string | boolean | null> | null;
   created_at: string;
 }
@@ -210,7 +210,7 @@ export interface Connector {
   id: string;
   type: string;
   name: string;
-  customer: Ref;
+  organization: Ref;
   enabled: boolean;
   simulated: boolean;
   settings: Record<string, string | number | boolean>;

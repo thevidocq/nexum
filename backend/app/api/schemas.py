@@ -64,8 +64,8 @@ class MeOut(BaseModel):
     language: str | None
     # The user's choice, else the tenant default ("dark" for Super Admins).
     theme: Theme
-    all_customers: bool
-    customer_ids: list[uuid.UUID]
+    all_organizations: bool
+    organization_ids: list[uuid.UUID]
     mfa_enabled: bool
     mfa_required: bool
 
@@ -137,7 +137,7 @@ class TenantOut(Out):
     version: int
     created_at: datetime
     users: int = 0
-    customers: int = 0
+    organizations: int = 0
 
 
 class LinkOut(BaseModel):
@@ -150,15 +150,15 @@ class TenantCreatedOut(BaseModel):
     admin_invitation: LinkOut
 
 
-# --- Customers ----------------------------------------------------------------
+# --- Organizations ----------------------------------------------------------------
 
-class CustomerIn(BaseModel):
+class OrganizationIn(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     code: str = Field(min_length=1, max_length=24)
     description: str | None = Field(default=None, max_length=2000)
 
 
-class CustomerUpdateIn(BaseModel):
+class OrganizationUpdateIn(BaseModel):
     version: int
     name: str | None = Field(default=None, min_length=1, max_length=120)
     code: str | None = Field(default=None, min_length=1, max_length=24)
@@ -166,7 +166,7 @@ class CustomerUpdateIn(BaseModel):
     active: bool | None = None
 
 
-class CustomerOut(Out):
+class OrganizationOut(Out):
     id: uuid.UUID
     name: str
     code: str
@@ -185,8 +185,8 @@ class UserInviteIn(BaseModel):
     email: EmailStr
     display_name: str = Field(min_length=1, max_length=120)
     role: TenantRole
-    all_customers: bool = False
-    customer_ids: list[uuid.UUID] = Field(default_factory=list, max_length=500)
+    all_organizations: bool = False
+    organization_ids: list[uuid.UUID] = Field(default_factory=list, max_length=500)
     language: Language | None = None
 
 
@@ -199,8 +199,8 @@ class UserUpdateIn(BaseModel):
     version: int
     display_name: str | None = Field(default=None, min_length=1, max_length=120)
     role: TenantRole | None = None
-    all_customers: bool | None = None
-    customer_ids: list[uuid.UUID] | None = Field(default=None, max_length=500)
+    all_organizations: bool | None = None
+    organization_ids: list[uuid.UUID] | None = Field(default=None, max_length=500)
     language: Language | None = None
     mfa_required: bool | None = None
     status: Literal["active", "disabled"] | None = None
@@ -213,8 +213,8 @@ class UserOut(Out):
     role: str
     status: str
     language: str | None
-    all_customers: bool
-    customer_ids: list[uuid.UUID] = Field(default_factory=list)
+    all_organizations: bool
+    organization_ids: list[uuid.UUID] = Field(default_factory=list)
     mfa_required: bool
     mfa_enabled: bool
     locked: bool
@@ -263,7 +263,7 @@ class ClientErrorIn(BaseModel):
 # --- Alarms -------------------------------------------------------------------
 
 Severity = Literal["critical", "high", "medium", "low"]
-AlarmState = Literal["new", "acknowledged", "in_progress", "waiting_customer", "escalated", "closed"]
+AlarmState = Literal["new", "acknowledged", "in_progress", "waiting_organization", "escalated", "closed"]
 Outcome = Literal["true_positive_malicious", "true_positive_authorized", "benign", "false_positive", "duplicate"]
 
 
@@ -272,7 +272,7 @@ class Ref(BaseModel):
     name: str
 
 
-class CustomerRef(Ref):
+class OrganizationRef(Ref):
     code: str
 
 
@@ -286,7 +286,7 @@ class AlarmListItem(BaseModel):
     title: str
     state: AlarmState
     outcome: Outcome | None
-    customer: CustomerRef
+    organization: OrganizationRef
     connector: ConnectorRef
     external_ref: str | None
     owner: Ref | None
@@ -335,7 +335,7 @@ class AssignIn(VersionIn):
 
 
 class StateIn(VersionIn):
-    state: Literal["in_progress", "waiting_customer", "escalated"]
+    state: Literal["in_progress", "waiting_organization", "escalated"]
     note: str | None = Field(default=None, max_length=20000)
 
 
@@ -350,9 +350,9 @@ class ReopenIn(VersionIn):
 
 
 class JournalIn(BaseModel):
-    type: Literal["note", "action", "customer_communication"]
+    type: Literal["note", "action", "organization_communication"]
     body: str = Field(min_length=1, max_length=20000)
-    customer_visible: bool = False
+    organization_visible: bool = False
 
 
 class JournalOut(Out):
@@ -361,7 +361,7 @@ class JournalOut(Out):
     body: str
     author_id: uuid.UUID | None
     author_label: str
-    customer_visible: bool
+    organization_visible: bool
     details: dict | None
     created_at: datetime
 
@@ -413,7 +413,7 @@ class ConnectorTypeOut(BaseModel):
 
 class ConnectorIn(BaseModel):
     type: str = Field(min_length=1, max_length=40)
-    customer_id: uuid.UUID
+    organization_id: uuid.UUID
     name: str = Field(min_length=1, max_length=60)
     settings: dict[str, str | int | bool | None] = Field(default_factory=dict)
     poll_interval_s: int = Field(default=60, ge=15, le=86400)
@@ -426,7 +426,7 @@ class ConnectorIn(BaseModel):
 
 class ConnectorUpdateIn(BaseModel):
     version: int
-    customer_id: uuid.UUID | None = None
+    organization_id: uuid.UUID | None = None
     name: str | None = Field(default=None, min_length=1, max_length=60)
     settings: dict[str, str | int | bool | None] | None = None
     poll_interval_s: int | None = Field(default=None, ge=15, le=86400)
@@ -452,7 +452,7 @@ class ConnectorOut(BaseModel):
     id: uuid.UUID
     type: str
     name: str
-    customer: Ref
+    organization: Ref
     enabled: bool
     simulated: bool = False
     settings: dict

@@ -19,7 +19,7 @@ const STATE_CLASS: Record<AlarmState, string> = {
   new: "",
   acknowledged: "",
   in_progress: "",
-  waiting_customer: "",
+  waiting_organization: "",
   escalated: "danger",
   closed: "",
 };

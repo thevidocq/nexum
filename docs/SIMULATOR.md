@@ -1,6 +1,6 @@
 # Source simulator
 
-Use Nexum without any real SIEM or EDR: a simulator plays the part of your customers' sources, and Nexum
+Use Nexum without any real SIEM or EDR: a simulator plays the part of your organizations' sources, and Nexum
 reads it exactly as it would read Microsoft Sentinel. Alarms arrive, change, get closed in the source;
 some sources fail now and then. Everything you do in Nexum (queue, take ownership, journal, analysis,
 connector health, quarantine) works on this data as it would on real data.
@@ -28,10 +28,10 @@ installation.**
 
 - The **simulator** is an extra container (`simulator`, Compose profile `sim`). It emulates the vendor
   APIs with the same paths, parameters, pagination and error responses as the real ones.
-- A **scenario** describes customers, their sources, how many alarms each source raises per day, which
+- A **scenario** describes organizations, their sources, how many alarms each source raises per day, which
   kinds, how they evolve in the source, and the faults the source suffers.
 - `sim load` creates in Nexum a **simulated tenant** named *Simulation – &lt;scenario&gt;* with the
-  scenario's customers, three users and one **simulated connector** per source.
+  scenario's organizations, three users and one **simulated connector** per source.
 - The simulated connectors are ordinary connectors run by the worker, with one difference: their
   requests go to the simulator instead of the vendor. So the whole ingestion path is exercised: plugin,
   cursor, deduplication, quarantine, retries, health, circuit breaker.
@@ -70,7 +70,7 @@ On the server where Nexum runs (installed as in [INSTALL.md](../INSTALL.md)):
    The command prints three sign-in accounts. **They are shown only once**: copy them.
 
    ```
-   Tenant 'Simulation – mssp-demo' created: 3 customers, 3 simulated connectors.
+   Tenant 'Simulation – mssp-demo' created: 3 organizations, 3 simulated connectors.
    The connectors read the simulator every 60 s; the first alarms appear within a minute.
 
    Sign-in accounts (shown only now; no second factor, simulated tenant only):
@@ -82,7 +82,7 @@ On the server where Nexum runs (installed as in [INSTALL.md](../INSTALL.md)):
 4. Open Nexum and sign in with one of them. Within a minute the queue fills with the last 48 hours of
    alarms; new ones keep arriving.
 
-The three accounts see every customer of the simulated tenant: the SOC lead and the analyst to work the
+The three accounts see every organization of the simulated tenant: the SOC lead and the analyst to work the
 queue (try taking the same alarm from two browsers), the tenant admin to look at connectors, runs,
 errors and quarantine. They have no second factor, being demo accounts of a simulated tenant only.
 
@@ -95,7 +95,7 @@ All commands run in the `api` container:
 | Command | What it does |
 | --- | --- |
 | `python -m app.cli sim list` | Scenarios available, with their sources and rates |
-| `python -m app.cli sim load <scenario> [--language en\|it]` | Starts the scenario in the simulator and creates the simulated tenant, customers, users and connectors. Refused if a simulation is already loaded |
+| `python -m app.cli sim load <scenario> [--language en\|it]` | Starts the scenario in the simulator and creates the simulated tenant, organizations, users and connectors. Refused if a simulation is already loaded |
 | `python -m app.cli sim status` | Running scenario, incidents in each simulated source, faults active now, alarms in Nexum per connector |
 | `python -m app.cli sim reset` | Stops the scenario and deletes every simulated tenant with **all** its data (alarms, journal, analyses, users, connectors, runs, audit records of that tenant). Tenants that are not simulated are never touched |
 
@@ -126,17 +126,17 @@ Fewer alarms than incidents is expected: incidents already closed in the source 
 | Scenario | Content | Use |
 | --- | --- | --- |
 | `mssp-demo` | Banca Orizzonte, Ospedale San Luca, Energia Nord, each with its Sentinel workspace; about 60 incidents a day in total; 48 hours of history at load | Daily use, demos, trying the interface |
-| `load` | Five customers, about 5,000 incidents a day, 72 hours of history (about 15,000 alarms at load); no faults | Load tests before a release |
+| `load` | Five organizations, about 5,000 incidents a day, 72 hours of history (about 15,000 alarms at load); no faults | Load tests before a release |
 
 What `mssp-demo` contains:
 
 - **Alarm kinds:** impossible travel, sign-in from anonymous IP, encoded PowerShell, brute force, mailbox
   forwarding to an external domain, unsigned binary from `%TEMP%`, DNS beaconing, local admin account
   created, mass download from SharePoint, ransomware behaviour, audit policy changed, internal port scan.
-  Each with its customer's users, hosts and networks, MITRE tactics and techniques, products and entities
+  Each with its organization's users, hosts and networks, MITRE tactics and techniques, products and entities
   (account, IP, host, file hash, URL, process, domain).
 - **Life in the source:** about half the incidents move to *Active* minutes after creation; some are
-  raised to High; some are closed by the customer's team as false or benign positive after hours. Nexum
+  raised to High; some are closed by the organization's team as false or benign positive after hours. Nexum
   records each change in the alarm journal, without touching the analyst's state or owner.
 - **Faults:**
   - OSL-SENTINEL answers *429 Too Many Requests* with `Retry-After` for 4 minutes every 6 hours;
@@ -198,8 +198,8 @@ description: One line shown by `sim list`
 seed: 42                          # change it to get different data
 backlog_hours: 24                 # history present at load (0–720)
 
-customers:
-  - code: ACME                    # customer code in Nexum (2–12 letters/digits)
+organizations:
+  - code: ACME                    # organization code in Nexum (2–12 letters/digits)
     name: Acme Industries
     domain: acme.example          # used for user principal names
     network: 10.50.0.0/16         # internal addresses

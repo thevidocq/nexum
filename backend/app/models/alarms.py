@@ -24,7 +24,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base, created_at, updated_at, uuid_pk
 
-STATES = ("new", "acknowledged", "in_progress", "waiting_customer", "escalated", "closed")
+STATES = ("new", "acknowledged", "in_progress", "waiting_organization", "escalated", "closed")
 OUTCOMES = ("true_positive_malicious", "true_positive_authorized", "benign", "false_positive", "duplicate")
 
 
@@ -33,7 +33,7 @@ class Alarm(Base):
     __table_args__ = (
         UniqueConstraint("connector_id", "external_id"),
         CheckConstraint("severity IN ('critical', 'high', 'medium', 'low')", name="severity"),
-        CheckConstraint("state IN ('new', 'acknowledged', 'in_progress', 'waiting_customer', 'escalated', 'closed')",
+        CheckConstraint("state IN ('new', 'acknowledged', 'in_progress', 'waiting_organization', 'escalated', 'closed')",
                         name="state"),
         CheckConstraint("outcome IS NULL OR outcome IN ('true_positive_malicious', 'true_positive_authorized', "
                         "'benign', 'false_positive', 'duplicate')", name="outcome"),
@@ -41,7 +41,7 @@ class Alarm(Base):
         CheckConstraint("(state = 'closed') = (outcome IS NOT NULL)", name="closed_has_outcome"),
         # Queue: open alarms by priority, newest first.
         Index("ix_alarms_queue", "tenant_id", "state", "severity_rank", "created_at"),
-        Index("ix_alarms_customer", "tenant_id", "customer_id", "created_at"),
+        Index("ix_alarms_organization", "tenant_id", "organization_id", "created_at"),
         Index("ix_alarms_owner", "tenant_id", "owner_id", "state"),
         Index("ix_alarms_closed_at", "tenant_id", "closed_at"),
     )
@@ -49,7 +49,7 @@ class Alarm(Base):
     id: Mapped[uuid.UUID] = uuid_pk()
     tenant_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("tenants.id", ondelete="CASCADE"),
                                                  nullable=False)
-    customer_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("customers.id", ondelete="RESTRICT"),
+    organization_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("organizations.id", ondelete="RESTRICT"),
                                                    nullable=False)
     connector_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("connectors.id", ondelete="RESTRICT"),
                                                     nullable=False)
@@ -109,7 +109,7 @@ class JournalEntry(Base):
 
     __tablename__ = "journal_entries"
     __table_args__ = (
-        CheckConstraint("type IN ('note', 'action', 'customer_communication', 'state_change', 'assignment', "
+        CheckConstraint("type IN ('note', 'action', 'organization_communication', 'state_change', 'assignment', "
                         "'enrichment', 'mentis', 'ingestion', 'sync')", name="type"),
         Index("ix_journal_alarm_created", "alarm_id", "created_at"),
     )
@@ -123,7 +123,7 @@ class JournalEntry(Base):
     author_label: Mapped[str] = mapped_column(String(254), nullable=False)
     type: Mapped[str] = mapped_column(String(32), nullable=False)
     body: Mapped[str] = mapped_column(Text, nullable=False)
-    customer_visible: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    organization_visible: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     sync_to_source: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     refers_to: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("journal_entries.id",
                                                                                       ondelete="SET NULL"))

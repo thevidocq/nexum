@@ -12,8 +12,8 @@ class Actor:
     tenant_id: uuid.UUID | None
     role: str | None
     label: str | None  # e-mail, snapshot for the audit log
-    all_customers: bool = False
-    customer_ids: frozenset[uuid.UUID] = field(default_factory=frozenset)
+    all_organizations: bool = False
+    organization_ids: frozenset[uuid.UUID] = field(default_factory=frozenset)
     ip: str | None = None
     user_agent: str | None = None
     session_ref: str | None = None  # first characters of the session token hash
@@ -28,13 +28,13 @@ class Actor:
     def is_platform(self) -> bool:
         return self.role is not None and is_platform_role(self.role)
 
-    def customer_scope(self) -> frozenset[uuid.UUID] | None:
-        """Customers this actor may see, or None for every customer of its tenant."""
+    def organization_scope(self) -> frozenset[uuid.UUID] | None:
+        """Organizations this actor may see, or None for every organization of its tenant."""
         if self.role is None:
             return frozenset()
-        if self.is_platform or is_tenant_wide(self.role) or self.all_customers:
+        if self.is_platform or is_tenant_wide(self.role) or self.all_organizations:
             return None
-        return self.customer_ids
+        return self.organization_ids
 
 
 def system_actor(request_id: str | None = None) -> Actor:

@@ -1,7 +1,7 @@
 """Load, inspect and remove simulated tenants.
 
 `load` asks the simulator for the scenario, starts it, and creates in one transaction: a simulated
-tenant, its customers, three users (tenant admin, SOC lead, analyst) and one simulated connector per
+tenant, its organizations, three users (tenant admin, SOC lead, analyst) and one simulated connector per
 source. The connectors then run like any other, against the simulator. `reset` stops the scenario and
 deletes every simulated tenant with all its data; tenants that are not simulated are never touched.
 """
@@ -52,7 +52,7 @@ class Credentials:
 @dataclass
 class LoadResult:
     tenant: str
-    customers: int
+    organizations: int
     connectors: int
     users: list[Credentials]
 
@@ -116,16 +116,16 @@ async def _create(scenario: dict[str, Any], language: str) -> LoadResult:
         tenant = await tenancy.create_tenant(db, actor, name=f"Simulation – {scenario['name']}", slug=slug,
                                              default_language=language)
         tenant.simulated = True
-        customer_ids: dict[str, uuid.UUID] = {}
-        for c in scenario["customers"]:
-            customer = await tenancy.create_customer(db, actor, tenant.id, name=c["name"], code=c["code"],
-                                                     description="Simulated customer")
-            customer_ids[c["code"]] = customer.id
+        organization_ids: dict[str, uuid.UUID] = {}
+        for c in scenario["organizations"]:
+            organization = await tenancy.create_organization(db, actor, tenant.id, name=c["name"], code=c["code"],
+                                                     description="Simulated organization")
+            organization_ids[c["code"]] = organization.id
         for local, role, display in ROLES:
             email = f"{local}@{slug}.local"
             password = _password()
             user = User(tenant_id=tenant.id, email=email, display_name=display, role=role, status="active",
-                        language=language, all_customers=True, password_hash=security.hash_password(password),
+                        language=language, all_organizations=True, password_hash=security.hash_password(password),
                         mfa_required=False)
             db.add(user)
             await db.flush()
@@ -135,17 +135,17 @@ async def _create(scenario: dict[str, Any], language: str) -> LoadResult:
         lookback = min(720, math.ceil(float(scenario["backlog_hours"])) + 1)
         for s in scenario["sources"]:
             await connectors.create(
-                db, actor, tenant.id, type=s["type"], customer_id=customer_ids[s["customer"]], name=s["name"],
+                db, actor, tenant.id, type=s["type"], organization_id=organization_ids[s["organization"]], name=s["name"],
                 settings={**SENTINEL_SETTINGS, "workspace_name": s["key"]}, poll_interval_s=60, min_severity="low",
                 severity_map=None, import_closed=False, initial_lookback_hours=lookback, enabled=True,
                 simulated=True)
         await audit.record(db, actor, "simulator.loaded", tenant_id=None, target_type="tenant", target_id=tenant.id,
                            target_label=tenant.name, changes={"scenario": scenario["name"],
-                                                              "customers": len(customer_ids),
+                                                              "organizations": len(organization_ids),
                                                               "connectors": len(scenario["sources"])})
         await db.commit()
     emit("simulator.loaded", scenario=scenario["name"], tenant=slug, connectors=len(scenario["sources"]))
-    return LoadResult(f"Simulation – {scenario['name']}", len(customer_ids), len(scenario["sources"]), creds)
+    return LoadResult(f"Simulation – {scenario['name']}", len(organization_ids), len(scenario["sources"]), creds)
 
 
 async def status() -> dict[str, Any]:

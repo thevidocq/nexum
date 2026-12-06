@@ -11,7 +11,7 @@ from simulator import engine, state
 from app.core.config import get_settings
 from app.ingestion import runner
 from app.sim import service as sim
-from tests.conftest import make_customer, make_tenant, owner_conn
+from tests.conftest import make_organization, make_tenant, owner_conn
 
 
 def q(sql: str, *args):
@@ -64,14 +64,14 @@ def test_invalid_scenarios_are_refused():
     with pytest.raises(engine.ScenarioError):
         engine.load("does-not-exist")
     with pytest.raises(engine.ScenarioError):
-        engine.parse({"name": "x", "customers": [{"code": "A", "name": "A", "domain": "a.example", "users": ["u"],
+        engine.parse({"name": "x", "organizations": [{"code": "A", "name": "A", "domain": "a.example", "users": ["u"],
                                                    "hosts": ["h"], "sources": [{"name": "S", "type": "qradar",
                                                                                 "incidents_per_day": 1}]}]})
 
 
 async def test_load_ingest_status_and_reset(simulator):
     r = await sim.load("mssp-demo", "it")
-    assert r.customers == 3 and r.connectors == 3 and {c.role for c in r.users} == {"tenant_admin", "soc_lead", "analyst"}
+    assert r.organizations == 3 and r.connectors == 3 and {c.role for c in r.users} == {"tenant_admin", "soc_lead", "analyst"}
     tenant = q("SELECT id, simulated FROM tenants")[0]
     assert tenant[1] is True
     conns = q("SELECT id, name, simulated, config->>'workspace_name' FROM connectors ORDER BY name")
@@ -96,7 +96,7 @@ async def test_load_ingest_status_and_reset(simulator):
         await sim.load("mssp-demo")  # already loaded
 
     real = make_tenant("Real SOC")
-    make_customer(real, "Real customer")
+    make_organization(real, "Real organization")
     res = await sim.reset()
     assert res.tenants == ["Simulation – mssp-demo"] and res.simulator_problem is None
     assert q("SELECT name FROM tenants") == [("Real SOC",)]
