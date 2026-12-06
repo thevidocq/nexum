@@ -6,6 +6,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Changed
+- **Mentis: Wait for an answer is a setting** (*AI analysis › Mentis*, platform and tenant level, 1–15 minutes, default 10) instead of a fixed 4 minutes: a slow Mentis answer (7 minutes on a long triage question) no longer fails the analysis while Mentis is still writing it. 15 is Mentis's own limit for an answer in progress. The `mentis_timeout` message points to the setting. DESIGN.md, INSTALL.md; tests in `test_ai.py`.
+
 ## [0.3.0-alpha.3] – 2026-12-06
 
 ### Fixed

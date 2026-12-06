@@ -246,3 +246,42 @@ async def test_organization_page_respects_scope(client):
     await sign_in(client, "ana@acme.test")
     assert (await client.get(f"/api/v1/organizations/{w['bo']}")).status_code == 200
     assert (await client.get(f"/api/v1/organizations/{other}")).status_code == 404
+
+
+async def test_mentis_wait_is_a_setting_from_1_to_15_minutes(client):
+    world()
+    await sign_in(client, "admin@acme.test")
+    t = (await client.get("/api/v1/ai/settings")).json()
+    assert t["effective"]["mentis"]["answer_minutes"] == 10
+    for bad in (0, 16):
+        r = await client.patch("/api/v1/ai/settings", json={"version": t["version"], "sections": {
+            "mentis": {"url": "https://mentis.test", "answer_minutes": bad}}})
+        assert r.status_code == 422, r.text
+    r = await client.patch("/api/v1/ai/settings", json={"version": t["version"], "sections": {
+        "mentis": {"url": "https://mentis.test", "answer_minutes": 12}}})
+    assert r.status_code == 200, r.text
+    assert r.json()["effective"]["mentis"]["answer_minutes"] == 12
+
+
+async def test_mentis_ask_waits_as_long_as_set(monkeypatch):
+    from app.ai import llm, mentis
+
+    class Slow(httpx.AsyncBaseTransport):
+        polls = 0
+
+        async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+            if request.url.path.endswith("/chats"):
+                return httpx.Response(202, json={"chat": {"id": "c1"}, "answer": {"id": "m1", "status": "pending"}})
+            Slow.polls += 1
+            done = Slow.polls >= 3
+            return httpx.Response(200, json={"id": "m1", "status": "ok" if done else "pending", "content": "ok", "citations": []})
+
+    monkeypatch.setattr(mentis, "POLL_EVERY", 0.01)
+    answer, _ = await mentis.ask("https://mentis.test", "k", CUSTOMER, "q", Slow(), wait_s=5)
+    assert answer["status"] == "ok"
+    Slow.polls = -1000
+    try:
+        await mentis.ask("https://mentis.test", "k", CUSTOMER, "q", Slow(), wait_s=0.05)
+        raise AssertionError("expected a timeout")
+    except llm.LlmError as exc:
+        assert exc.code == "mentis_timeout"

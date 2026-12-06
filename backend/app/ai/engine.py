@@ -109,6 +109,7 @@ class Runner:
         self.steps: list[dict[str, Any]] = []
         self.input_tokens = 0
         self.output_tokens = 0
+        self.mentis_wait_s = mentis.DEFAULT_WAIT_S
 
     async def log(self, service: str, purpose: str, *, provider: ProviderAccess | None = None, model: str | None = None,
                   tokens: tuple[int, int] = (0, 0), ms: int = 0, outcome: str = "succeeded",
@@ -165,6 +166,7 @@ class Runner:
         data = conf.values["data"]
         mode = run.mode
         mentis_url = conf.values["mentis"]["url"]
+        self.mentis_wait_s = conf.values["mentis"]["answer_minutes"] * 60.0
         kb = conf.values["knowledge_base"]["customer_id"]
         notes: list[str] = list(conf.notes)
         if data["exclude_llm"] and mode != "mentis":
@@ -182,7 +184,7 @@ class Runner:
                 raise AnalysisFailed("mentis_not_configured", "Mentis is not configured.")
             question = _mentis_triage_question(context, language)
             try:
-                answer, ms = await mentis.ask(mentis_url, conf.mentis_key, kb, question, self.transport)
+                answer, ms = await mentis.ask(mentis_url, conf.mentis_key, kb, question, self.transport, self.mentis_wait_s)
             except llm.LlmError as exc:
                 await self.log("mentis", "triage", outcome="failed", error_code=exc.code)
                 raise AnalysisFailed(exc.code, str(exc)) from exc
@@ -245,7 +247,7 @@ class Runner:
         if call["name"] == "organization_context" and mentis_url:
             question = str(args.get("question", ""))[:1000]
             try:
-                answer, ms = await mentis.ask(mentis_url, mentis_key, kb, question, self.transport)
+                answer, ms = await mentis.ask(mentis_url, mentis_key, kb, question, self.transport, self.mentis_wait_s)
             except llm.LlmError as exc:
                 await self.log("mentis", "context", outcome="failed", error_code=exc.code)
                 self.steps.append({"tool": "organization_context", "summary": exc.code})

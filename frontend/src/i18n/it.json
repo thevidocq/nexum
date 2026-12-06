@@ -301,7 +301,7 @@
     "mentis_not_found": "Cliente Mentis non trovato per questa chiave, oppure Mentis precedente alla 0.11.",
     "mentis_rate_limited": "Raggiunto il limite di richieste di Mentis.",
     "mentis_error": "Mentis non è riuscito a rispondere.",
-    "mentis_timeout": "Mentis non ha risposto in tempo.",
+    "mentis_timeout": "Mentis non ha risposto entro il tempo impostato in Analisi AI (Attesa della risposta).",
     "mentis_unreachable": "Mentis non è raggiungibile.",
     "mentis_bad_response": "Risposta inattesa da Mentis.",
     "llm_auth_failed": "Il fornitore del modello ha rifiutato la chiave API.",
@@ -762,6 +762,9 @@
     "note_mentis_not_found": "Mentis non ha trovato informazioni pertinenti",
     "note_raw_logs_forbidden": "log grezzi non consentiti dalla piattaforma",
     "restore_platform": "Ripristina valori della piattaforma",
-    "restore_tenant": "Ripristina valori del tenant"
+    "restore_tenant": "Ripristina valori del tenant",
+    "mentis_wait": "Attesa della risposta (minuti)",
+    "mentis_wait_hint": "Quanto un'analisi aspetta ogni risposta di Mentis, da 1 a 15 minuti. Mentis risponde in secondi o minuti, di più con una domanda lunga o un server occupato.",
+    "minutes": "{{n}} min"
   }
 }
