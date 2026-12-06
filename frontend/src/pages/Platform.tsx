@@ -9,6 +9,7 @@ import { LinkBox, Modal } from "../components/Modal";
 import { formatDateTime } from "../i18n";
 import { PageHead } from "../layouts/Shell";
 import { StatusTag } from "./Users";
+import { LanguageOptions } from "../components/LanguageOptions";
 
 export function Tenants() {
   const { t } = useTranslation();
@@ -105,7 +106,7 @@ function TenantCreate({ onClose }: { onClose: () => void }) {
         </div>
         <label className="field"><span>{t("tenants.language")}</span>
           <select className="input" value={form.default_language} onChange={set("default_language")}>
-            <option value="en">English</option><option value="it">Italiano</option>
+            <LanguageOptions />
           </select></label>
         <div className="sec muted" style={{ fontSize: 11, fontWeight: 600, textTransform: "uppercase", letterSpacing: ".06em" }}>{t("tenants.first_admin")}</div>
         <div className="grid-2">
@@ -168,7 +169,7 @@ function TenantManage({ tenant, onClose }: { tenant: Tenant; onClose: () => void
           <input className="input" value={name} onChange={(e) => setName(e.target.value)} /></label>
         <label className="field"><span>{t("tenants.language")}</span>
           <select className="input" value={lang} onChange={(e) => setLang(e.target.value as Language)}>
-            <option value="en">English</option><option value="it">Italiano</option>
+            <LanguageOptions />
           </select></label>
       </div>
       <div className="field">

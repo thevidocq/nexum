@@ -1,0 +1,243 @@
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
+import { api } from "../../api/client";
+import type { AiLevelView, AiProvider, AiSection, AiTest, AiValues } from "../../api/types";
+import { SEVERITIES } from "../../components/AlarmBits";
+import { ErrorAlert, useToast } from "../../components/Feedback";
+
+type Draft = Partial<{ [K in AiSection]: AiValues[K] }>;
+
+/** One level of the AI analysis settings (platform, tenant or organization). Each section is either inherited
+ *  from the level above (read only) or customized here; the platform level has no level above. */
+export function LevelEditor({ view, endpoint, onSaved, providers, testMentis }: {
+  view: AiLevelView;
+  endpoint: string;
+  onSaved: (v: AiLevelView) => void;
+  providers: AiProvider[];
+  testMentis?: string;
+}) {
+  const { t } = useTranslation();
+  const toast = useToast();
+  const top = view.level === "platform";
+  const [draft, setDraft] = useState<Draft>({});
+  const [key, setKey] = useState("");
+  useEffect(() => {
+    setDraft(top ? { ...view.effective } : { ...view.own });
+    setKey("");
+  }, [view, top]);
+
+  const save = useMutation({
+    mutationFn: () => {
+      const sections: Record<string, unknown> = {};
+      for (const s of view.sections) {
+        if (s in draft) sections[s] = draft[s];
+        else if (s in view.own) sections[s] = null;
+      }
+      return api.patch<AiLevelView>(endpoint, { version: view.version, sections, mentis_key: key || null });
+    },
+    onSuccess: (v) => { onSaved(v); toast.success(t("common.saved")); },
+  });
+
+  const value = <K extends AiSection>(s: K): AiValues[K] => (draft[s] as AiValues[K] | undefined) ?? view.effective[s];
+  const set = <K extends AiSection>(s: K, patch: Partial<AiValues[K]>) =>
+    setDraft((d) => ({ ...d, [s]: { ...value(s), ...patch } }));
+  const custom = (s: AiSection) => top || s in draft;
+  const head = (s: AiSection) => top ? null : (
+    custom(s)
+      ? <>{t("ai.customized")}<button type="button" className="link-btn" onClick={() => setDraft((d) => { const n = { ...d }; delete n[s]; return n; })}>{t(view.level === "organization" ? "ai.restore_tenant" : "ai.restore_platform")}</button></>
+      : <>{t(`ai.inherited_${view.source[s] === "default" ? "default" : view.source[s]}`)}<button type="button" className="link-btn" onClick={() => setDraft((d) => ({ ...d, [s]: { ...view.effective[s] } }))}>{t("ai.customize")}</button></>
+  );
+  const has = (s: AiSection) => view.sections.includes(s);
+  const ro = (s: AiSection) => !custom(s);
+  const providerName = (id: string | null) => providers.find((p) => p.id === id)?.name ?? (id ? t("ai.provider_unavailable") : "—");
+  const enforced = view.enforced;
+
+  return (
+    <form onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate(); }} style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+      <ErrorAlert error={save.error} />
+      {has("mode") && (
+        <Section title={t("ai.mode_title")} head={head("mode")}>
+          <div className="mode-row">
+            <label className="field"><span>{t("ai.mode")}</span>
+              <select className="input" disabled={ro("mode")} value={value("mode").mode}
+                onChange={(e) => set("mode", { mode: e.target.value as AiValues["mode"]["mode"] })}>
+                {(["hybrid", "llm", "mentis"] as const).map((m) => <option key={m} value={m}>{t(`ai.mode_${m}`)}</option>)}
+              </select>
+            </label>
+            <p className="muted mode-hint">{t(`ai.mode_${value("mode").mode}_hint`)}</p>
+          </div>
+        </Section>
+      )}
+      <div className="ai-grid">
+        {has("provider") && (
+          <Section title={t(view.level === "organization" ? "ai.provider_title_org" : "ai.provider_title")} head={head("provider")}>
+            {ro("provider") ? (
+              <dl className="props"><dt>{t("ai.provider")}</dt><dd>{providerName(value("provider").provider_id)}</dd></dl>
+            ) : (
+              <label className="field"><span>{t("ai.provider")}</span>
+                <select className="input" value={value("provider").provider_id ?? ""}
+                  onChange={(e) => set("provider", { provider_id: e.target.value || null })}>
+                  <option value="">{t("ai.no_provider")}</option>
+                  {providers.filter((p) => p.enabled).map((p) => (
+                    <option key={p.id} value={p.id}>{p.name} · {p.model}{p.scope === "platform" && !top ? ` (${t("ai.platform_provider")})` : ""}</option>
+                  ))}
+                </select>
+                <span className="hint">{t("ai.provider_hint")}</span>
+              </label>
+            )}
+          </Section>
+        )}
+        {has("mentis") && (
+          <Section title="Mentis" head={head("mentis")}>
+            {ro("mentis") ? (
+              <dl className="props"><dt>{t("ai.endpoint")}</dt><dd className="mono">{value("mentis").url ?? "—"}</dd></dl>
+            ) : (
+              <>
+                <label className="field"><span>{t("ai.endpoint")}</span>
+                  <input className="input mono" type="url" placeholder="https://mentis.example.com" value={value("mentis").url ?? ""}
+                    onChange={(e) => set("mentis", { url: e.target.value || null })} />
+                  <span className="hint">{t("ai.mentis_url_hint")}</span>
+                </label>
+                <label className="field"><span>{t("ai.api_key")}</span>
+                  <input className="input mono" type="password" autoComplete="off" value={key}
+                    placeholder={view.mentis_key_set ? t("ai.key_kept") : ""} onChange={(e) => setKey(e.target.value)} />
+                  <span className="hint">{t("ai.mentis_key_hint")}</span>
+                </label>
+                {testMentis && <TestButton endpoint={testMentis} body={{ url: value("mentis").url, key: key || null }} />}
+              </>
+            )}
+          </Section>
+        )}
+        {has("knowledge_base") && (
+          <Section title={t("ai.kb_title")} head={head("knowledge_base")}>
+            <KnowledgeBase readOnly={ro("knowledge_base")} value={value("knowledge_base")} onChange={(v) => set("knowledge_base", v)} />
+          </Section>
+        )}
+        {has("automatic") && (
+          <Section title={t("ai.automatic_title")} head={head("automatic")}>
+            <label className="check"><input type="checkbox" disabled={ro("automatic")} checked={value("automatic").enabled}
+              onChange={(e) => set("automatic", { enabled: e.target.checked })} /> {t("ai.automatic_enabled")}</label>
+            <label className="field"><span>{t("ai.min_severity")}</span>
+              <select className="input" disabled={ro("automatic")} value={value("automatic").min_severity}
+                onChange={(e) => set("automatic", { min_severity: e.target.value as AiValues["automatic"]["min_severity"] })}>
+                {SEVERITIES.map((s) => <option key={s} value={s}>{t(`severity.${s}`)}</option>)}
+              </select>
+              <span className="hint">{t("ai.min_severity_hint")}</span>
+            </label>
+            <label className="field"><span>{t("ai.max_iterations")}</span>
+              <input className="input mono" type="number" min={1} max={20} disabled={ro("automatic")} value={value("automatic").max_iterations}
+                onChange={(e) => set("automatic", { max_iterations: Number(e.target.value) })} />
+              <span className="hint">{t("ai.max_iterations_hint")}</span>
+            </label>
+          </Section>
+        )}
+        {has("data") && (
+          <Section title={t("ai.data_title")} head={head("data")}>
+            <Check label={t("ai.raw_logs")} hint={enforced.no_raw_logs && !top ? t("ai.forbidden_by_platform") : t("ai.raw_logs_hint")}
+              disabled={ro("data") || (enforced.no_raw_logs && !top)} checked={value("data").raw_logs}
+              onChange={(v) => set("data", { raw_logs: v })} />
+            {view.level === "organization" && (
+              <Check label={t("ai.exclude_llm")} hint={t("ai.exclude_llm_hint")} disabled={ro("data")}
+                checked={value("data").exclude_llm} onChange={(v) => set("data", { exclude_llm: v })} />
+            )}
+          </Section>
+        )}
+        {has("limits") && (
+          <Section title={t("ai.limits_title")} head={head("limits")}>
+            <div className="grid-2">
+              <label className="field"><span>{t("ai.analyses_per_hour")}</span>
+                <input className="input mono" type="number" min={0} disabled={ro("limits")} value={value("limits").analyses_per_hour}
+                  onChange={(e) => set("limits", { analyses_per_hour: Number(e.target.value) })} />
+                {!top && <span className="hint">{t("ai.platform_max", { n: enforced.max_analyses_per_hour.toLocaleString() })}</span>}
+              </label>
+              <label className="field"><span>{t("ai.tokens_per_day")}</span>
+                <input className="input mono" type="number" min={0} step={1000} disabled={ro("limits")} value={value("limits").tokens_per_day}
+                  onChange={(e) => set("limits", { tokens_per_day: Number(e.target.value) })} />
+                {!top && <span className="hint">{t("ai.platform_max", { n: enforced.max_tokens_per_day.toLocaleString() })}</span>}
+              </label>
+            </div>
+            <span className="muted" style={{ fontSize: 11 }}>{t("ai.audit_note")}</span>
+          </Section>
+        )}
+        {has("enforced") && (
+          <Section title={t("ai.enforced_title")} head={null}>
+            <p className="muted" style={{ margin: 0, fontSize: 12 }}>{t("ai.enforced_hint")}</p>
+            <Check label={t("ai.forbid_raw_logs")} checked={value("enforced").no_raw_logs} onChange={(v) => set("enforced", { no_raw_logs: v })} />
+            <div className="grid-2">
+              <label className="field"><span>{t("ai.max_analyses_per_hour")}</span>
+                <input className="input mono" type="number" min={0} value={value("enforced").max_analyses_per_hour}
+                  onChange={(e) => set("enforced", { max_analyses_per_hour: Number(e.target.value) })} /></label>
+              <label className="field"><span>{t("ai.max_tokens_per_day")}</span>
+                <input className="input mono" type="number" min={0} step={1000} value={value("enforced").max_tokens_per_day}
+                  onChange={(e) => set("enforced", { max_tokens_per_day: Number(e.target.value) })} /></label>
+            </div>
+          </Section>
+        )}
+      </div>
+      <div style={{ display: "flex", justifyContent: "flex-end" }}>
+        <button className="btn primary" type="submit" disabled={save.isPending}>{t("common.save")}</button>
+      </div>
+    </form>
+  );
+}
+
+function Section({ title, head, children }: { title: string; head: ReactNode; children: ReactNode }) {
+  return (
+    <section className="panel">
+      <div className="panel-head">{title}{head && <span className="ph-right">{head}</span>}</div>
+      <div className="panel-body stack">{children}</div>
+    </section>
+  );
+}
+
+function Check({ label, hint, checked, disabled, onChange }: {
+  label: string; hint?: string; checked: boolean; disabled?: boolean; onChange: (v: boolean) => void;
+}) {
+  return (
+    <div>
+      <label className="check"><input type="checkbox" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} /> {label}</label>
+      {hint && <div className="muted check-hint">{hint}</div>}
+    </div>
+  );
+}
+
+function KnowledgeBase({ readOnly, value, onChange }: {
+  readOnly: boolean; value: AiValues["knowledge_base"]; onChange: (v: AiValues["knowledge_base"]) => void;
+}) {
+  const { t } = useTranslation();
+  const q = useQuery({ queryKey: ["mentis-customers"], queryFn: () => api.get<{ id: string; name: string }[]>("/api/v1/ai/mentis/customers"),
+    enabled: !readOnly, retry: false });
+  if (readOnly) return <dl className="props"><dt>{t("ai.kb")}</dt><dd>{value.name ?? "—"}</dd></dl>;
+  return (
+    <label className="field"><span>{t("ai.kb")}</span>
+      <select className="input" value={value.customer_id ?? ""} disabled={!q.data}
+        onChange={(e) => onChange({ customer_id: e.target.value || null, name: q.data?.find((c) => c.id === e.target.value)?.name ?? null })}>
+        <option value="">{t("ai.kb_none")}</option>
+        {value.customer_id && !q.data?.some((c) => c.id === value.customer_id) && <option value={value.customer_id}>{value.name ?? value.customer_id}</option>}
+        {q.data?.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+      </select>
+      <span className="hint">{q.error ? t("ai.kb_unavailable") : t("ai.kb_hint")}</span>
+    </label>
+  );
+}
+
+export function TestButton({ endpoint, body }: { endpoint: string; body?: unknown }) {
+  const { t } = useTranslation();
+  const test = useMutation({ mutationFn: () => api.post<AiTest>(endpoint, body ?? {}) });
+  const r = test.data;
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+      <button type="button" className="btn" disabled={test.isPending} onClick={() => test.mutate()}>{t("ai.test")}</button>
+      {test.isPending && <span className="muted">{t("ai.testing")}</span>}
+      {r && (
+        <span className="sev">
+          <span className={`dot ${r.ok ? "healthy" : "failing"}`} aria-hidden="true" />
+          {r.ok ? t("ai.test_ok", { s: ((r.duration_ms ?? 0) / 1000).toFixed(1) })
+            : t(`errors.${r.error_code}`, { defaultValue: r.message ?? r.error_code ?? "" })}
+        </span>
+      )}
+      <ErrorAlert error={test.error} />
+    </div>
+  );
+}

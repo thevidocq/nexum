@@ -1,0 +1,64 @@
+"""Platform view of System status: internal components and sources across tenants (super admin)."""
+
+from datetime import UTC, datetime, timedelta
+
+from redis.exceptions import RedisError
+from sqlalchemy import func, select, text
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.heartbeat import alive
+from app.core.redis import get_redis
+from app.ingestion import queue
+from app.models import Alarm, Connector, ConnectorState, Tenant
+
+
+async def platform_status(db: AsyncSession) -> dict:
+    """Must run in platform scope."""
+    components: list[dict] = []
+    head = await db.scalar(text("SELECT version_num FROM alembic_version"))
+    components.append({"name": "database", "status": "ok", "detail": f"migration {head}"})
+
+    instances: list[dict] = []
+    jobs = {"queued": None, "pending": None}
+    try:
+        r = get_redis()
+        await r.ping()
+        components.append({"name": "redis", "status": "ok", "detail": None})
+        instances = await alive(r)
+        # Waiting = not yet delivered to a worker (group lag, Redis 7); pending = delivered, not yet acknowledged.
+        try:
+            group = next((g for g in await r.xinfo_groups(queue.STREAM) if g["name"] == queue.GROUP), None)
+        except RedisError:
+            group = None
+        jobs["queued"] = (group.get("lag") or 0) if group else 0
+        jobs["pending"] = (group.get("pending") or 0) if group else 0
+    except (RedisError, OSError) as exc:
+        components.append({"name": "redis", "status": "failing", "detail": type(exc).__name__})
+
+    for service in ("worker", "scheduler"):
+        n = sum(1 for i in instances if i["service"] == service)
+        leader = any(i.get("leader") for i in instances if i["service"] == service)
+        status = "ok" if n and (service != "scheduler" or leader) else "failing"
+        components.append({"name": service, "status": status, "detail": f"{n}"})
+
+    since = datetime.now(UTC) - timedelta(hours=24)
+    alarms = (select(Alarm.tenant_id, func.count().label("n")).where(Alarm.created_at >= since)
+              .group_by(Alarm.tenant_id).subquery())
+    health = func.coalesce(ConnectorState.health, "unknown")
+    rows = (await db.execute(
+        select(Tenant.id, Tenant.name, Tenant.simulated,
+               func.count(Connector.id).filter(Connector.enabled.is_(True)),
+               func.count(Connector.id).filter(Connector.enabled.is_(True), health == "healthy"),
+               func.count(Connector.id).filter(Connector.enabled.is_(True), health == "degraded"),
+               func.count(Connector.id).filter(Connector.enabled.is_(True), health == "failing"),
+               func.coalesce(func.max(alarms.c.n), 0))
+        .select_from(Tenant)
+        .outerjoin(Connector, Connector.tenant_id == Tenant.id)
+        .outerjoin(ConnectorState, ConnectorState.connector_id == Connector.id)
+        .outerjoin(alarms, alarms.c.tenant_id == Tenant.id)
+        .group_by(Tenant.id).order_by(func.lower(Tenant.name))
+    )).all()
+    tenants = [{"id": r[0], "name": r[1], "simulated": r[2], "sources": r[3], "healthy": r[4], "degraded": r[5],
+                "failing": r[6], "alarms_24h": r[7]} for r in rows]
+    return {"generated_at": datetime.now(UTC), "components": components, "instances": instances,
+            "jobs": jobs, "tenants": tenants}

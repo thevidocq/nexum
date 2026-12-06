@@ -40,6 +40,10 @@ installation.**
 - In the interface the only sign is the word **Simulated** next to the source type of a connector, and in
   the tenant list of the Super Admin.
 
+- The simulator emulates **only the sources**. AI analysis of the simulated alarms uses the real models and
+  Mentis configured: the simulated tenant inherits *Platform › AI analysis* (or set its own in *Settings ›
+  AI analysis*); map each simulated organization to a Mentis customer in its *AI analysis* tab.
+
 What is emulated today: **Microsoft Sentinel** (token, incidents with paging and `$filter`, entities). Each
 new connector comes with its emulation (Google SecOps, Splunk ES, CrowdStrike Falcon…); the scenario then
 uses `type: secops`, `type: crowdstrike` and so on.

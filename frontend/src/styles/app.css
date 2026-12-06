@@ -241,6 +241,10 @@ table.tbl { width: 100%; border-collapse: collapse; }
 .auth-card { width: 100%; max-width: 400px; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 24px;
   display: flex; flex-direction: column; gap: 14px; }
 .auth-card h1 { font-size: 18px; margin: 0; }
+/* Sign-in forms: larger fields and full-width buttons, as in Mentis. */
+.auth-card .input, .auth-card .btn { height: 40px; border-radius: 8px; font-size: 14px; }
+.auth-card .btn { justify-content: center; padding: 0 16px; }
+.auth-card .btn.primary { font-weight: 600; }
 .qr { background: #fff; /* a QR code needs a white quiet zone in every theme */ border-radius: 8px; padding: 8px; width: 192px; height: 192px; align-self: center; }
 .qr svg { width: 100%; height: 100%; }
 .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
@@ -362,8 +366,61 @@ h1.sev-mark.low { border-left-color: var(--sev-low); }
 .filters-applied { display: flex; gap: 10px; align-items: center; padding: 0 16px 10px; font-size: 12px; color: var(--text-2); }
 .filters-applied button { border: 0; background: none; color: var(--accent-text); font: 12px var(--sans); padding: 0; cursor: pointer; }
 
-/* Language before sign-in: two quiet words under the card */
-.language-choice { display: flex; gap: 14px; font-size: 12px; }
-.language-choice button { border: 0; background: none; padding: 2px 0; color: var(--muted); font: inherit; cursor: pointer; }
-.language-choice button:hover { color: var(--text-2); }
-.language-choice button[aria-current="true"] { color: var(--text); box-shadow: inset 0 -1px 0 var(--accent); }
+
+/* AI analysis settings */
+.panel-head .ph-right { margin-left: auto; display: flex; align-items: center; gap: 12px; font-weight: 400; font-size: 12px; color: var(--text-2); }
+.link-btn { display: inline-flex; align-items: center; gap: 4px; background: none; border: 0; padding: 0; font: inherit; color: var(--accent-text); cursor: pointer; }
+.link-btn:hover { text-decoration: underline; }
+.panel-body.stack { display: flex; flex-direction: column; gap: 12px; }
+.check-hint { font-size: 11px; margin: 2px 0 0 24px; }
+.ai-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.mode-row { display: grid; grid-template-columns: minmax(0, 360px) 1fr; gap: 20px; align-items: start; }
+.mode-hint { margin: 22px 0 0; font-size: 12px; line-height: 1.6; color: var(--text-2); }
+.ai-result h4 { margin: 0 0 4px; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+.ai-result p { margin: 0; white-space: pre-wrap; line-height: 1.55; }
+.ai-result ul { margin: 0; padding-left: 18px; line-height: 1.55; }
+@media (max-width: 900px) {
+  .ai-grid, .mode-row { grid-template-columns: minmax(0, 1fr); }
+  .mode-hint { margin-top: 0; }
+  .panel-head { flex-wrap: wrap; }
+}
+
+/* Menu button: shown only on narrow screens */
+.menu-toggle { display: none; }
+
+/* Phones and narrow windows: the sidebar becomes a drawer opened from the top bar; fields grow to
+   finger size (16 px text: no zoom on focus in iOS Safari); tables scroll sideways inside their panel. */
+@media (max-width: 900px) {
+  .topbar { padding: 0 8px 0 4px; gap: 8px; }
+  .topbar .tenant { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .menu-toggle { display: inline-flex; flex: 0 0 40px; height: 40px; }
+  .menu-toggle:hover { color: var(--text-strong); }
+  .nav { position: fixed; z-index: 35; top: 53px; bottom: 0; left: 0; width: min(280px, 86vw); max-width: none;
+    transform: translateX(-100%); transition: transform .18s ease; box-shadow: 8px 0 24px var(--shadow); }
+  .nav.open { transform: none; }
+  .nav a { height: 42px; }
+  .nav-backdrop { position: fixed; inset: 53px 0 0; z-index: 34; background: var(--overlay); }
+  .main { padding: 14px 12px 28px; gap: 12px; }
+  h1 { font-size: 18px; }
+  .page-head { align-items: flex-start; }
+  .page-head > div:first-child { flex: 1 1 100%; }
+  .input, select.input, textarea.input { height: 40px; font-size: 16px; }
+  textarea.input { height: auto; }
+  .btn { height: 38px; }
+  .filter-btn { height: 38px; }
+  .tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .tabs button { white-space: nowrap; }
+  .grid-2 { grid-template-columns: minmax(0, 1fr); }
+  dl.props { grid-template-columns: minmax(96px, 40%) 1fr; column-gap: 12px; }
+  .split > .aside { max-width: none; }
+  .summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .stat .v { font-size: 18px; }
+  .modal-backdrop { padding: 12px; }
+  .toast-stack { left: 12px; right: 12px; max-width: none; }
+  .title-cell { max-width: 240px; }
+  .filter-list { max-width: calc(100vw - 24px); }
+}
+
+/* Group heading inside a table (sources by organization) */
+.tbl tr.group-row td { background: transparent; color: var(--muted); font-size: 11px; font-weight: 600; text-transform: uppercase;
+  letter-spacing: .06em; padding-top: 14px; }

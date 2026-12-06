@@ -1,0 +1,226 @@
+"""AI analysis settings on three levels: platform → tenant → organization (docs/DESIGN.md, *Configuration levels*).
+
+A level stores only the sections it customizes; a missing section is inherited from the level above.
+The platform's enforced rules apply after resolution: a lower level can only make them stricter.
+"""
+
+import uuid
+from dataclasses import dataclass, field
+from typing import Any
+
+from sqlalchemy import select, update
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core import crypto
+from app.core.db import session_scope
+from app.core.errors import Conflict, Invalid
+from app.models import AiSettings
+from app.models.connectors import SEVERITIES
+from app.services import audit
+from app.services.context import Actor
+
+MODES = ("mentis", "llm", "hybrid")
+
+DEFAULTS: dict[str, dict[str, Any]] = {
+    "mode": {"mode": "hybrid"},
+    "provider": {"provider_id": None},
+    "mentis": {"url": None},
+    "knowledge_base": {"customer_id": None, "name": None},
+    "automatic": {"enabled": False, "min_severity": "high", "max_iterations": 6},
+    "data": {"raw_logs": False, "exclude_llm": False},
+    "limits": {"analyses_per_hour": 30, "tokens_per_day": 2_000_000},
+    "enforced": {"no_raw_logs": False, "max_analyses_per_hour": 120,
+                 "max_tokens_per_day": 10_000_000},
+}
+
+# Which sections each level may customize.
+LEVEL_SECTIONS: dict[str, tuple[str, ...]] = {
+    "platform": ("mode", "provider", "mentis", "automatic", "data", "limits", "enforced"),
+    "tenant": ("mode", "provider", "mentis", "automatic", "data", "limits"),
+    "organization": ("mode", "provider", "knowledge_base", "automatic", "data", "limits"),
+}
+
+
+@dataclass
+class Resolved:
+    values: dict[str, dict[str, Any]]
+    source: dict[str, str]  # section -> "default" | "platform" | "tenant" | "organization"
+    enforced: dict[str, Any]
+    mentis_key: str | None = None
+    mentis_key_source: str | None = None
+    notes: list[str] = field(default_factory=list)
+
+    @property
+    def mode(self) -> str:
+        return self.values["mode"]["mode"]
+
+
+def _check(section: str, value: dict[str, Any]) -> dict[str, Any]:
+    """Validate one section; returns it normalized (only known keys)."""
+    base = DEFAULTS[section]
+    out: dict[str, Any] = {}
+    for key, default in base.items():
+        v = value.get(key, default)
+        if isinstance(default, bool) and not isinstance(v, bool):
+            raise Invalid("invalid_ai_setting", "Value not valid.", section=section, field=key)
+        is_int = isinstance(default, int) and not isinstance(default, bool)
+        if is_int and (not isinstance(v, int) or isinstance(v, bool) or v < 0):
+            raise Invalid("invalid_ai_setting", "Value not valid.", section=section, field=key)
+        out[key] = v
+    if section == "mode" and out["mode"] not in MODES:
+        raise Invalid("invalid_ai_setting", "Value not valid.", section=section, field="mode")
+    if section == "automatic":
+        if out["min_severity"] not in SEVERITIES:
+            raise Invalid("invalid_ai_setting", "Value not valid.", section=section, field="min_severity")
+        if not 1 <= out["max_iterations"] <= 20:
+            raise Invalid("invalid_ai_setting", "Value not valid.", section=section, field="max_iterations")
+    if section == "provider" and out["provider_id"] is not None:
+        try:
+            out["provider_id"] = str(uuid.UUID(str(out["provider_id"])))
+        except ValueError as exc:
+            raise Invalid("invalid_ai_setting", "Value not valid.", section=section, field="provider_id") from exc
+    if section == "mentis" and out["url"] is not None:
+        url = str(out["url"]).strip().rstrip("/")
+        if not url.startswith(("https://", "http://")) or len(url) > 300:
+            raise Invalid("invalid_ai_setting", "Use an http(s) address.", section=section, field="url")
+        out["url"] = url or None
+    if section == "knowledge_base":
+        if out["customer_id"] is not None:
+            try:
+                out["customer_id"] = str(uuid.UUID(str(out["customer_id"])))
+            except ValueError as exc:
+                raise Invalid("invalid_ai_setting", "Value not valid.", section=section, field="customer_id") from exc
+        out["name"] = (str(out["name"]).strip()[:120] or None) if out["name"] else None
+    return out
+
+
+async def _platform_row() -> AiSettings | None:
+    async with session_scope("platform") as pdb:
+        return await pdb.scalar(select(AiSettings).where(AiSettings.level == "platform"))
+
+
+async def _row(db: AsyncSession, level: str, tenant_id: uuid.UUID | None,
+               organization_id: uuid.UUID | None) -> AiSettings | None:
+    q = select(AiSettings).where(AiSettings.level == level)
+    q = q.where(AiSettings.tenant_id.is_(None) if tenant_id is None else AiSettings.tenant_id == tenant_id)
+    q = q.where(AiSettings.organization_id.is_(None) if organization_id is None
+                else AiSettings.organization_id == organization_id)
+    return await db.scalar(q)
+
+
+def resolve_rows(platform: AiSettings | None, tenant: AiSettings | None, org: AiSettings | None) -> Resolved:
+    values = {k: dict(v) for k, v in DEFAULTS.items()}
+    source = {k: "default" for k in DEFAULTS}
+    mentis_key: str | None = None
+    mentis_key_source: str | None = None
+    for level, row in (("platform", platform), ("tenant", tenant), ("organization", org)):
+        if row is None:
+            continue
+        for section in LEVEL_SECTIONS[level]:
+            if section in row.data:
+                values[section] = {**DEFAULTS[section], **row.data[section]}
+                source[section] = level
+        if row.mentis_key_enc and "mentis" in row.data:
+            mentis_key, mentis_key_source = crypto.decrypt(row.mentis_key_enc), level
+    enforced = values["enforced"]
+    notes: list[str] = []
+    data, limits = values["data"], values["limits"]
+    if enforced["no_raw_logs"] and data["raw_logs"]:
+        data["raw_logs"] = False
+        notes.append("raw_logs_forbidden")
+    limits["analyses_per_hour"] = min(limits["analyses_per_hour"], enforced["max_analyses_per_hour"])
+    limits["tokens_per_day"] = min(limits["tokens_per_day"], enforced["max_tokens_per_day"])
+    return Resolved(values, source, enforced, mentis_key, mentis_key_source, notes)
+
+
+async def resolve(db: AsyncSession, tenant_id: uuid.UUID | None, organization_id: uuid.UUID | None = None) -> Resolved:
+    """Effective settings for a tenant (and one of its organizations). `db` is in that tenant's scope."""
+    platform = await _platform_row()
+    tenant = await _row(db, "tenant", tenant_id, None) if tenant_id else None
+    org = await _row(db, "organization", tenant_id, organization_id) if organization_id else None
+    return resolve_rows(platform, tenant, org)
+
+
+async def level_view(db: AsyncSession, level: str, tenant_id: uuid.UUID | None,
+                     organization_id: uuid.UUID | None) -> dict[str, Any]:
+    """What a settings page shows: the level's own sections, the effective values and where each comes from."""
+    row = await (_platform_row() if level == "platform" else _row(db, level, tenant_id, organization_id))
+    if level == "platform":
+        effective = resolve_rows(row, None, None)
+    elif level == "tenant":
+        effective = resolve_rows(await _platform_row(), row, None)
+    else:
+        effective = resolve_rows(await _platform_row(), await _row(db, "tenant", tenant_id, None), row)
+    return {
+        "level": level,
+        "version": row.version if row else 0,
+        "sections": list(LEVEL_SECTIONS[level]),
+        "own": {k: v for k, v in (row.data if row else {}).items() if k in LEVEL_SECTIONS[level]},
+        "effective": effective.values,
+        "source": effective.source,
+        "enforced": effective.enforced,
+        "mentis_key_set": bool(row and row.mentis_key_enc),
+        "notes": effective.notes,
+    }
+
+
+async def save_level(db: AsyncSession, actor: Actor, level: str, tenant_id: uuid.UUID | None,
+                     organization_id: uuid.UUID | None, *, version: int, sections: dict[str, dict | None],
+                     mentis_key: str | None = None) -> None:
+    """Customize (dict) or restore to inherited (None) the given sections of one level.
+
+    `db` must be in platform scope for the platform level, in the tenant's scope otherwise.
+    `mentis_key`: None keeps the stored key, "" removes it, a value replaces it.
+    """
+    allowed = LEVEL_SECTIONS[level]
+    unknown = sorted(set(sections) - set(allowed))
+    if unknown:
+        raise Invalid("invalid_ai_setting", "These settings cannot be set at this level.", sections=unknown)
+    row = await _row(db, level, tenant_id, organization_id)
+    before = dict(row.data) if row else {}
+    data = dict(before)
+    for section, value in sections.items():
+        if value is None:
+            data.pop(section, None)
+        else:
+            data[section] = _check(section, value)
+    if level != "platform":
+        await _check_limits(data)
+    key_change: dict[str, Any] = {}
+    if row is None:
+        if version != 0:
+            raise Conflict("version_conflict", "These settings were changed by someone else. Reload and try again.")
+        row = AiSettings(level=level, tenant_id=tenant_id, organization_id=organization_id, data=data, version=1)
+        if mentis_key:
+            row.mentis_key_enc = crypto.encrypt(mentis_key)
+            key_change = {"mentis_key": ["", "set"]}
+        db.add(row)
+        await db.flush()
+    else:
+        values: dict[str, Any] = {"data": data, "version": AiSettings.version + 1}
+        if mentis_key is not None:
+            values["mentis_key_enc"] = crypto.encrypt(mentis_key) if mentis_key else None
+            key_change = {"mentis_key": ["set" if row.mentis_key_enc else "", "set" if mentis_key else ""]}
+        res = await db.execute(update(AiSettings).where(AiSettings.id == row.id, AiSettings.version == version)
+                               .values(**values))
+        if res.rowcount != 1:
+            raise Conflict("version_conflict", "These settings were changed by someone else. Reload and try again.")
+    changes = {**audit.diff(before, data), **key_change}
+    if changes:
+        await audit.record(db, actor, "ai.settings.updated", tenant_id=tenant_id, target_type="ai_settings",
+                           target_id=organization_id or tenant_id or "platform", target_label=level, changes=changes)
+
+
+async def _check_limits(data: dict[str, Any]) -> None:
+    """A tenant or organization cannot set limits above the platform's maximums."""
+    platform = await _platform_row()
+    enforced = resolve_rows(platform, None, None).enforced
+    limits = data.get("limits")
+    if limits and (limits["analyses_per_hour"] > enforced["max_analyses_per_hour"]
+                   or limits["tokens_per_day"] > enforced["max_tokens_per_day"]):
+        raise Invalid("ai_limit_above_platform", "A limit is above the platform maximum.",
+                      max_analyses_per_hour=enforced["max_analyses_per_hour"],
+                      max_tokens_per_day=enforced["max_tokens_per_day"])
+    data_section = data.get("data")
+    if data_section and enforced["no_raw_logs"] and data_section["raw_logs"]:
+        raise Invalid("ai_rule_enforced", "The platform does not allow raw logs.", rule="no_raw_logs")

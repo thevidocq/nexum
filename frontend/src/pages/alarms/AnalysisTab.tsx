@@ -6,6 +6,8 @@ import type { AnalysisVersion, Outcome } from "../../api/types";
 import { OUTCOMES } from "../../components/AlarmBits";
 import { ErrorAlert, useToast } from "../../components/Feedback";
 import { formatDateTime } from "../../i18n";
+import { useAuth } from "../../auth/AuthContext";
+import { AiPanel } from "./AiPanel";
 
 type Fields = Pick<AnalysisVersion, "hypothesis" | "evidence" | "impact" | "recommendations" | "proposed_outcome">;
 const TEXT_FIELDS = ["hypothesis", "evidence", "impact", "recommendations"] as const;
@@ -13,6 +15,7 @@ const EMPTY: Fields = { hypothesis: "", evidence: "", impact: "", recommendation
 
 export function AnalysisTab({ alarmId, canWrite }: { alarmId: string; canWrite: boolean }) {
   const { t } = useTranslation();
+  const { can } = useAuth();
   const qc = useQueryClient();
   const toast = useToast();
   const q = useQuery({ queryKey: ["analysis", alarmId], queryFn: () => api.get<AnalysisVersion[]>(`/api/v1/alarms/${alarmId}/analysis`) });
@@ -43,7 +46,16 @@ export function AnalysisTab({ alarmId, canWrite }: { alarmId: string; canWrite: 
   const readOnly = !canWrite || !isLatest;
 
   return (
-    <form className="panel-body" onSubmit={submit} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+    <div className="panel-body" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+    {can("ai.use") && (
+      <AiPanel alarmId={alarmId} canRun={canWrite} onUse={(r) => {
+        setShown(null);
+        setForm({ hypothesis: r.hypothesis ?? "", impact: r.impact ?? "", recommendations: r.recommendations ?? "",
+          evidence: (r.evidence ?? []).map((e) => `- ${e.finding}`).join("\n"), proposed_outcome: r.proposed_outcome ?? null });
+        toast.success(t("ai.copied"));
+      }} />
+    )}
+    <form onSubmit={submit} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
       <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10 }}>
         {q.data && q.data.length > 0 ? (
           <label className="muted" style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12 }}>
@@ -82,5 +94,6 @@ export function AnalysisTab({ alarmId, canWrite }: { alarmId: string; canWrite: 
           <span className="muted" style={{ marginLeft: 10, fontSize: 12 }}>{t("analysis.save_hint")}</span></div>
       )}
     </form>
+    </div>
   );
 }

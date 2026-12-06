@@ -13,7 +13,7 @@ Nexum runs with Docker Compose. Only the `web` container publishes a port (127.0
 ```sh
 git clone https://github.com/thevidocq/nexum.git /opt/nexum
 cd /opt/nexum
-git checkout v0.3.0-alpha.1
+git checkout v0.3.0-alpha.2
 cp .env.example .env
 sed -i "s|^NEXUM_SECRET_KEY=.*|NEXUM_SECRET_KEY=$(openssl rand -base64 48 | tr -d '\n')|" .env
 sed -i "s|^NEXUM_DB_PASSWORD=.*|NEXUM_DB_PASSWORD=$(openssl rand -hex 24)|" .env
@@ -85,9 +85,21 @@ production installation.
 
 1. In Entra ID, register an application and create a client secret.
 2. On the Log Analytics workspace (or its resource group), assign the application the role **Microsoft Sentinel Reader**.
-3. In Nexum: **Connettori → Nuovo connettore**, type *Microsoft Sentinel*, the organization, and: cloud, tenant ID, application (client) ID, client secret, subscription ID, resource group, workspace name. Save, then **Test connessione**.
+3. In Nexum: **Organizations → the organization → Sources → Add source**, type *Microsoft Sentinel*, and: cloud, tenant ID, application (client) ID, client secret, subscription ID, resource group, workspace name. Save, then **Test connessione**.
 
 The worker container must reach `login.microsoftonline.com` and `management.azure.com` (or the US Government / China equivalents) over HTTPS.
+
+## AI analysis
+
+1. **Mentis (0.11 or later):** in Mentis, *Tenant Admin › API keys › New API key*: permission **Ask questions**, the Mentis customers Nexum serves, a duration. Copy the key.
+2. In Nexum, as Tenant Admin, *Settings › AI analysis*:
+   - **Models › Add model:** Anthropic, OpenAI, Azure OpenAI (endpoint, deployment, API version) or an OpenAI-compatible endpoint you host (vLLM, Ollama). Then **Test connection**.
+   - **Default model:** the model just added. **Mentis:** its address (e.g. `https://mentis.example.com`) and the key; **Test connection**.
+   - **Analysis mode:** *Hybrid* (recommended). **Automatic analysis** and **Data protection** as needed.
+3. For each organization: *Organizations → the organization → AI analysis → Mentis knowledge base*: its Mentis customer.
+4. Open an alarm, tab **Analysis**, **Start AI analysis**.
+
+The worker must reach the model's endpoint and Mentis over HTTPS. Models and rules can also be set for every tenant by the Super Admin in *Platform › AI analysis* (shared models, enforced rules).
 
 ## Logs and health
 

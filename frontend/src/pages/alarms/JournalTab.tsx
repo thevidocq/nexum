@@ -46,6 +46,12 @@ function SystemText({ e }: { e: JournalEntry }) {
     case "state_changed": return <>{t("journal.ev_state_changed", { from: st(d.from), to: st(d.to) })}</>;
     case "closed": return <>{t("journal.ev_closed", { outcome: t(`outcome.${String(d.outcome)}`) })}</>;
     case "reopened": return <>{t("journal.ev_reopened")}</>;
+    case "ai_analysis": return <>{t("journal.ev_ai_analysis", {
+      outcome: d.outcome ? t(`outcome.${String(d.outcome)}`) : "—",
+      confidence: d.confidence == null ? "—" : `${Math.round(Number(d.confidence) * 100)}%`,
+      mode: t(`ai.mode_${String(d.mode)}`) })}</>;
+    case "ai_analysis_failed": return <>{t("journal.ev_ai_analysis_failed", {
+      reason: t(`errors.${String(d.error_code)}`, { defaultValue: String(d.error_code) }) })}</>;
     default: return null;
   }
 }

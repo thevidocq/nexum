@@ -1,0 +1,161 @@
+"""Language model clients with tool calling: Anthropic Messages, OpenAI Chat Completions (OpenAI, Azure OpenAI,
+OpenAI-compatible endpoints such as vLLM or Ollama, and the simulator's emulation).
+
+One internal message format:
+  {"role": "system"|"user", "content": str}
+  {"role": "assistant", "content": str | None, "tool_calls": [{"id", "name", "arguments": dict}]}
+  {"role": "tool", "tool_call_id": str, "name": str, "content": str}
+"""
+
+import json
+import time
+from dataclasses import dataclass, field
+from typing import Any
+
+import httpx
+
+from app.ai.providers import ProviderAccess
+
+TIMEOUT = httpx.Timeout(connect=10, read=120, write=30, pool=10)
+ANTHROPIC_URL = "https://api.anthropic.com/v1"
+OPENAI_URL = "https://api.openai.com/v1"
+
+
+class LlmError(Exception):
+    def __init__(self, code: str, message: str, status: int | None = None):
+        super().__init__(message)
+        self.code = code
+        self.status = status
+
+
+@dataclass
+class Reply:
+    text: str | None
+    tool_calls: list[dict[str, Any]] = field(default_factory=list)
+    input_tokens: int = 0
+    output_tokens: int = 0
+    duration_ms: int = 0
+
+
+def _error(resp: httpx.Response) -> LlmError:
+    code = {401: "llm_auth_failed", 403: "llm_auth_failed", 404: "llm_not_found", 429: "llm_rate_limited"}.get(
+        resp.status_code, "llm_unavailable" if resp.status_code >= 500 else "llm_request_rejected")
+    try:
+        detail = json.dumps(resp.json())[:300]
+    except ValueError:
+        detail = resp.text[:300]
+    return LlmError(code, f"HTTP {resp.status_code}: {detail}", resp.status_code)
+
+
+async def chat(p: ProviderAccess, messages: list[dict[str, Any]], tools: list[dict[str, Any]],
+               *, max_tokens: int = 2000, transport: httpx.AsyncBaseTransport | None = None) -> Reply:
+    start = time.perf_counter()
+    try:
+        async with httpx.AsyncClient(timeout=TIMEOUT, transport=transport) as client:
+            if p.kind == "anthropic":
+                reply = await _anthropic(client, p, messages, tools, max_tokens)
+            else:
+                reply = await _openai(client, p, messages, tools, max_tokens)
+    except httpx.TimeoutException as exc:
+        raise LlmError("llm_timeout", "The model did not answer in time.") from exc
+    except httpx.HTTPError as exc:
+        raise LlmError("llm_unreachable", f"{type(exc).__name__}") from exc
+    reply.duration_ms = round((time.perf_counter() - start) * 1000)
+    return reply
+
+
+# --- OpenAI Chat Completions --------------------------------------------------------------
+
+def _openai_messages(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    out = []
+    for m in messages:
+        if m["role"] == "assistant":
+            msg: dict[str, Any] = {"role": "assistant", "content": m.get("content")}
+            if m.get("tool_calls"):
+                msg["tool_calls"] = [{"id": c["id"], "type": "function",
+                                      "function": {"name": c["name"], "arguments": json.dumps(c["arguments"])}}
+                                     for c in m["tool_calls"]]
+            out.append(msg)
+        elif m["role"] == "tool":
+            out.append({"role": "tool", "tool_call_id": m["tool_call_id"], "content": m["content"]})
+        else:
+            out.append({"role": m["role"], "content": m["content"]})
+    return out
+
+
+async def _openai(client: httpx.AsyncClient, p: ProviderAccess, messages, tools, max_tokens) -> Reply:
+    body: dict[str, Any] = {"messages": _openai_messages(messages), "max_tokens": max_tokens, "temperature": 0.1}
+    if tools:
+        body["tools"] = [{"type": "function", "function": {"name": t["name"], "description": t["description"],
+                                                           "parameters": t["parameters"]}} for t in tools]
+    headers = {"content-type": "application/json"}
+    if p.kind == "azure_openai":
+        url = f"{p.endpoint}/openai/deployments/{p.model}/chat/completions?api-version={p.api_version or '2024-10-21'}"
+        headers["api-key"] = p.api_key or ""
+    else:
+        url = f"{(p.endpoint or OPENAI_URL).rstrip('/')}/chat/completions"
+        body["model"] = p.model
+        if p.api_key:
+            headers["authorization"] = f"Bearer {p.api_key}"
+    resp = await client.post(url, json=body, headers=headers)
+    if resp.status_code >= 400:
+        raise _error(resp)
+    data = resp.json()
+    try:
+        msg = data["choices"][0]["message"]
+    except (KeyError, IndexError, TypeError) as exc:
+        raise LlmError("llm_bad_response", "Unexpected response from the model.") from exc
+    calls = []
+    for c in msg.get("tool_calls") or []:
+        try:
+            args = json.loads(c["function"].get("arguments") or "{}")
+        except ValueError:
+            args = {}
+        calls.append({"id": c.get("id") or c["function"]["name"], "name": c["function"]["name"], "arguments": args})
+    usage = data.get("usage") or {}
+    return Reply(msg.get("content"), calls, usage.get("prompt_tokens", 0), usage.get("completion_tokens", 0))
+
+
+# --- Anthropic Messages -------------------------------------------------------------------
+
+def _anthropic_messages(messages: list[dict[str, Any]]) -> tuple[str, list[dict[str, Any]]]:
+    system = "\n\n".join(m["content"] for m in messages if m["role"] == "system")
+    out: list[dict[str, Any]] = []
+    for m in messages:
+        if m["role"] == "system":
+            continue
+        if m["role"] == "assistant":
+            blocks: list[dict[str, Any]] = []
+            if m.get("content"):
+                blocks.append({"type": "text", "text": m["content"]})
+            blocks += [{"type": "tool_use", "id": c["id"], "name": c["name"], "input": c["arguments"]}
+                       for c in m.get("tool_calls") or []]
+            out.append({"role": "assistant", "content": blocks})
+        elif m["role"] == "tool":
+            block = {"type": "tool_result", "tool_use_id": m["tool_call_id"], "content": m["content"]}
+            if out and out[-1]["role"] == "user" and isinstance(out[-1]["content"], list):
+                out[-1]["content"].append(block)
+            else:
+                out.append({"role": "user", "content": [block]})
+        else:
+            out.append({"role": "user", "content": m["content"]})
+    return system, out
+
+
+async def _anthropic(client: httpx.AsyncClient, p: ProviderAccess, messages, tools, max_tokens) -> Reply:
+    system, msgs = _anthropic_messages(messages)
+    body: dict[str, Any] = {"model": p.model, "max_tokens": max_tokens, "system": system, "messages": msgs,
+                            "temperature": 0.1}
+    if tools:
+        body["tools"] = [{"name": t["name"], "description": t["description"], "input_schema": t["parameters"]}
+                         for t in tools]
+    headers = {"x-api-key": p.api_key or "", "anthropic-version": "2023-06-01", "content-type": "application/json"}
+    resp = await client.post(f"{(p.endpoint or ANTHROPIC_URL).rstrip('/')}/messages", json=body, headers=headers)
+    if resp.status_code >= 400:
+        raise _error(resp)
+    data = resp.json()
+    text_parts = [b["text"] for b in data.get("content", []) if b.get("type") == "text"]
+    calls = [{"id": b["id"], "name": b["name"], "arguments": b.get("input") or {}}
+             for b in data.get("content", []) if b.get("type") == "tool_use"]
+    usage = data.get("usage") or {}
+    return Reply("\n".join(text_parts) or None, calls, usage.get("input_tokens", 0), usage.get("output_tokens", 0))

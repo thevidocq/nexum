@@ -42,6 +42,12 @@ export function formatDateTime(iso: string | null | undefined): string {
   return new Intl.DateTimeFormat(i18n.language, { dateStyle: "short", timeStyle: "medium" }).format(new Date(iso));
 }
 
+/** Time of day only, in the user's language. */
+export function formatTime(iso: string | null | undefined): string {
+  if (!iso) return "—";
+  return new Intl.DateTimeFormat(i18n.language, { timeStyle: "short" }).format(new Date(iso));
+}
+
 export default i18n;
 
 /** "3 min ago", "2 h ago" in the user's language. */

@@ -9,7 +9,7 @@ from sqlalchemy.exc import OperationalError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.api.middleware import RequestContextMiddleware
-from app.api.routes import account, admin, alarms, audit, auth, connectors, platform, system
+from app.api.routes import account, admin, ai, alarms, audit, auth, connectors, platform, system
 from app.core.config import get_settings
 from app.core.db import dispose_engine
 from app.core.errors import AppError
@@ -69,7 +69,7 @@ def create_app() -> FastAPI:
         emit_error("http.request.failed", exc, path=request.url.path)
         return _error(request, 500, "internal_error", "Something went wrong. Quote the error code to support.")
 
-    for module in (system, auth, account, admin, platform, audit, alarms, connectors):
+    for module in (system, auth, account, admin, platform, audit, alarms, connectors, ai):
         app.include_router(module.router)
     app.add_middleware(RequestContextMiddleware)
     return app

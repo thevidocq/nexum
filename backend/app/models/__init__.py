@@ -1,3 +1,4 @@
+from app.models.ai import AiRequest, AiRun, AiSettings, LlmProvider
 from app.models.alarms import Alarm, AlarmEntity, Analysis, IdempotencyKey, JournalEntry
 from app.models.audit import AuditRecord, PlatformEvent
 from app.models.base import Base
@@ -6,6 +7,7 @@ from app.models.tenancy import Organization, Tenant
 from app.models.users import AuthSession, User, UserOrganization, UserToken
 
 __all__ = [
+    "AiRequest", "AiRun", "AiSettings", "LlmProvider",
     "Alarm", "AlarmEntity", "Analysis", "AuditRecord", "AuthSession", "Base", "Connector", "ConnectorError",
     "ConnectorRun", "ConnectorState", "Organization", "IdempotencyKey", "IngestQuarantine", "JournalEntry",
     "PlatformEvent", "Tenant", "User", "UserOrganization", "UserToken",

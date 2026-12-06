@@ -10,6 +10,7 @@ import { PageHead } from "../layouts/Shell";
 import { ThemePicker } from "../components/ThemePicker";
 import { applyTheme, type Theme } from "../theme";
 import { passwordProblems } from "./TokenPassword";
+import { LanguageOptions } from "../components/LanguageOptions";
 
 export function Account() {
   const { t, i18n } = useTranslation();
@@ -78,8 +79,7 @@ export function Account() {
           <div className="panel-body" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
             <label className="field" style={{ maxWidth: 280 }}><span>{t("account.language")}</span>
               <select className="input" value={i18n.language} onChange={(e) => saveLanguage.mutate(e.target.value as Language)}>
-                <option value="en">English</option>
-                <option value="it">Italiano</option>
+                <LanguageOptions />
               </select>
             </label>
             <span className="field"><span>{t("theme.label")}</span></span>

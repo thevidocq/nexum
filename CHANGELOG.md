@@ -6,6 +6,28 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+## [0.3.0-alpha.2] – 2026-12-06
+
+### Added
+- **AI analysis** (`backend/app/ai/`, migration `0006`): modes Mentis, language model and hybrid; analysis engine with tools (`related_alarms`, `organization_context` on Mentis, `submit_analysis`) run by the worker; proposal in the alarm's Analysis tab with *Copy into the analysis*; journal entry per run; automatic analysis of new alarms from a minimum severity (scheduler, 30 s), queued runs handed out again after 2 minutes.
+- **AI settings on three levels:** *Platform › AI analysis* (shared models, defaults, enforced rules), *Settings › AI analysis* (tenant models and defaults), *Organization › AI analysis* (mode, model, Mentis customer, automatic analysis, exclusion from the language model, limits). Inherited or customized per section; optimistic locking; audit `ai.settings.updated`, `ai.provider.*`, `ai.analysis.requested`.
+- **Models:** Anthropic, OpenAI, Azure OpenAI, OpenAI-compatible endpoints (vLLM, Ollama); keys encrypted and write-only; *Test connection*.
+- **Mentis** through its public API (Mentis 0.11, API key with *Ask questions*): test, list of Mentis customers to map each organization, questions with `Prefer: respond-async` and polling.
+- **Data protection:** raw logs off by default, exclusion per organization, limits per hour and per day, request log `ai_requests` (append-only). Models are private: no pseudonymization.
+- **Organization page** (Overview, Sources, AI analysis): sources are added and configured inside their organization; the Connectors menu entry is gone (old links redirect).
+- **System status** under Operations for every tenant role except viewers (read only for analysts, scoped to their organizations): sources by organization and AI services (requests, p95 latency, tokens against the limit, errors). *Platform › System status* for the Super Admin: database, Redis, workers and scheduler (heartbeats), job queue, running instances with version, sources by tenant.
+- **Phone layout:** below 900 px the sidebar is a drawer opened from the top bar, fields are finger-sized, tabs and tables scroll sideways.
+- **Simulator:** emulates the sources only; simulated alarms are analysed by the real AI configured (the simulated tenant inherits the platform's AI settings).
+- Tests: `tests/test_ai.py` (levels and enforced rules, hybrid and Mentis runs end to end against a fake model and Mentis, failures, automatic queueing, platform status, organization scope).
+
+### Changed
+- Permission `mentis.use` is now `ai.use`; events `mentis.request.*` replaced by `ai.*`.
+- **Sign-in pages:** fields and buttons 40 px high with 8 px corners and full-width primary button, as in Mentis. No language links under the forms: before sign-in the language is the browser's (or the last one chosen in that browser); the invitation form has a *Language* field, saved for the user.
+- One list of interface languages (`components/LanguageOptions.tsx`) for every language field (account, settings, tenants, invitation).
+
+### Fixed
+- The version reported in logs, health and the interface was still `0.2.0`. It is now `0.3.0-alpha.2`, and `tests/test_version.py` fails when `backend/pyproject.toml`, `app/core/config.py` and `frontend/package.json` disagree.
+
 ## [0.3.0-alpha.1] – 2026-12-06
 
 ### Fixed

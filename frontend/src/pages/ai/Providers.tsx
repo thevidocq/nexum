@@ -1,0 +1,139 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState, type FormEvent } from "react";
+import { useTranslation } from "react-i18next";
+import { api } from "../../api/client";
+import type { AiProvider, ProviderKind } from "../../api/types";
+import { ErrorAlert, useToast } from "../../components/Feedback";
+import { Icon } from "../../components/Icon";
+import { Modal } from "../../components/Modal";
+import { TestButton } from "./LevelEditor";
+
+const KINDS: ProviderKind[] = ["anthropic", "openai", "azure_openai", "openai_compatible"];
+
+/** Language model providers of one level: the tenant's own (plus the platform's shared ones, read only),
+ *  or the platform's. A row opens the provider; keys are write-only. */
+export function ProvidersPanel({ base, own, shared, queryKey }: {
+  base: string; own: AiProvider[]; shared: AiProvider[]; queryKey: unknown[];
+}) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState<AiProvider | "new" | null>(null);
+  const platform = base.startsWith("/api/v1/platform");
+  return (
+    <section className="panel">
+      <div className="panel-head">{t("ai.providers_title")}
+        <span className="ph-right"><button type="button" className="link-btn" onClick={() => setOpen("new")}>
+          <Icon name="plus" size={14} /> {t("ai.add_provider")}</button></span>
+      </div>
+      <div className="table-wrap">
+        <table className="tbl" style={{ minWidth: 620 }}>
+          <thead><tr><th>{t("ai.name")}</th><th>{t("ai.kind")}</th><th>{t("ai.model")}</th>
+            <th>{t("common.status")}</th>{platform && <th>{t("ai.shared")}</th>}</tr></thead>
+          <tbody>
+            {own.map((p) => (
+              <tr key={p.id} className="clickable" onClick={() => setOpen(p)}>
+                <td style={{ fontWeight: 500 }}><button type="button" className="cell-link" onClick={(e) => { e.stopPropagation(); setOpen(p); }}>{p.name}</button></td>
+                <td className="muted">{t(`ai.kind_${p.kind}`)}</td>
+                <td className="mono">{p.model}</td>
+                <td>{p.enabled ? t("common.active") : t("common.inactive")}</td>
+                {platform && <td>{p.shared ? t("ai.shared_yes") : "—"}</td>}
+              </tr>
+            ))}
+            {shared.map((p) => (
+              <tr key={p.id}>
+                <td style={{ fontWeight: 500 }}>{p.name}</td>
+                <td className="muted">{t(`ai.kind_${p.kind}`)} · {t("ai.platform_provider")}</td>
+                <td className="mono">{p.model}</td>
+                <td>{t("common.active")}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {own.length + shared.length === 0 && <div className="empty">{t("ai.no_providers")}</div>}
+      </div>
+      {open && <ProviderForm base={base} provider={open === "new" ? null : open} platform={platform} queryKey={queryKey}
+        onClose={() => setOpen(null)} />}
+    </section>
+  );
+}
+
+function ProviderForm({ base, provider, platform, queryKey, onClose }: {
+  base: string; provider: AiProvider | null; platform: boolean; queryKey: unknown[]; onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const [f, setF] = useState({
+    name: provider?.name ?? "", kind: provider?.kind ?? "anthropic" as ProviderKind, model: provider?.model ?? "",
+    endpoint: provider?.endpoint ?? "", api_version: provider?.api_version ?? "", context_window: provider?.context_window ?? 128000,
+    api_key: "", shared: provider?.shared ?? false, enabled: provider?.enabled ?? true,
+  });
+  const set = (patch: Partial<typeof f>) => setF((x) => ({ ...x, ...patch }));
+  const done = () => { void qc.invalidateQueries({ queryKey }); toast.success(t("common.saved")); onClose(); };
+  const save = useMutation({
+    mutationFn: () => {
+      const body = { ...f, endpoint: f.endpoint || null, api_version: f.api_version || null, api_key: f.api_key || null };
+      return provider ? api.patch(`${base}/${provider.id}`, { ...body, version: provider.version }) : api.post(base, body);
+    },
+    onSuccess: done,
+  });
+  const remove = useMutation({ mutationFn: () => api.del(`${base}/${provider!.id}`), onSuccess: done });
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const needsEndpoint = f.kind === "azure_openai" || f.kind === "openai_compatible";
+
+  return (
+    <Modal title={provider ? provider.name : t("ai.add_provider")} onClose={onClose}
+      footer={
+        <>
+          {provider && (
+            <button className="btn danger" type="button" style={{ marginRight: "auto" }} disabled={remove.isPending}
+              onClick={() => (confirmDelete ? remove.mutate() : setConfirmDelete(true))}>
+              {confirmDelete ? t("ai.confirm_delete") : t("common.delete")}
+            </button>
+          )}
+          <button className="btn" type="button" onClick={onClose}>{t("common.cancel")}</button>
+          <button className="btn primary" type="submit" form="provider-form" disabled={save.isPending}>{t("common.save")}</button>
+        </>
+      }>
+      <form id="provider-form" style={{ display: "flex", flexDirection: "column", gap: 14 }} onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate(); }}>
+        <ErrorAlert error={save.error ?? remove.error} />
+        <label className="field"><span>{t("ai.name")}</span>
+          <input className="input" required maxLength={80} value={f.name} onChange={(e) => set({ name: e.target.value })} /></label>
+        <label className="field"><span>{t("ai.kind")}</span>
+          <select className="input" disabled={!!provider} value={f.kind} onChange={(e) => set({ kind: e.target.value as ProviderKind })}>
+            {KINDS.map((k) => <option key={k} value={k}>{t(`ai.kind_${k}`)}</option>)}
+          </select>
+          <span className="hint">{t(`ai.kind_${f.kind}_hint`)}</span></label>
+        <div className="grid-2">
+          <label className="field"><span>{f.kind === "azure_openai" ? t("ai.deployment") : t("ai.model")}</span>
+            <input className="input mono" required value={f.model} onChange={(e) => set({ model: e.target.value })} /></label>
+          <label className="field"><span>{t("ai.context_window")}</span>
+            <input className="input mono" type="number" min={1000} value={f.context_window} onChange={(e) => set({ context_window: Number(e.target.value) })} /></label>
+        </div>
+          <label className="field"><span>{t("ai.endpoint")}</span>
+            <input className="input mono" type="url" required={needsEndpoint} value={f.endpoint} onChange={(e) => set({ endpoint: e.target.value })}
+              placeholder={f.kind === "azure_openai" ? "https://<resource>.openai.azure.com" : f.kind === "openai_compatible" ? "http://vllm.internal:8000/v1" : t("ai.endpoint_default")} /></label>
+        {f.kind === "azure_openai" && (
+          <label className="field"><span>{t("ai.api_version")}</span>
+            <input className="input mono" value={f.api_version} placeholder="2024-10-21" onChange={(e) => set({ api_version: e.target.value })} /></label>
+        )}
+          <label className="field"><span>{t("ai.api_key")}</span>
+            <input className="input mono" type="password" autoComplete="off" value={f.api_key}
+              required={!provider && f.kind !== "openai_compatible"}
+              placeholder={provider?.key_set ? t("ai.key_kept") : ""} onChange={(e) => set({ api_key: e.target.value })} />
+            <span className="hint">{t("ai.key_hint")}</span></label>
+        {platform && <label className="check"><input type="checkbox" checked={f.shared} onChange={(e) => set({ shared: e.target.checked })} /> {t("ai.shared_label")}</label>}
+        <label className="check"><input type="checkbox" checked={f.enabled} onChange={(e) => set({ enabled: e.target.checked })} /> {t("ai.enabled")}</label>
+        {provider && <TestButton endpoint={`${base}/${provider.id}/test`} />}
+      </form>
+    </Modal>
+  );
+}
+
+/** Providers of the tenant (own + shared by the platform), for the tenant's settings and organization pages. */
+export function useTenantProviders(enabled = true) {
+  return useQuery({
+    queryKey: ["ai-providers"],
+    queryFn: () => api.get<{ own: AiProvider[]; shared: AiProvider[] }>("/api/v1/ai/providers"),
+    enabled,
+  });
+}
