@@ -33,7 +33,7 @@ from app.api.schemas import (
 from app.core.permissions import Perm
 from app.models import Alarm, AlarmEntity, AuditRecord, Connector, Organization, User
 from app.services import alarms, idempotency
-from app.services.alarm_queries import Filters, get_alarm, list_alarms, severity_counts, view_counts
+from app.services.alarm_queries import Filters, get_alarm, list_alarms, severity_counts, trend, view_counts
 
 router = APIRouter(prefix="/api/v1/alarms", tags=["alarms"])
 
@@ -99,6 +99,13 @@ async def queue(
 async def counts(s: Signed = Depends(READ)) -> dict[str, int]:
     tenant_of(s)
     return await view_counts(s.db, s.actor)
+
+
+@router.get("/trend")
+async def queue_trend(s: Signed = Depends(READ)) -> dict:
+    """Received per hour (24 h), received and closed in 24 h, open per severity: the widgets above the queue."""
+    tenant_of(s)
+    return await trend(s.db, s.actor)
 
 
 @router.get("/severity-counts", response_model=dict[str, int])

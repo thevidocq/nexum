@@ -324,3 +324,14 @@ async def test_question_in_the_assistant_uses_the_conversation_and_stays_out_of_
     ai_entries = [e for e in journal if e["author_label"] == "AI"]
     assert len(ai_entries) == 1 and ai_entries[0]["details"]["event"] == "ai_analysis"
     assert "Reset the password" in ai_entries[0]["body"]  # the journal holds the whole analysis
+
+
+async def test_queue_trend_counts_received_and_open(client):
+    w = world()
+    await sign_in(client, "admin@acme.test")
+    r = await client.get("/api/v1/alarms/trend")
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert len(d["received_by_hour"]) == 24 and d["received_by_hour"][-1] >= 1 and d["received_24h"] >= 1
+    assert sum(d["open_by_severity"].values()) >= 1 and d["closed_24h"] == 0
+    assert w["alarm"]

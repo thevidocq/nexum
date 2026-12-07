@@ -4,6 +4,20 @@ All notable changes to this project are documented here. Every commit updates th
 
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follow [SemVer](https://semver.org/).
 
+## [0.3.0-alpha.7] – 2026-12-07
+
+### Added
+- **Trend above the alarm queue:** one compact band with open alarms (bar by severity), unassigned, received in the last 24 hours (hourly bars) and closed in the last 24 hours. `GET /api/v1/alarms/trend` (scoped like the queue). Test `test_queue_trend_counts_received_and_open`.
+- **Link to the alarm in its source** at the top of the alarm overview (*Open in <source>*). The source simulator now returns `incidentUrl` like Sentinel, so simulated alarms have the link too (existing ones get it at their next change in the source).
+- **Spinner** while the AI is working (assistant panel, AI line of the overview).
+
+### Changed
+- **Queue rows:** one alarm per row with severity marked on the left edge, the title in evidence and its origin under it (organization · source · reference); columns Severity, Alarm, State, Assigned to, Age.
+- **Alarm overview:** origin strip with the source link; headed sections with an accent mark; assessment as verdict lines (analyst, AI with a confidence meter) and the hypothesis quoted.
+- **Analysis and journal in one tab** (*Analysis and journal*): the analyst's analysis first, then the journal, the change log last.
+- **One header per box:** a table that opens its panel (Users and roles, Organizations…) has its column header as the panel's raised title bar; after a toolbar, a title or tabs it stays flat.
+- Sidebar 260 px.
+
 ## [0.3.0-alpha.6] – 2026-12-07
 
 ### Changed

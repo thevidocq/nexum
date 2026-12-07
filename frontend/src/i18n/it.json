@@ -391,7 +391,8 @@
     "filtered": "{{shown}} di {{total}} allarmi",
     "clear_filters": "Azzera filtri",
     "all_m": "Tutti",
-    "all_f": "Tutte"
+    "all_f": "Tutte",
+    "col_alarm": "Allarme"
   },
   "alarm": {
     "severity": "Severità",
@@ -428,8 +429,7 @@
     "to_waiting_organization": "Metti in attesa dell'organizzazione",
     "to_escalated": "Avvia escalation",
     "open_in_source": "Apri nella sorgente",
-    "tab_journal": "Diario",
-    "tab_analysis": "Analisi",
+    "tab_journal": "Analisi e diario",
     "tab_entities": "Entità",
     "tab_raw": "Evento originale",
     "details": "Dettagli",
@@ -462,7 +462,13 @@
     "change_log_hint": "Ogni modifica all'allarme, con autore e ora (dal log di audit).",
     "assessment_analyst": "Analista",
     "assessment_ai": "Analisi AI",
-    "no_outcome": "Nessun esito proposto"
+    "no_outcome": "Nessun esito proposto",
+    "analysis_section": "Analisi",
+    "journal_section": "Diario",
+    "detected_by": "Rilevato da",
+    "open_in_source_named": "Apri in {{source}}",
+    "no_source_link": "La sorgente non fornisce un link all'allarme.",
+    "open_journal_analysis": "Apri analisi e diario"
   },
   "journal": {
     "type": "Tipo di voce",
@@ -799,5 +805,12 @@
     "placeholder": "Fai una domanda su questo allarme",
     "send": "Invia",
     "disclaimer": "L'AI propone, l'analista decide. Le risposte possono contenere errori: verificale."
+  },
+  "trend": {
+    "title": "Andamento",
+    "open": "Aperti",
+    "unassigned": "Non assegnati",
+    "received_24h": "Ricevuti nelle ultime 24 h",
+    "closed_24h": "Chiusi nelle ultime 24 h"
   }
 }

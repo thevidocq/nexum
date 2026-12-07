@@ -19,8 +19,9 @@ import { RecentActivity } from "./RecentActivity";
 import { AssistantPanel } from "./AssistantPanel";
 import { Changes } from "../../components/Changes";
 
-type Tab = "overview" | "analysis" | "entities" | "journal" | "raw";
-const TABS: Tab[] = ["overview", "analysis", "entities", "journal", "raw"];
+// The analysis and the journal are one tab: the analyst records findings and outcome there; the change log comes last.
+type Tab = "overview" | "journal" | "entities" | "raw";
+const TABS: Tab[] = ["overview", "journal", "entities", "raw"];
 const NEXT: Partial<Record<AlarmState, AlarmState[]>> = {
   acknowledged: ["in_progress"],
   in_progress: ["waiting_organization", "escalated"],
@@ -111,10 +112,13 @@ export function AlarmDetail() {
               </button>
             ))}
           </div>
-          {tab === "overview" && <Overview alarm={a} />}
-          {tab === "analysis" && <AnalysisTab alarmId={a.id} canWrite={can("alarm.handle")} draft={draft} />}
+          {tab === "overview" && <Overview alarm={a} onOpenJournal={() => setTab("journal")} />}
           {tab === "entities" && <Entities alarm={a} />}
-          {tab === "journal" && <><JournalTab alarmId={a.id} canWrite={can("alarm.handle")} /><ChangeLog alarmId={a.id} /></>}
+          {tab === "journal" && <>
+            <AnalysisTab alarmId={a.id} canWrite={can("alarm.handle")} draft={draft} />
+            <JournalTab alarmId={a.id} canWrite={can("alarm.handle")} />
+            <ChangeLog alarmId={a.id} />
+          </>}
           {tab === "raw" && <Raw alarmId={a.id} />}
         </section>
         <aside className="alarm-aside">
@@ -146,7 +150,7 @@ export function AlarmDetail() {
 
       {assistant && (
         <AssistantPanel alarmId={a.id} reference={a.external_ref ?? ""} canAsk={can("alarm.handle")} onClose={closeAssistant}
-          onUse={(r) => { setDraft(r); setTab("analysis"); toast.success(t("ai.copied")); }} />
+          onUse={(r) => { setDraft(r); setTab("journal"); toast.success(t("ai.copied")); }} />
       )}
       {dialog === "close" && <CloseDialog alarm={a} pending={act.isPending} error={act.error}
         onSubmit={(body) => act.mutate({ path: "close", body })} onClose={() => setDialog(null)} />}

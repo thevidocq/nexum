@@ -10,6 +10,7 @@ import { ErrorAlert } from "../../components/Feedback";
 import { MultiFilter, SelectFilter } from "../../components/FilterMenu";
 import { formatDateTime, formatRelative } from "../../i18n";
 import { PageHead } from "../../layouts/Shell";
+import { QueueTrend } from "./QueueTrend";
 
 const VIEWS: AlarmView[] = ["open", "unassigned", "mine", "waiting_organization", "escalated", "closed_recent"];
 // Until real-time updates arrive (0.3), the queue refreshes on its own.
@@ -72,6 +73,8 @@ export function AlarmQueue() {
         </span>
       </PageHead>
 
+      <QueueTrend unassigned={counts.data?.unassigned} refreshMs={REFRESH_MS} />
+
       <section className="panel" style={{ overflow: "visible" }}>
         <div className="toolbar" style={{ flexWrap: "wrap", rowGap: 8 }}>
           <SelectFilter<AlarmView> label={t("alarms.view")} strong value={view} onChange={(v) => update({ view: v })}
@@ -104,14 +107,13 @@ export function AlarmQueue() {
         )}
         <ErrorAlert error={list.error} />
         <div className="table-wrap">
-          <table className="tbl" style={{ minWidth: 980 }}>
+          {/* One alarm per row: severity, then the title with its origin under it, then who and how old. */}
+          <table className="tbl queue" style={{ minWidth: 760 }}>
+            <colgroup><col style={{ width: 110 }} /><col /><col style={{ width: 150 }} /><col style={{ width: 170 }} /><col style={{ width: 90 }} /></colgroup>
             <thead>
               <tr>
                 <th>{t("alarm.severity")}</th>
-                <th>{t("alarm.reference")}</th>
-                <th>{t("alarm.title")}</th>
-                <th>{t("alarm.organization")}</th>
-                <th>{t("alarm.source")}</th>
+                <th>{t("alarms.col_alarm")}</th>
                 <th>{t("alarm.state")}</th>
                 <th>{t("alarm.owner")}</th>
                 <th style={{ textAlign: "right" }}>{t("alarm.age")}</th>
@@ -119,12 +121,15 @@ export function AlarmQueue() {
             </thead>
             <tbody>
               {rows.map((a) => (
-                <tr key={a.id} className="clickable" onClick={() => navigate(`/alarms/${a.id}`)}>
+                <tr key={a.id} className={`clickable sev-row ${a.severity}`} onClick={() => navigate(`/alarms/${a.id}`)}>
                   <td><SeverityLabel severity={a.severity} /></td>
-                  <td className="mono muted">{a.external_ref ?? "—"}</td>
-                  <td className="title-cell"><a href={`/alarms/${a.id}`} onClick={(e) => e.preventDefault()}>{a.title}</a></td>
-                  <td>{a.organization.name}</td>
-                  <td className="muted">{a.connector.name}</td>
+                  <td className="alarm-cell">
+                    <a className="alarm-title" href={`/alarms/${a.id}`} onClick={(e) => e.preventDefault()}>{a.title}</a>
+                    <div className="alarm-sub">
+                      {a.organization.name}<span className="sep">·</span>{a.connector.name}
+                      {a.external_ref && <><span className="sep">·</span><span className="mono">{a.external_ref}</span></>}
+                    </div>
+                  </td>
                   <td><StateTag state={a.state} /></td>
                   <td className={a.owner ? "" : "unassigned"}>{a.owner?.name ?? t("alarm.unassigned")}</td>
                   {/* Age of the detection in its source; the import time is in the tooltip. */}

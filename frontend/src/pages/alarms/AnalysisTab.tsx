@@ -52,6 +52,7 @@ export function AnalysisTab({ alarmId, canWrite, draft }: { alarmId: string; can
   return (
     <div className="doc">
       <div className="doc-bar">
+        <h2 className="doc-title">{t("alarm.analysis_section")}</h2>
         {q.data && q.data.length > 0 ? (
           <select className="input doc-version" aria-label={t("analysis.version")} value={viewing?.version} disabled={editing}
             onChange={(e) => setShown(Number(e.target.value))}>

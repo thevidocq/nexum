@@ -391,7 +391,8 @@
     "filtered": "{{shown}} of {{total}} alarms",
     "clear_filters": "Clear filters",
     "all_m": "All",
-    "all_f": "All"
+    "all_f": "All",
+    "col_alarm": "Alarm"
   },
   "alarm": {
     "severity": "Severity",
@@ -428,8 +429,7 @@
     "to_waiting_organization": "Set waiting for organization",
     "to_escalated": "Escalate",
     "open_in_source": "Open in the source",
-    "tab_journal": "Journal",
-    "tab_analysis": "Analysis",
+    "tab_journal": "Analysis and journal",
     "tab_entities": "Entities",
     "tab_raw": "Original event",
     "details": "Details",
@@ -462,7 +462,13 @@
     "change_log_hint": "Every change to the alarm, with author and time (from the audit log).",
     "assessment_analyst": "Analyst",
     "assessment_ai": "AI analysis",
-    "no_outcome": "No outcome proposed"
+    "no_outcome": "No outcome proposed",
+    "analysis_section": "Analysis",
+    "journal_section": "Journal",
+    "detected_by": "Detected by",
+    "open_in_source_named": "Open in {{source}}",
+    "no_source_link": "The source provides no link to the alarm.",
+    "open_journal_analysis": "Open analysis and journal"
   },
   "journal": {
     "type": "Entry type",
@@ -799,5 +805,12 @@
     "placeholder": "Ask a question about this alarm",
     "send": "Send",
     "disclaimer": "The AI proposes, the analyst decides. Answers can be wrong: check them."
+  },
+  "trend": {
+    "title": "Trend",
+    "open": "Open",
+    "unassigned": "Unassigned",
+    "received_24h": "Received in the last 24 h",
+    "closed_24h": "Closed in the last 24 h"
   }
 }

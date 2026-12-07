@@ -148,7 +148,7 @@ h2 { margin: 0; font-size: 14px; font-weight: 600; }
 /* Shell, as in Mentis: full-height sidebar (brand, context, navigation, account) beside the page.
    On desktop the sidebar folds into a rail of icons (button in the brand bar; remembered per browser).
    Below 900 px: a top bar with the menu button opens the sidebar as a drawer. */
-:root { --sidebar-w: 240px; --rail-w: 60px; --head-h: 56px; --foot-h: 56px; --page-max: 1560px; }
+:root { --sidebar-w: 260px; --rail-w: 60px; --head-h: 56px; --foot-h: 56px; --page-max: 1560px; }
 .app { display: flex; height: 100%; }
 .topbar { display: none; }
 .wordmark { font-size: 16px; font-weight: 700; letter-spacing: 3px; color: var(--text); }
@@ -570,3 +570,83 @@ h1.sev-mark + .page-sub { padding-left: 15px; }
 /* Entities tab: the value keeps a readable width; details wrap as text. */
 .tbl td.entity-value { min-width: 240px; overflow-wrap: anywhere; }
 .tbl td.entity-details { font-size: 12px; overflow-wrap: anywhere; }
+
+/* A table that opens its panel: its column header is the panel's title bar (raised); after a toolbar,
+   a title or tabs it stays flat. One header per box. */
+.panel > .table-wrap:first-child .tbl th { background: var(--raised); }
+.panel > .table-wrap:first-child .tbl tr:first-child th:first-child { border-top-left-radius: 11px; }
+.panel > .table-wrap:first-child .tbl tr:first-child th:last-child { border-top-right-radius: 11px; }
+
+/* Waiting for the AI */
+.spinner { display: inline-block; flex: none; width: 12px; height: 12px; border-radius: 50%;
+  border: 2px solid color-mix(in srgb, var(--accent-text) 25%, transparent); border-top-color: var(--accent-text);
+  animation: spinner-turn .9s linear infinite; }
+@keyframes spinner-turn { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 2.5s; } }
+.with-spinner { display: inline-flex; align-items: center; gap: 8px; }
+
+/* Analysis and journal in one tab */
+.doc-title { margin: 0; font-size: 14px; font-weight: 600; }
+.doc-follow { border-top: 1px solid var(--border); }
+
+/* Alarm overview: origin strip, headed sections, verdict lines. */
+.ov-source { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 10px 12px; margin: -4px 0 2px;
+  border-radius: 8px; background: var(--field); border: 1px solid var(--border); }
+.ov-source-text { flex: 1; min-width: 0; }
+.ov-source .btn { margin-left: auto; }
+.ov-section { display: flex; flex-direction: column; gap: 8px; }
+.ov-h { margin: 0; display: flex; align-items: center; gap: 8px; font-size: 11px; font-weight: 600; letter-spacing: 1px;
+  text-transform: uppercase; color: var(--muted); }
+.ov-h::before { content: ""; width: 3px; height: 12px; border-radius: 2px; background: var(--accent); }
+.ov-h-row { display: flex; align-items: center; gap: 12px; }
+.ov-h-row .link-btn { margin-left: auto; font-size: 12px; }
+.ov-lead { margin: 0; font-size: 14px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ov-kv { margin: 0; display: grid; grid-template-columns: 140px minmax(0, 1fr); gap: 6px 16px; }
+.ov-kv dt { color: var(--muted); }
+.ov-kv dd { margin: 0; min-width: 0; }
+.verdicts { display: flex; flex-direction: column; gap: 6px; }
+.verdict-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; min-height: 28px; }
+.verdict-who { flex: 0 0 140px; color: var(--muted); }
+.verdict-what { font-size: 14px; font-weight: 600; }
+.verdict-meta { font-size: 12px; color: var(--muted); }
+.confidence { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.meter { display: inline-block; width: 64px; height: 4px; border-radius: 2px; background: var(--border); overflow: hidden; }
+.meter > span { display: block; height: 100%; background: var(--accent); }
+.ov-quote { margin: 6px 0 0; padding: 2px 0 2px 14px; border-left: 3px solid var(--border); }
+.ov-quote p { margin: 0; line-height: 1.6; white-space: pre-wrap; display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
+.ov-quote footer { margin-top: 4px; font-size: 12px; color: var(--muted); }
+
+/* Trend above the queue: one compact band. */
+.trend { display: grid; grid-template-columns: 1.4fr 1fr 1.6fr 1fr; border: 1px solid var(--border); border-radius: 12px;
+  background: var(--panel); overflow: hidden; }
+.trend-cell { min-width: 0; padding: 10px 14px; display: flex; flex-direction: column; gap: 2px; }
+.trend-cell + .trend-cell { border-left: 1px solid var(--border); }
+.trend-label { font-size: 12px; color: var(--muted); }
+.trend-value { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.2; }
+.trend-row { display: flex; align-items: flex-end; gap: 14px; }
+.trend-sub { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sev-bar { display: flex; height: 4px; border-radius: 2px; overflow: hidden; background: var(--border); margin: 4px 0 2px; }
+.sev-bar span.critical { background: var(--sev-critical); } .sev-bar span.high { background: var(--sev-high); }
+.sev-bar span.medium { background: var(--sev-medium); } .sev-bar span.low { background: var(--sev-low); }
+.spark { flex: 1; min-width: 80px; height: 28px; }
+.spark rect.on { fill: var(--accent); } .spark rect.off { fill: var(--border); }
+
+/* Queue rows: severity marked on the left edge, the title with its origin under it. */
+.tbl.queue td { height: 48px; }
+.tbl.queue tr.sev-row td:first-child { box-shadow: inset 3px 0 0 var(--sev-low); }
+.tbl.queue tr.sev-row.critical td:first-child { box-shadow: inset 3px 0 0 var(--sev-critical); }
+.tbl.queue tr.sev-row.high td:first-child { box-shadow: inset 3px 0 0 var(--sev-high); }
+.tbl.queue tr.sev-row.medium td:first-child { box-shadow: inset 3px 0 0 var(--sev-medium); }
+.alarm-cell { min-width: 0; }
+.alarm-title { display: block; color: var(--text); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.alarm-title:hover { color: var(--text-strong); }
+.alarm-sub { margin-top: 1px; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.alarm-sub .sep { margin: 0 6px; }
+@media (max-width: 900px) {
+  .trend { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .trend-cell:nth-child(3) { border-left: 0; }
+  .trend-cell:nth-child(n+3) { border-top: 1px solid var(--border); }
+  .verdict-who { flex-basis: 100%; }
+  .ov-kv { grid-template-columns: minmax(90px, 34%) 1fr; }
+}
+.tbl.queue { table-layout: fixed; }
