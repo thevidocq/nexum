@@ -27,6 +27,8 @@ def _fake_model(body: dict) -> dict:
             name, args = "related_alarms", {"value": "a.ferri@bancaorizzonte.it"}
         elif "organization_context" in tools and "organization_context" not in called:
             name, args = "organization_context", {"question": "Procedure for an unusual sign-in of a.ferri"}
+        elif "submit_answer" in tools:
+            name, args = "submit_answer", {"answer": "The account signed in from a Tor exit node: treat it as compromised."}
         else:
             name, args = "submit_analysis", {
                 "hypothesis": "Likely account compromise of a.ferri@bancaorizzonte.it.",
@@ -298,3 +300,27 @@ async def test_section_saved_before_a_new_field_reads_with_its_default(client):
     t = (await client.get("/api/v1/ai/settings")).json()
     assert t["own"]["mentis"] == {"url": "https://mentis.test", "answer_minutes": 10}
     assert t["effective"]["mentis"]["answer_minutes"] == 10
+
+
+async def test_question_in_the_assistant_uses_the_conversation_and_stays_out_of_the_journal(client):
+    w = world()
+    await sign_in(client, "admin@acme.test")
+    pid = await _provider(client)
+    t = (await client.get("/api/v1/ai/settings")).json()
+    await client.patch("/api/v1/ai/settings", json={"version": t["version"], "sections": {
+        "mode": {"mode": "llm"}, "provider": {"provider_id": pid}}})
+    fakes = Fakes()
+    r = await client.post(f"/api/v1/alarms/{w['alarm']}/ai-runs")
+    assert await engine.run_analysis(uuid.UUID(r.json()["id"]), transport=fakes) == "succeeded"
+    q = await client.post(f"/api/v1/alarms/{w['alarm']}/ai-runs", json={"question": "Is the source IP known to us?"})
+    assert q.status_code == 201 and q.json()["kind"] == "question" and q.json()["question"] == "Is the source IP known to us?"
+    fakes.sent.clear()
+    assert await engine.run_analysis(uuid.UUID(q.json()["id"]), transport=fakes) == "succeeded"
+    runs = (await client.get(f"/api/v1/alarms/{w['alarm']}/ai-runs")).json()
+    assert runs[0]["kind"] == "question" and "Tor exit" in runs[0]["result"]["answer"]
+    sent = json.dumps(fakes.sent[-1])
+    assert "Is the source IP known to us?" in sent and "Likely account compromise" in sent  # the earlier analysis
+    journal = (await client.get(f"/api/v1/alarms/{w['alarm']}/journal")).json()
+    ai_entries = [e for e in journal if e["author_label"] == "AI"]
+    assert len(ai_entries) == 1 and ai_entries[0]["details"]["event"] == "ai_analysis"
+    assert "Reset the password" in ai_entries[0]["body"]  # the journal holds the whole analysis

@@ -73,13 +73,15 @@ class LlmProvider(Base):
 
 
 class AiRun(Base):
-    """One AI analysis of an alarm: what was asked, by whom, how it went, and the proposal."""
+    """One AI analysis of an alarm, or one question about it: what was asked, by whom, how it went, the result."""
 
     __tablename__ = "ai_runs"
     __table_args__ = (
         CheckConstraint("status IN ('queued', 'running', 'succeeded', 'failed')", name="status"),
         CheckConstraint("mode IN ('mentis', 'llm', 'hybrid')", name="mode"),
         CheckConstraint("trigger IN ('manual', 'automatic')", name="trigger"),
+        CheckConstraint("kind IN ('analysis', 'question')", name="kind"),
+        CheckConstraint("(kind = 'question') = (question IS NOT NULL)", name="question"),
         Index("ix_ai_runs_alarm", "alarm_id", "created_at"),
     )
 
@@ -92,6 +94,10 @@ class AiRun(Base):
                                                 nullable=False)
     mode: Mapped[str] = mapped_column(String(16), nullable=False)
     trigger: Mapped[str] = mapped_column(String(16), nullable=False)
+    # "analysis": the triage of the alarm (result: the analysis fields); "question": an analyst's question in the
+    # alarm's AI assistant (result: {"answer", "mode", "steps"}).
+    kind: Mapped[str] = mapped_column(String(16), nullable=False, default="analysis", server_default="analysis")
+    question: Mapped[str | None] = mapped_column(Text)
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="queued")
     provider_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("llm_providers.id", ondelete="SET NULL"))
     model: Mapped[str | None] = mapped_column(String(120))

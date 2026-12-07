@@ -1,9 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useParams } from "react-router-dom";
 import { api } from "../../api/client";
-import type { Alarm, AlarmState, AuditRecord } from "../../api/types";
+import type { AiRunResult, Alarm, AlarmState, AuditRecord } from "../../api/types";
 import { useAuth } from "../../auth/AuthContext";
 import { SeverityLabel, StateTag } from "../../components/AlarmBits";
 import { ErrorAlert, useToast } from "../../components/Feedback";
@@ -16,6 +16,7 @@ import { AssignDialog, CloseDialog, NoteDialog } from "./Dialogs";
 import { JournalTab } from "./JournalTab";
 import { Overview } from "./Overview";
 import { RecentActivity } from "./RecentActivity";
+import { AssistantPanel } from "./AssistantPanel";
 import { Changes } from "../../components/Changes";
 
 type Tab = "overview" | "analysis" | "entities" | "journal" | "raw";
@@ -34,6 +35,9 @@ export function AlarmDetail() {
   const qc = useQueryClient();
   const toast = useToast();
   const [tab, setTab] = useState<Tab>("overview");
+  const [assistant, setAssistant] = useState(false);
+  const [draft, setDraft] = useState<AiRunResult | null>(null);
+  const closeAssistant = useCallback(() => setAssistant(false), []);
   const [dialog, setDialog] = useState<"close" | "assign" | "reopen" | AlarmState | null>(null);
   const q = useQuery({ queryKey: ["alarm", id], queryFn: () => api.get<Alarm>(`/api/v1/alarms/${id}`), refetchInterval: 30_000 });
   const a = q.data;
@@ -75,57 +79,64 @@ export function AlarmDetail() {
 
   return (
     <>
-      <PageHead crumb={<><Link to="/alarms">{t("alarms.title")}</Link>{a.external_ref && <> / <span className="mono">{a.external_ref}</span></>}</>} title={a.title} titleClass={`sev-mark ${a.severity}`}>
+      <PageHead crumb={<><Link to="/alarms">{t("alarms.title")}</Link>{a.external_ref && <> / <span className="mono">{a.external_ref}</span></>}</>} title={a.title} titleClass={`sev-mark ${a.severity}`}
+        sub={<div className="meta-line">
+        <SeverityLabel severity={a.severity} />
+        <StateTag state={a.state} />
+        <span className={a.owner ? "" : "unassigned"}>{a.owner?.name ?? t("alarm.unassigned")}</span>
+        <span>{a.organization.name}</span>
+        {a.outcome && <span>{t(`outcome.${a.outcome}`)}</span>}
+        </div>}>
         <div style={{ display: "flex", gap: 8 }}>
           {canTake && (
             <button className="btn primary" type="button" disabled={act.isPending} onClick={() => act.mutate({ path: "take" })}>{t("alarm.take")}</button>
           )}
           {!canTake && canClose && <button className="btn primary" type="button" onClick={() => setDialog("close")}>{t("alarm.close")}</button>}
           {!open && can("alarm.reopen") && <button className="btn" type="button" onClick={() => setDialog("reopen")}>{t("alarm.reopen")}</button>}
+          {can("ai.use") && (
+            <button className="btn" type="button" aria-pressed={assistant} onClick={() => setAssistant((o) => !o)}>
+              <Icon name="spark" /> {t("assistant.open")}
+            </button>
+          )}
           <Menu label={t("alarm.more")} items={more} />
         </div>
       </PageHead>
 
-      <dl className="facts">
-        <div><dt>{t("alarm.severity")}</dt><dd><SeverityLabel severity={a.severity} /></dd></div>
-        <div><dt>{t("alarm.state")}</dt><dd><StateTag state={a.state} /></dd></div>
-        <div><dt>{t("alarm.owner")}</dt><dd className={a.owner ? "" : "unassigned"}>{a.owner?.name ?? t("alarm.unassigned")}</dd></div>
-        <div><dt>{t("alarm.organization")}</dt><dd>{a.organization.name}</dd></div>
-        <div><dt>{t("alarm.source")}</dt><dd>
-          {a.external_url
-            ? <a href={a.external_url} target="_blank" rel="noopener noreferrer" title={t("alarm.open_in_source")}>{a.connector.name} <Icon name="external" size={13} /></a>
-            : a.connector.name}
-        </dd></div>
-        <div><dt>{t("alarm.last_event")}</dt><dd className="mono">{formatDateTime(a.last_event_at)}</dd></div>
-        {a.outcome && <div><dt>{t("alarm.outcome")}</dt><dd>{t(`outcome.${a.outcome}`)}</dd></div>}
-      </dl>
-
-      <div className="split">
-        <section className="panel primary">
-          <div className="tabs" role="tablist">
+      <div className="alarm-layout">
+        <section className="panel">
+          <div className="tabs panel-tabs" role="tablist">
             {TABS.map((x) => (
               <button key={x} role="tab" type="button" aria-selected={tab === x} onClick={() => setTab(x)}>
                 {t(`alarm.tab_${x}`)}{x === "entities" && <span className="count">{a.entities.length}</span>}
               </button>
             ))}
           </div>
-          {tab === "overview" && <Overview alarm={a} onOpen={setTab} />}
-          {tab === "analysis" && <AnalysisTab alarmId={a.id} canWrite={can("alarm.handle")} />}
+          {tab === "overview" && <Overview alarm={a} />}
+          {tab === "analysis" && <AnalysisTab alarmId={a.id} canWrite={can("alarm.handle")} draft={draft} />}
           {tab === "entities" && <Entities alarm={a} />}
           {tab === "journal" && <><JournalTab alarmId={a.id} canWrite={can("alarm.handle")} /><ChangeLog alarmId={a.id} /></>}
           {tab === "raw" && <Raw alarmId={a.id} />}
         </section>
-        <aside className="aside">
+        <aside className="alarm-aside">
           <section className="panel">
-            <div className="panel-head">{t("alarm.origin")}</div>
-            <dl className="props compact">
+            <div className="panel-head">{t("alarm.details")}</div>
+            <dl className="props side-props">
+              <dt>{t("alarm.state")}</dt><dd>{t(`state.${a.state}`)}</dd>
+              <dt>{t("alarm.severity")}</dt><dd>{t(`severity.${a.severity}`)}{a.source_severity && <span className="muted"> · {a.source_severity}</span>}</dd>
+              <dt>{t("alarm.owner")}</dt><dd className={a.owner ? "" : "unassigned"}>{a.owner?.name ?? t("alarm.unassigned")}</dd>
+              <dt>{t("alarm.organization")}</dt><dd>{a.organization.name}</dd>
+              <dt>{t("alarm.source")}</dt><dd>
+                {a.external_url
+                  ? <a href={a.external_url} target="_blank" rel="noopener noreferrer" className="ext-link">{a.connector.name} <Icon name="external" size={13} /></a>
+                  : a.connector.name}
+              </dd>
               <dt>{t("alarm.reference")}</dt><dd className="mono">{a.external_ref ?? "—"}</dd>
-              <dt>{t("alarm.source_severity")}</dt><dd>{a.source_severity ?? "—"} → {t(`severity.${a.severity}`)}</dd>
               <dt>{t("alarm.source_status")}</dt><dd>{a.source_status ?? "—"}</dd>
               {a.products.length > 0 && <><dt>{t("alarm.products")}</dt><dd>{a.products.join(", ")}</dd></>}
               <dt>{t("alarm.first_event")}</dt><dd className="mono">{formatDateTime(a.first_event_at)}</dd>
-              <dt>{t("alarm.created_at_source")}</dt><dd className="mono">{formatDateTime(a.source_created_at)}</dd>
+              <dt>{t("alarm.last_event")}</dt><dd className="mono">{formatDateTime(a.last_event_at)}</dd>
               <dt>{t("alarm.imported_at")}</dt><dd className="mono">{formatDateTime(a.created_at)}</dd>
+              {a.outcome && <><dt>{t("alarm.outcome")}</dt><dd>{t(`outcome.${a.outcome}`)}</dd></>}
               {a.duplicate_of && <><dt>{t("alarm.duplicate_of")}</dt><dd><Link to={`/alarms/${a.duplicate_of}`}>{t("alarm.open_original")}</Link></dd></>}
             </dl>
           </section>
@@ -133,6 +144,10 @@ export function AlarmDetail() {
         </aside>
       </div>
 
+      {assistant && (
+        <AssistantPanel alarmId={a.id} reference={a.external_ref ?? ""} canAsk={can("alarm.handle")} onClose={closeAssistant}
+          onUse={(r) => { setDraft(r); setTab("analysis"); toast.success(t("ai.copied")); }} />
+      )}
       {dialog === "close" && <CloseDialog alarm={a} pending={act.isPending} error={act.error}
         onSubmit={(body) => act.mutate({ path: "close", body })} onClose={() => setDialog(null)} />}
       {dialog === "reopen" && <NoteDialog title={t("alarm.reopen")} required pending={act.isPending} error={act.error}
@@ -172,7 +187,7 @@ function Entities({ alarm }: { alarm: Alarm }) {
 function Raw({ alarmId }: { alarmId: string }) {
   const q = useQuery({ queryKey: ["alarm-raw", alarmId], queryFn: () => api.get<unknown>(`/api/v1/alarms/${alarmId}/raw`) });
   return (
-    <div className="panel-body">
+    <div className="doc">
       <ErrorAlert error={q.error} />
       {q.data !== undefined && <pre className="raw">{JSON.stringify(q.data, null, 2)}</pre>}
     </div>

@@ -4,6 +4,17 @@ All notable changes to this project are documented here. Every commit updates th
 
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follow [SemVer](https://semver.org/).
 
+## [0.3.0-alpha.5] – 2026-12-07
+
+### Added
+- **AI assistant on the alarm** (*Ask AI*, one button in the alarm header): a panel on the right of the page (over it on phones), as in Equalizer. It shows the alarm's analyses and the analysts' questions as one conversation; the analyst asks for an analysis or asks questions about the alarm, answered with the alarm, the conversation so far and the same tools as the analysis (related alarms, Mentis). *Use in the analysis* copies an AI analysis into the analyst's analysis as a draft. Migration `0007`: `ai_runs.kind` (`analysis` | `question`) and `ai_runs.question`; `POST /api/v1/alarms/{id}/ai-runs` takes an optional `question`. Questions are a conversation, not facts of the case: they stay out of the journal.
+- **Collapsible sidebar** on desktop: the button in the brand bar folds it into a rail of icons (labels as tooltips); remembered in the browser.
+
+### Changed
+- **Visual system as in Mentis:** type 14 px, titles 20/15 px; buttons and fields 40 px with 8 px corners; panels with 12 px corners and raised 40 px titles; table headers in the raised tone, 40 px, rows 50 px; sidebar with 72 px brand bar, Mentis navigation and 64 px account bar; pages 32/40 px margins, centered up to 1560 px. Dark theme on the Mentis slate surfaces.
+- **Alarm page:** title with one line of facts (severity, state, assignee, organization); tabs read as a document (headed sections, no boxes, no tables inside tabs); details and recent activity on the right. *Overview*: description, assessment in two lines (analyst, AI) with the hypothesis, involved entities by type, MITRE ATT&CK. *Analysis*: the analyst's analysis read as a document, *Edit* opens the form. The AI controls are gone from the tabs: with automatic analysis on, the pipeline analyses new alarms and writes the whole analysis in the journal; otherwise the analyst uses *Ask AI*.
+- Journal: an AI analysis entry carries the whole analysis (hypothesis, evidence, impact, next steps).
+
 ## [0.3.0-alpha.4] – 2026-12-07
 
 ### Changed

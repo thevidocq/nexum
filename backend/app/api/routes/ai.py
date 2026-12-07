@@ -84,6 +84,8 @@ class MentisTestIn(BaseModel):
 
 class RunOut(Out):
     id: uuid.UUID
+    kind: str
+    question: str | None
     mode: str
     trigger: str
     status: str
@@ -354,9 +356,15 @@ async def alarm_runs(alarm_id: uuid.UUID, s: Signed = Depends(require(Perm.ALARM
     return await runs.list_runs(s.db, s.actor, alarm_id)
 
 
+class RunIn(BaseModel):
+    question: str | None = Field(None, min_length=1, max_length=4000)
+
+
 @router.post("/alarms/{alarm_id}/ai-runs", response_model=RunOut, status_code=201)
-async def start_run(alarm_id: uuid.UUID, s: Signed = Depends(require(Perm.AI_USE))) -> AiRun:
-    run = await runs.request(s.db, s.actor, alarm_id)
+async def start_run(alarm_id: uuid.UUID, body: RunIn | None = None, s: Signed = Depends(require(Perm.AI_USE))) -> AiRun:
+    """An analysis of the alarm (no body), or a question in its AI assistant."""
+    question = body.question.strip() if body and body.question and body.question.strip() else None
+    run = await runs.request(s.db, s.actor, alarm_id, question)
     await s.db.commit()
     await runs.enqueue(run.id)
     return run

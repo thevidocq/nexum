@@ -48,6 +48,8 @@
     "menu": "Menu",
     "tenant": "Tenant",
     "console": "Platform console",
+    "collapse": "Collapse the menu",
+    "expand": "Expand the menu",
     "status": "System status"
   },
   "roles": {
@@ -430,7 +432,6 @@
     "tab_analysis": "Analysis",
     "tab_entities": "Entities",
     "tab_raw": "Original event",
-    "tab_audit": "Audit",
     "details": "Details",
     "description": "Description",
     "source_severity": "Severity in source",
@@ -447,24 +448,21 @@
     "more": "More",
     "tab_overview": "Overview",
     "assessment": "Assessment",
-    "analyst_assessment": "Analyst assessment",
-    "ai_assessment": "AI assessment",
     "no_analysis_yet": "No analysis saved yet.",
     "write_analysis": "Write the analysis",
-    "open_analysis": "Open the analysis",
     "involved_entities": "Involved entities",
-    "all_entities": "All entities",
     "mitre": "MITRE ATT&CK",
     "tactics": "Tactics",
     "techniques": "Techniques",
     "no_mitre": "The source reported no tactics or techniques.",
     "no_description": "The source provided no description.",
-    "origin": "Origin",
     "recent_activity": "Recent activity",
     "open_journal": "Open the journal",
     "change_log": "Change log",
     "change_log_hint": "Every change to the alarm, with author and time (from the audit log).",
-    "version_by": "v{{n}} · {{author}}"
+    "assessment_analyst": "Analyst",
+    "assessment_ai": "AI analysis",
+    "no_outcome": "No outcome proposed"
   },
   "journal": {
     "type": "Entry type",
@@ -491,7 +489,7 @@
     "ev_state_changed": "{{from}} → {{to}}",
     "ev_closed": "Closed: {{outcome}}",
     "ev_reopened": "Reopened",
-    "ev_ai_analysis": "AI analysis finished ({{mode}}): proposed outcome {{outcome}}, confidence {{confidence}}. See the Analysis tab.",
+    "ev_ai_analysis": "AI analysis ({{mode}}): proposed outcome {{outcome}}, confidence {{confidence}}.",
     "ev_ai_analysis_failed": "AI analysis without a result: {{reason}}"
   },
   "analysis": {
@@ -754,7 +752,6 @@
     "test": "Test connection",
     "testing": "Testing…",
     "test_ok": "Connected ({{s}} s)",
-    "analysis_title": "AI analysis",
     "run": "Start AI analysis",
     "run_again": "Analyse again",
     "none_yet": "No AI analysis of this alarm yet.",
@@ -765,8 +762,6 @@
     "confidence": "Confidence",
     "steps": "Steps",
     "notes": "Notes",
-    "use_as_draft": "Copy into the analysis",
-    "use_hint": "The fields below are filled in; nothing is saved until you save the analysis.",
     "copied": "Proposal copied into the analysis. Review it and save.",
     "service_llm": "Language model",
     "service_mentis": "Mentis",
@@ -787,6 +782,22 @@
     "restore_tenant": "Restore tenant values",
     "mentis_wait": "Wait for an answer (minutes)",
     "mentis_wait_hint": "How long an analysis waits for each Mentis answer, from 1 to 15 minutes. Mentis answers in seconds to minutes, longer on a long question or a busy server.",
-    "minutes": "{{n}} min"
+    "minutes": "{{n}} min",
+    "none_yet_short": "Not run",
+    "failed_short": "No result"
+  },
+  "assistant": {
+    "open": "Ask AI",
+    "title": "AI assistant",
+    "empty": "No AI analysis of this alarm yet. Ask for an analysis or ask a question.",
+    "analyse": "Analyse this alarm",
+    "analysis_request": "Analyse this alarm.",
+    "auto_analysis": "Automatic analysis when the alarm arrived.",
+    "pipeline": "Pipeline",
+    "ai": "AI",
+    "use": "Use in the analysis",
+    "placeholder": "Ask a question about this alarm",
+    "send": "Send",
+    "disclaimer": "The AI proposes, the analyst decides. Answers can be wrong: check them."
   }
 }

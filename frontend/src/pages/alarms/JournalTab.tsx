@@ -84,7 +84,7 @@ export function JournalTab({ alarmId, canWrite }: { alarmId: string; canWrite: b
   };
 
   return (
-    <div className="panel-body" style={{ display: "flex", flexDirection: "column", gap: 18 }}>
+    <div className="doc">
       {canWrite && (
         <form onSubmit={submit} style={{ border: "1px solid var(--border-strong)", borderRadius: 8, background: "var(--field)" }}>
           <div className="segmented" role="group" aria-label={t("journal.type")} style={{ border: 0, borderBottom: "1px solid var(--border)", borderRadius: 0, padding: 6, gap: 4 }}>
@@ -115,7 +115,8 @@ export function JournalTab({ alarmId, canWrite }: { alarmId: string; canWrite: b
         {q.data?.map((e) => {
           const system = !["note", "action", "organization_communication"].includes(e.type);
           const sysText = system ? <SystemText e={e} /> : null;
-          const hasNote = e.type === "state_change" && (e.details?.note || e.details?.event === "closed" || e.details?.event === "reopened");
+          const hasNote = (e.type === "state_change" && (e.details?.note || e.details?.event === "closed" || e.details?.event === "reopened"))
+            || e.details?.event === "ai_analysis";
           return (
             <li key={e.id} className={system ? "system" : ""}>
               <div className="meta">
