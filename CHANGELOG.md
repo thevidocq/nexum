@@ -4,10 +4,20 @@ All notable changes to this project are documented here. Every commit updates th
 
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follow [SemVer](https://semver.org/).
 
-## [Unreleased]
+## [0.3.0-alpha.4] – 2026-12-07
 
 ### Changed
 - **Mentis: Wait for an answer is a setting** (*AI analysis › Mentis*, platform and tenant level, 1–15 minutes, default 10) instead of a fixed 4 minutes: a slow Mentis answer (7 minutes on a long triage question) no longer fails the analysis while Mentis is still writing it. 15 is Mentis's own limit for an answer in progress. The `mentis_timeout` message points to the setting. DESIGN.md, INSTALL.md; tests in `test_ai.py`.
+- **Alarm page reworked around the analysis.** Under the title, one band with the key facts (severity, state, assignee, organization, source with its link, last event, outcome). The default tab is *Overview*: description, assessment side by side (the analyst's latest analysis and the AI assessment with proposed outcome and confidence, *Analyze again*), involved entities grouped by type, MITRE ATT&CK tactics and techniques. Tabs: Overview, Analysis, Entities, Journal, Original event. The side column shows the origin in the source and the recent activity (last five journal entries). The audit trail is no longer a tab: it is the collapsible *Change log* at the bottom of the journal, loaded only when opened. New components `pages/alarms/Overview.tsx`, `RecentActivity.tsx`.
+- **Sidebar and layout as in Mentis:** full-height sidebar with the wordmark and version, the context (tenant, or platform console for the Super Admin), navigation with the active entry marked by a left accent bar, the account at the bottom. Inter 14 px, page margins 28/36 px, headings 22 px. Below 900 px: top bar with the menu button, the sidebar opens as a drawer.
+- **Dark theme lighter** (slate-navy surfaces as in Mentis: page `#0b1220`, sidebar and fields `#0f172a`, panels `#111a2e`, field borders `#3a4760`): fields, including the sign-in password, stand out from the page.
+- **Stored secrets shown masked in their field** (`••••••••3f9a`): Mentis key, model keys, source secrets. The API returns `mentis_key_hint`, `key_hint` (providers; not for platform models seen by a tenant), `secret_hints` (connectors) from `crypto.hint`: last four characters only for secrets of 16 characters or more. Typing replaces the secret; an empty field keeps it. Component `components/SecretInput.tsx`.
+- **Key figures** (system status) in one band divided into cells, instead of loose cards that left an orphan on the last row.
+- **Tables:** identifiers, addresses and times (`td.mono`) never break inside a cell; the table scrolls sideways instead (users, audit log, queue).
+
+### Fixed
+- **AI settings: an empty *Wait for an answer* field.** A section saved before a field existed (`mentis` before `answer_minutes`) was returned as stored. Stored sections are now read through `_stored` (known keys only, missing keys at their default) in both the level's own values and the effective values. Test `test_section_saved_before_a_new_field_reads_with_its_default`.
+- *Analyze again* no longer wraps or underlines on phones.
 
 ## [0.3.0-alpha.3] – 2026-12-06
 

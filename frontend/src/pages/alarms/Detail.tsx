@@ -14,9 +14,12 @@ import { PageHead } from "../../layouts/Shell";
 import { AnalysisTab } from "./AnalysisTab";
 import { AssignDialog, CloseDialog, NoteDialog } from "./Dialogs";
 import { JournalTab } from "./JournalTab";
+import { Overview } from "./Overview";
+import { RecentActivity } from "./RecentActivity";
 import { Changes } from "../../components/Changes";
 
-type Tab = "journal" | "analysis" | "entities" | "raw" | "audit";
+type Tab = "overview" | "analysis" | "entities" | "journal" | "raw";
+const TABS: Tab[] = ["overview", "analysis", "entities", "journal", "raw"];
 const NEXT: Partial<Record<AlarmState, AlarmState[]>> = {
   acknowledged: ["in_progress"],
   in_progress: ["waiting_organization", "escalated"],
@@ -30,7 +33,7 @@ export function AlarmDetail() {
   const { me, can } = useAuth();
   const qc = useQueryClient();
   const toast = useToast();
-  const [tab, setTab] = useState<Tab>("journal");
+  const [tab, setTab] = useState<Tab>("overview");
   const [dialog, setDialog] = useState<"close" | "assign" | "reopen" | AlarmState | null>(null);
   const q = useQuery({ queryKey: ["alarm", id], queryFn: () => api.get<Alarm>(`/api/v1/alarms/${id}`), refetchInterval: 30_000 });
   const a = q.data;
@@ -72,7 +75,7 @@ export function AlarmDetail() {
 
   return (
     <>
-      <PageHead crumb={<Link to="/alarms">{t("alarms.title")}</Link>} title={a.title} titleClass={`sev-mark ${a.severity}`}>
+      <PageHead crumb={<><Link to="/alarms">{t("alarms.title")}</Link>{a.external_ref && <> / <span className="mono">{a.external_ref}</span></>}</>} title={a.title} titleClass={`sev-mark ${a.severity}`}>
         <div style={{ display: "flex", gap: 8 }}>
           {canTake && (
             <button className="btn primary" type="button" disabled={act.isPending} onClick={() => act.mutate({ path: "take" })}>{t("alarm.take")}</button>
@@ -83,66 +86,50 @@ export function AlarmDetail() {
         </div>
       </PageHead>
 
-      <div style={{ display: "flex", flexDirection: "column", gap: 4, paddingLeft: 15, marginTop: -4 }}>
-        <div className="meta-line">
-          <SeverityLabel severity={a.severity} />
-          <StateTag state={a.state} />
-          {a.outcome && <span>{t(`outcome.${a.outcome}`)}</span>}
-          <span className={a.owner ? "" : "unassigned"}>{a.owner?.name ?? t("alarm.unassigned")}</span>
-        </div>
-        <div className="meta-line">
-          <span>{a.organization.name}</span>
-          <span>{a.connector.name}{a.external_ref ? ` ${a.external_ref}` : ""}</span>
-          {a.mitre_tactics.length > 0 && <span className="mono">{a.mitre_tactics.join(", ")}</span>}
-          {a.external_url && (
-            <a href={a.external_url} target="_blank" rel="noopener noreferrer" style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
-              {t("alarm.open_in_source")} <Icon name="external" size={13} />
-            </a>
-          )}
-        </div>
-      </div>
+      <dl className="facts">
+        <div><dt>{t("alarm.severity")}</dt><dd><SeverityLabel severity={a.severity} /></dd></div>
+        <div><dt>{t("alarm.state")}</dt><dd><StateTag state={a.state} /></dd></div>
+        <div><dt>{t("alarm.owner")}</dt><dd className={a.owner ? "" : "unassigned"}>{a.owner?.name ?? t("alarm.unassigned")}</dd></div>
+        <div><dt>{t("alarm.organization")}</dt><dd>{a.organization.name}</dd></div>
+        <div><dt>{t("alarm.source")}</dt><dd>
+          {a.external_url
+            ? <a href={a.external_url} target="_blank" rel="noopener noreferrer" title={t("alarm.open_in_source")}>{a.connector.name} <Icon name="external" size={13} /></a>
+            : a.connector.name}
+        </dd></div>
+        <div><dt>{t("alarm.last_event")}</dt><dd className="mono">{formatDateTime(a.last_event_at)}</dd></div>
+        {a.outcome && <div><dt>{t("alarm.outcome")}</dt><dd>{t(`outcome.${a.outcome}`)}</dd></div>}
+      </dl>
 
       <div className="split">
         <section className="panel primary">
-          <div className="tabs" role="tablist" style={{ padding: "0 8px" }}>
-            {(["journal", "analysis", "entities", "raw", "audit"] as Tab[]).map((x) => (
+          <div className="tabs" role="tablist">
+            {TABS.map((x) => (
               <button key={x} role="tab" type="button" aria-selected={tab === x} onClick={() => setTab(x)}>
                 {t(`alarm.tab_${x}`)}{x === "entities" && <span className="count">{a.entities.length}</span>}
               </button>
             ))}
           </div>
-          {tab === "journal" && <JournalTab alarmId={a.id} canWrite={can("alarm.handle")} />}
+          {tab === "overview" && <Overview alarm={a} onOpen={setTab} />}
           {tab === "analysis" && <AnalysisTab alarmId={a.id} canWrite={can("alarm.handle")} />}
           {tab === "entities" && <Entities alarm={a} />}
+          {tab === "journal" && <><JournalTab alarmId={a.id} canWrite={can("alarm.handle")} /><ChangeLog alarmId={a.id} /></>}
           {tab === "raw" && <Raw alarmId={a.id} />}
-          {tab === "audit" && <AlarmAudit alarmId={a.id} />}
         </section>
         <aside className="aside">
           <section className="panel">
-            <div className="panel-head">{t("alarm.details")}</div>
-            <dl className="props" style={{ padding: "10px 16px 14px", gridTemplateColumns: "140px 1fr" }}>
-              <dt>{t("alarm.state")}</dt><dd>{t(`state.${a.state}`)}</dd>
-              <dt>{t("alarm.owner")}</dt><dd className={a.owner ? "" : "unassigned"}>{a.owner?.name ?? t("alarm.unassigned")}</dd>
-              <dt>{t("alarm.organization")}</dt><dd>{a.organization.name}</dd>
-              <dt>{t("alarm.source")}</dt><dd>{a.connector.name}</dd>
+            <div className="panel-head">{t("alarm.origin")}</div>
+            <dl className="props compact">
               <dt>{t("alarm.reference")}</dt><dd className="mono">{a.external_ref ?? "—"}</dd>
               <dt>{t("alarm.source_severity")}</dt><dd>{a.source_severity ?? "—"} → {t(`severity.${a.severity}`)}</dd>
               <dt>{t("alarm.source_status")}</dt><dd>{a.source_status ?? "—"}</dd>
               {a.products.length > 0 && <><dt>{t("alarm.products")}</dt><dd>{a.products.join(", ")}</dd></>}
               <dt>{t("alarm.first_event")}</dt><dd className="mono">{formatDateTime(a.first_event_at)}</dd>
-              <dt>{t("alarm.last_event")}</dt><dd className="mono">{formatDateTime(a.last_event_at)}</dd>
               <dt>{t("alarm.created_at_source")}</dt><dd className="mono">{formatDateTime(a.source_created_at)}</dd>
               <dt>{t("alarm.imported_at")}</dt><dd className="mono">{formatDateTime(a.created_at)}</dd>
-              {a.outcome && <><dt>{t("alarm.outcome")}</dt><dd>{t(`outcome.${a.outcome}`)}</dd></>}
               {a.duplicate_of && <><dt>{t("alarm.duplicate_of")}</dt><dd><Link to={`/alarms/${a.duplicate_of}`}>{t("alarm.open_original")}</Link></dd></>}
             </dl>
           </section>
-          {a.description && (
-            <section className="panel">
-              <div className="panel-head">{t("alarm.description")}</div>
-              <div className="panel-body" style={{ whiteSpace: "pre-wrap", lineHeight: 1.55 }}>{a.description}</div>
-            </section>
-          )}
+          <RecentActivity alarmId={a.id} onOpen={() => setTab("journal")} />
         </aside>
       </div>
 
@@ -172,7 +159,7 @@ function Entities({ alarm }: { alarm: Alarm }) {
           {alarm.entities.map((e, i) => (
             <tr key={i}>
               <td>{t(`entity.${e.type}`, { defaultValue: e.type })}</td>
-              <td className="mono" style={{ wordBreak: "break-all" }}>{e.value}</td>
+              <td className="mono wrap" style={{ wordBreak: "break-all" }}>{e.value}</td>
               <td className="muted mono" style={{ fontSize: 12 }}>{e.details ? Object.entries(e.details).filter(([k]) => k !== "kind").map(([k, v]) => `${k}: ${String(v)}`).join(" · ") : ""}</td>
             </tr>
           ))}
@@ -192,25 +179,31 @@ function Raw({ alarmId }: { alarmId: string }) {
   );
 }
 
-function AlarmAudit({ alarmId }: { alarmId: string }) {
+/** The audit trail of the alarm, folded under the journal: available for review, out of the way of the analysis. */
+function ChangeLog({ alarmId }: { alarmId: string }) {
   const { t } = useTranslation();
-  const q = useQuery({ queryKey: ["alarm-audit", alarmId], queryFn: () => api.get<AuditRecord[]>(`/api/v1/alarms/${alarmId}/audit`) });
+  const [open, setOpen] = useState(false);
+  const q = useQuery({ queryKey: ["alarm-audit", alarmId], enabled: open,
+    queryFn: () => api.get<AuditRecord[]>(`/api/v1/alarms/${alarmId}/audit`) });
   return (
-    <div className="table-wrap">
+    <details className="change-log" onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}>
+      <summary>{t("alarm.change_log")}<span className="muted">{t("alarm.change_log_hint")}</span></summary>
       <ErrorAlert error={q.error} />
-      <table className="tbl">
-        <thead><tr><th>{t("audit.time")}</th><th>{t("audit.actor")}</th><th>{t("audit.action")}</th><th>{t("audit.changes")}</th></tr></thead>
-        <tbody>
-          {q.data?.map((r) => (
-            <tr key={r.id}>
-              <td className="mono muted">{formatDateTime(r.ts)}</td>
-              <td>{r.actor_label ?? "—"}</td>
-              <td className="mono">{r.action}</td>
-              <td className="muted" style={{ fontSize: 12 }}><Changes changes={r.changes} /></td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+      <div className="table-wrap">
+        <table className="tbl">
+          <thead><tr><th>{t("audit.time")}</th><th>{t("audit.actor")}</th><th>{t("audit.action")}</th><th>{t("audit.changes")}</th></tr></thead>
+          <tbody>
+            {q.data?.map((r) => (
+              <tr key={r.id}>
+                <td className="mono muted nowrap">{formatDateTime(r.ts)}</td>
+                <td className="nowrap">{r.actor_label ?? "—"}</td>
+                <td className="mono">{r.action}</td>
+                <td className="muted" style={{ fontSize: 12 }}><Changes changes={r.changes} /></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </details>
   );
 }

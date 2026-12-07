@@ -457,6 +457,7 @@ class ConnectorOut(BaseModel):
     simulated: bool = False
     settings: dict
     secrets_set: list[str]
+    secret_hints: dict[str, str] = {}
     poll_interval_s: int
     min_severity: str
     severity_map: dict[str, str]

@@ -111,10 +111,11 @@ async def test_settings_inherit_customize_and_enforced_rules(client):
             "data": {"raw_logs": True, "exclude_llm": False}}})
         assert r.status_code == 422 and r.json()["error"]["code"] == "ai_rule_enforced"
         pid = await _provider(admin)
-        t = (await admin.patch("/api/v1/ai/settings", json={"version": t["version"], "mentis_key": "secret-key", "sections": {
+        t = (await admin.patch("/api/v1/ai/settings", json={"version": t["version"], "mentis_key": "mk-0123456789abcdef", "sections": {
             "mode": {"mode": "hybrid"}, "provider": {"provider_id": pid}, "mentis": {"url": "https://mentis.test"},
             "limits": {"analyses_per_hour": 20, "tokens_per_day": 1000}}})).json()
-        assert t["source"]["mode"] == "tenant" and t["mentis_key_set"] and "secret-key" not in json.dumps(t)
+        assert t["source"]["mode"] == "tenant" and t["mentis_key_set"] and "0123456789ab" not in json.dumps(t)
+        assert t["mentis_key_hint"] == "••••••••cdef"
         # Organization: its own mode; restoring a section brings back the tenant value.
         o = (await admin.get(f"/api/v1/organizations/{w['bo']}/ai")).json()
         assert o["effective"]["mode"]["mode"] == "hybrid" and o["source"]["mode"] == "tenant"
@@ -285,3 +286,14 @@ async def test_mentis_ask_waits_as_long_as_set(monkeypatch):
         raise AssertionError("expected a timeout")
     except llm.LlmError as exc:
         assert exc.code == "mentis_timeout"
+
+
+async def test_section_saved_before_a_new_field_reads_with_its_default(client):
+    w = world()
+    with owner_conn() as c:
+        c.execute("INSERT INTO ai_settings (id, level, tenant_id, data, version) VALUES (%s, 'tenant', %s, %s, 1)",
+                  (str(uuid.uuid4()), w["tid"], json.dumps({"mentis": {"url": "https://mentis.test", "old": 1}})))
+    await sign_in(client, "admin@acme.test")
+    t = (await client.get("/api/v1/ai/settings")).json()
+    assert t["own"]["mentis"] == {"url": "https://mentis.test", "answer_minutes": 10}
+    assert t["effective"]["mentis"]["answer_minutes"] == 10

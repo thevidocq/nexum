@@ -53,44 +53,52 @@ export function Shell() {
     ] },
   ];
 
+  const context = me.tenant_name ?? t("nav.platform");
   return (
-    <>
+    <div className="app">
       <header className="topbar">
         <button type="button" className="icon-btn menu-toggle" aria-label={t("nav.menu")} aria-expanded={menuOpen}
           onClick={() => setMenuOpen((o) => !o)}>
           <Icon name={menuOpen ? "x" : "menu"} size={20} />
         </button>
         <NavLink to="/" aria-label={t("nav.home")}><Wordmark /></NavLink>
-        {me.tenant_name && <span className="tenant">{me.tenant_name}</span>}
+        <span className="tenant">{context}</span>
       </header>
-      <div className="body">
-        {menuOpen && <div className="nav-backdrop" onClick={() => setMenuOpen(false)} />}
-        <nav className={`nav${menuOpen ? " open" : ""}`} aria-label={t("nav.main")}>
+      {menuOpen && <div className="nav-backdrop" onClick={() => setMenuOpen(false)} />}
+      <aside className={`sidebar${menuOpen ? " open" : ""}`}>
+        <div className="brand">
+          <NavLink to="/" aria-label={t("nav.home")}><Wordmark /></NavLink>
+          <span className="brand-version mono">v{__APP_VERSION__}</span>
+        </div>
+        <div className="sidebar-context">
+          <div className="eyebrow">{me.tenant_name ? t("nav.tenant") : t("nav.console")}</div>
+          <div className="context-name" title={context}>{context}</div>
+        </div>
+        <nav className="nav" aria-label={t("nav.main")}>
           {sections.map((sec) => {
             const items = sec.items.filter((i) => can(i.perm));
             if (!items.length) return null;
             return (
-              <div key={sec.title}>
+              <div key={sec.title} className="nav-group">
                 <div className="sec">{sec.title}</div>
                 {items.map((i) => (
                   <NavLink key={i.to} to={i.to} className={({ isActive }) => (isActive ? "active" : undefined)}>
-                    <Icon name={i.icon} /> {i.label}
-                    {!!i.badge && <span className="mono" style={{ marginLeft: "auto", fontSize: 11, padding: "1px 6px", borderRadius: 4, background: "var(--selected)", color: "var(--text)" }}>{i.badge}</span>}
+                    <Icon name={i.icon} /> <span className="nav-label">{i.label}</span>
+                    {!!i.badge && <span className="nav-count mono">{i.badge}</span>}
                   </NavLink>
                 ))}
               </div>
             );
           })}
-          <div className="version">Nexum v{__APP_VERSION__}</div>
-          <AccountCard name={me.display_name} role={t(`roles.${me.role}`)} onSignOut={() => void signOut()} />
         </nav>
-        <main className="main">
-          <ErrorBoundary key={pathname}>
-            <Outlet />
-          </ErrorBoundary>
-        </main>
-      </div>
-    </>
+        <AccountCard name={me.display_name} role={t(`roles.${me.role}`)} onSignOut={() => void signOut()} />
+      </aside>
+      <main className="main">
+        <ErrorBoundary key={pathname}>
+          <Outlet />
+        </ErrorBoundary>
+      </main>
+    </div>
   );
 }
 

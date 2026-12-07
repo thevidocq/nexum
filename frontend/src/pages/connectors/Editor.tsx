@@ -10,6 +10,7 @@ import { ErrorAlert, useToast } from "../../components/Feedback";
 import { formatDateTime } from "../../i18n";
 import { PageHead } from "../../layouts/Shell";
 import { health } from "./health";
+import { SecretInput } from "../../components/SecretInput";
 import { ErrorsTab, QuarantineTab, RunsTab } from "./Runs";
 
 type Tab = "config" | "runs" | "errors" | "quarantine";
@@ -155,11 +156,13 @@ function ConfigForm({ organizationId, connector, readOnly }: { organizationId: s
                       <select className="input" value={form.settings[f.name]} onChange={(e) => set("settings", { ...form.settings, [f.name]: e.target.value })}>
                         {f.options.map((o) => <option key={o} value={o}>{t(`connector_options.${spec.type}.${f.name}.${o}`, { defaultValue: o })}</option>)}
                       </select>
+                    ) : f.kind === "secret" ? (
+                      <SecretInput maxLength={f.max_length} required={f.required && !isSet} value={form.settings[f.name]}
+                        hint={isSet ? connector?.secret_hints?.[f.name] ?? t("connectors.secret_set") : null}
+                        onChange={(e) => set("settings", { ...form.settings, [f.name]: e.target.value })} />
                     ) : (
-                      <input className={`input ${f.kind === "secret" ? "" : "mono"}`} type={f.kind === "secret" ? "password" : "text"}
-                        autoComplete={f.kind === "secret" ? "new-password" : "off"} maxLength={f.max_length}
-                        required={f.required && !(f.kind === "secret" && isSet)} value={form.settings[f.name]}
-                        placeholder={f.kind === "secret" && isSet ? t("connectors.secret_set") : ""}
+                      <input className="input mono" type="text" autoComplete="off" maxLength={f.max_length}
+                        required={f.required} value={form.settings[f.name]}
                         onChange={(e) => set("settings", { ...form.settings, [f.name]: e.target.value })} />
                     )}
                     {f.kind === "secret" && <span className="hint">{isSet ? t("connectors.secret_keep") : t("connectors.secret_hint")}</span>}

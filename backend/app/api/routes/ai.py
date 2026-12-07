@@ -12,6 +12,7 @@ from app.ai import llm, mentis, providers, runs
 from app.ai import settings as ai_settings
 from app.api.deps import Signed, require, tenant_of
 from app.api.schemas import Out
+from app.core import crypto
 from app.core.errors import Invalid
 from app.core.permissions import Perm
 from app.models import AiRequest, AiRun, LlmProvider
@@ -58,6 +59,7 @@ class ProviderOut(Out):
     api_version: str | None
     context_window: int
     key_set: bool
+    key_hint: str | None = None
     shared: bool
     enabled: bool
     version: int
@@ -116,6 +118,7 @@ def _provider_out(p: LlmProvider, *, hide: bool = False) -> ProviderOut:
     return ProviderOut(id=p.id, scope="platform" if p.tenant_id is None else "tenant", name=p.name, kind=p.kind,
                        model=p.model, endpoint=None if hide else p.endpoint, api_version=p.api_version,
                        context_window=p.context_window, key_set=bool(p.api_key_enc), shared=p.shared,
+                       key_hint=None if hide or not p.api_key_enc else crypto.hint(crypto.decrypt(p.api_key_enc)),
                        enabled=p.enabled, version=p.version)
 
 

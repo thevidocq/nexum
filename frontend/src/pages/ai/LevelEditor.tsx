@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { api } from "../../api/client";
 import type { AiLevelView, AiProvider, AiSection, AiTest, AiValues } from "../../api/types";
 import { SEVERITIES } from "../../components/AlarmBits";
+import { SecretInput } from "../../components/SecretInput";
 import { ErrorAlert, useToast } from "../../components/Feedback";
 
 type Draft = Partial<{ [K in AiSection]: AiValues[K] }>;
@@ -101,8 +102,8 @@ export function LevelEditor({ view, endpoint, onSaved, providers, testMentis }: 
                   <span className="hint">{t("ai.mentis_url_hint")}</span>
                 </label>
                 <label className="field"><span>{t("ai.api_key")}</span>
-                  <input className="input mono" type="password" autoComplete="off" value={key}
-                    placeholder={view.mentis_key_set ? t("ai.key_kept") : ""} onChange={(e) => setKey(e.target.value)} />
+                  <SecretInput value={key} hint={view.mentis_key_set ? view.mentis_key_hint ?? t("ai.key_kept") : null}
+                    onChange={(e) => setKey(e.target.value)} />
                   <span className="hint">{t("ai.mentis_key_hint")}</span>
                 </label>
                 <label className="field"><span>{t("ai.mentis_wait")}</span>

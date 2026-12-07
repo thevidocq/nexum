@@ -188,6 +188,7 @@ async def test_connectors_api_keeps_secrets_write_only(client, monkeypatch):
     assert r.status_code == 201, r.text
     c = r.json()
     assert "client_secret" not in c["settings"] and c["secrets_set"] == ["client_secret"]
+    assert c["secret_hints"] == {"client_secret": "••••••••"}
     assert "top-secret" not in r.text
     # An empty secret on update keeps the stored one.
     r = await client.patch(f"/api/v1/connectors/{c['id']}", json={"version": c["version"],

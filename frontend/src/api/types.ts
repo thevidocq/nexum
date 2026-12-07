@@ -215,6 +215,7 @@ export interface Connector {
   simulated: boolean;
   settings: Record<string, string | number | boolean>;
   secrets_set: string[];
+  secret_hints?: Record<string, string>;
   poll_interval_s: number;
   min_severity: Severity;
   severity_map: Record<string, Severity>;
@@ -309,6 +310,7 @@ export interface AiLevelView {
   source: Record<AiSection, "default" | AiLevel>;
   enforced: AiValues["enforced"];
   mentis_key_set: boolean;
+  mentis_key_hint: string | null;
   notes: string[];
   providers?: AiProvider[];
 }
@@ -325,6 +327,7 @@ export interface AiProvider {
   api_version: string | null;
   context_window: number;
   key_set: boolean;
+  key_hint?: string | null;
   shared: boolean;
   enabled: boolean;
   version: number;

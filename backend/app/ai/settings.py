@@ -99,6 +99,11 @@ def _check(section: str, value: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
+def _stored(section: str, value: dict[str, Any]) -> dict[str, Any]:
+    """A stored section as read today: known keys only, a key added after it was saved takes its default."""
+    return {key: value.get(key, default) for key, default in DEFAULTS[section].items()}
+
+
 async def _platform_row() -> AiSettings | None:
     async with session_scope("platform") as pdb:
         return await pdb.scalar(select(AiSettings).where(AiSettings.level == "platform"))
@@ -123,7 +128,7 @@ def resolve_rows(platform: AiSettings | None, tenant: AiSettings | None, org: Ai
             continue
         for section in LEVEL_SECTIONS[level]:
             if section in row.data:
-                values[section] = {**DEFAULTS[section], **row.data[section]}
+                values[section] = _stored(section, row.data[section])
                 source[section] = level
         if row.mentis_key_enc and "mentis" in row.data:
             mentis_key, mentis_key_source = crypto.decrypt(row.mentis_key_enc), level
@@ -160,11 +165,12 @@ async def level_view(db: AsyncSession, level: str, tenant_id: uuid.UUID | None,
         "level": level,
         "version": row.version if row else 0,
         "sections": list(LEVEL_SECTIONS[level]),
-        "own": {k: v for k, v in (row.data if row else {}).items() if k in LEVEL_SECTIONS[level]},
+        "own": {k: _stored(k, v) for k, v in (row.data if row else {}).items() if k in LEVEL_SECTIONS[level]},
         "effective": effective.values,
         "source": effective.source,
         "enforced": effective.enforced,
         "mentis_key_set": bool(row and row.mentis_key_enc),
+        "mentis_key_hint": crypto.hint(crypto.decrypt(row.mentis_key_enc)) if row and row.mentis_key_enc else None,
         "notes": effective.notes,
     }
 

@@ -78,6 +78,13 @@ def secret_names(c: Connector) -> list[str]:
     return sorted(json.loads(crypto.decrypt(c.secrets_enc)))
 
 
+def secret_hints(c: Connector) -> dict[str, str]:
+    """Each stored secret, masked (crypto.hint): shown in the form so a set secret never looks empty."""
+    if not c.secrets_enc:
+        return {}
+    return {k: crypto.hint(str(v)) for k, v in sorted(json.loads(crypto.decrypt(c.secrets_enc)).items())}
+
+
 def _snapshot(c: Connector) -> dict[str, Any]:
     return {"name": c.name, "organization_id": str(c.organization_id), "enabled": c.enabled, "config": c.config,
             "poll_interval_s": c.poll_interval_s, "min_severity": c.min_severity, "severity_map": c.severity_map,
