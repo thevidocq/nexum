@@ -429,7 +429,7 @@
     "to_waiting_organization": "Metti in attesa dell'organizzazione",
     "to_escalated": "Avvia escalation",
     "open_in_source": "Apri nella sorgente",
-    "tab_journal": "Analisi e diario",
+    "tab_journal": "Diario",
     "tab_entities": "Entità",
     "tab_raw": "Evento originale",
     "details": "Dettagli",
@@ -468,7 +468,8 @@
     "detected_by": "Rilevato da",
     "open_in_source_named": "Apri in {{source}}",
     "no_source_link": "La sorgente non fornisce un link all'allarme.",
-    "open_journal_analysis": "Apri analisi e diario"
+    "open_journal_analysis": "Apri il diario",
+    "tab_activity": "Attività"
   },
   "journal": {
     "type": "Tipo di voce",
@@ -496,7 +497,8 @@
     "ev_closed": "Chiuso: {{outcome}}",
     "ev_reopened": "Riaperto",
     "ev_ai_analysis": "Analisi AI ({{mode}}): esito proposto {{outcome}}, affidabilità {{confidence}}.",
-    "ev_ai_analysis_failed": "Analisi AI senza risultato: {{reason}}"
+    "ev_ai_analysis_failed": "Analisi AI senza risultato: {{reason}}",
+    "no_activity": "Nessuna attività registrata."
   },
   "analysis": {
     "version": "Versione",

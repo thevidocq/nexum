@@ -4,6 +4,18 @@ All notable changes to this project are documented here. Every commit updates th
 
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follow [SemVer](https://semver.org/).
 
+## [0.3.0-alpha.8] – 2026-12-07
+
+### Changed
+- **Alarm tabs:** Overview, Journal (the analyst's analysis, then the notes, actions and communications analysts write), Entities, Original event, **Activity** last (what the system records: import, source status, state and owner changes, AI analyses; then the change log). `JournalTab` takes `mode` (`journal` | `activity`).
+- Sidebar 270 px.
+- With the AI assistant open, the page makes room for it from 901 px (before: from 1201 px, the panel covered the page on smaller windows).
+
+### Fixed
+- **Alarm queue:** horizontal scroll bar under the list. The table had a 760 px minimum width; with fixed columns it now fits its panel (minimum width on phones only).
+- **Alarm overview › Involved entities:** type and value were on top of each other (the row wrapper was a grid cell); values wrap.
+- **Alarm details** went out of their column: the side column is 300 px with a 112 px label column, values wrap; it stays beside the tabs down to 1000 px windows.
+
 ## [0.3.0-alpha.7] – 2026-12-07
 
 ### Added

@@ -429,7 +429,7 @@
     "to_waiting_organization": "Set waiting for organization",
     "to_escalated": "Escalate",
     "open_in_source": "Open in the source",
-    "tab_journal": "Analysis and journal",
+    "tab_journal": "Journal",
     "tab_entities": "Entities",
     "tab_raw": "Original event",
     "details": "Details",
@@ -468,7 +468,8 @@
     "detected_by": "Detected by",
     "open_in_source_named": "Open in {{source}}",
     "no_source_link": "The source provides no link to the alarm.",
-    "open_journal_analysis": "Open analysis and journal"
+    "open_journal_analysis": "Open the journal",
+    "tab_activity": "Activity"
   },
   "journal": {
     "type": "Entry type",
@@ -496,7 +497,8 @@
     "ev_closed": "Closed: {{outcome}}",
     "ev_reopened": "Reopened",
     "ev_ai_analysis": "AI analysis ({{mode}}): proposed outcome {{outcome}}, confidence {{confidence}}.",
-    "ev_ai_analysis_failed": "AI analysis without a result: {{reason}}"
+    "ev_ai_analysis_failed": "AI analysis without a result: {{reason}}",
+    "no_activity": "No activity recorded."
   },
   "analysis": {
     "version": "Version",
