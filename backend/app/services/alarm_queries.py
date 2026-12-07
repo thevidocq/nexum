@@ -145,6 +145,27 @@ async def view_counts(db: AsyncSession, actor: Actor) -> dict[str, int]:
     return out
 
 
+TREND_HOURS = 24
+
+
+async def trend(db: AsyncSession, actor: Actor) -> dict:
+    """The queue's trend for the widgets above it: alarms received per hour in the last 24 hours (oldest first),
+    alarms received and closed in that window, open alarms per severity."""
+    now = datetime.now(UTC).replace(minute=0, second=0, microsecond=0)
+    start = now - timedelta(hours=TREND_HOURS - 1)
+    hour = func.date_trunc("hour", Alarm.created_at)
+    rows = dict((await db.execute(scoped(actor, select(hour, func.count(Alarm.id)))
+                                  .where(Alarm.created_at >= start).group_by(hour))).all())
+    by_hour = {k.astimezone(UTC).replace(tzinfo=UTC): int(v) for k, v in rows.items()}
+    hours = [by_hour.get(start + timedelta(hours=i), 0) for i in range(TREND_HOURS)]
+    closed = await db.scalar(scoped(actor, select(func.count(Alarm.id)))
+                             .where(Alarm.state == "closed", Alarm.closed_at >= start))
+    sev = dict((await db.execute(scoped(actor, select(Alarm.severity, func.count(Alarm.id)))
+                                 .where(Alarm.state.in_(OPEN_STATES)).group_by(Alarm.severity))).all())
+    return {"received_by_hour": hours, "received_24h": sum(hours), "closed_24h": int(closed or 0),
+            "open_by_severity": {s: int(sev.get(s, 0)) for s in ("critical", "high", "medium", "low")}}
+
+
 async def severity_counts(db: AsyncSession, actor: Actor, f: Filters) -> dict[str, int]:
     """Alarms per severity with every filter applied except severity (the counts of the severity menu)."""
     f = replace(f, severity=None)

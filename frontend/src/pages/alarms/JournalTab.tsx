@@ -84,7 +84,8 @@ export function JournalTab({ alarmId, canWrite }: { alarmId: string; canWrite: b
   };
 
   return (
-    <div className="doc">
+    <div className="doc doc-follow">
+      <h2 className="doc-title">{t("alarm.journal_section")}</h2>
       {canWrite && (
         <form onSubmit={submit} style={{ border: "1px solid var(--border-strong)", borderRadius: 8, background: "var(--field)" }}>
           <div className="segmented" role="group" aria-label={t("journal.type")} style={{ border: 0, borderBottom: "1px solid var(--border)", borderRadius: 0, padding: 6, gap: 4 }}>

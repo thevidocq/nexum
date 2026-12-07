@@ -75,7 +75,7 @@ function Turn({ run, onUse }: { run: AiRun; onUse?: (r: AiRunResult) => void }) 
       </div>
       <div className="msg msg-ai">
         <div className="msg-meta">{t("assistant.ai")} · {t(`ai.mode_${run.mode}`)}{run.finished_at && ` · ${formatDateTime(run.finished_at)}`}</div>
-        {busy && <div className="msg-text muted">{t(run.status === "queued" ? "ai.queued" : "ai.running")}</div>}
+        {busy && <div className="msg-text muted with-spinner"><span className="spinner" aria-hidden="true" />{t(run.status === "queued" ? "ai.queued" : "ai.running")}</div>}
         {run.status === "failed" && (
           <div className="msg-text danger-text">{t(`errors.${run.error_code}`, { defaultValue: run.error_message ?? run.error_code ?? "" })}</div>
         )}

@@ -79,6 +79,7 @@ def _incident(base: str, inc: engine.Incident, state: dict[str, Any]) -> dict[st
         "title": engine.render(t.title, inc.values),
         "description": engine.render(t.description, inc.values),
         "severity": state["severity"], "status": state["status"], "incidentNumber": inc.number,
+        "incidentUrl": f"https://portal.azure.com/#asset/Microsoft_Azure_Security_Insights/Incident{base}/Incidents/{inc.name}",
         "createdTimeUtc": _iso(inc.created), "lastModifiedTimeUtc": _iso(state["modified"]),
         "firstActivityTimeUtc": _iso(inc.created - timedelta(minutes=12)),
         "lastActivityTimeUtc": _iso(inc.created - timedelta(minutes=2)),
