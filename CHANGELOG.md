@@ -4,6 +4,11 @@ All notable changes to this project are documented here. Every commit updates th
 
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follow [SemVer](https://semver.org/).
 
+## [0.3.0-alpha.9] – 2026-12-07
+
+### Fixed
+- **Alarm › Details:** labels took half of the panel and values broke inside words ("Acknowledge-d"), dates were cut. The panel's rule (`.side-props`, 104 px labels) was less specific than the generic `dl.props` rule (160 px labels) and never applied. It is now `dl.props.side-props`; values wrap between words only, dates stay on one line.
+
 ## [0.3.0-alpha.8] – 2026-12-07
 
 ### Changed
