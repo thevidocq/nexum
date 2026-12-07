@@ -46,6 +46,8 @@
     "settings": "Settings",
     "ai": "AI analysis",
     "menu": "Menu",
+    "tenant": "Tenant",
+    "console": "Platform console",
     "status": "System status"
   },
   "roles": {
@@ -442,7 +444,27 @@
     "entity_type": "Type",
     "entity_value": "Value",
     "entity_details": "Details",
-    "more": "More"
+    "more": "More",
+    "tab_overview": "Overview",
+    "assessment": "Assessment",
+    "analyst_assessment": "Analyst assessment",
+    "ai_assessment": "AI assessment",
+    "no_analysis_yet": "No analysis saved yet.",
+    "write_analysis": "Write the analysis",
+    "open_analysis": "Open the analysis",
+    "involved_entities": "Involved entities",
+    "all_entities": "All entities",
+    "mitre": "MITRE ATT&CK",
+    "tactics": "Tactics",
+    "techniques": "Techniques",
+    "no_mitre": "The source reported no tactics or techniques.",
+    "no_description": "The source provided no description.",
+    "origin": "Origin",
+    "recent_activity": "Recent activity",
+    "open_journal": "Open the journal",
+    "change_log": "Change log",
+    "change_log_hint": "Every change to the alarm, with author and time (from the audit log).",
+    "version_by": "v{{n}} · {{author}}"
   },
   "journal": {
     "type": "Entry type",

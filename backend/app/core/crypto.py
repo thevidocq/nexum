@@ -30,6 +30,12 @@ def encrypt(value: str) -> str:
     return _fernet(get_settings().secret_key).encrypt(value.encode()).decode()
 
 
+def hint(plain: str) -> str:
+    """How a stored secret is shown back: masked, with its last four characters when it is long enough
+    that they reveal nothing useful (API keys, client secrets)."""
+    return "••••••••" + (plain[-4:] if len(plain) >= 16 else "")
+
+
 def decrypt(value: str) -> str:
     try:
         return _keys().decrypt(value.encode()).decode()

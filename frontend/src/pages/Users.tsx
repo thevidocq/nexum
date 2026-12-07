@@ -63,7 +63,7 @@ export function Users() {
             <tbody>
               {users.data?.map((u) => (
                 <tr key={u.id} className={manage ? "clickable" : ""} onClick={manage ? () => setEditing(u) : undefined}>
-                  <td style={{ fontWeight: 500 }}>{manage ? <button type="button" className="cell-link" onClick={(e) => { e.stopPropagation(); setEditing(u); }}>{u.display_name}</button> : u.display_name}{u.id === me?.id && <span className="muted"> · {t("users.you")}</span>}</td>
+                  <td className="nowrap" style={{ fontWeight: 500 }}>{manage ? <button type="button" className="cell-link" onClick={(e) => { e.stopPropagation(); setEditing(u); }}>{u.display_name}</button> : u.display_name}{u.id === me?.id && <span className="muted"> · {t("users.you")}</span>}</td>
                   <td className="mono muted">{u.email}</td>
                   <td>{t(`roles.${u.role}`)}</td>
                   <td className="muted" style={{ maxWidth: 260, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{scopeText(u)}</td>

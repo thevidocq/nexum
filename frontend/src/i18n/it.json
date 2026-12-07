@@ -46,6 +46,8 @@
     "settings": "Impostazioni",
     "ai": "Analisi AI",
     "menu": "Menu",
+    "tenant": "Tenant",
+    "console": "Console di piattaforma",
     "status": "Stato del sistema"
   },
   "roles": {
@@ -442,7 +444,27 @@
     "entity_type": "Tipo",
     "entity_value": "Valore",
     "entity_details": "Dettagli",
-    "more": "Altro"
+    "more": "Altro",
+    "tab_overview": "Panoramica",
+    "assessment": "Valutazione",
+    "analyst_assessment": "Analisi dell'analista",
+    "ai_assessment": "Valutazione AI",
+    "no_analysis_yet": "Nessuna analisi salvata.",
+    "write_analysis": "Scrivi l'analisi",
+    "open_analysis": "Apri l'analisi",
+    "involved_entities": "Entità coinvolte",
+    "all_entities": "Tutte le entità",
+    "mitre": "MITRE ATT&CK",
+    "tactics": "Tattiche",
+    "techniques": "Tecniche",
+    "no_mitre": "La sorgente non ha riportato tattiche o tecniche.",
+    "no_description": "La sorgente non ha fornito una descrizione.",
+    "origin": "Origine",
+    "recent_activity": "Attività recente",
+    "open_journal": "Apri il diario",
+    "change_log": "Registro delle modifiche",
+    "change_log_hint": "Ogni modifica all'allarme, con autore e ora (dal log di audit).",
+    "version_by": "v{{n}} · {{author}}"
   },
   "journal": {
     "type": "Tipo di voce",

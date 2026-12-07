@@ -6,6 +6,7 @@ import type { AiProvider, ProviderKind } from "../../api/types";
 import { ErrorAlert, useToast } from "../../components/Feedback";
 import { Icon } from "../../components/Icon";
 import { Modal } from "../../components/Modal";
+import { SecretInput } from "../../components/SecretInput";
 import { TestButton } from "./LevelEditor";
 
 const KINDS: ProviderKind[] = ["anthropic", "openai", "azure_openai", "openai_compatible"];
@@ -117,9 +118,8 @@ function ProviderForm({ base, provider, platform, queryKey, onClose }: {
             <input className="input mono" value={f.api_version} placeholder="2024-10-21" onChange={(e) => set({ api_version: e.target.value })} /></label>
         )}
           <label className="field"><span>{t("ai.api_key")}</span>
-            <input className="input mono" type="password" autoComplete="off" value={f.api_key}
-              required={!provider && f.kind !== "openai_compatible"}
-              placeholder={provider?.key_set ? t("ai.key_kept") : ""} onChange={(e) => set({ api_key: e.target.value })} />
+            <SecretInput value={f.api_key} required={!provider && f.kind !== "openai_compatible"}
+              hint={provider?.key_set ? provider.key_hint ?? t("ai.key_kept") : null} onChange={(e) => set({ api_key: e.target.value })} />
             <span className="hint">{t("ai.key_hint")}</span></label>
         {platform && <label className="check"><input type="checkbox" checked={f.shared} onChange={(e) => set({ shared: e.target.checked })} /> {t("ai.shared_label")}</label>}
         <label className="check"><input type="checkbox" checked={f.enabled} onChange={(e) => set({ enabled: e.target.checked })} /> {t("ai.enabled")}</label>
