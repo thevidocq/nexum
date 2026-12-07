@@ -111,7 +111,8 @@ async def test_settings_inherit_customize_and_enforced_rules(client):
             "data": {"raw_logs": True, "exclude_llm": False}}})
         assert r.status_code == 422 and r.json()["error"]["code"] == "ai_rule_enforced"
         pid = await _provider(admin)
-        t = (await admin.patch("/api/v1/ai/settings", json={"version": t["version"], "mentis_key": "mk-0123456789abcdef", "sections": {
+        key = "mk-0123456789abcdef"
+        t = (await admin.patch("/api/v1/ai/settings", json={"version": t["version"], "mentis_key": key, "sections": {
             "mode": {"mode": "hybrid"}, "provider": {"provider_id": pid}, "mentis": {"url": "https://mentis.test"},
             "limits": {"analyses_per_hour": 20, "tokens_per_day": 1000}}})).json()
         assert t["source"]["mode"] == "tenant" and t["mentis_key_set"] and "0123456789ab" not in json.dumps(t)
