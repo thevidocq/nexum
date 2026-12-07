@@ -20,8 +20,9 @@ import { AssistantPanel } from "./AssistantPanel";
 import { Changes } from "../../components/Changes";
 
 // The analysis and the journal are one tab: the analyst records findings and outcome there; the change log comes last.
-type Tab = "overview" | "journal" | "entities" | "raw";
-const TABS: Tab[] = ["overview", "journal", "entities", "raw"];
+type Tab = "overview" | "journal" | "entities" | "raw" | "activity";
+// The journal holds the analysis and what analysts write; what the system records is in Activity, last.
+const TABS: Tab[] = ["overview", "journal", "entities", "raw", "activity"];
 const NEXT: Partial<Record<AlarmState, AlarmState[]>> = {
   acknowledged: ["in_progress"],
   in_progress: ["waiting_organization", "escalated"],
@@ -117,6 +118,9 @@ export function AlarmDetail() {
           {tab === "journal" && <>
             <AnalysisTab alarmId={a.id} canWrite={can("alarm.handle")} draft={draft} />
             <JournalTab alarmId={a.id} canWrite={can("alarm.handle")} />
+          </>}
+          {tab === "activity" && <>
+            <JournalTab alarmId={a.id} canWrite={false} mode="activity" />
             <ChangeLog alarmId={a.id} />
           </>}
           {tab === "raw" && <Raw alarmId={a.id} />}

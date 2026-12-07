@@ -108,7 +108,7 @@ export function AlarmQueue() {
         <ErrorAlert error={list.error} />
         <div className="table-wrap">
           {/* One alarm per row: severity, then the title with its origin under it, then who and how old. */}
-          <table className="tbl queue" style={{ minWidth: 760 }}>
+          <table className="tbl queue">
             <colgroup><col style={{ width: 110 }} /><col /><col style={{ width: 150 }} /><col style={{ width: 170 }} /><col style={{ width: 90 }} /></colgroup>
             <thead>
               <tr>

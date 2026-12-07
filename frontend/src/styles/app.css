@@ -148,7 +148,7 @@ h2 { margin: 0; font-size: 14px; font-weight: 600; }
 /* Shell, as in Mentis: full-height sidebar (brand, context, navigation, account) beside the page.
    On desktop the sidebar folds into a rail of icons (button in the brand bar; remembered per browser).
    Below 900 px: a top bar with the menu button opens the sidebar as a drawer. */
-:root { --sidebar-w: 260px; --rail-w: 60px; --head-h: 56px; --foot-h: 56px; --page-max: 1560px; }
+:root { --sidebar-w: 270px; --rail-w: 60px; --head-h: 56px; --foot-h: 56px; --page-max: 1560px; }
 .app { display: flex; height: 100%; }
 .topbar { display: none; }
 .wordmark { font-size: 16px; font-weight: 700; letter-spacing: 3px; color: var(--text); }
@@ -482,10 +482,11 @@ h1.sev-mark.low { border-left-color: var(--sev-low); }
 /* Alarm detail: title, one line of facts, then the tabs (read as a document) beside the details. */
 .page-sub { margin-top: 8px; }
 h1.sev-mark + .page-sub { padding-left: 15px; }
-.alarm-layout { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 14px; align-items: start; }
-.alarm-aside { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.alarm-layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 14px; align-items: start; }
+.alarm-aside { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.alarm-aside .panel { min-width: 0; overflow: hidden; }
 .panel-tabs { padding: 0 12px; background: var(--raised); border-radius: 11px 11px 0 0; }
-.side-props { padding: 12px 16px; grid-template-columns: 136px minmax(0, 1fr); gap: 9px 12px; }
+.side-props { padding: 12px 16px; grid-template-columns: 112px minmax(0, 1fr); gap: 9px 12px; }
 .side-props dt { color: var(--muted); }
 .side-props dd { min-width: 0; overflow-wrap: anywhere; }
 .side-props dd.mono { white-space: nowrap; overflow-wrap: normal; }
@@ -517,7 +518,7 @@ h1.sev-mark + .page-sub { padding-left: 15px; }
 .change-log > summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; padding: 14px 20px; cursor: pointer; font-weight: 600; }
 .change-log > summary span { font-weight: 400; font-size: 13px; }
 .change-log .table-wrap { border-top: 1px solid var(--border); }
-@media (max-width: 1200px) {
+@media (max-width: 1000px) {
   .alarm-layout { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 900px) {
@@ -556,7 +557,7 @@ h1.sev-mark + .page-sub { padding-left: 15px; }
 .msg ul { margin: 0; padding-left: 18px; line-height: 1.55; }
 .msg-sources { font-size: 12px; color: var(--muted); }
 .msg .link-btn { align-self: flex-start; font-size: 13px; }
-@media (min-width: 1201px) {
+@media (min-width: 901px) {
   .assistant-open .main { margin-right: var(--assistant-w); }
   /* With the assistant open, the details go under the tabs: the page keeps a readable width. */
   .assistant-open .alarm-layout { grid-template-columns: minmax(0, 1fr); }
@@ -603,7 +604,8 @@ h1.sev-mark + .page-sub { padding-left: 15px; }
 .ov-lead { margin: 0; font-size: 14px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
 .ov-kv { margin: 0; display: grid; grid-template-columns: 140px minmax(0, 1fr); gap: 6px 16px; }
 .ov-kv dt { color: var(--muted); }
-.ov-kv dd { margin: 0; min-width: 0; }
+.ov-kv dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.ov-kv .props-row { display: contents; }
 .verdicts { display: flex; flex-direction: column; gap: 6px; }
 .verdict-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; min-height: 28px; }
 .verdict-who { flex: 0 0 140px; color: var(--muted); }
@@ -650,3 +652,4 @@ h1.sev-mark + .page-sub { padding-left: 15px; }
   .ov-kv { grid-template-columns: minmax(90px, 34%) 1fr; }
 }
 .tbl.queue { table-layout: fixed; }
+@media (max-width: 900px) { .tbl.queue { min-width: 640px; } }

@@ -9,6 +9,7 @@ import { formatDateTime } from "../../i18n";
 
 type EntryType = "note" | "action" | "organization_communication";
 const TYPES: EntryType[] = ["note", "action", "organization_communication"];
+const WRITTEN: EntryType[] = TYPES;
 
 /** Unsent text is kept per alarm in the browser, so a reload or an expired session does not lose it. */
 function useDraft(alarmId: string): [string, (v: string) => void] {
@@ -56,7 +57,9 @@ function SystemText({ e }: { e: JournalEntry }) {
   }
 }
 
-export function JournalTab({ alarmId, canWrite }: { alarmId: string; canWrite: boolean }) {
+/** `journal`: what analysts write (notes, actions, communications) with the composer; `activity`: what the system
+ *  records (import, source status, state and owner changes, AI analyses). */
+export function JournalTab({ alarmId, canWrite, mode = "journal" }: { alarmId: string; canWrite: boolean; mode?: "journal" | "activity" }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
   const [type, setType] = useState<EntryType>("note");
@@ -78,6 +81,8 @@ export function JournalTab({ alarmId, canWrite }: { alarmId: string; canWrite: b
     },
   });
 
+  const entries = q.data?.filter((e) => WRITTEN.includes(e.type as EntryType) === (mode === "journal"));
+
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (body.trim()) add.mutate();
@@ -85,8 +90,8 @@ export function JournalTab({ alarmId, canWrite }: { alarmId: string; canWrite: b
 
   return (
     <div className="doc doc-follow">
-      <h2 className="doc-title">{t("alarm.journal_section")}</h2>
-      {canWrite && (
+      {mode === "journal" && <h2 className="doc-title">{t("alarm.journal_section")}</h2>}
+      {canWrite && mode === "journal" && (
         <form onSubmit={submit} style={{ border: "1px solid var(--border-strong)", borderRadius: 8, background: "var(--field)" }}>
           <div className="segmented" role="group" aria-label={t("journal.type")} style={{ border: 0, borderBottom: "1px solid var(--border)", borderRadius: 0, padding: 6, gap: 4 }}>
             {TYPES.map((x) => (
@@ -111,10 +116,10 @@ export function JournalTab({ alarmId, canWrite }: { alarmId: string; canWrite: b
         </form>
       )}
       <ErrorAlert error={add.error ?? q.error} />
-      {q.data && q.data.length === 0 && <div className="empty">{t("journal.empty")}</div>}
+      {entries && entries.length === 0 && <div className="empty">{t(mode === "journal" ? "journal.empty" : "journal.no_activity")}</div>}
       <ol className="journal">
-        {q.data?.map((e) => {
-          const system = !["note", "action", "organization_communication"].includes(e.type);
+        {entries?.map((e) => {
+          const system = !WRITTEN.includes(e.type as EntryType);
           const sysText = system ? <SystemText e={e} /> : null;
           const hasNote = (e.type === "state_change" && (e.details?.note || e.details?.event === "closed" || e.details?.event === "reopened"))
             || e.details?.event === "ai_analysis";
