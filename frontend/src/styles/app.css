@@ -486,10 +486,11 @@ h1.sev-mark + .page-sub { padding-left: 15px; }
 .alarm-aside { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .alarm-aside .panel { min-width: 0; overflow: hidden; }
 .panel-tabs { padding: 0 12px; background: var(--raised); border-radius: 11px 11px 0 0; }
-.side-props { padding: 12px 16px; grid-template-columns: 112px minmax(0, 1fr); gap: 9px 12px; }
-.side-props dt { color: var(--muted); }
-.side-props dd { min-width: 0; overflow-wrap: anywhere; }
-.side-props dd.mono { white-space: nowrap; overflow-wrap: normal; }
+/* dl.props.side-props: as specific as the generic dl.props rule, so its narrow label column applies. */
+dl.props.side-props { padding: 12px 16px; grid-template-columns: 104px minmax(0, 1fr); gap: 8px 12px; }
+dl.props.side-props dt { color: var(--muted); }
+dl.props.side-props dd { min-width: 0; overflow-wrap: break-word; }
+dl.props.side-props dd.mono { white-space: nowrap; font-size: 12px; }
 .ext-link { display: inline-flex; align-items: center; gap: 4px; }
 /* Tab content as a document: headed sections, no boxes. */
 .doc { display: flex; flex-direction: column; gap: 18px; padding: 16px; }
@@ -523,7 +524,7 @@ h1.sev-mark + .page-sub { padding-left: 15px; }
 }
 @media (max-width: 900px) {
   .doc { padding: 14px; gap: 18px; }
-  .side-props { padding: 14px; }
+  dl.props.side-props { padding: 14px; }
   .panel-tabs { padding: 0 4px; }
 }
 
