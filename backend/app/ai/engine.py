@@ -70,6 +70,13 @@ CONTEXT_TOOL = {
     "parameters": {"type": "object", "properties": {"question": {"type": "string"}}, "required": ["question"]},
 }
 
+ANSWER_TOOL = {
+    "name": "submit_answer",
+    "description": "Give your answer to the analyst's question. Call it exactly once, when you are done.",
+    "parameters": {"type": "object", "properties": {"answer": {"type": "string"}}, "required": ["answer"]},
+}
+HISTORY_TURNS = 10
+
 LANG = {"it": "Italian", "en": "English"}
 
 
@@ -84,6 +91,17 @@ def _system_prompt(language: str, organization: str, hybrid: bool, single_pass: 
         "say what the analyst should verify or contain. Base every finding on the data you were given or on tool "
         "results; never invent log content. "
         f"{how} Your result is a proposal: the analyst decides. Write in {LANG.get(language, 'English')}."
+    )
+
+
+def _question_prompt(language: str, organization: str, hybrid: bool) -> str:
+    tools = "related_alarms" + (", organization_context" if hybrid else "")
+    return (
+        "You are a senior SOC analyst at a managed security service provider, assisting a colleague who is working "
+        f"one alarm of the organization '{organization}'. Answer their questions about it precisely and briefly. "
+        f"Use the tools ({tools}) when they help; base every statement on the alarm data, the earlier analysis or "
+        "tool results, and say when something cannot be determined from them; never invent log content. "
+        f"Then call submit_answer once. Write in {LANG.get(language, 'English')}."
     )
 
 
@@ -155,6 +173,10 @@ class Runner:
             alarm = await db.get(Alarm, run.alarm_id)
             entities = list((await db.scalars(select(AlarmEntity).where(AlarmEntity.alarm_id == run.alarm_id))).all())
             org = await db.get(Organization, run.organization_id)
+            earlier = list((await db.scalars(
+                select(AiRun).where(AiRun.alarm_id == run.alarm_id, AiRun.id != run.id, AiRun.status == "succeeded",
+                                    AiRun.created_at <= run.created_at)
+                .order_by(AiRun.created_at.desc()).limit(HISTORY_TURNS))).all())[::-1]
             conf = await ai_settings.resolve(db, run.tenant_id, run.organization_id)
             provider = await access(db, run.tenant_id, conf.values["provider"]["provider_id"])
         async with session_scope("platform") as pdb:
@@ -178,6 +200,10 @@ class Runner:
             mode, notes = "llm", [*notes, "mentis_not_configured" if not mentis_url else "no_knowledge_base"]
         context = _alarm_context(alarm, entities, data["raw_logs"])
         language = tenant.default_language if tenant else "en"
+
+        if run.kind == "question":
+            return await self._answer(run.question or "", mode, context, language, org.name, earlier, provider,
+                                      mentis_url, conf.mentis_key, kb, alarm, notes)
 
         if mode == "mentis":
             if not mentis_url:
@@ -223,6 +249,62 @@ class Runner:
                 messages.append({"role": "tool", "tool_call_id": call["id"], "name": call["name"],
                                  "content": json.dumps(output, ensure_ascii=False)[:12000]})
         raise AnalysisFailed("no_result", "The model did not submit an analysis within the iteration limit.")
+
+    async def _answer(self, question: str, mode: str, context: dict[str, Any], language: str, organization: str,
+                      earlier: list[AiRun], provider: ProviderAccess | None, mentis_url: str | None,
+                      mentis_key: str | None, kb: str | None, alarm: Alarm, notes: list[str]) -> dict[str, Any]:
+        """An analyst's question in the alarm's assistant, answered with the alarm, the conversation so far and
+        the same tools as the analysis."""
+        if mode == "mentis":
+            if not mentis_url:
+                raise AnalysisFailed("mentis_not_configured", "Mentis is not configured.")
+            ask = (f"{question}\n\nAnswer in {LANG.get(language, 'English')} about this security alarm:\n"
+                   + json.dumps(context, ensure_ascii=False, indent=1))
+            try:
+                answer, ms = await mentis.ask(mentis_url, mentis_key, kb, ask, self.transport, self.mentis_wait_s)
+            except llm.LlmError as exc:
+                await self.log("mentis", "question", outcome="failed", error_code=exc.code)
+                raise AnalysisFailed(exc.code, str(exc)) from exc
+            await self.log("mentis", "question", ms=ms)
+            return {"answer": answer["content"][:8000], "sources": [_cite(c) for c in answer["citations"]][:20],
+                    "mode": "mentis", "notes": notes, "steps": [{"tool": "mentis_question", "summary": answer["status"]}]}
+        if provider is None:
+            raise AnalysisFailed("no_provider", "No language model is configured for this organization.")
+        hybrid = mode == "hybrid"
+        tools = [RELATED_TOOL, *([CONTEXT_TOOL] if hybrid else []), ANSWER_TOOL]
+        messages: list[dict[str, Any]] = [
+            {"role": "system", "content": _question_prompt(language, organization, hybrid)},
+            {"role": "user", "content": "The alarm:\n" + json.dumps(context, ensure_ascii=False, indent=1)},
+            {"role": "assistant", "content": "Understood. What is your question?"},
+        ]
+        for prev in earlier:
+            res = prev.result or {}
+            if prev.kind == "question":
+                messages += [{"role": "user", "content": prev.question or ""},
+                             {"role": "assistant", "content": str(res.get("answer") or "")[:4000]}]
+            else:
+                messages += [{"role": "user", "content": "Analyse the alarm."},
+                             {"role": "assistant", "content": json.dumps(
+                                 {k: res.get(k) for k in ("hypothesis", "evidence", "impact", "recommendations",
+                                                          "proposed_outcome", "confidence")}, ensure_ascii=False)[:6000]}]
+        messages.append({"role": "user", "content": question})
+        iterations = 6
+        for i in range(iterations):
+            reply = await self._chat(provider, messages, [ANSWER_TOOL] if i == iterations - 1 else tools)
+            if not reply.tool_calls:
+                if reply.text:
+                    return {"answer": reply.text[:8000], "mode": mode, "notes": notes, "steps": self.steps}
+                messages.append({"role": "user", "content": "Call submit_answer with your answer."})
+                continue
+            messages.append({"role": "assistant", "content": reply.text, "tool_calls": reply.tool_calls})
+            for call in reply.tool_calls:
+                if call["name"] == "submit_answer":
+                    answer = str((call["arguments"] or {}).get("answer") or "")[:8000]
+                    return {"answer": answer, "mode": mode, "notes": notes, "steps": self.steps}
+                output = await self._tool(call, alarm, mentis_url, mentis_key, kb)
+                messages.append({"role": "tool", "tool_call_id": call["id"], "name": call["name"],
+                                 "content": json.dumps(output, ensure_ascii=False)[:12000]})
+        raise AnalysisFailed("no_result", "The model did not answer within the iteration limit.")
 
     async def _chat(self, provider: ProviderAccess, messages, tools) -> llm.Reply:
         try:
@@ -322,21 +404,24 @@ async def run_analysis(run_id: uuid.UUID, transport: httpx.AsyncBaseTransport | 
     try:
         result = await runner.execute()
         values = {"status": "succeeded", "result": result}
-        emit("ai.analysis.completed", mode=result["mode"], outcome=result["proposed_outcome"],
+        emit("ai.analysis.completed", kind=run.kind, mode=result["mode"], outcome=result.get("proposed_outcome"),
              input_tokens=runner.input_tokens, output_tokens=runner.output_tokens)
     except AnalysisFailed as exc:
         values = {"status": "failed", "error_code": exc.code, "error_message": str(exc)[:500],
                   "result": {"steps": runner.steps} if runner.steps else None}
-        emit("ai.analysis.failed", error_code=exc.code)
+        emit("ai.analysis.failed", kind=run.kind, error_code=exc.code)
     except Exception as exc:  # noqa: BLE001 - a run must end in a final state
         values = {"status": "failed", "error_code": "internal_error", "error_message": type(exc).__name__}
         emit("ai.analysis.failed", error_code="internal_error", error_type=type(exc).__name__)
     async with session_scope("tenant", run.tenant_id) as db:
         await db.execute(update(AiRun).where(AiRun.id == run.id).values(
             **values, finished_at=now(), input_tokens=runner.input_tokens, output_tokens=runner.output_tokens))
+        if run.kind == "question":  # a conversation in the assistant, not a fact of the case
+            await db.commit()
+            return values["status"]
         result = values.get("result") or {}
         if values["status"] == "succeeded":
-            body = result["hypothesis"][:600]
+            body = journal_text(result)
             details = {"event": "ai_analysis", "run_id": str(run.id), "outcome": result["proposed_outcome"],
                        "confidence": result["confidence"], "mode": result["mode"]}
         else:
@@ -346,3 +431,14 @@ async def run_analysis(run_id: uuid.UUID, transport: httpx.AsyncBaseTransport | 
                             body=body, details=details, organization_visible=False))
         await db.commit()
     return values["status"]
+
+
+def journal_text(r: dict[str, Any]) -> str:
+    """An analysis as it is written in the journal: the hypothesis, then evidence, impact and next steps."""
+    parts = [r.get("hypothesis") or ""]
+    if r.get("evidence"):
+        parts.append("\n".join(f"- {e['finding']}" for e in r["evidence"] if e.get("finding")))
+    for key in ("impact", "recommendations"):
+        if r.get(key):
+            parts.append(str(r[key]))
+    return "\n\n".join(p for p in parts if p)[:20000]

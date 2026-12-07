@@ -48,6 +48,8 @@
     "menu": "Menu",
     "tenant": "Tenant",
     "console": "Console di piattaforma",
+    "collapse": "Riduci il menu",
+    "expand": "Espandi il menu",
     "status": "Stato del sistema"
   },
   "roles": {
@@ -430,7 +432,6 @@
     "tab_analysis": "Analisi",
     "tab_entities": "Entità",
     "tab_raw": "Evento originale",
-    "tab_audit": "Audit",
     "details": "Dettagli",
     "description": "Descrizione",
     "source_severity": "Severità nella sorgente",
@@ -447,24 +448,21 @@
     "more": "Altro",
     "tab_overview": "Panoramica",
     "assessment": "Valutazione",
-    "analyst_assessment": "Analisi dell'analista",
-    "ai_assessment": "Valutazione AI",
     "no_analysis_yet": "Nessuna analisi salvata.",
     "write_analysis": "Scrivi l'analisi",
-    "open_analysis": "Apri l'analisi",
     "involved_entities": "Entità coinvolte",
-    "all_entities": "Tutte le entità",
     "mitre": "MITRE ATT&CK",
     "tactics": "Tattiche",
     "techniques": "Tecniche",
     "no_mitre": "La sorgente non ha riportato tattiche o tecniche.",
     "no_description": "La sorgente non ha fornito una descrizione.",
-    "origin": "Origine",
     "recent_activity": "Attività recente",
     "open_journal": "Apri il diario",
     "change_log": "Registro delle modifiche",
     "change_log_hint": "Ogni modifica all'allarme, con autore e ora (dal log di audit).",
-    "version_by": "v{{n}} · {{author}}"
+    "assessment_analyst": "Analista",
+    "assessment_ai": "Analisi AI",
+    "no_outcome": "Nessun esito proposto"
   },
   "journal": {
     "type": "Tipo di voce",
@@ -491,7 +489,7 @@
     "ev_state_changed": "{{from}} → {{to}}",
     "ev_closed": "Chiuso: {{outcome}}",
     "ev_reopened": "Riaperto",
-    "ev_ai_analysis": "Analisi AI completata ({{mode}}): esito proposto {{outcome}}, affidabilità {{confidence}}. Vedi la scheda Analisi.",
+    "ev_ai_analysis": "Analisi AI ({{mode}}): esito proposto {{outcome}}, affidabilità {{confidence}}.",
     "ev_ai_analysis_failed": "Analisi AI senza risultato: {{reason}}"
   },
   "analysis": {
@@ -754,7 +752,6 @@
     "test": "Verifica connessione",
     "testing": "Verifica in corso…",
     "test_ok": "Connesso ({{s}} s)",
-    "analysis_title": "Analisi AI",
     "run": "Avvia analisi AI",
     "run_again": "Analizza di nuovo",
     "none_yet": "Nessuna analisi AI di questo allarme.",
@@ -765,8 +762,6 @@
     "confidence": "Affidabilità",
     "steps": "Passi",
     "notes": "Note",
-    "use_as_draft": "Copia nell'analisi",
-    "use_hint": "I campi sotto vengono compilati; nulla è salvato finché non salvi l'analisi.",
     "copied": "Proposta copiata nell'analisi. Verificala e salva.",
     "service_llm": "Modello linguistico",
     "service_mentis": "Mentis",
@@ -787,6 +782,22 @@
     "restore_tenant": "Ripristina valori del tenant",
     "mentis_wait": "Attesa della risposta (minuti)",
     "mentis_wait_hint": "Quanto un'analisi aspetta ogni risposta di Mentis, da 1 a 15 minuti. Mentis risponde in secondi o minuti, di più con una domanda lunga o un server occupato.",
-    "minutes": "{{n}} min"
+    "minutes": "{{n}} min",
+    "none_yet_short": "Non eseguita",
+    "failed_short": "Senza risultato"
+  },
+  "assistant": {
+    "open": "Chiedi all'AI",
+    "title": "Assistente AI",
+    "empty": "Nessuna analisi AI di questo allarme. Chiedi un'analisi o fai una domanda.",
+    "analyse": "Analizza questo allarme",
+    "analysis_request": "Analizza questo allarme.",
+    "auto_analysis": "Analisi automatica all'arrivo dell'allarme.",
+    "pipeline": "Pipeline",
+    "ai": "AI",
+    "use": "Usa nell'analisi",
+    "placeholder": "Fai una domanda su questo allarme",
+    "send": "Invia",
+    "disclaimer": "L'AI propone, l'analista decide. Le risposte possono contenere errori: verificale."
   }
 }

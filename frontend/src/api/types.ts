@@ -336,6 +336,8 @@ export interface AiProvider {
 export interface AiTest { ok: boolean; error_code: string | null; message: string | null; duration_ms: number | null }
 
 export interface AiRunResult {
+  answer?: string;
+  sources?: string[];
   hypothesis?: string;
   evidence?: { finding: string; source: string }[];
   impact?: string | null;
@@ -349,6 +351,8 @@ export interface AiRunResult {
 
 export interface AiRun {
   id: string;
+  kind: "analysis" | "question";
+  question: string | null;
   mode: AiMode;
   trigger: "manual" | "automatic";
   status: "queued" | "running" | "succeeded" | "failed";

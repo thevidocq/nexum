@@ -1,6 +1,6 @@
 [project]
 name = "nexum-backend"
-version = "0.3.0a4"
+version = "0.3.0a5"
 description = "Nexum API, scheduler and core services"
 requires-python = ">=3.12"
 # Minimum versions are security floors: raise them when an advisory appears.

@@ -35,7 +35,8 @@ async def enqueue(run_id: uuid.UUID) -> None:
         emit_error("system.dependency.unavailable", exc, dependency="redis")
 
 
-async def request(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID) -> AiRun:
+async def request(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, question: str | None = None) -> AiRun:
+    """An analysis of the alarm, or (with `question`) an analyst's question in its AI assistant."""
     alarm = await get_alarm(db, actor, alarm_id)
     busy = await db.scalar(select(AiRun.id).where(AiRun.alarm_id == alarm.id, AiRun.status.in_(("queued", "running"))))
     if busy:
@@ -43,19 +44,20 @@ async def request(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID) -> AiRun:
     conf = await ai_settings.resolve(db, alarm.tenant_id, alarm.organization_id)
     run = AiRun(tenant_id=alarm.tenant_id, organization_id=alarm.organization_id, alarm_id=alarm.id, mode=conf.mode,
                 trigger="manual", status="queued", requested_by=actor.user_id,
+                kind="question" if question else "analysis", question=question,
                 requested_label=actor.name or actor.label or "user")
     db.add(run)
     await db.flush()
     await audit.record(db, actor, "ai.analysis.requested", tenant_id=alarm.tenant_id, target_type="alarm",
                        target_id=alarm.id, target_label=(alarm.external_ref or "") + " " + alarm.title[:200],
-                       changes={"mode": conf.mode, "run_id": str(run.id)})
+                       changes={"mode": conf.mode, "run_id": str(run.id), "kind": run.kind})
     return run
 
 
 async def list_runs(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID) -> list[AiRun]:
     alarm = await get_alarm(db, actor, alarm_id)
     return list((await db.scalars(select(AiRun).where(AiRun.alarm_id == alarm.id)
-                                  .order_by(AiRun.created_at.desc()).limit(20))).all())
+                                  .order_by(AiRun.created_at.desc()).limit(100))).all())
 
 
 async def queue_automatic(db: AsyncSession) -> dict:

@@ -24,6 +24,9 @@ export function Shell() {
   // Narrow screens: the sidebar is a drawer, closed again on every navigation.
   const [menuOpen, setMenuOpen] = useState(false);
   useEffect(() => setMenuOpen(false), [pathname]);
+  // Desktop: the sidebar folds into a rail of icons; the choice is kept in this browser.
+  const [rail, setRail] = useState(() => readRail());
+  const toggleRail = () => setRail((r) => { writeRail(!r); return !r; });
   const counts = useQuery({
     queryKey: ["alarm-counts"],
     queryFn: () => api.get<Record<string, number>>("/api/v1/alarms/counts"),
@@ -55,7 +58,7 @@ export function Shell() {
 
   const context = me.tenant_name ?? t("nav.platform");
   return (
-    <div className="app">
+    <div className={`app${rail ? " rail" : ""}`}>
       <header className="topbar">
         <button type="button" className="icon-btn menu-toggle" aria-label={t("nav.menu")} aria-expanded={menuOpen}
           onClick={() => setMenuOpen((o) => !o)}>
@@ -68,11 +71,15 @@ export function Shell() {
       <aside className={`sidebar${menuOpen ? " open" : ""}`}>
         <div className="brand">
           <NavLink to="/" aria-label={t("nav.home")}><Wordmark /></NavLink>
-          <span className="brand-version mono">v{__APP_VERSION__}</span>
+          <button type="button" className="icon-btn rail-toggle" onClick={toggleRail} aria-expanded={!rail}
+            aria-label={rail ? t("nav.expand") : t("nav.collapse")} title={rail ? t("nav.expand") : t("nav.collapse")}>
+            <Icon name="sidebar" size={18} />
+          </button>
+          <span className="brand-version">v{__APP_VERSION__}</span>
         </div>
         <div className="sidebar-context">
           <div className="eyebrow">{me.tenant_name ? t("nav.tenant") : t("nav.console")}</div>
-          <div className="context-name" title={context}>{context}</div>
+          <strong className="context-name" title={context}>{context}</strong>
         </div>
         <nav className="nav" aria-label={t("nav.main")}>
           {sections.map((sec) => {
@@ -82,7 +89,8 @@ export function Shell() {
               <div key={sec.title} className="nav-group">
                 <div className="sec">{sec.title}</div>
                 {items.map((i) => (
-                  <NavLink key={i.to} to={i.to} className={({ isActive }) => (isActive ? "active" : undefined)}>
+                  <NavLink key={i.to} to={i.to} title={rail ? i.label : undefined}
+                    className={({ isActive }) => (isActive ? "active" : undefined)}>
                     <Icon name={i.icon} /> <span className="nav-label">{i.label}</span>
                     {!!i.badge && <span className="nav-count mono">{i.badge}</span>}
                   </NavLink>
@@ -102,6 +110,14 @@ export function Shell() {
   );
 }
 
+const RAIL_KEY = "nexum.sidebar.rail";
+function readRail(): boolean {
+  try { return localStorage.getItem(RAIL_KEY) === "1"; } catch { return false; }
+}
+function writeRail(on: boolean) {
+  try { if (on) localStorage.setItem(RAIL_KEY, "1"); else localStorage.removeItem(RAIL_KEY); } catch { /* storage unavailable */ }
+}
+
 export function initials(name: string): string {
   return name.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]?.toUpperCase()).join("") || "?";
 }
@@ -110,27 +126,28 @@ export function initials(name: string): string {
 function AccountCard({ name, role, onSignOut }: { name: string; role: string; onSignOut: () => void }) {
   const { t } = useTranslation();
   return (
-    <div className="account-card">
-      <NavLink to="/account" className={({ isActive }) => `account-who${isActive ? " active" : ""}`} title={t("nav.account")}>
+    <div className="sidebar-footer"><div className="account-card">
+      <NavLink to="/account" className="account-who" title={name}>
         <span className="avatar" aria-hidden="true">{initials(name)}</span>
         <span className="account-names">
           <span className="account-name">{name}</span>
           <span className="account-role">{role}</span>
         </span>
       </NavLink>
-      <button type="button" className="icon-btn" aria-label={t("nav.sign_out")} title={t("nav.sign_out")} onClick={onSignOut}>
+      <button type="button" className="icon-btn danger" aria-label={t("nav.sign_out")} title={t("nav.sign_out")} onClick={onSignOut}>
         <Icon name="logout" />
       </button>
-    </div>
+    </div></div>
   );
 }
 
-export function PageHead({ crumb, title, titleClass, children }: { crumb: React.ReactNode; title: string; titleClass?: string; children?: React.ReactNode }) {
+export function PageHead({ crumb, title, titleClass, sub, children }: { crumb: React.ReactNode; title: string; titleClass?: string; sub?: React.ReactNode; children?: React.ReactNode }) {
   return (
     <div className="page-head">
       <div>
         <div className="crumb">{crumb}</div>
         <h1 className={titleClass}>{title}</h1>
+        {sub && <div className="page-sub">{sub}</div>}
       </div>
       {children}
     </div>
