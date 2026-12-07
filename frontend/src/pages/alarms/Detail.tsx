@@ -174,8 +174,8 @@ function Entities({ alarm }: { alarm: Alarm }) {
           {alarm.entities.map((e, i) => (
             <tr key={i}>
               <td>{t(`entity.${e.type}`, { defaultValue: e.type })}</td>
-              <td className="mono wrap" style={{ wordBreak: "break-all" }}>{e.value}</td>
-              <td className="muted mono" style={{ fontSize: 12 }}>{e.details ? Object.entries(e.details).filter(([k]) => k !== "kind").map(([k, v]) => `${k}: ${String(v)}`).join(" · ") : ""}</td>
+              <td className="mono wrap entity-value">{e.value}</td>
+              <td className="muted wrap entity-details">{e.details ? Object.entries(e.details).filter(([k]) => k !== "kind").map(([k, v]) => `${k}: ${String(v)}`).join(" · ") : ""}</td>
             </tr>
           ))}
         </tbody>

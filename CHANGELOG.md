@@ -4,6 +4,15 @@ All notable changes to this project are documented here. Every commit updates th
 
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follow [SemVer](https://semver.org/).
 
+## [0.3.0-alpha.6] – 2026-12-07
+
+### Changed
+- **Console density:** Mentis's look with the density of a SOC console: type 13 px, titles 18/14 px, buttons and fields 32 px, table rows 36 px, column headers 32 px, page margins 20/24 px, sidebar 240 px (brand and account bars 56 px), assistant panel 380 px. Phones keep finger-sized controls (44 px fields, 16 px text).
+- **One header per box:** column headers are muted text with a line under them, without the raised background; only the panel title or the tab bar is raised. No more two stacked grey bars (system status, alarm entities).
+
+### Fixed
+- **Alarm › Entities:** the value column broke one character per line (e-mail addresses, hashes) because the details column never wrapped. The value keeps 240 px and wraps where needed; details wrap as text.
+
 ## [0.3.0-alpha.5] – 2026-12-07
 
 ### Added
