@@ -490,16 +490,21 @@ h1.sev-mark + .page-sub { padding-left: 15px; }
 .head-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .src-ref { color: var(--text-2); text-decoration: underline dashed var(--muted); text-underline-offset: 3px; }
 .src-ref:hover { color: var(--text-strong); text-decoration-color: var(--text-2); }
-.alarm-layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; align-items: stretch; }
-.alarm-main { display: flex; flex-direction: column; gap: 14px; min-width: 0; padding-right: 20px; }
-.alarm-aside { display: flex; flex-direction: column; gap: 14px; min-width: 0; padding-left: 20px; border-left: 1px solid var(--divider);
-  border-image: linear-gradient(to bottom, transparent, var(--divider) 12%, var(--divider) 88%, transparent) 1; }
-.alarm-main .panel, .alarm-aside .panel { overflow: hidden; }
-/* The side column holds only the alarm's fixed context (Details), the same on every tab; it stays in view. */
-.alarm-aside > .panel { position: sticky; top: 12px; }
+/* The alarm page keeps a readable width; the content runs in one column. */
+.alarm-page { --page-max: 960px; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.alarm-page > * { flex-shrink: 0; min-width: 0; }
+.alarm-body { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.alarm-body .panel { overflow: hidden; }
+/* Properties bar under the header: handling, then the state in the source, the same on every tab. */
+.prop-bar { display: flex; flex-wrap: wrap; }
+.pbar-group { display: flex; flex-wrap: wrap; gap: 8px 32px; margin: 0; padding: 10px 16px; }
+.pbar-group + .pbar-group { border-left: 1px solid var(--divider); }
+.prop { min-width: 0; }
+.prop dt { font-size: 12px; color: var(--muted); }
+.prop dd { margin: 2px 0 0; white-space: nowrap; }
+.prop dd .mono { font-size: 12px; }
 /* Groups inside a panel: a small heading, then rows of label and value on one grid. */
 .pgroup { padding: 14px 16px 6px; }
-.pgroup.compact { padding: 12px 16px 4px; }
 .pgroup + .pgroup { border-top: 1px solid var(--divider); }
 .pgroup-h { margin: 0 0 4px; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 11px;
   font-weight: 600; letter-spacing: 1px; text-transform: uppercase; color: var(--muted); }
@@ -511,8 +516,6 @@ h1.sev-mark + .page-sub { padding-left: 15px; }
 .kv-row:last-child { border-bottom: 0; }
 .kv-row .k { color: var(--muted); }
 .kv-row .v { min-width: 0; overflow-wrap: anywhere; }
-.kv-rows.side .kv-row { grid-template-columns: 104px minmax(0, 1fr); gap: 12px; min-height: 32px; padding: 4px 0; }
-.kv-rows.side .v .mono { font-size: 12px; white-space: nowrap; }
 .clamp-2 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .pre { white-space: pre-wrap; }
 .ai-mark { font-size: 11px; }
@@ -574,15 +577,13 @@ a.related-row:hover .related-title { color: var(--text-strong); text-decoration:
 .change-log > summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; padding: 14px 20px; cursor: pointer; font-weight: 600; }
 .change-log > summary span { font-weight: 400; font-size: 13px; }
 .change-log .table-wrap { border-top: 1px solid var(--divider); }
-@media (max-width: 1000px) {
-  .alarm-layout { grid-template-columns: minmax(0, 1fr); gap: 14px; }
-  .alarm-main { padding-right: 0; }
-  .alarm-aside { padding-left: 0; border-left: 0; }
-  .alarm-aside > .panel { position: static; }
+@media (max-width: 760px) {
+  .pbar-group { flex: 1 1 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 8px 16px; }
+  .pbar-group + .pbar-group { border-left: 0; border-top: 1px solid var(--divider); }
 }
 @media (max-width: 900px) {
   .doc { padding: 14px; gap: 18px; }
-  .pgroup, .pgroup.compact { padding-left: 14px; padding-right: 14px; }
+  .pgroup { padding-left: 14px; padding-right: 14px; }
   .kv-rows.panel-rows { padding-left: 14px; padding-right: 14px; }
   .kv-row, .entity-row { grid-template-columns: minmax(96px, 35%) minmax(0, 1fr); column-gap: 12px; }
   .entity-details { grid-column: 2; }
@@ -622,11 +623,6 @@ a.related-row:hover .related-title { color: var(--text-strong); text-decoration:
 .msg .link-btn { align-self: flex-start; font-size: 13px; }
 @media (min-width: 901px) {
   .assistant-open .main { margin-right: var(--assistant-w); }
-  /* With the assistant open, the details go under the tabs: the page keeps a readable width. */
-  .assistant-open .alarm-layout { grid-template-columns: minmax(0, 1fr); gap: 14px; }
-  .assistant-open .alarm-main { padding-right: 0; }
-  .assistant-open .alarm-aside { padding-left: 0; border-left: 0; }
-  .assistant-open .alarm-aside > .panel { position: static; }
 }
 @media (max-width: 900px) {
   .assistant { left: 0; width: auto; z-index: 45; border-left: 0; }

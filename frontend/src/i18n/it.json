@@ -475,8 +475,6 @@
     "mitre_short": "MITRE",
     "interval": "Intervallo",
     "show_all_entities": "Mostra tutte ({{count}})",
-    "management": "Gestione",
-    "connector": "Connettore",
     "outcome_pending": "Da definire",
     "opened_ago": "aperto {{age}}",
     "closed_ago": "chiuso {{age}}"

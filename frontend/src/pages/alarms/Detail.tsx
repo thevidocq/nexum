@@ -13,7 +13,7 @@ import { PageHead } from "../../layouts/Shell";
 import { AnalysisTab } from "./AnalysisTab";
 import { AssignDialog, CloseDialog, NoteDialog } from "./Dialogs";
 import { JournalTab } from "./JournalTab";
-import { DetailsPanel } from "./DetailsPanel";
+import { AlarmProperties } from "./AlarmProperties";
 import { Overview } from "./Overview";
 import { RelatedAlarms } from "./RelatedAlarms";
 import { AssistantPanel } from "./AssistantPanel";
@@ -90,11 +90,11 @@ function AlarmPage({ id }: { id: string }) {
     : t("alarm.closed_ago", { age: formatRelative(a.closed_at) });
 
   return (
-    <>
+    <div className="alarm-page">
       <PageHead crumb={<><Link to="/alarms">{t("alarms.title")}</Link>{a.external_ref && <> / <span className="mono">{a.external_ref}</span></>}</>} title={a.title} titleClass={`sev-mark ${a.severity}`}
         sub={<div className="meta-line">
         <span>{a.organization.name}</span>
-        <span>{source}{a.external_ref && <> {a.external_url
+        <span title={a.connector.name}>{source}{a.external_ref && <> {a.external_url
           ? <a className="mono src-ref" href={a.external_url} target="_blank" rel="noopener noreferrer"
               title={t("alarm.open_in_source_named", { source })}>{a.external_ref}</a>
           : <span className="mono">{a.external_ref}</span>}</>}</span>
@@ -118,6 +118,8 @@ function AlarmPage({ id }: { id: string }) {
         </div>
       </PageHead>
 
+      <AlarmProperties alarm={a} />
+
       <div className="tabs page-tabs" role="tablist">
         {TABS.map((x) => (
           <button key={x} role="tab" type="button" aria-selected={tab === x} onClick={() => setTab(x)}>
@@ -126,29 +128,24 @@ function AlarmPage({ id }: { id: string }) {
         ))}
       </div>
 
-      <div className="alarm-layout">
-        <div className="alarm-main">
-          {tab === "overview" && (
-            <Overview alarm={a} canWrite={can("alarm.handle")} withAi={can("ai.use")} onOpenRaw={() => setTab("raw")}
-              onNewAnalysis={() => { setCompose(true); setTab("journal"); }} onOpenAnalyses={() => setTab("journal")} />
-          )}
-          {tab === "journal" && (
-            <section className="panel">
-              <AnalysisTab alarmId={a.id} canWrite={can("alarm.handle")} draft={draft} compose={compose} onComposed={() => setCompose(false)} />
-              <JournalTab alarmId={a.id} canWrite={can("alarm.handle")} />
-            </section>
-          )}
-          {tab === "activity" && (
-            <section className="panel">
-              <JournalTab alarmId={a.id} canWrite={false} mode="activity" />
-              <ChangeLog alarmId={a.id} />
-            </section>
-          )}
-          {tab === "raw" && <section className="panel"><Raw alarmId={a.id} /></section>}
-        </div>
-        <aside className="alarm-aside">
-          <DetailsPanel alarm={a} />
-        </aside>
+      <div className="alarm-body">
+        {tab === "overview" && (
+          <Overview alarm={a} canWrite={can("alarm.handle")} withAi={can("ai.use")} onOpenRaw={() => setTab("raw")}
+            onNewAnalysis={() => { setCompose(true); setTab("journal"); }} onOpenAnalyses={() => setTab("journal")} />
+        )}
+        {tab === "journal" && (
+          <section className="panel">
+            <AnalysisTab alarmId={a.id} canWrite={can("alarm.handle")} draft={draft} compose={compose} onComposed={() => setCompose(false)} />
+            <JournalTab alarmId={a.id} canWrite={can("alarm.handle")} />
+          </section>
+        )}
+        {tab === "activity" && (
+          <section className="panel">
+            <JournalTab alarmId={a.id} canWrite={false} mode="activity" />
+            <ChangeLog alarmId={a.id} />
+          </section>
+        )}
+        {tab === "raw" && <section className="panel"><Raw alarmId={a.id} /></section>}
       </div>
       {tab === "overview" && <RelatedAlarms alarmId={a.id} reference={a.external_ref} />}
 
@@ -167,7 +164,7 @@ function AlarmPage({ id }: { id: string }) {
           onSubmit={(note) => act.mutate({ path: "state", body: { version: a.version, state: dialog, note: note || null } })}
           onClose={() => setDialog(null)} />
       )}
-    </>
+    </div>
   );
 }
 
