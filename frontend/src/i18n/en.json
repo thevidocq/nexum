@@ -23,7 +23,11 @@
     "confirm": "Confirm",
     "simulated": "Simulated",
     "yes": "Yes",
-    "no": "No"
+    "no": "No",
+    "show_all": "Show all",
+    "show_less": "Show less",
+    "copied": "Copied.",
+    "open": "Open"
   },
   "nav": {
     "main": "Main navigation",
@@ -319,7 +323,8 @@
     "provider_disabled": "This model is disabled.",
     "provider_exists": "A model with this name already exists.",
     "provider_not_found": "Model not found.",
-    "invalid_provider": "The model settings are not valid."
+    "invalid_provider": "The model settings are not valid.",
+    "analysis_empty": "Write at least one field of the analysis."
   },
   "severity": {
     "critical": "Critical",
@@ -392,7 +397,8 @@
     "clear_filters": "Clear filters",
     "all_m": "All",
     "all_f": "All",
-    "col_alarm": "Alarm"
+    "col_alarm": "Alarm",
+    "related_to": "Alarms related to {{ref}}: {{count}}"
   },
   "alarm": {
     "severity": "Severity",
@@ -430,7 +436,6 @@
     "to_escalated": "Escalate",
     "open_in_source": "Open in the source",
     "tab_journal": "Journal",
-    "tab_entities": "Entities",
     "tab_raw": "Original event",
     "details": "Details",
     "description": "Description",
@@ -456,8 +461,6 @@
     "techniques": "Techniques",
     "no_mitre": "The source reported no tactics or techniques.",
     "no_description": "The source provided no description.",
-    "recent_activity": "Recent activity",
-    "open_journal": "Open the journal",
     "change_log": "Change log",
     "change_log_hint": "Every change to the alarm, with author and time (from the audit log).",
     "assessment_analyst": "Analyst",
@@ -465,11 +468,18 @@
     "no_outcome": "No outcome proposed",
     "analysis_section": "Analysis",
     "journal_section": "Journal",
-    "detected_by": "Detected by",
     "open_in_source_named": "Open in {{source}}",
-    "no_source_link": "The source provides no link to the alarm.",
-    "open_journal_analysis": "Open the journal",
-    "tab_activity": "Activity"
+    "tab_activity": "Activity",
+    "panel_alarm": "Alarm",
+    "rule": "Rule",
+    "mitre_short": "MITRE",
+    "interval": "Interval",
+    "show_all_entities": "Show all {{count}}",
+    "management": "Handling",
+    "connector": "Connector",
+    "outcome_pending": "Not set",
+    "opened_ago": "opened {{age}}",
+    "closed_ago": "closed {{age}}"
   },
   "journal": {
     "type": "Entry type",
@@ -501,18 +511,23 @@
     "no_activity": "No activity recorded."
   },
   "analysis": {
-    "version": "Version",
-    "version_label": "v{{n}} · {{author}} · {{date}}",
     "none": "No analysis yet.",
-    "old_version": "Previous version (read only)",
     "hypothesis": "Hypothesis",
     "evidence": "Evidence",
     "impact": "Impact",
     "recommendations": "Recommendations to the organization",
     "proposed_outcome": "Proposed outcome",
-    "save": "Save as new version",
-    "save_hint": "Every save is kept as a version.",
-    "saved": "Analysis saved."
+    "save": "Add analysis",
+    "save_hint": "A saved analysis is never changed: to correct it, add a new one with a note.",
+    "saved": "Analysis saved.",
+    "new": "New analysis",
+    "count_one": "{{count}} analysis",
+    "count_other": "{{count}} analyses",
+    "current": "Current",
+    "note": "Note",
+    "note_hint": "e.g. Replaces the analysis of 07:56: the user confirmed the sign-in was not theirs.",
+    "none_short": "No analysis",
+    "ai_mark": "AI"
   },
   "connectors": {
     "title": "Connectors",
@@ -792,7 +807,9 @@
     "mentis_wait_hint": "How long an analysis waits for each Mentis answer, from 1 to 15 minutes. Mentis answers in seconds to minutes, longer on a long question or a busy server.",
     "minutes": "{{n}} min",
     "none_yet_short": "Not run",
-    "failed_short": "No result"
+    "failed_short": "No result",
+    "running_short": "Running",
+    "retry": "Retry"
   },
   "assistant": {
     "open": "Ask AI",
@@ -814,5 +831,15 @@
     "unassigned": "Unassigned",
     "received_24h": "Received in the last 24 h",
     "closed_24h": "Closed in the last 24 h"
+  },
+  "related": {
+    "title": "Related alarms",
+    "window_one": "last {{count}} day",
+    "window_other": "last {{count}} days",
+    "current": "current alarm",
+    "date": "Date",
+    "shared": "Shared entities",
+    "more_one": "{{count}} more · Show in the queue",
+    "more_other": "{{count}} more · Show in the queue"
   }
 }

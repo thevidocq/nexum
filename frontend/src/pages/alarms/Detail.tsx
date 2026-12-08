@@ -5,24 +5,25 @@ import { Link, useParams } from "react-router-dom";
 import { api } from "../../api/client";
 import type { AiRunResult, Alarm, AlarmState, AuditRecord } from "../../api/types";
 import { useAuth } from "../../auth/AuthContext";
-import { SeverityLabel, StateTag } from "../../components/AlarmBits";
 import { ErrorAlert, useToast } from "../../components/Feedback";
 import { Icon } from "../../components/Icon";
 import { Menu, type MenuItem } from "../../components/Menu";
-import { formatDateTime } from "../../i18n";
+import { formatDateTime, formatRelative } from "../../i18n";
 import { PageHead } from "../../layouts/Shell";
 import { AnalysisTab } from "./AnalysisTab";
 import { AssignDialog, CloseDialog, NoteDialog } from "./Dialogs";
 import { JournalTab } from "./JournalTab";
+import { DetailsPanel } from "./DetailsPanel";
 import { Overview } from "./Overview";
 import { RecentActivity } from "./RecentActivity";
+import { RelatedAlarms } from "./RelatedAlarms";
 import { AssistantPanel } from "./AssistantPanel";
 import { Changes } from "../../components/Changes";
 
-// The analysis and the journal are one tab: the analyst records findings and outcome there; the change log comes last.
-type Tab = "overview" | "journal" | "entities" | "raw" | "activity";
-// The journal holds the analysis and what analysts write; what the system records is in Activity, last.
-const TABS: Tab[] = ["overview", "journal", "entities", "raw", "activity"];
+// Overview first; the journal holds the analyses and what analysts write; what the system records is in Activity, last.
+// Entities are part of the overview.
+type Tab = "overview" | "journal" | "raw" | "activity";
+const TABS: Tab[] = ["overview", "journal", "raw", "activity"];
 const NEXT: Partial<Record<AlarmState, AlarmState[]>> = {
   acknowledged: ["in_progress"],
   in_progress: ["waiting_organization", "escalated"],
@@ -39,6 +40,7 @@ export function AlarmDetail() {
   const [tab, setTab] = useState<Tab>("overview");
   const [assistant, setAssistant] = useState(false);
   const [draft, setDraft] = useState<AiRunResult | null>(null);
+  const [compose, setCompose] = useState(false);
   const closeAssistant = useCallback(() => setAssistant(false), []);
   const [dialog, setDialog] = useState<"close" | "assign" | "reopen" | AlarmState | null>(null);
   const q = useQuery({ queryKey: ["alarm", id], queryFn: () => api.get<Alarm>(`/api/v1/alarms/${id}`), refetchInterval: 30_000 });
@@ -68,89 +70,83 @@ export function AlarmDetail() {
   const canAct = can("alarm.handle") && (mine || lead);
   const next = NEXT[a.state] ?? [];
 
-  // One primary action; the others in a menu.
+  // One primary action; the state changes as buttons; assignment and the rest in a menu.
   const canTake = open && !a.owner && can("alarm.handle");
   const canClose = open && can("alarm.close") && (!a.owner || mine || lead);
+  const transitions = open && canAct ? next : [];
   const more: MenuItem[] = [
-    ...(open && canAct ? next.map((s) => ({ label: t(`alarm.to_${s}`), onSelect: () => setDialog(s) })) : []),
     ...(open && lead ? [{ label: t("alarm.assign"), onSelect: () => setDialog("assign") }] : []),
     ...(open && a.owner && canAct ? [{ label: t("alarm.release"), disabled: act.isPending,
       onSelect: () => act.mutate({ path: "release", body: { version: a.version } }) }] : []),
     ...(canTake && canClose ? [{ label: t("alarm.close"), onSelect: () => setDialog("close") }] : []),
   ];
+  const source = t(`connector_types.${a.source_type}`, { defaultValue: a.connector.name });
+  const age = open ? t("alarm.opened_ago", { age: formatRelative(a.created_at) })
+    : t("alarm.closed_ago", { age: formatRelative(a.closed_at) });
 
   return (
     <>
       <PageHead crumb={<><Link to="/alarms">{t("alarms.title")}</Link>{a.external_ref && <> / <span className="mono">{a.external_ref}</span></>}</>} title={a.title} titleClass={`sev-mark ${a.severity}`}
         sub={<div className="meta-line">
-        <SeverityLabel severity={a.severity} />
-        <StateTag state={a.state} />
-        <span className={a.owner ? "" : "unassigned"}>{a.owner?.name ?? t("alarm.unassigned")}</span>
         <span>{a.organization.name}</span>
-        {a.outcome && <span>{t(`outcome.${a.outcome}`)}</span>}
+        <span>{source}{a.external_ref && <> {a.external_url
+          ? <a className="mono src-ref" href={a.external_url} target="_blank" rel="noopener noreferrer"
+              title={t("alarm.open_in_source_named", { source })}>{a.external_ref}</a>
+          : <span className="mono">{a.external_ref}</span>}</>}</span>
+        <span>{age}</span>
         </div>}>
-        <div style={{ display: "flex", gap: 8 }}>
-          {canTake && (
-            <button className="btn primary" type="button" disabled={act.isPending} onClick={() => act.mutate({ path: "take" })}>{t("alarm.take")}</button>
-          )}
-          {!canTake && canClose && <button className="btn primary" type="button" onClick={() => setDialog("close")}>{t("alarm.close")}</button>}
-          {!open && can("alarm.reopen") && <button className="btn" type="button" onClick={() => setDialog("reopen")}>{t("alarm.reopen")}</button>}
+        <div className="head-actions">
+          {transitions.map((st) => (
+            <button key={st} className="btn" type="button" onClick={() => setDialog(st)}>{t(`alarm.to_${st}`)}</button>
+          ))}
           {can("ai.use") && (
             <button className="btn" type="button" aria-pressed={assistant} onClick={() => setAssistant((o) => !o)}>
               <Icon name="spark" /> {t("assistant.open")}
             </button>
           )}
-          <Menu label={t("alarm.more")} items={more} />
+          {!open && can("alarm.reopen") && <button className="btn" type="button" onClick={() => setDialog("reopen")}>{t("alarm.reopen")}</button>}
+          {more.length > 0 && <Menu label={t("alarm.more")} items={more} />}
+          {canTake && (
+            <button className="btn primary" type="button" disabled={act.isPending} onClick={() => act.mutate({ path: "take" })}>{t("alarm.take")}</button>
+          )}
+          {!canTake && canClose && <button className="btn primary" type="button" onClick={() => setDialog("close")}>{t("alarm.close")}</button>}
         </div>
       </PageHead>
 
+      <div className="tabs page-tabs" role="tablist">
+        {TABS.map((x) => (
+          <button key={x} role="tab" type="button" aria-selected={tab === x} onClick={() => setTab(x)}>
+            {t(`alarm.tab_${x}`)}
+          </button>
+        ))}
+      </div>
+
       <div className="alarm-layout">
-        <section className="panel">
-          <div className="tabs panel-tabs" role="tablist">
-            {TABS.map((x) => (
-              <button key={x} role="tab" type="button" aria-selected={tab === x} onClick={() => setTab(x)}>
-                {t(`alarm.tab_${x}`)}{x === "entities" && <span className="count">{a.entities.length}</span>}
-              </button>
-            ))}
-          </div>
-          {tab === "overview" && <Overview alarm={a} onOpenJournal={() => setTab("journal")} />}
-          {tab === "entities" && <Entities alarm={a} />}
-          {tab === "journal" && <>
-            <AnalysisTab alarmId={a.id} canWrite={can("alarm.handle")} draft={draft} />
-            <JournalTab alarmId={a.id} canWrite={can("alarm.handle")} />
-          </>}
-          {tab === "activity" && <>
-            <JournalTab alarmId={a.id} canWrite={false} mode="activity" />
-            <ChangeLog alarmId={a.id} />
-          </>}
-          {tab === "raw" && <Raw alarmId={a.id} />}
-        </section>
+        <div className="alarm-main">
+          {tab === "overview" && (
+            <Overview alarm={a} canWrite={can("alarm.handle")} withAi={can("ai.use")} onOpenRaw={() => setTab("raw")}
+              onNewAnalysis={() => { setCompose(true); setTab("journal"); }} onOpenAnalyses={() => setTab("journal")} />
+          )}
+          {tab === "journal" && (
+            <section className="panel">
+              <AnalysisTab alarmId={a.id} canWrite={can("alarm.handle")} draft={draft} compose={compose} onComposed={() => setCompose(false)} />
+              <JournalTab alarmId={a.id} canWrite={can("alarm.handle")} />
+            </section>
+          )}
+          {tab === "activity" && (
+            <section className="panel">
+              <JournalTab alarmId={a.id} canWrite={false} mode="activity" />
+              <ChangeLog alarmId={a.id} />
+            </section>
+          )}
+          {tab === "raw" && <section className="panel"><Raw alarmId={a.id} /></section>}
+        </div>
         <aside className="alarm-aside">
-          <section className="panel">
-            <div className="panel-head">{t("alarm.details")}</div>
-            <dl className="props side-props">
-              <dt>{t("alarm.state")}</dt><dd>{t(`state.${a.state}`)}</dd>
-              <dt>{t("alarm.severity")}</dt><dd>{t(`severity.${a.severity}`)}{a.source_severity && <span className="muted"> · {a.source_severity}</span>}</dd>
-              <dt>{t("alarm.owner")}</dt><dd className={a.owner ? "" : "unassigned"}>{a.owner?.name ?? t("alarm.unassigned")}</dd>
-              <dt>{t("alarm.organization")}</dt><dd>{a.organization.name}</dd>
-              <dt>{t("alarm.source")}</dt><dd>
-                {a.external_url
-                  ? <a href={a.external_url} target="_blank" rel="noopener noreferrer" className="ext-link">{a.connector.name} <Icon name="external" size={13} /></a>
-                  : a.connector.name}
-              </dd>
-              <dt>{t("alarm.reference")}</dt><dd className="mono">{a.external_ref ?? "—"}</dd>
-              <dt>{t("alarm.source_status")}</dt><dd>{a.source_status ?? "—"}</dd>
-              {a.products.length > 0 && <><dt>{t("alarm.products")}</dt><dd>{a.products.join(", ")}</dd></>}
-              <dt>{t("alarm.first_event")}</dt><dd className="mono">{formatDateTime(a.first_event_at)}</dd>
-              <dt>{t("alarm.last_event")}</dt><dd className="mono">{formatDateTime(a.last_event_at)}</dd>
-              <dt>{t("alarm.imported_at")}</dt><dd className="mono">{formatDateTime(a.created_at)}</dd>
-              {a.outcome && <><dt>{t("alarm.outcome")}</dt><dd>{t(`outcome.${a.outcome}`)}</dd></>}
-              {a.duplicate_of && <><dt>{t("alarm.duplicate_of")}</dt><dd><Link to={`/alarms/${a.duplicate_of}`}>{t("alarm.open_original")}</Link></dd></>}
-            </dl>
-          </section>
+          <DetailsPanel alarm={a} />
           <RecentActivity alarmId={a.id} onOpen={() => setTab("journal")} />
         </aside>
       </div>
+      {tab === "overview" && <RelatedAlarms alarmId={a.id} reference={a.external_ref} />}
 
       {assistant && (
         <AssistantPanel alarmId={a.id} reference={a.external_ref ?? ""} canAsk={can("alarm.handle")} onClose={closeAssistant}
@@ -168,27 +164,6 @@ export function AlarmDetail() {
           onClose={() => setDialog(null)} />
       )}
     </>
-  );
-}
-
-function Entities({ alarm }: { alarm: Alarm }) {
-  const { t } = useTranslation();
-  if (!alarm.entities.length) return <div className="empty">{t("alarm.no_entities")}</div>;
-  return (
-    <div className="table-wrap">
-      <table className="tbl">
-        <thead><tr><th>{t("alarm.entity_type")}</th><th>{t("alarm.entity_value")}</th><th>{t("alarm.entity_details")}</th></tr></thead>
-        <tbody>
-          {alarm.entities.map((e, i) => (
-            <tr key={i}>
-              <td>{t(`entity.${e.type}`, { defaultValue: e.type })}</td>
-              <td className="mono wrap entity-value">{e.value}</td>
-              <td className="muted wrap entity-details">{e.details ? Object.entries(e.details).filter(([k]) => k !== "kind").map(([k, v]) => `${k}: ${String(v)}`).join(" · ") : ""}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
   );
 }
 

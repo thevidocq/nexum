@@ -265,7 +265,7 @@ The catalogue lives in `backend/app/core/events.py`; `backend/tests/test_event_c
 | `alarm.reopened` | info | yes | Alarm reopened |
 | `alarm.sla.breached` | warning | yes | SLA breached |
 | `journal.entry.added` | info | yes | Journal entry added |
-| `analysis.saved` | info | yes | Analysis saved |
+| `analysis.saved` | info | yes | Analysis added (analyses are append-only) |
 | `incident.created` | info | yes | Incident created |
 | `incident.updated` | info | yes | Incident updated |
 | `incident.closed` | info | yes | Incident closed |

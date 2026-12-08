@@ -80,7 +80,7 @@ _DEFS: list[tuple[str, str, bool, str]] = [
     ("alarm.reopened", "info", True, "Alarm reopened"),
     ("alarm.sla.breached", "warning", True, "SLA breached"),
     ("journal.entry.added", "info", True, "Journal entry added"),
-    ("analysis.saved", "info", True, "Analysis saved"),
+    ("analysis.saved", "info", True, "Analysis added (analyses are append-only)"),
     ("incident.created", "info", True, "Incident created"),
     ("incident.updated", "info", True, "Incident updated"),
     ("incident.closed", "info", True, "Incident closed"),
