@@ -38,7 +38,6 @@ export function Shell() {
   const sections: { title: string; items: Item[] }[] = [
     { title: t("nav.operations"), items: [
       { to: "/alarms", icon: "bell", label: t("nav.alarms"), perm: "alarm.read", badge: counts.data?.open },
-      { to: "/status", icon: "activity", label: t("nav.status"), perm: "connector.read" },
     ] },
     { title: t("nav.platform"), items: [
       { to: "/platform/tenants", icon: "building", label: t("nav.tenants"), perm: "platform.manage" },
@@ -52,6 +51,7 @@ export function Shell() {
       { to: "/settings", icon: "sliders", label: t("nav.settings"), perm: "settings.manage" },
     ] },
     { title: t("nav.governance"), items: [
+      { to: "/status", icon: "activity", label: t("nav.status"), perm: "connector.read" },
       { to: "/audit", icon: "file", label: t("nav.audit"), perm: me.role === "super_admin" ? "platform.audit.read" : "audit.read" },
     ] },
   ];

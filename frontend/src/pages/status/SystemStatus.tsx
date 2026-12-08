@@ -28,7 +28,7 @@ export function SystemStatus() {
 
   return (
     <>
-      <PageHead crumb={t("nav.operations")} title={t("status.title")} />
+      <PageHead crumb={t("nav.governance")} title={t("status.title")} />
       <div className="meta-line" style={{ marginTop: -6 }}>
         {q.dataUpdatedAt > 0 && <span>{t("status.updated_at", { time: formatTime(new Date(q.dataUpdatedAt).toISOString()) })}</span>}
         <span>{t("status.refresh")}</span>

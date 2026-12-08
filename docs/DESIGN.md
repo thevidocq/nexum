@@ -310,8 +310,9 @@ Nexum uses Mentis's public API with a Mentis **API key** (Mentis *Tenant Admin â
 
 | Area | Pages |
 | --- | --- |
-| Operations | Dashboard, Alarm queue, Alarm detail, Incidents, Incident detail, System status |
-| Administration | Organizations (list, organization page), Users and roles, SLA policies, Audit log, Settings (General, AI analysis) |
+| Operations | Dashboard, Alarm queue, Alarm detail, Incidents, Incident detail |
+| Administration | Organizations (list, organization page), Users and roles, SLA policies, Settings (General, AI analysis) |
+| Control | System status, Audit log |
 | Platform | Tenants, platform settings (including AI defaults and enforced rules) |
 | Account | Profile, language, password, two-factor status, sessions |
 

@@ -6,6 +6,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Changed
+- **Sidebar:** *System status* moves to *Control*, above *Audit log*.
+
 ### Fixed
 - **Alarm queue on narrower screens:** the alarm's title got about 150 px while state and owner kept fixed widths; state and owner now scale with the table, the title takes the rest.
 - **AI in *Mentis* mode without a Mentis customer for the organization:** every analysis was counted as a failed Mentis request (status page: requests = errors, latency 0.0 s). The missing customer is now a setting error found before any request, and it is not counted.
