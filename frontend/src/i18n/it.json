@@ -27,7 +27,9 @@
     "show_all": "Mostra tutto",
     "show_less": "Mostra meno",
     "copied": "Copiato.",
-    "copy_failed": "Copia non riuscita: seleziona il testo e copialo a mano."
+    "copy_failed": "Copia non riuscita: seleziona il testo e copialo a mano.",
+    "active_f": "Attiva",
+    "inactive_f": "Non attiva"
   },
   "nav": {
     "main": "Navigazione principale",
@@ -57,9 +59,9 @@
     "status": "Stato del sistema"
   },
   "roles": {
-    "super_admin": "Super admin",
-    "tenant_admin": "Tenant admin",
-    "soc_lead": "SOC lead",
+    "super_admin": "Super amministratore",
+    "tenant_admin": "Amministratore tenant",
+    "soc_lead": "Responsabile SOC",
     "analyst": "Analista",
     "viewer": "Sola lettura",
     "super_admin_hint": "Gestisce la piattaforma; non lavora gli allarmi.",
@@ -113,7 +115,8 @@
     "device": "Browser",
     "this_session": "Questa sessione",
     "end_session": "Chiudi",
-    "interface": "Interfaccia"
+    "interface": "Interfaccia",
+    "browser_on": "{{browser}} su {{os}}"
   },
   "organizations": {
     "title": "Organizzazioni",
@@ -210,7 +213,10 @@
     "record": "Record",
     "request_id": "ID richiesta",
     "changes": "Dettagli",
-    "empty": "Nessun record corrisponde."
+    "empty": "Nessun record corrisponde.",
+    "value_up": "Utile",
+    "value_down": "Non utile",
+    "any_action": "Qualsiasi azione"
   },
   "errors": {
     "unexpected": "Qualcosa è andato storto.",
@@ -463,8 +469,7 @@
     "techniques": "Tecniche",
     "no_mitre": "La sorgente non ha riportato tattiche o tecniche.",
     "no_description": "La sorgente non ha fornito una descrizione.",
-    "change_log": "Registro delle modifiche",
-    "change_log_hint": "Ogni modifica all'allarme, con autore e ora (dal log di audit).",
+    "change_log": "Traccia di audit",
     "assessment_analyst": "Analista",
     "assessment_ai": "Analisi AI",
     "no_outcome": "Nessun esito proposto",
@@ -479,7 +484,10 @@
     "show_all_entities": "Mostra tutte ({{count}})",
     "outcome_pending": "Da definire",
     "opened_ago": "aperto {{age}}",
-    "closed_ago": "chiuso {{age}}"
+    "closed_ago": "chiuso {{age}}",
+    "change_log_count_one": "{{count}} modifica",
+    "change_log_count_other": "{{count}} modifiche",
+    "change_log_empty": "Nessuna modifica a questo allarme."
   },
   "journal": {
     "type": "Tipo di voce",
@@ -689,7 +697,8 @@
     "tokens_today": "Token oggi",
     "updated_at": "Aggiornato alle {{time}}",
     "version": "Versione",
-    "instances": "{{count}} istanze"
+    "instances": "{{count}} istanze",
+    "last_poll": "Ultima lettura"
   },
   "ai": {
     "title": "Analisi AI",
@@ -850,5 +859,87 @@
     "shared": "Entità condivise",
     "more_one": "Un altro · Mostra nella coda",
     "more_other": "Altri {{count}} · Mostra nella coda"
+  },
+  "audit_actions": {
+    "access.denied": "Accesso negato",
+    "ai.analysis.requested": "Analisi AI richiesta",
+    "ai.feedback.saved": "Risposta AI valutata",
+    "ai.provider.created": "Modello linguistico aggiunto",
+    "ai.provider.deleted": "Modello linguistico rimosso",
+    "ai.provider.updated": "Modello linguistico modificato",
+    "ai.settings.updated": "Impostazioni AI modificate",
+    "alarm.closed": "Allarme chiuso",
+    "alarm.ownership.assigned": "Allarme assegnato",
+    "alarm.ownership.conflict": "Assegnazione rifiutata: già preso in carico",
+    "alarm.ownership.released": "Allarme rilasciato",
+    "alarm.ownership.taken": "Allarme preso in carico",
+    "alarm.reopened": "Allarme riaperto",
+    "alarm.state.changed": "Stato cambiato",
+    "alarm.version.conflict": "Modifica rifiutata: allarme cambiato nel frattempo",
+    "analysis.saved": "Analisi aggiunta",
+    "auth.invitation.accepted": "Invito accettato",
+    "auth.login.failed": "Accesso non riuscito",
+    "auth.login.locked": "Account bloccato dopo accessi non riusciti",
+    "auth.login.succeeded": "Accesso eseguito",
+    "auth.mfa.enrolled": "Autenticazione a due fattori attivata",
+    "auth.mfa.reset": "Autenticazione a due fattori azzerata",
+    "auth.password.changed": "Password cambiata",
+    "auth.password.reset_requested": "Reimpostazione password richiesta",
+    "auth.session.revoked": "Sessione chiusa",
+    "connector.created": "Connettore aggiunto",
+    "connector.deleted": "Connettore rimosso",
+    "connector.enabled": "Connettore attivato o disattivato",
+    "connector.test.failed": "Test del connettore non riuscito",
+    "connector.updated": "Connettore modificato",
+    "journal.entry.added": "Voce di diario aggiunta",
+    "organization.created": "Organizzazione aggiunta",
+    "organization.deleted": "Organizzazione rimossa",
+    "organization.updated": "Organizzazione modificata",
+    "simulator.loaded": "Dati demo caricati",
+    "simulator.reset": "Dati demo azzerati",
+    "tenant.created": "Tenant aggiunto",
+    "tenant.suspended": "Tenant sospeso",
+    "tenant.updated": "Tenant modificato",
+    "user.deleted": "Utente rimosso",
+    "user.disabled": "Utente disattivato",
+    "user.invited": "Utente invitato",
+    "user.role.changed": "Ruolo cambiato",
+    "user.scope.changed": "Organizzazioni dell'utente cambiate",
+    "user.updated": "Utente modificato"
+  },
+  "audit_fields": {
+    "state": "Stato",
+    "outcome": "Esito",
+    "assignee": "Assegnato a",
+    "proposed_outcome": "Esito proposto",
+    "type": "Tipo",
+    "organization_visible": "Nel report dell'organizzazione",
+    "mode": "Modalità",
+    "kind": "Tipo",
+    "value": "Valutazione"
+  },
+  "entity_fields": {
+    "friendly_name": "Nome",
+    "display_name": "Nome visualizzato",
+    "department": "Reparto",
+    "country": "Paese",
+    "country_code": "Paese",
+    "city": "Città",
+    "asn": "ASN",
+    "os": "Sistema operativo",
+    "os_family": "Sistema operativo",
+    "algorithm": "Algoritmo",
+    "upn_suffix": "Dominio",
+    "account_name": "Account",
+    "host_name": "Host",
+    "dns_domain": "Dominio DNS",
+    "azure_id": "ID Azure",
+    "object_guid": "ID oggetto",
+    "sid": "SID",
+    "url": "URL",
+    "file_name": "Nome file",
+    "directory": "Cartella",
+    "process_id": "ID processo",
+    "command_line": "Riga di comando"
   }
 }

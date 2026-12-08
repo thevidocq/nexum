@@ -182,13 +182,17 @@ function Raw({ alarmId }: { alarmId: string }) {
 /** The audit trail of the alarm, folded under the journal: available for review, out of the way of the analysis. */
 function ChangeLog({ alarmId }: { alarmId: string }) {
   const { t } = useTranslation();
-  const [open, setOpen] = useState(false);
-  const q = useQuery({ queryKey: ["alarm-audit", alarmId], enabled: open,
+  const q = useQuery({ queryKey: ["alarm-audit", alarmId],
     queryFn: () => api.get<AuditRecord[]>(`/api/v1/alarms/${alarmId}/audit`) });
   return (
-    <details className="change-log" onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}>
-      <summary>{t("alarm.change_log")}<span className="muted">{t("alarm.change_log_hint")}</span></summary>
+    <details className="change-log">
+      <summary>
+        <Icon name="chevron" size={16} />
+        {t("alarm.change_log")}
+        {q.data && <span className="muted">{t("alarm.change_log_count", { count: q.data.length })}</span>}
+      </summary>
       <ErrorAlert error={q.error} />
+      {q.data?.length === 0 ? <p className="muted change-log-empty">{t("alarm.change_log_empty")}</p> : (
       <div className="table-wrap">
         <table className="tbl">
           <thead><tr><th>{t("audit.time")}</th><th>{t("audit.actor")}</th><th>{t("audit.action")}</th><th>{t("audit.changes")}</th></tr></thead>
@@ -197,13 +201,14 @@ function ChangeLog({ alarmId }: { alarmId: string }) {
               <tr key={r.id}>
                 <td className="mono muted nowrap">{formatDateTime(r.ts)}</td>
                 <td className="nowrap">{r.actor_label ?? "—"}</td>
-                <td className="mono">{r.action}</td>
+                <td title={r.action}>{t(`audit_actions.${r.action}`, { defaultValue: r.action })}</td>
                 <td className="muted" style={{ fontSize: 12 }}><Changes changes={r.changes} /></td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
+      )}
     </details>
   );
 }

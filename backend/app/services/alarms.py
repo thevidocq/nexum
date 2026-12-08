@@ -126,6 +126,7 @@ async def assign(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, user_id: u
                   {"event": "assigned", "user": actor.name or actor.label, "assignee": target.display_name,
                    "from_state": before[0], "to_state": alarm.state}))
     await _record(db, actor, "alarm.ownership.assigned", alarm, {"owner_id": [before[1], target.id],
+                                                                   "assignee": target.display_name,
                                                                    "state": [before[0], alarm.state]})
     return alarm
 

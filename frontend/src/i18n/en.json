@@ -27,7 +27,9 @@
     "show_all": "Show all",
     "show_less": "Show less",
     "copied": "Copied.",
-    "copy_failed": "Could not copy: select the text and copy it by hand."
+    "copy_failed": "Could not copy: select the text and copy it by hand.",
+    "active_f": "Active",
+    "inactive_f": "Inactive"
   },
   "nav": {
     "main": "Main navigation",
@@ -113,7 +115,8 @@
     "device": "Browser",
     "this_session": "This session",
     "end_session": "End",
-    "interface": "Interface"
+    "interface": "Interface",
+    "browser_on": "{{browser}} on {{os}}"
   },
   "organizations": {
     "title": "Organizations",
@@ -210,7 +213,10 @@
     "record": "Record",
     "request_id": "Request ID",
     "changes": "Details",
-    "empty": "No records match."
+    "empty": "No records match.",
+    "value_up": "Helpful",
+    "value_down": "Not helpful",
+    "any_action": "Any action"
   },
   "errors": {
     "unexpected": "Something went wrong.",
@@ -463,8 +469,7 @@
     "techniques": "Techniques",
     "no_mitre": "The source reported no tactics or techniques.",
     "no_description": "The source provided no description.",
-    "change_log": "Change log",
-    "change_log_hint": "Every change to the alarm, with author and time (from the audit log).",
+    "change_log": "Audit trail",
     "assessment_analyst": "Analyst",
     "assessment_ai": "AI analysis",
     "no_outcome": "No outcome proposed",
@@ -479,7 +484,10 @@
     "show_all_entities": "Show all {{count}}",
     "outcome_pending": "Not set",
     "opened_ago": "opened {{age}}",
-    "closed_ago": "closed {{age}}"
+    "closed_ago": "closed {{age}}",
+    "change_log_count_one": "{{count}} change",
+    "change_log_count_other": "{{count}} changes",
+    "change_log_empty": "No changes to this alarm yet."
   },
   "journal": {
     "type": "Entry type",
@@ -689,7 +697,8 @@
     "tokens_today": "Tokens today",
     "updated_at": "Updated at {{time}}",
     "version": "Version",
-    "instances": "{{count}} instances"
+    "instances": "{{count}} instances",
+    "last_poll": "Last read"
   },
   "ai": {
     "title": "AI analysis",
@@ -850,5 +859,87 @@
     "shared": "Shared entities",
     "more_one": "{{count}} more · Show in the queue",
     "more_other": "{{count}} more · Show in the queue"
+  },
+  "audit_actions": {
+    "access.denied": "Access denied",
+    "ai.analysis.requested": "AI analysis requested",
+    "ai.feedback.saved": "AI reply rated",
+    "ai.provider.created": "Language model added",
+    "ai.provider.deleted": "Language model removed",
+    "ai.provider.updated": "Language model changed",
+    "ai.settings.updated": "AI settings changed",
+    "alarm.closed": "Alarm closed",
+    "alarm.ownership.assigned": "Alarm assigned",
+    "alarm.ownership.conflict": "Assignment refused: already taken",
+    "alarm.ownership.released": "Alarm released",
+    "alarm.ownership.taken": "Alarm taken",
+    "alarm.reopened": "Alarm reopened",
+    "alarm.state.changed": "State changed",
+    "alarm.version.conflict": "Change refused: alarm changed meanwhile",
+    "analysis.saved": "Analysis added",
+    "auth.invitation.accepted": "Invitation accepted",
+    "auth.login.failed": "Sign-in failed",
+    "auth.login.locked": "Account locked after failed sign-ins",
+    "auth.login.succeeded": "Signed in",
+    "auth.mfa.enrolled": "Two-factor authentication set up",
+    "auth.mfa.reset": "Two-factor authentication reset",
+    "auth.password.changed": "Password changed",
+    "auth.password.reset_requested": "Password reset requested",
+    "auth.session.revoked": "Session ended",
+    "connector.created": "Connector added",
+    "connector.deleted": "Connector removed",
+    "connector.enabled": "Connector switched on or off",
+    "connector.test.failed": "Connector test failed",
+    "connector.updated": "Connector changed",
+    "journal.entry.added": "Journal entry added",
+    "organization.created": "Organization added",
+    "organization.deleted": "Organization removed",
+    "organization.updated": "Organization changed",
+    "simulator.loaded": "Demo data loaded",
+    "simulator.reset": "Demo data reset",
+    "tenant.created": "Tenant added",
+    "tenant.suspended": "Tenant suspended",
+    "tenant.updated": "Tenant changed",
+    "user.deleted": "User removed",
+    "user.disabled": "User disabled",
+    "user.invited": "User invited",
+    "user.role.changed": "Role changed",
+    "user.scope.changed": "Organizations of the user changed",
+    "user.updated": "User changed"
+  },
+  "audit_fields": {
+    "state": "State",
+    "outcome": "Outcome",
+    "assignee": "Assigned to",
+    "proposed_outcome": "Proposed outcome",
+    "type": "Type",
+    "organization_visible": "In the organization's report",
+    "mode": "Mode",
+    "kind": "Kind",
+    "value": "Rating"
+  },
+  "entity_fields": {
+    "friendly_name": "Name",
+    "display_name": "Display name",
+    "department": "Department",
+    "country": "Country",
+    "country_code": "Country",
+    "city": "City",
+    "asn": "ASN",
+    "os": "Operating system",
+    "os_family": "Operating system",
+    "algorithm": "Algorithm",
+    "upn_suffix": "Domain",
+    "account_name": "Account",
+    "host_name": "Host",
+    "dns_domain": "DNS domain",
+    "azure_id": "Azure ID",
+    "object_guid": "Object ID",
+    "sid": "SID",
+    "url": "URL",
+    "file_name": "File name",
+    "directory": "Folder",
+    "process_id": "Process ID",
+    "command_line": "Command line"
   }
 }

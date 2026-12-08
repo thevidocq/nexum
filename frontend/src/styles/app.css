@@ -589,9 +589,14 @@ a.related-row:hover .related-title { color: var(--text-strong); text-decoration:
 .small { font-size: 12px; }
 .nowrap { white-space: nowrap; }
 .change-log { border-top: 1px solid var(--divider); }
-.change-log > summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; padding: 14px 20px; cursor: pointer; font-weight: 600; }
+/* The alarm's audit trail: one closed line (chevron, title, number of changes); the table opens below. */
+.change-log > summary { display: flex; align-items: center; gap: 8px; padding: 12px 20px; cursor: pointer; font-weight: 600; list-style: none; }
+.change-log > summary::-webkit-details-marker { display: none; }
+.change-log > summary svg { color: var(--muted); transform: rotate(-90deg); transition: transform .15s; }
+.change-log[open] > summary svg { transform: none; }
 .change-log > summary span { font-weight: 400; font-size: 13px; }
 .change-log .table-wrap { border-top: 1px solid var(--divider); }
+.change-log-empty { margin: 0; padding: 0 20px 14px 44px; }
 @media (max-width: 760px) {
   .pbar-group { flex: 1 1 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 8px 16px; }
   .pbar-group + .pbar-group { border-left: 0; border-top: 1px solid var(--divider); }
