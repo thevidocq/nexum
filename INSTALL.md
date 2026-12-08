@@ -13,7 +13,7 @@ Nexum runs with Docker Compose. Only the `web` container publishes a port (127.0
 ```sh
 git clone https://github.com/thevidocq/nexum.git /opt/nexum
 cd /opt/nexum
-git checkout v0.3.0-alpha.9
+git checkout v0.3.0-alpha.10
 cp .env.example .env
 sed -i "s|^NEXUM_SECRET_KEY=.*|NEXUM_SECRET_KEY=$(openssl rand -base64 48 | tr -d '\n')|" .env
 sed -i "s|^NEXUM_DB_PASSWORD=.*|NEXUM_DB_PASSWORD=$(openssl rand -hex 24)|" .env
