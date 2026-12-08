@@ -6,6 +6,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+## [0.3.0-alpha.10] – 2026-12-08
+
 ### Changed
 - **Alarm page actions, compact:** the state changes move into a *State* menu and *Ask AI* becomes *AI*, so the actions fit on the title's line (*State*, *AI*, *More*, primary).
 - **Alarm page redesign:** header with organization · source and reference link · opened ago; tabs Overview, Journal, Original event, Activity (the Entities tab is now part of the overview). Overview with two panels, *Alarm* (description, rule, products, MITRE, interval, entities with copy) and *Assessment* (analyst, note, AI state, hypothesis, impact, evidence, recommendations). A properties bar under the header (state, owner, severity, outcome, source status, imported), the same on every tab; one column at most 1040 px wide, no side column, so no content repeats and no empty space. Components `AlarmPanel`, `AssessmentPanel`, `AlarmProperties`, `RelatedAlarms`.
