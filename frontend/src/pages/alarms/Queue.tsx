@@ -114,7 +114,7 @@ export function AlarmQueue() {
         <div className="table-wrap">
           {/* One alarm per row: severity, then the title with its origin under it, then who and how old. */}
           <table className="tbl queue">
-            <colgroup><col style={{ width: 110 }} /><col /><col style={{ width: 210 }} /><col style={{ width: 170 }} /><col style={{ width: 112 }} /></colgroup>
+            <colgroup><col className="c-sev" /><col /><col className="c-state" /><col className="c-owner" /><col className="c-age" /></colgroup>
             <thead>
               <tr>
                 <th>{t("alarm.severity")}</th>

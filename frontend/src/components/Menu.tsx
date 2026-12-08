@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Icon } from "./Icon";
 
 export interface MenuItem {
@@ -7,10 +7,22 @@ export interface MenuItem {
   disabled?: boolean;
 }
 
-/** A button that opens a list of secondary actions. Closes on selection, outside click and Escape. */
+/** A button that opens a list of secondary actions. Closes on selection, outside click and Escape. The list opens
+ *  under the button, aligned to its right edge; when that would run past the left edge of the page area (the button
+ *  sits at the start of a line), it aligns to the button's left edge instead. */
 export function Menu({ label, items }: { label: string; items: MenuItem[] }) {
   const [open, setOpen] = useState(false);
+  const [alignLeft, setAlignLeft] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    if (!open || !list.current || !ref.current) { setAlignLeft(false); return; }
+    const area = ref.current.closest(".main") ?? document.documentElement;
+    const left = area === document.documentElement ? 0 : area.getBoundingClientRect().left;
+    const box = list.current.getBoundingClientRect();
+    if (!alignLeft && box.left < left + 8) setAlignLeft(true);
+  }, [open, alignLeft]);
 
   useEffect(() => {
     if (!open) return;
@@ -28,7 +40,7 @@ export function Menu({ label, items }: { label: string; items: MenuItem[] }) {
         {label} <Icon name="chevron" size={14} />
       </button>
       {open && (
-        <div className="menu-list" role="menu">
+        <div ref={list} className={alignLeft ? "menu-list left" : "menu-list"} role="menu">
           {items.map((i) => (
             <button key={i.label} type="button" role="menuitem" disabled={i.disabled}
               onClick={() => { setOpen(false); i.onSelect(); }}>

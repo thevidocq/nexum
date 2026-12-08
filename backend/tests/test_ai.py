@@ -196,6 +196,21 @@ async def test_mentis_mode_and_exclusion(client):
     assert res["evidence"][0]["finding"].startswith("[1] Playbook.pdf") and not fakes.sent
 
 
+async def test_mentis_mode_without_a_customer_fails_without_calling_mentis(client):
+    w = world()
+    await sign_in(client, "admin@acme.test")
+    t = (await client.get("/api/v1/ai/settings")).json()
+    await client.patch("/api/v1/ai/settings", json={"version": t["version"], "mentis_key": "k", "sections": {
+        "mode": {"mode": "mentis"}, "mentis": {"url": "https://mentis.test"}}})
+    run = (await client.post(f"/api/v1/alarms/{w['alarm']}/ai-runs")).json()
+    fakes = Fakes()
+    assert await engine.run_analysis(uuid.UUID(run["id"]), transport=fakes) == "failed"
+    r = (await client.get(f"/api/v1/alarms/{w['alarm']}/ai-runs")).json()[0]
+    assert r["error_code"] == "mentis_no_knowledge_base" and not fakes.mentis_questions
+    with owner_conn() as c:  # a setting to fix, not a Mentis request: not counted in the service figures
+        assert c.execute("SELECT count(*) FROM ai_requests WHERE service = 'mentis'").fetchone()[0] == 0
+
+
 async def test_no_provider_fails_with_a_reason(client):
     w = world()
     await sign_in(client, "admin@acme.test")

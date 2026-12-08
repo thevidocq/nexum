@@ -208,6 +208,8 @@ class Runner:
         if mode == "mentis":
             if not mentis_url:
                 raise AnalysisFailed("mentis_not_configured", "Mentis is not configured.")
+            if not kb:  # a setting to fix, not a Mentis failure: no request is made or counted
+                raise AnalysisFailed("mentis_no_knowledge_base", "The organization has no Mentis customer mapped.")
             question = _mentis_triage_question(context, language)
             try:
                 answer, ms = await mentis.ask(mentis_url, conf.mentis_key, kb, question, self.transport, self.mentis_wait_s)
@@ -258,6 +260,8 @@ class Runner:
         if mode == "mentis":
             if not mentis_url:
                 raise AnalysisFailed("mentis_not_configured", "Mentis is not configured.")
+            if not kb:
+                raise AnalysisFailed("mentis_no_knowledge_base", "The organization has no Mentis customer mapped.")
             ask = (f"{question}\n\nAnswer in {LANG.get(language, 'English')} about this security alarm:\n"
                    + json.dumps(context, ensure_ascii=False, indent=1))
             try:

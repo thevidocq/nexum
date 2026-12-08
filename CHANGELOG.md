@@ -6,6 +6,19 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Changed
+- **Alarm overview as one card:** three sections, one per question of the analyst: *Detection* (description, then rule, products, MITRE tactics and techniques as chips, event window as rows), *Involved entities*, *Assessment*. Same heading and the same label | value rows in every section; the loose line of facts under the description is gone. Components `AlarmSections`, `AssessmentSection`.
+- **Sidebar:** *System status* moves to *Control*, above *Audit log*.
+- **Alarm properties bar:** cells split by thin lines, as the summary above the queue; always full rows (six, three by two, or two by three by the page width).
+
+### Fixed
+- **Alarm queue on narrower screens:** the alarm's title got about 150 px while state and owner kept fixed widths; state and owner now scale with the table, the title takes the rest.
+- **AI in *Mentis* mode without a Mentis customer for the organization:** every analysis was counted as a failed Mentis request (status page: requests = errors, latency 0.0 s). The missing customer is now a setting error found before any request, and it is not counted.
+- **Settings › AI:** panel headers with actions wrapped the title over two lines; the actions now move to a second line.
+- Related alarms use the full width; Italian *Ultima lettura* also in the sources table.
+- **Menus (State, More):** when the buttons sit at the start of a line (narrower windows), the list opened to the left under the sidebar and could not be clicked; it now opens to the right of the button when there is no room on the left.
+- After adding an analysis the message says *Analysis added* (analyses are not saved over).
+
 ## [0.3.0-alpha.12] – 2026-12-08
 
 ### Changed

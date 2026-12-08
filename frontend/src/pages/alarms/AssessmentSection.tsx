@@ -6,7 +6,7 @@ import { percent, useAiRuns, useAnalyses } from "./useAlarmData";
 
 /** Where the assessment stands: the analyst's current analysis and the AI analysis, then the analysis fields.
  *  The fields are the analyst's; while the analyst has written none, the AI's proposal fills them, marked (AI). */
-export function AssessmentPanel({ alarmId, canWrite, withAi, onNew, onOpenAnalyses }: {
+export function AssessmentSection({ alarmId, canWrite, withAi, onNew, onOpenAnalyses }: {
   alarmId: string; canWrite: boolean; withAi: boolean; onNew: () => void; onOpenAnalyses: () => void;
 }) {
   const { t } = useTranslation();
@@ -24,11 +24,11 @@ export function AssessmentPanel({ alarmId, canWrite, withAi, onNew, onOpenAnalys
   const fromAi = !current && !!proposal;
 
   return (
-    <section className="panel">
-      <div className="panel-head">{t("alarm.assessment")}
-        {canWrite && <span className="ph-right"><button type="button" className="link-btn" onClick={onNew}>{t("analysis.new")}</button></span>}
-      </div>
-      <div className="kv-rows panel-rows">
+    <div className="pgroup">
+      <h3 className="pgroup-h">{t("alarm.assessment")}
+        {canWrite && <button type="button" className="link-btn" onClick={onNew}>{t("analysis.new")}</button>}
+      </h3>
+      <div className="kv-rows">
         <Row label={t("alarm.assessment_analyst")}>
           {current ? <AnalystVerdict analysis={current} count={analyses.data?.length ?? 0} onOpen={onOpenAnalyses} />
             : <span className="muted">{analyses.data ? t("analysis.none_short") : "…"}</span>}
@@ -46,7 +46,7 @@ export function AssessmentPanel({ alarmId, canWrite, withAi, onNew, onOpenAnalys
           </Row>
         ))}
       </div>
-    </section>
+    </div>
   );
 }
 
