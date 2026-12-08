@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { copyText } from "../../components/clipboard";
 import type { Alarm, AlarmEntity } from "../../api/types";
@@ -9,24 +9,28 @@ import { formatDateTime } from "../../i18n";
 const ENTITIES_SHOWN = 12;
 const LONG_DESCRIPTION = 600;
 
-/** What the source reported, in one panel: the description with the detection facts under it, then the entities. */
-export function AlarmPanel({ alarm, onOpenRaw }: { alarm: Alarm; onOpenRaw: () => void }) {
+/** What happened: the description, then the detection facts as rows (rule, products, MITRE, event window). */
+export function DetectionSection({ alarm, onOpenRaw }: { alarm: Alarm; onOpenRaw: () => void }) {
   const { t } = useTranslation();
   return (
-    <section className="panel">
-      <div className="panel-head">{t("alarm.panel_alarm")}
-        <span className="ph-right"><button type="button" className="link-btn" onClick={onOpenRaw}>{t("alarm.tab_raw")}</button></span>
-      </div>
-      <div className="pgroup">
-        <h3 className="pgroup-h">{t("alarm.description")}</h3>
-        <Description text={alarm.description} />
-        <Facts alarm={alarm} />
-      </div>
-      <div className="pgroup">
-        <h3 className="pgroup-h">{t("alarm.involved_entities")}<span>{alarm.entities.length}</span></h3>
-        <Entities entities={alarm.entities} />
-      </div>
-    </section>
+    <div className="pgroup">
+      <h3 className="pgroup-h">{t("alarm.detection")}
+        <button type="button" className="link-btn" onClick={onOpenRaw}>{t("alarm.tab_raw")}</button>
+      </h3>
+      <Description text={alarm.description} />
+      <Facts alarm={alarm} />
+    </div>
+  );
+}
+
+/** Who or what is involved: one row per entity. */
+export function EntitiesSection({ alarm }: { alarm: Alarm }) {
+  const { t } = useTranslation();
+  return (
+    <div className="pgroup">
+      <h3 className="pgroup-h">{t("alarm.involved_entities")}<span>{alarm.entities.length}</span></h3>
+      <Entities entities={alarm.entities} />
+    </div>
   );
 }
 
@@ -43,26 +47,28 @@ function Description({ text }: { text: string | null }) {
   );
 }
 
-/** Rule, products, MITRE and event window: one quiet line under the description. */
+/** Rule, products, MITRE tactics and techniques, event window: one row each, only when known. */
 function Facts({ alarm }: { alarm: Alarm }) {
   const { t } = useTranslation();
-  const mitre = [...alarm.mitre_tactics, ...alarm.mitre_techniques];
-  const facts: [string, string, boolean][] = [];
-  if (alarm.rule_name) facts.push([t("alarm.rule"), alarm.rule_name, false]);
-  if (alarm.products.length) facts.push([t("alarm.products"), alarm.products.join(", "), false]);
-  if (mitre.length) facts.push([t("alarm.mitre_short"), mitre.join(" · "), true]);
+  const rows: [string, ReactNode][] = [];
+  if (alarm.rule_name) rows.push([t("alarm.rule"), alarm.rule_name]);
+  if (alarm.products.length) rows.push([t("alarm.products"), alarm.products.join(", ")]);
+  if (alarm.mitre_tactics.length) rows.push([t("alarm.mitre_tactics"), <Chips items={alarm.mitre_tactics} />]);
+  if (alarm.mitre_techniques.length) rows.push([t("alarm.mitre_techniques"), <Chips items={alarm.mitre_techniques} />]);
   if (alarm.first_event_at) {
     const last = alarm.last_event_at && alarm.last_event_at !== alarm.first_event_at ? ` → ${formatDateTime(alarm.last_event_at)}` : "";
-    facts.push([t("alarm.interval"), formatDateTime(alarm.first_event_at) + last, true]);
+    rows.push([t("alarm.event_window"), <span className="mono">{formatDateTime(alarm.first_event_at) + last}</span>]);
   }
-  if (!facts.length) return null;
+  if (!rows.length) return null;
   return (
-    <dl className="facts">
-      {facts.map(([k, v, mono]) => (
-        <div key={k}><dt>{k}</dt><dd className={mono ? "mono" : ""}>{v}</dd></div>
-      ))}
-    </dl>
+    <div className="kv-rows facts">
+      {rows.map(([k, v]) => <div key={k} className="kv-row"><span className="k">{k}</span><span className="v">{v}</span></div>)}
+    </div>
   );
+}
+
+function Chips({ items }: { items: string[] }) {
+  return <span className="chips">{items.map((x) => <span key={x} className="chip mono">{x}</span>)}</span>;
 }
 
 /** One row per entity: type, value (copyable), what the source said about it. */

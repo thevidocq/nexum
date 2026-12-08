@@ -530,7 +530,6 @@ h1.sev-mark + .page-sub { padding-left: 15px; }
   font-weight: 600; letter-spacing: 1px; text-transform: uppercase; color: var(--muted); }
 .pgroup-h span { text-transform: none; letter-spacing: 0; font-weight: 400; }
 .kv-rows { margin: 0; padding: 0; list-style: none; }
-.kv-rows.panel-rows { padding: 4px 16px 6px; }
 .kv-row { display: grid; grid-template-columns: 160px minmax(0, 1fr); gap: 16px; align-items: center; min-height: 36px; padding: 6px 0;
   border-bottom: 1px solid var(--row-border); line-height: 1.5; }
 .kv-row:last-child { border-bottom: 0; }
@@ -542,11 +541,10 @@ h1.sev-mark + .page-sub { padding-left: 15px; }
 .ov-lead { margin: 0; max-width: 820px; font-size: 14px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
 .ov-lead.clamp { display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; }
 .small-link { margin-top: 6px; font-size: 12px; }
-.facts { margin: 12px 0 0; display: flex; flex-wrap: wrap; gap: 6px 24px; font-size: 12px; }
-.facts div { display: flex; gap: 6px; min-width: 0; }
-.facts dt { color: var(--muted); }
-.facts dd { margin: 0; overflow-wrap: anywhere; }
-.facts dd.mono { font-size: 12px; }
+.facts { margin-top: 6px; }
+.chips { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.chip { font-size: 12px; padding: 1px 7px; border-radius: 4px; border: 1px solid var(--border); background: var(--raised); color: var(--text-2); }
+.pgroup-h .link-btn { text-transform: none; letter-spacing: 0; font-weight: 400; font-size: 12px; }
 .entity-row { grid-template-columns: 160px minmax(0, 1fr) minmax(0, 1fr); }
 .entity-value { display: flex; align-items: center; gap: 4px; min-width: 0; }
 .entity-value .mono { font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -598,7 +596,6 @@ a.related-row:hover .related-title { color: var(--text-strong); text-decoration:
 @media (max-width: 900px) {
   .doc { padding: 14px; gap: 18px; }
   .pgroup { padding-left: 14px; padding-right: 14px; }
-  .kv-rows.panel-rows { padding-left: 14px; padding-right: 14px; }
   .kv-row, .entity-row { grid-template-columns: minmax(96px, 35%) minmax(0, 1fr); column-gap: 12px; }
   .entity-details { grid-column: 2; }
   .related-cells { grid-template-columns: 16px minmax(0, 1fr) 96px; }

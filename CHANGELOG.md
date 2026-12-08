@@ -7,6 +7,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ## [Unreleased]
 
 ### Changed
+- **Alarm overview as one card:** three sections, one per question of the analyst: *Detection* (description, then rule, products, MITRE tactics and techniques as chips, event window as rows), *Involved entities*, *Assessment*. Same heading and the same label | value rows in every section; the loose line of facts under the description is gone. Components `AlarmSections`, `AssessmentSection`.
 - **Sidebar:** *System status* moves to *Control*, above *Audit log*.
 - **Alarm properties bar:** cells split by thin lines, as the summary above the queue; always full rows (six, three by two, or two by three by the page width).
 

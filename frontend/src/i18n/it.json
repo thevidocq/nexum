@@ -474,15 +474,16 @@
     "journal_section": "Diario",
     "open_in_source_named": "Apri in {{source}}",
     "tab_activity": "Attività",
-    "panel_alarm": "Allarme",
     "rule": "Regola",
-    "mitre_short": "MITRE",
-    "interval": "Intervallo",
     "show_all_entities": "Mostra tutte ({{count}})",
     "outcome_pending": "Da definire",
     "opened_ago": "aperto {{age}}",
     "closed_ago": "chiuso {{age}}",
-    "closing_note_hint": "Cosa è stato verificato e perché questo esito. Finisce nel diario."
+    "closing_note_hint": "Cosa è stato verificato e perché questo esito. Finisce nel diario.",
+    "detection": "Rilevamento",
+    "mitre_tactics": "Tattiche MITRE",
+    "mitre_techniques": "Tecniche MITRE",
+    "event_window": "Finestra eventi"
   },
   "journal": {
     "type": "Tipo di voce",
