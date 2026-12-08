@@ -70,5 +70,7 @@ export function useToast() {
   return {
     success: (msg: string) => v.notify({ kind: "success", text: msg }),
     error: (err: unknown) => v.notify({ kind: "error", text: text(err), code: err instanceof ApiError ? err.requestId : null }),
+    /** A failure that is not an API error, with its translated text. */
+    failure: (msg: string) => v.notify({ kind: "error", text: msg }),
   };
 }

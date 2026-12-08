@@ -36,6 +36,7 @@ export function AnalysisTab({ alarmId, canWrite, draft, compose, onComposed }: {
     onSuccess: () => {
       setWriting(false);
       void qc.invalidateQueries({ queryKey: ["analysis", alarmId] });
+      void qc.invalidateQueries({ queryKey: ["alarm-audit", alarmId] });
       toast.success(t("analysis.saved"));
     },
   });

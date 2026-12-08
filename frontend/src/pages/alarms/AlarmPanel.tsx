@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { copyText } from "../../components/clipboard";
 import type { Alarm, AlarmEntity } from "../../api/types";
 import { useToast } from "../../components/Feedback";
 import { Icon } from "../../components/Icon";
@@ -98,7 +99,7 @@ function CopyButton({ value }: { value: string }) {
   const { t } = useTranslation();
   const toast = useToast();
   const copy = () => {
-    navigator.clipboard?.writeText(value).then(() => toast.success(t("common.copied")), () => undefined);
+    void copyText(value).then((ok) => (ok ? toast.success(t("common.copied")) : toast.failure(t("common.copy_failed"))));
   };
   return (
     <button type="button" className="icon-btn copy-btn" aria-label={t("common.copy")} title={t("common.copy")} onClick={copy}>

@@ -111,7 +111,7 @@ async def related(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, limit: in
     alarm = await get_alarm(db, actor, alarm_id)
     cond = related_condition(alarm.id)
     total = await db.scalar(scoped(actor, select(func.count(Alarm.id))).where(cond))
-    open_first = case((Alarm.state == "closed", 1), else_=0)
+    open_first = case((Alarm.state.in_(OPEN_STATES), 0), else_=1)
     rows = list((await db.scalars(scoped(actor, select(Alarm)).where(cond)
                                   .order_by(open_first, Alarm.severity_rank.desc(), Alarm.created_at.desc())
                                   .limit(limit))).all())

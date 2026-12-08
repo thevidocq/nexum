@@ -31,8 +31,14 @@ const NEXT: Partial<Record<AlarmState, AlarmState[]>> = {
   escalated: ["in_progress", "waiting_organization"],
 };
 
+/** The alarm page. Keyed by the alarm id: opening another alarm (a related one) starts from a clean page, so no tab,
+ *  dialog, AI draft or form of the previous alarm carries over. */
 export function AlarmDetail() {
   const { id = "" } = useParams();
+  return <AlarmPage key={id} id={id} />;
+}
+
+function AlarmPage({ id }: { id: string }) {
   const { t } = useTranslation();
   const { me, can } = useAuth();
   const qc = useQueryClient();

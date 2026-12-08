@@ -15,6 +15,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 - **Related alarms:** same organization, last 30 days, shared entity value; `GET /api/v1/alarms/{id}/related`, queue filter `related_to`. Footer tree on the overview. Test `test_related_alarms_share_an_entity_in_the_same_organization`.
 - i18n check accepts plural keys (`_one`/`_other`).
 
+### Fixed
+- **Alarm page:** opening another alarm (a related one) kept the previous alarm's tab, dialogs and AI draft; the AI draft of one alarm could fill the analysis form of the next. The page is now keyed by the alarm id.
+- **Copy buttons** failed silently on plain HTTP (no Clipboard API outside a secure context): shared `copyText` with a selection-based fallback, and an error message when copying is not possible.
+- The Activity tab refreshes after an analysis is added.
+- Related alarms: "open first" uses the list of open states instead of comparing with `closed`.
+
 ## [0.3.0-alpha.9] – 2026-12-07
 
 ### Fixed

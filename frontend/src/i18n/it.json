@@ -27,7 +27,8 @@
     "show_all": "Mostra tutto",
     "show_less": "Mostra meno",
     "copied": "Copiato.",
-    "open": "Apri"
+    "open": "Apri",
+    "copy_failed": "Copia non riuscita: seleziona il testo e copialo a mano."
   },
   "nav": {
     "main": "Navigazione principale",
