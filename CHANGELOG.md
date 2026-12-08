@@ -13,6 +13,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Added
 - **AI assistant: message actions as in Mentis.** Under a question: copy, edit (back into the box), time. Under a reply: helpful / not helpful (green or red thumb), copy, time; *Retry* on a failed reply; mode, model and duration inside the reply card. Feedback is saved per analyst (migration `0009_ai_run_feedback`, `PUT …/ai-runs/{run_id}/feedback`, event `ai.feedback.saved`). Components `AssistantMessages`, shared `copyText`.
+- **Alarm › Activity as a timeline:** every event hangs on a vertical line, newest at the top, in a light card whose tail at the top left points at its dot; the dot says the kind (analyst change, source, AI analysis, AI failure, closed).
 - **Related alarms:** same organization, last 30 days, shared entity value; `GET /api/v1/alarms/{id}/related`, queue filter `related_to`. Footer tree on the overview. Test `test_related_alarms_share_an_entity_in_the_same_organization`.
 - i18n check accepts plural keys (`_one`/`_other`).
 
