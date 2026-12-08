@@ -19,7 +19,9 @@ const src = new URL("../src/", import.meta.url).pathname;
 for (const file of walk(src).filter((f) => /\.(tsx?|jsx?)$/.test(f))) {
   const text = readFileSync(file, "utf8");
   for (const m of text.matchAll(/\bt\(\s*["'`]([a-zA-Z0-9_.-]+)["'`]/g)) {
-    if (!en.has(m[1])) { console.error(`${file}: unknown key ${m[1]}`); errors++; }
+    // A plural key is defined by its forms (key_one, key_other), as i18next resolves t("key", { count }).
+    const known = en.has(m[1]) || (en.has(`${m[1]}_one`) && en.has(`${m[1]}_other`));
+    if (!known) { console.error(`${file}: unknown key ${m[1]}`); errors++; }
   }
 }
 if (errors) { console.error(`i18n check failed: ${errors} problem(s)`); process.exit(1); }

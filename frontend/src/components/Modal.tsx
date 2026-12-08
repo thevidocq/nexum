@@ -1,6 +1,8 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { formatDateTime } from "../i18n";
+import { copyText } from "./clipboard";
+import { useToast } from "./Feedback";
 import { Icon } from "./Icon";
 
 export function Modal({ title, onClose, children, footer }: {
@@ -41,12 +43,13 @@ export function Modal({ title, onClose, children, footer }: {
 /** A one-time link to hand over (invitation, password reset), with copy button. */
 export function LinkBox({ url, expiresAt }: { url: string; expiresAt: string }) {
   const { t } = useTranslation();
+  const toast = useToast();
   return (
     <div className="field">
       <span>{t("common.one_time_link")}</span>
       <div style={{ display: "flex", gap: 8 }}>
         <input className="input mono" readOnly value={url} onFocus={(e) => e.currentTarget.select()} aria-label={t("common.one_time_link")} />
-        <button type="button" className="btn" onClick={() => void navigator.clipboard?.writeText(url)}>
+        <button type="button" className="btn" onClick={() => void copyText(url).then((ok) => (ok ? toast.success(t("common.copied")) : toast.failure(t("common.copy_failed"))))}>
           <Icon name="copy" /> {t("common.copy")}
         </button>
       </div>

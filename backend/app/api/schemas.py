@@ -367,23 +367,41 @@ class JournalOut(Out):
 
 
 class AnalysisIn(BaseModel):
-    base_version: int = Field(ge=0)
     hypothesis: str | None = Field(default=None, max_length=20000)
     evidence: str | None = Field(default=None, max_length=20000)
     impact: str | None = Field(default=None, max_length=20000)
     recommendations: str | None = Field(default=None, max_length=20000)
     proposed_outcome: Outcome | None = None
+    note: str | None = Field(default=None, max_length=2000)
 
 
 class AnalysisOut(Out):
-    version: int
+    id: uuid.UUID
     hypothesis: str | None
     evidence: str | None
     impact: str | None
     recommendations: str | None
     proposed_outcome: str | None
+    note: str | None
     author_label: str
     created_at: datetime
+
+
+class RelatedAlarmOut(BaseModel):
+    id: uuid.UUID
+    external_ref: str | None
+    title: str
+    severity: str
+    state: str
+    outcome: str | None
+    created_at: datetime
+    shared: list[str]  # entity types the two alarms have in common
+
+
+class RelatedOut(BaseModel):
+    total: int
+    days: int
+    items: list[RelatedAlarmOut]
 
 
 class AssigneeOut(BaseModel):

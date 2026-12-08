@@ -7,8 +7,9 @@ from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from typing import Literal
 
-from sqlalchemy import Select, and_, exists, func, or_, select, tuple_
+from sqlalchemy import Select, and_, case, exists, func, or_, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from app.core.errors import Invalid, NotFound
 from app.domain.alarm_states import OPEN_STATES
@@ -30,6 +31,7 @@ class Filters:
     connector_id: list[uuid.UUID] | None = None
     owner_id: uuid.UUID | None = None
     q: str | None = None
+    related_to: uuid.UUID | None = None  # alarms related to this one (see related_condition)
 
 
 def scoped(actor: Actor, q: Select) -> Select:
@@ -81,7 +83,48 @@ def apply_filters(q: Select, f: Filters, actor: Actor) -> Select:
             Alarm.external_id == term,
             exists().where(and_(AlarmEntity.alarm_id == Alarm.id, AlarmEntity.value.ilike(_like(term), escape="\\"))),
         ))
+    if f.related_to:
+        q = q.where(related_condition(f.related_to))
     return q
+
+
+RELATED_DAYS = 30
+
+
+def related_condition(alarm_id: uuid.UUID):
+    """Alarms related to an alarm: same organization, created in the last RELATED_DAYS days, and at least one
+    entity with the same value (letter case ignored). Pure SQL, so the queue filter and the alarm page agree."""
+    source = aliased(Alarm)
+    mine = aliased(AlarmEntity)
+    values = select(func.lower(mine.value)).where(mine.alarm_id == alarm_id)
+    return and_(
+        Alarm.id != alarm_id,
+        Alarm.organization_id == select(source.organization_id).where(source.id == alarm_id).scalar_subquery(),
+        Alarm.created_at >= datetime.now(UTC) - timedelta(days=RELATED_DAYS),
+        exists().where(and_(AlarmEntity.alarm_id == Alarm.id, func.lower(AlarmEntity.value).in_(values))),
+    )
+
+
+async def related(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, limit: int) -> tuple[list[tuple[Alarm, list[str]]], int]:
+    """The alarms related to one alarm, open ones first, then by severity and newest; with the entity types
+    they share with it. Returns the first `limit` and the total."""
+    alarm = await get_alarm(db, actor, alarm_id)
+    cond = related_condition(alarm.id)
+    total = await db.scalar(scoped(actor, select(func.count(Alarm.id))).where(cond))
+    open_first = case((Alarm.state.in_(OPEN_STATES), 0), else_=1)
+    rows = list((await db.scalars(scoped(actor, select(Alarm)).where(cond)
+                                  .order_by(open_first, Alarm.severity_rank.desc(), Alarm.created_at.desc())
+                                  .limit(limit))).all())
+    shared: dict[uuid.UUID, list[str]] = {r.id: [] for r in rows}
+    if rows:
+        values = select(func.lower(AlarmEntity.value)).where(AlarmEntity.alarm_id == alarm.id)
+        pairs = (await db.execute(select(AlarmEntity.alarm_id, AlarmEntity.type).distinct()
+                                  .where(AlarmEntity.alarm_id.in_(list(shared)),
+                                         func.lower(AlarmEntity.value).in_(values))
+                                  .order_by(AlarmEntity.type))).all()
+        for aid, typ in pairs:
+            shared[aid].append(typ)
+    return [(r, shared[r.id]) for r in rows], int(total or 0)
 
 
 def encode_cursor(values: list) -> str:

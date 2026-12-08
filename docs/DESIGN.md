@@ -1,6 +1,6 @@
 # Nexum – Project Design Document
 
-_Last updated: 2026-12-06. Source of truth for scope and decisions. Status: 0.3.0-alpha.2 — alarm core, organizations, organization page with sources, System status, AI analysis (Mentis, language model, hybrid), phone layout. Next: extracted fields, observables, source events._
+_Last updated: 2026-12-08. Source of truth for scope and decisions. Status: 0.3.0-alpha.2 — alarm core, organizations, organization page with sources, System status, AI analysis (Mentis, language model, hybrid), phone layout. Next: extracted fields, observables, source events._
 
 ## Overview
 
@@ -94,7 +94,11 @@ Entries are never edited or deleted; a correction is a new entry referencing the
 
 ### Analysis
 
-Structured fields next to the journal: hypothesis, evidence, impact, recommendations to the organization, proposed outcome. Versioned (every save is kept).
+Structured fields next to the journal: hypothesis, evidence, impact, recommendations to the organization, proposed outcome. **Append-only:** an analysis is never changed. An analyst adds a new analysis, optionally with a note (for example, why it replaces the previous one); earlier analyses stay visible. The newest is the current one. At least one field is required (`analysis_empty`). Database: the app role has only `SELECT, INSERT` on `analyses`.
+
+### Related alarms
+
+Alarms of the **same organization**, created in the last **30 days**, that share at least one entity value with the alarm (case-insensitive). Ordered open first, then by severity, then newest. `GET /api/v1/alarms/{id}/related?limit=` returns the total, the window and the first items with the shared entity types; the queue accepts `related_to=<alarm id>` to list all of them. Proxy or shared infrastructure addresses are not treated specially.
 
 ### Incidents
 
@@ -315,7 +319,7 @@ Mockup: Claude Design canvas *Nexum — Mockup* (dashboard, queue, detail, conne
 
 - **Organization page:** sections *Overview* (details, contacts, escalation procedure, source health), *Sources* (the organization's SIEM and EDR connectors; *Add source* in the page header, a row opens its configuration) and *AI analysis* (the organization level of *Configuration levels*). There is no separate Connectors page.
 - **Layout:** as in Mentis: full-height sidebar (wordmark and version, context: tenant or platform console, navigation by section with the active entry marked by a left accent bar, account at the bottom), folding on desktop into a rail of icons (button in the brand bar, remembered in the browser); the page scrolls beside it, centered up to 1560 px. Below 900 px a top bar with the menu button opens the sidebar as a drawer. Mentis's look with a console's density: 13 px type, 32 px controls, 12 px panel corners with a raised 36 px title, 36 px table rows; one header per box (column headers are plain muted text under a raised panel title or tab bar). Phones keep finger-sized controls.
-- **Alarm detail:** title with one line of facts (severity, state, assignee, organization) and the actions (one primary, *Ask AI*, *More*). Tabs read as a document, without boxes or tables inside: *Overview* (origin strip with *Open in <source>*; description; assessment as verdict lines, analyst and AI, with the hypothesis; involved entities by type; MITRE ATT&CK), *Journal* (the analyst's analysis, *Edit* opens the form; then the notes, actions and communications analysts write), *Entities*, *Original event*, *Activity* last (what the system records: import, source status, state and owner changes, AI analyses; then the alarm's audit trail as a collapsible *Change log*). Details and recent activity on the right.
+- **Alarm detail:** title with the severity bar, then one line: organization · source platform with the source reference (link to the alarm in the source) · opened (or closed) ago. Actions on the right: state transitions, *Ask AI*, *More*, one primary. Tabs at page level: *Overview*, *Journal*, *Original event*, *Activity*. Under the header a **properties bar**, the same on every tab: state, owner, severity with source severity, outcome (and duplicate of), then source status and import time; organization, platform and reference are not repeated (they are in the header line; the connector name is the platform's tooltip). One column, at most 1040 px wide. *Overview* has two panels: **Alarm** (description, rule, products, MITRE ATT&CK, interval; involved entities as rows type | value with copy | source details) and **Assessment** (analyst outcome and author, note, AI analysis state with *Start*/*Retry*, then hypothesis, impact, evidence, recommendations from the current analysis or, marked *(AI)*, from the AI proposal). *Related alarms* close the overview as a light footer tree (3 rows, *N more · Show in queue*). *Journal* lists the analyses (newest current) with *New analysis*, then the entries. Structural lines use the `--divider` token, row lines the softer `--row-border`. On narrow screens the properties bar shows two per row.
 - **AI assistant of an alarm** (*Ask AI*): a panel on the right of the page (over it on phones), as in Equalizer: the alarm's analyses and the analysts' questions as one conversation. With automatic analysis on, the pipeline analyses new alarms and writes the whole analysis in the journal; the assistant shows it too. Questions use the alarm, the conversation so far and the analysis tools; they stay out of the journal.
 - **Stored secrets** (source credentials, model and Mentis keys) are shown masked in their field (`••••••••` plus the last four characters for secrets of 16 characters or more); typing replaces them, an empty field keeps them.
 - **Alarm queue:** a compact trend band above the list (open by severity, unassigned, received per hour and closed in 24 h); one alarm per row, severity marked on the left edge, title with organization · source · reference under it.
@@ -435,7 +439,7 @@ Full specification: [`RELIABILITY.md`](RELIABILITY.md).
 
 ## Data model (main tables)
 
-`tenants`, `organizations`, `users`, `user_organizations`, `roles` (seeded), `sessions`, `invitations`, `service_accounts`, `idempotency_keys`, `connectors`, `connector_state` (cursor, health, circuit), `connector_runs`, `connector_errors`, `ingest_quarantine`, `alarms`, `alarm_entities`, `extraction_rules`, `alarm_fields`, `source_query_cache`, `alarm_origin_refs`, `alarm_links`, `incidents`, `incident_alarms`, `journal_entries`, `analyses` (versioned), `outbox`, `sync_dead_letter`, `sla_policies`, `tenant_settings`, `mentis_mappings`, `ai_settings` (platform, tenant and organization levels), `llm_providers`, `ai_requests`, `audit_log`, `platform_events`.
+`tenants`, `organizations`, `users`, `user_organizations`, `roles` (seeded), `sessions`, `invitations`, `service_accounts`, `idempotency_keys`, `connectors`, `connector_state` (cursor, health, circuit), `connector_runs`, `connector_errors`, `ingest_quarantine`, `alarms`, `alarm_entities`, `extraction_rules`, `alarm_fields`, `source_query_cache`, `alarm_origin_refs`, `alarm_links`, `incidents`, `incident_alarms`, `journal_entries`, `analyses` (append-only), `outbox`, `sync_dead_letter`, `sla_policies`, `tenant_settings`, `mentis_mappings`, `ai_settings` (platform, tenant and organization levels), `llm_providers`, `ai_requests`, `audit_log`, `platform_events`.
 
 Every tenant-owned table has `tenant_id NOT NULL` and is covered by row-level security.
 

@@ -23,7 +23,11 @@
     "confirm": "Conferma",
     "simulated": "Simulato",
     "yes": "Sì",
-    "no": "No"
+    "no": "No",
+    "show_all": "Mostra tutto",
+    "show_less": "Mostra meno",
+    "copied": "Copiato.",
+    "copy_failed": "Copia non riuscita: seleziona il testo e copialo a mano."
   },
   "nav": {
     "main": "Navigazione principale",
@@ -319,7 +323,8 @@
     "provider_disabled": "Questo modello è disabilitato.",
     "provider_exists": "Esiste già un modello con questo nome.",
     "provider_not_found": "Modello non trovato.",
-    "invalid_provider": "Le impostazioni del modello non sono valide."
+    "invalid_provider": "Le impostazioni del modello non sono valide.",
+    "analysis_empty": "Compila almeno un campo dell'analisi."
   },
   "severity": {
     "critical": "Critica",
@@ -392,7 +397,8 @@
     "clear_filters": "Azzera filtri",
     "all_m": "Tutti",
     "all_f": "Tutte",
-    "col_alarm": "Allarme"
+    "col_alarm": "Allarme",
+    "related_to": "Allarmi correlati a {{ref}}: {{count}}"
   },
   "alarm": {
     "severity": "Severità",
@@ -430,7 +436,6 @@
     "to_escalated": "Avvia escalation",
     "open_in_source": "Apri nella sorgente",
     "tab_journal": "Diario",
-    "tab_entities": "Entità",
     "tab_raw": "Evento originale",
     "details": "Dettagli",
     "description": "Descrizione",
@@ -456,8 +461,6 @@
     "techniques": "Tecniche",
     "no_mitre": "La sorgente non ha riportato tattiche o tecniche.",
     "no_description": "La sorgente non ha fornito una descrizione.",
-    "recent_activity": "Attività recente",
-    "open_journal": "Apri il diario",
     "change_log": "Registro delle modifiche",
     "change_log_hint": "Ogni modifica all'allarme, con autore e ora (dal log di audit).",
     "assessment_analyst": "Analista",
@@ -465,11 +468,16 @@
     "no_outcome": "Nessun esito proposto",
     "analysis_section": "Analisi",
     "journal_section": "Diario",
-    "detected_by": "Rilevato da",
     "open_in_source_named": "Apri in {{source}}",
-    "no_source_link": "La sorgente non fornisce un link all'allarme.",
-    "open_journal_analysis": "Apri il diario",
-    "tab_activity": "Attività"
+    "tab_activity": "Attività",
+    "panel_alarm": "Allarme",
+    "rule": "Regola",
+    "mitre_short": "MITRE",
+    "interval": "Intervallo",
+    "show_all_entities": "Mostra tutte ({{count}})",
+    "outcome_pending": "Da definire",
+    "opened_ago": "aperto {{age}}",
+    "closed_ago": "chiuso {{age}}"
   },
   "journal": {
     "type": "Tipo di voce",
@@ -501,18 +509,23 @@
     "no_activity": "Nessuna attività registrata."
   },
   "analysis": {
-    "version": "Versione",
-    "version_label": "v{{n}} · {{author}} · {{date}}",
     "none": "Nessuna analisi.",
-    "old_version": "Versione precedente (sola lettura)",
     "hypothesis": "Ipotesi",
     "evidence": "Evidenze",
     "impact": "Impatto",
     "recommendations": "Raccomandazioni all'organizzazione",
     "proposed_outcome": "Esito proposto",
-    "save": "Salva come nuova versione",
-    "save_hint": "Ogni salvataggio resta come versione.",
-    "saved": "Analisi salvata."
+    "save": "Aggiungi analisi",
+    "save_hint": "Un'analisi salvata non si modifica: per correggerla aggiungine una nuova con una nota.",
+    "saved": "Analisi salvata.",
+    "new": "Nuova analisi",
+    "count_one": "{{count}} analisi",
+    "count_other": "{{count}} analisi",
+    "current": "Attuale",
+    "note": "Nota",
+    "note_hint": "es. Sostituisce l'analisi delle 07:56: l'utente ha confermato che l'accesso non è suo.",
+    "none_short": "Nessuna analisi",
+    "ai_mark": "AI"
   },
   "connectors": {
     "title": "Connettori",
@@ -792,7 +805,9 @@
     "mentis_wait_hint": "Quanto un'analisi aspetta ogni risposta di Mentis, da 1 a 15 minuti. Mentis risponde in secondi o minuti, di più con una domanda lunga o un server occupato.",
     "minutes": "{{n}} min",
     "none_yet_short": "Non eseguita",
-    "failed_short": "Senza risultato"
+    "failed_short": "Senza risultato",
+    "running_short": "In corso",
+    "retry": "Riprova"
   },
   "assistant": {
     "open": "Chiedi all'AI",
@@ -814,5 +829,15 @@
     "unassigned": "Non assegnati",
     "received_24h": "Ricevuti nelle ultime 24 h",
     "closed_24h": "Chiusi nelle ultime 24 h"
+  },
+  "related": {
+    "title": "Allarmi correlati",
+    "window_one": "ultimo giorno",
+    "window_other": "ultimi {{count}} giorni",
+    "current": "allarme corrente",
+    "date": "Data",
+    "shared": "Entità condivise",
+    "more_one": "Un altro · Mostra nella coda",
+    "more_other": "Altri {{count}} · Mostra nella coda"
   }
 }

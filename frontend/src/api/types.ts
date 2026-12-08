@@ -176,15 +176,34 @@ export interface JournalEntry {
   created_at: string;
 }
 
-export interface AnalysisVersion {
-  version: number;
+/** An analyst's analysis. Never changed: a new analysis (with an optional note) takes the place of the previous one. */
+export interface Analysis {
+  id: string;
   hypothesis: string | null;
   evidence: string | null;
   impact: string | null;
   recommendations: string | null;
   proposed_outcome: Outcome | null;
+  note: string | null;
   author_label: string;
   created_at: string;
+}
+
+export interface RelatedAlarm {
+  id: string;
+  external_ref: string | null;
+  title: string;
+  severity: Severity;
+  state: AlarmState;
+  outcome: Outcome | null;
+  created_at: string;
+  shared: string[];
+}
+
+export interface RelatedAlarms {
+  total: number;
+  days: number;
+  items: RelatedAlarm[];
 }
 
 export interface ConnectorField {

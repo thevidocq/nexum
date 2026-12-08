@@ -26,6 +26,8 @@ from app.api.schemas import (
     JournalOut,
     OrganizationRef,
     Ref,
+    RelatedAlarmOut,
+    RelatedOut,
     ReopenIn,
     StateIn,
     VersionIn,
@@ -33,7 +35,16 @@ from app.api.schemas import (
 from app.core.permissions import Perm
 from app.models import Alarm, AlarmEntity, AuditRecord, Connector, Organization, User
 from app.services import alarms, idempotency
-from app.services.alarm_queries import Filters, get_alarm, list_alarms, severity_counts, trend, view_counts
+from app.services.alarm_queries import (
+    RELATED_DAYS,
+    Filters,
+    get_alarm,
+    list_alarms,
+    related,
+    severity_counts,
+    trend,
+    view_counts,
+)
 
 router = APIRouter(prefix="/api/v1/alarms", tags=["alarms"])
 
@@ -76,9 +87,10 @@ def queue_filters(
     connector_id: list[uuid.UUID] | None = Query(None),
     owner_id: uuid.UUID | None = None,
     q: str | None = Query(None, max_length=200),
+    related_to: uuid.UUID | None = None,
 ) -> Filters:
     return Filters(view=view, severity=severity, state=state, organization_id=organization_id, connector_id=connector_id,
-                   owner_id=owner_id, q=q or None)
+                   owner_id=owner_id, q=q or None, related_to=related_to)
 
 
 @router.get("", response_model=AlarmPage)
@@ -90,6 +102,8 @@ async def queue(
     s: Signed = Depends(READ),
 ) -> AlarmPage:
     tenant_of(s)
+    if f.related_to:
+        await get_alarm(s.db, s.actor, f.related_to)  # the alarm the filter refers to must be visible
     rows, next_cursor, total = await list_alarms(s.db, s.actor, f, sort, cursor, limit)
     return AlarmPage(items=[item(r.alarm, r.organization_name, r.organization_code, r.connector_name, r.owner_name)
                             for r in rows], next_cursor=next_cursor, total=total)
@@ -112,12 +126,23 @@ async def queue_trend(s: Signed = Depends(READ)) -> dict:
 async def severity_count(f: Filters = Depends(queue_filters), s: Signed = Depends(READ)) -> dict[str, int]:
     """Per severity, with the queue's other filters applied: the counts shown in the severity menu."""
     tenant_of(s)
+    if f.related_to:
+        await get_alarm(s.db, s.actor, f.related_to)
     return await severity_counts(s.db, s.actor, f)
 
 
 @router.get("/{alarm_id}", response_model=AlarmOut)
 async def get_one(alarm_id: uuid.UUID, s: Signed = Depends(READ)) -> AlarmOut:
     return await detail(s, await get_alarm(s.db, s.actor, alarm_id))
+
+
+@router.get("/{alarm_id}/related", response_model=RelatedOut)
+async def related_alarms(alarm_id: uuid.UUID, limit: int = Query(5, ge=1, le=50), s: Signed = Depends(READ)) -> RelatedOut:
+    """Alarms of the same organization sharing an entity with this one in the last 30 days: open ones first."""
+    rows, total = await related(s.db, s.actor, alarm_id, limit)
+    return RelatedOut(total=total, days=RELATED_DAYS, items=[
+        RelatedAlarmOut(id=a.id, external_ref=a.external_ref, title=a.title, severity=a.severity, state=a.state,
+                        outcome=a.outcome, created_at=a.created_at, shared=shared) for a, shared in rows])
 
 
 @router.get("/{alarm_id}/raw")
@@ -192,14 +217,14 @@ async def add_journal(alarm_id: uuid.UUID, body: JournalIn, request: Request,
 
 
 @router.get("/{alarm_id}/analysis", response_model=list[AnalysisOut])
-async def analysis_versions(alarm_id: uuid.UUID, s: Signed = Depends(READ)) -> list:
+async def analysis_list(alarm_id: uuid.UUID, s: Signed = Depends(READ)) -> list:
+    """The analyses of the alarm, newest first."""
     return await alarms.analyses(s.db, s.actor, alarm_id)
 
 
 @router.post("/{alarm_id}/analysis", response_model=AnalysisOut, status_code=201)
-async def save_analysis(alarm_id: uuid.UUID, body: AnalysisIn, s: Signed = Depends(HANDLE)):
-    rec = await alarms.save_analysis(s.db, s.actor, alarm_id, body.base_version,
-                                     body.model_dump(exclude={"base_version"}))
+async def add_analysis(alarm_id: uuid.UUID, body: AnalysisIn, s: Signed = Depends(HANDLE)):
+    rec = await alarms.add_analysis(s.db, s.actor, alarm_id, body.model_dump())
     await s.db.commit()
     return rec
 

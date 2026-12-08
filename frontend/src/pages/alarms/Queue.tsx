@@ -27,6 +27,9 @@ export function AlarmQueue() {
   const connector = params.get("connector_id") ?? "";
   const sort = params.get("sort") ?? "priority";
   const q = params.get("q") ?? "";
+  // From an alarm's footer: the alarms related to it (same organization, an entity in common, last 30 days).
+  const relatedTo = params.get("related_to") ?? "";
+  const relatedRef = params.get("related_ref") ?? "";
   const [search, setSearch] = useState(q);
 
   const update = (changes: Record<string, string | string[] | null>) => {
@@ -44,6 +47,7 @@ export function AlarmQueue() {
   if (organization) query.set("organization_id", organization);
   if (connector) query.set("connector_id", connector);
   if (q) query.set("q", q);
+  if (relatedTo) query.set("related_to", relatedTo);
 
   const counts = useQuery({ queryKey: ["alarm-counts"], queryFn: () => api.get<Record<string, number>>("/api/v1/alarms/counts"), refetchInterval: REFRESH_MS });
   const organizations = useQuery({ queryKey: ["organizations"], queryFn: () => api.get<Organization[]>("/api/v1/organizations") });
@@ -60,7 +64,7 @@ export function AlarmQueue() {
   sevQuery.delete("severity"); sevQuery.delete("sort"); sevQuery.delete("limit");
   const sevCounts = useQuery({ queryKey: ["alarm-severity-counts", sevQuery.toString()],
     queryFn: () => api.get<Record<Severity, number>>(`/api/v1/alarms/severity-counts?${sevQuery.toString()}`), refetchInterval: REFRESH_MS });
-  const filtered = severity.length > 0 || !!organization || !!connector || !!q;
+  const filtered = severity.length > 0 || !!organization || !!connector || !!q || !!relatedTo;
   const rows = list.data?.pages.flatMap((p) => p.items) ?? [];
   const total = list.data?.pages[0]?.total ?? 0;
 
@@ -100,8 +104,9 @@ export function AlarmQueue() {
         </div>
         {filtered && (
           <div className="filters-applied">
-            <span>{t("alarms.filtered", { shown: total, total: counts.data?.[view] ?? total })}</span>
-            <button type="button" onClick={() => { setSearch(""); update({ severity: [], organization_id: null, connector_id: null, q: null }); }}>
+            <span>{relatedTo ? t("alarms.related_to", { ref: relatedRef || "—", count: total })
+              : t("alarms.filtered", { shown: total, total: counts.data?.[view] ?? total })}</span>
+            <button type="button" onClick={() => { setSearch(""); update({ severity: [], organization_id: null, connector_id: null, q: null, related_to: null, related_ref: null }); }}>
               {t("alarms.clear_filters")}</button>
           </div>
         )}
