@@ -12,7 +12,7 @@ export class ApiError extends Error {
   }
 }
 
-type Method = "GET" | "POST" | "PATCH" | "DELETE";
+type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
 async function request<T>(method: Method, path: string, body?: unknown, extraHeaders: Record<string, string> = {}): Promise<T> {
   let res: Response;
@@ -55,6 +55,7 @@ export const api = {
   create: <T>(path: string, body: unknown, idempotencyKey: string) =>
     request<T>("POST", path, body, { "Idempotency-Key": idempotencyKey }),
   patch: <T>(path: string, body: unknown) => request<T>("PATCH", path, body),
+  put: <T = void>(path: string, body: unknown) => request<T>("PUT", path, body),
   del: <T = void>(path: string) => request<T>("DELETE", path),
 };
 

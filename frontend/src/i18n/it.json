@@ -324,7 +324,9 @@
     "provider_exists": "Esiste già un modello con questo nome.",
     "provider_not_found": "Modello non trovato.",
     "invalid_provider": "Le impostazioni del modello non sono valide.",
-    "analysis_empty": "Compila almeno un campo dell'analisi."
+    "analysis_empty": "Compila almeno un campo dell'analisi.",
+    "ai_feedback_unfinished": "Si può valutare solo una risposta completata.",
+    "ai_run_not_found": "Risposta AI non trovata."
   },
   "severity": {
     "critical": "Critica",
@@ -807,7 +809,10 @@
     "none_yet_short": "Non eseguita",
     "failed_short": "Senza risultato",
     "running_short": "In corso",
-    "retry": "Riprova"
+    "retry": "Riprova",
+    "mode_short_hybrid": "Ibrida",
+    "mode_short_llm": "Modello linguistico",
+    "mode_short_mentis": "Mentis"
   },
   "assistant": {
     "open": "Chiedi all'AI",
@@ -821,7 +826,13 @@
     "use": "Usa nell'analisi",
     "placeholder": "Fai una domanda su questo allarme",
     "send": "Invia",
-    "disclaimer": "L'AI propone, l'analista decide. Le risposte possono contenere errori: verificale."
+    "disclaimer": "L'AI propone, l'analista decide. Le risposte possono contenere errori: verificale.",
+    "copy_question": "Copia domanda",
+    "copy_answer": "Copia risposta",
+    "edit": "Modifica",
+    "edit_busy": "Attendi la risposta",
+    "helpful": "Utile",
+    "not_helpful": "Non utile"
   },
   "trend": {
     "title": "Andamento",
