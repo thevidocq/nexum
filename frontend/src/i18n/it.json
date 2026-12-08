@@ -522,7 +522,7 @@
     "proposed_outcome": "Esito proposto",
     "save": "Aggiungi analisi",
     "save_hint": "Un'analisi salvata non si modifica: per correggerla aggiungine una nuova con una nota.",
-    "saved": "Analisi salvata.",
+    "saved": "Analisi aggiunta.",
     "new": "Nuova analisi",
     "count_one": "{{count}} analisi",
     "count_other": "{{count}} analisi",

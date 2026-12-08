@@ -377,6 +377,7 @@ h1.sev-mark.low { border-left-color: var(--sev-low); }
 .menu .btn { display: inline-flex; align-items: center; gap: 6px; }
 .menu-list { position: absolute; right: 0; top: calc(100% + 4px); z-index: 20; min-width: 220px; padding: 4px;
   background: var(--bg-nav); border: 1px solid var(--border-strong); border-radius: 6px; box-shadow: 0 8px 24px var(--shadow); }
+.menu-list.left { right: auto; left: 0; }
 .menu-list button { display: block; width: 100%; text-align: left; height: 32px; padding: 0 12px; border: 0; border-radius: 6px;
   background: transparent; color: var(--text); font: inherit; font-size: 13px; cursor: pointer; }
 .menu-list button:hover, .menu-list button:focus-visible { background: var(--hover); outline: none; }
