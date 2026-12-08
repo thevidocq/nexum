@@ -21,9 +21,20 @@ export function useAiRuns(alarmId: string, enabled = true) {
     mutationFn: (question: string | undefined) => api.post<AiRun>(`/api/v1/alarms/${alarmId}/ai-runs`, question ? { question } : {}),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["ai-runs", alarmId] }),
   });
+  // The analyst's judgement of a reply: shown at once, put back if the server refuses it.
+  const feedback = useMutation({
+    mutationFn: ({ id, value }: { id: string; value: 1 | -1 | null }) =>
+      api.put(`/api/v1/alarms/${alarmId}/ai-runs/${id}/feedback`, { value }),
+    onMutate: ({ id, value }) => {
+      const before = qc.getQueryData<AiRun[]>(["ai-runs", alarmId]);
+      qc.setQueryData<AiRun[]>(["ai-runs", alarmId], (all) => all?.map((r) => (r.id === id ? { ...r, feedback: value } : r)));
+      return { before };
+    },
+    onError: (_e, _v, ctx) => { if (ctx?.before) qc.setQueryData(["ai-runs", alarmId], ctx.before); },
+  });
   const latest = runs.data?.[0];
   const busy = !!latest && (latest.status === "queued" || latest.status === "running");
-  return { runs, start, latest, busy, result: latest?.status === "succeeded" ? latest.result : null };
+  return { runs, start, feedback, latest, busy, result: latest?.status === "succeeded" ? latest.result : null };
 }
 
 export const percent = (v: number | null | undefined) => (v == null ? "—" : `${Math.round(v * 100)}%`);
