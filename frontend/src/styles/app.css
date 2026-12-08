@@ -626,16 +626,28 @@ a.related-row:hover .related-title { color: var(--text-strong); text-decoration:
 .composer textarea.input { flex: 1; min-height: 44px; resize: none; }
 .turn { display: flex; flex-direction: column; gap: 10px; }
 .msg { display: flex; flex-direction: column; gap: 6px; }
-.msg-meta { font-size: 12px; color: var(--muted); }
 .msg-text { white-space: pre-wrap; line-height: 1.55; overflow-wrap: anywhere; }
-.msg-user { align-self: flex-end; max-width: 88%; padding: 10px 14px; border-radius: 12px 12px 4px 12px; background: var(--raised); }
-.msg-ai { padding-left: 12px; border-left: 2px solid var(--accent-strong); }
+/* A question on the right, a reply in a card; the actions under each message, as in Mentis. */
+.msg-user { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.msg-user .bubble { max-width: 88%; padding: 10px 14px; border-radius: 12px; background: var(--raised); white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.55; }
+.answer-wrap { display: flex; flex-direction: column; gap: 2px; }
+.answer-card { display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; border: 1px solid var(--divider); border-radius: 12px; background: var(--panel); }
+.answer-model { align-self: flex-end; font-size: 12px; font-style: italic; color: var(--muted); }
+.msg-foot { display: flex; align-items: center; gap: 2px; min-height: 30px; }
+.msg-user .msg-foot { margin-right: -6px; }
+.answer-wrap .msg-foot { margin-left: -6px; }
+.msg-foot .icon-btn { width: 30px; height: 30px; border: 0; color: var(--muted); }
+.msg-foot .icon-btn:disabled { opacity: .45; }
+/* Feedback given: the thumb itself takes the colour, no background (as in Mentis). */
+.msg-foot .icon-btn.on, .msg-foot .icon-btn.on:hover { color: var(--ok-text); background: transparent; }
+.msg-foot .icon-btn.down.on, .msg-foot .icon-btn.down.on:hover { color: var(--danger-text); background: transparent; }
+.msg-time { margin: 0 6px; font-size: 12px; color: var(--muted); white-space: nowrap; }
 .msg-verdict { font-weight: 600; }
 .msg-part { display: flex; flex-direction: column; gap: 2px; }
 .msg-label { font-size: 12px; font-weight: 600; color: var(--muted); }
-.msg ul { margin: 0; padding-left: 18px; line-height: 1.55; }
+.answer-card ul { margin: 0; padding-left: 18px; line-height: 1.55; }
 .msg-sources { font-size: 12px; color: var(--muted); }
-.msg .link-btn { align-self: flex-start; font-size: 13px; }
+.answer-card .link-btn { align-self: flex-start; font-size: 13px; }
 @media (min-width: 901px) {
   .assistant-open .main { margin-right: var(--assistant-w); }
 }

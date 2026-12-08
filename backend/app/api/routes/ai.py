@@ -2,7 +2,7 @@
 
 import uuid
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Response
 from pydantic import BaseModel, Field
@@ -99,6 +99,7 @@ class RunOut(Out):
     created_at: datetime
     started_at: datetime | None
     finished_at: datetime | None
+    feedback: int | None = None  # the requesting analyst's own: 1 helpful, -1 not helpful
 
 
 class ServiceUsageOut(Out):
@@ -368,3 +369,16 @@ async def start_run(alarm_id: uuid.UUID, body: RunIn | None = None, s: Signed = 
     await s.db.commit()
     await runs.enqueue(run.id)
     return run
+
+
+class FeedbackIn(BaseModel):
+    value: Literal[1, -1] | None
+
+
+@router.put("/alarms/{alarm_id}/ai-runs/{run_id}/feedback", status_code=204)
+async def run_feedback(alarm_id: uuid.UUID, run_id: uuid.UUID, body: FeedbackIn,
+                       s: Signed = Depends(require(Perm.AI_USE))) -> Response:
+    """The analyst marks a reply helpful or not helpful, or takes the mark back (null)."""
+    await runs.set_feedback(s.db, s.actor, alarm_id, run_id, body.value)
+    await s.db.commit()
+    return Response(status_code=204)

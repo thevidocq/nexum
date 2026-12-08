@@ -326,6 +326,32 @@ async def test_question_in_the_assistant_uses_the_conversation_and_stays_out_of_
     assert "Reset the password" in ai_entries[0]["body"]  # the journal holds the whole analysis
 
 
+async def test_feedback_on_a_reply_is_one_per_analyst_and_can_be_taken_back(client):
+    w = world()
+    await sign_in(client, "admin@acme.test")
+    pid = await _provider(client)
+    t = (await client.get("/api/v1/ai/settings")).json()
+    await client.patch("/api/v1/ai/settings", json={"version": t["version"], "sections": {
+        "mode": {"mode": "llm"}, "provider": {"provider_id": pid}}})
+    r = await client.post(f"/api/v1/alarms/{w['alarm']}/ai-runs")
+    run_id = r.json()["id"]
+    url = f"/api/v1/alarms/{w['alarm']}/ai-runs/{run_id}/feedback"
+    assert (await client.put(url, json={"value": 1})).json()["error"]["code"] == "ai_feedback_unfinished"  # still queued
+    assert await engine.run_analysis(uuid.UUID(run_id), transport=Fakes()) == "succeeded"
+    assert (await client.put(url, json={"value": 1})).status_code == 204
+    assert (await client.put(url, json={"value": -1})).status_code == 204  # changes the same row
+    runs = (await client.get(f"/api/v1/alarms/{w['alarm']}/ai-runs")).json()
+    assert runs[0]["feedback"] == -1
+    with owner_conn() as c:
+        assert c.execute("SELECT count(*) FROM ai_run_feedback WHERE run_id = %s", (run_id,)).fetchone()[0] == 1
+        assert c.execute("SELECT count(*) FROM audit_log WHERE action = 'ai.feedback.saved'").fetchone()[0] == 2
+    assert (await client.put(url, json={"value": None})).status_code == 204
+    assert (await client.get(f"/api/v1/alarms/{w['alarm']}/ai-runs")).json()[0]["feedback"] is None
+    assert (await client.put(url, json={"value": 2})).status_code == 422
+    other = f"/api/v1/alarms/{w['alarm']}/ai-runs/{uuid.uuid4()}/feedback"
+    assert (await client.put(other, json={"value": 1})).status_code == 404
+
+
 async def test_queue_trend_counts_received_and_open(client):
     w = world()
     await sign_in(client, "admin@acme.test")

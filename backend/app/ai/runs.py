@@ -4,15 +4,16 @@ import uuid
 from datetime import UTC, datetime, timedelta
 
 from redis.exceptions import RedisError
-from sqlalchemy import exists, select
+from sqlalchemy import delete, exists, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai import settings as ai_settings
-from app.core.errors import Conflict
+from app.core.errors import Conflict, Invalid, NotFound
 from app.core.logging import emit_error
 from app.core.redis import get_redis
 from app.ingestion import queue
-from app.models import AiRun, AiSettings, Alarm
+from app.models import AiRun, AiRunFeedback, AiSettings, Alarm
 from app.models.connectors import SEVERITIES
 from app.services import audit
 from app.services.alarm_queries import get_alarm
@@ -55,9 +56,38 @@ async def request(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, question:
 
 
 async def list_runs(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID) -> list[AiRun]:
+    """The alarm's runs, newest first; each carries `feedback`, the requesting analyst's own judgement of it."""
     alarm = await get_alarm(db, actor, alarm_id)
-    return list((await db.scalars(select(AiRun).where(AiRun.alarm_id == alarm.id)
-                                  .order_by(AiRun.created_at.desc()).limit(100))).all())
+    items = list((await db.scalars(select(AiRun).where(AiRun.alarm_id == alarm.id)
+                                   .order_by(AiRun.created_at.desc()).limit(100))).all())
+    mine: dict[uuid.UUID, int] = {}
+    if items and actor.user_id:
+        mine = dict((await db.execute(select(AiRunFeedback.run_id, AiRunFeedback.value).where(
+            AiRunFeedback.user_id == actor.user_id, AiRunFeedback.run_id.in_([r.id for r in items])))).all())
+    for r in items:
+        r.feedback = mine.get(r.id)  # type: ignore[attr-defined]
+    return items
+
+
+async def set_feedback(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, run_id: uuid.UUID, value: int | None) -> None:
+    """The analyst's judgement of a finished reply: 1 helpful, -1 not helpful, None takes it back. One per analyst
+    and reply; an upsert, so two clicks at once leave one row."""
+    alarm = await get_alarm(db, actor, alarm_id)
+    run = await db.scalar(select(AiRun).where(AiRun.id == run_id, AiRun.alarm_id == alarm.id))
+    if run is None:
+        raise NotFound("ai_run_not_found", "AI reply not found.")
+    if run.status != "succeeded":
+        raise Invalid("ai_feedback_unfinished", "Only a finished reply can be rated.")
+    if value is None:
+        await db.execute(delete(AiRunFeedback).where(AiRunFeedback.run_id == run.id, AiRunFeedback.user_id == actor.user_id))
+    else:
+        stmt = insert(AiRunFeedback).values(id=uuid.uuid4(), tenant_id=alarm.tenant_id, run_id=run.id,
+                                            user_id=actor.user_id, value=value)
+        await db.execute(stmt.on_conflict_do_update(constraint="uq_ai_run_feedback_run_id_user_id",
+                                                    set_={"value": value, "updated_at": now()}))
+    await audit.record(db, actor, "ai.feedback.saved", tenant_id=alarm.tenant_id, target_type="alarm",
+                       target_id=alarm.id, target_label=(alarm.external_ref or "") + " " + alarm.title[:200],
+                       changes={"run_id": str(run.id), "value": value})
 
 
 async def queue_automatic(db: AsyncSession) -> dict:

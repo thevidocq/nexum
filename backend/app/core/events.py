@@ -88,6 +88,7 @@ _DEFS: list[tuple[str, str, bool, str]] = [
     ("ai.analysis.requested", "info", True, "AI analysis of an alarm requested"),
     ("ai.analysis.completed", "info", False, "AI analysis finished with a proposal"),
     ("ai.analysis.failed", "warning", False, "AI analysis ended without a proposal"),
+    ("ai.feedback.saved", "info", True, "An analyst marked an AI reply helpful or not helpful, or took the mark back"),
     ("ai.settings.updated", "info", True, "AI analysis settings changed (platform, tenant or organization)"),
     ("ai.provider.created", "info", True, "Language model provider added"),
     ("ai.provider.updated", "info", True, "Language model provider changed"),
