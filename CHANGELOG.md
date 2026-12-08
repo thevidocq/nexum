@@ -6,6 +6,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Documentation
+- **New direction: investigation gateway.** DESIGN.md: overview, glossary (investigation, agent, query tool, evidence, review, source update, approval policy), *Direction* section (flow, investigation agent, query limits, approval policy, review UI, security, what stays and changes, measures), roadmap from 0.4, open points, planned tables. README updated. Mockups in `docs/mockups/investigation/` (review queue, investigation page, follow-up request, approval policy).
+
 ### Changed
 - **Alarm overview as one card:** three sections, one per question of the analyst: *Detection* (description, then rule, products, MITRE tactics and techniques as chips, event window as rows), *Involved entities*, *Assessment*. Same heading and the same label | value rows in every section; the loose line of facts under the description is gone. Components `AlarmSections`, `AssessmentSection`.
 - **Sidebar:** *System status* moves to *Control*, above *Audit log*.

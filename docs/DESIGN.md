@@ -1,15 +1,16 @@
 # Nexum – Project Design Document
 
-_Last updated: 2026-12-08. Source of truth for scope and decisions. Status: 0.3.0-alpha.2 — alarm core, organizations, organization page with sources, System status, AI analysis (Mentis, language model, hybrid), phone layout. Next: extracted fields, observables, source events._
+_Last updated: 2026-12-08. Source of truth for scope and decisions. Status: 0.3.0-alpha.12 — alarm core, organizations, Sentinel connector, AI analysis (Mentis, language model, hybrid), AI assistant. **Direction from 0.4: investigation gateway** (see *Direction*). Next: investigation agent on Microsoft Sentinel with analyst approval._
 
 ## Overview
 
-Nexum is a standalone, multi-tenant web application that collects alarms and incidents from many SIEMs into one console, where SOC analysts handle them end to end.
+Nexum is a multi-tenant **investigation gateway** for managed SOCs: it reads the alarms of every organization's SIEM and EDR, lets an AI investigation agent query those sources to investigate each alarm, and writes the outcome back to the source **only after an analyst approves it**.
 
-- **Problem:** a managed SOC serves many organizations, each with its own SIEM (Microsoft Sentinel, Google SecOps, Splunk ES, IBM QRadar, Elastic Security, …) and often an EDR/XDR (CrowdStrike Falcon, Microsoft Defender XDR, SentinelOne, Trend Vision One, …). Analysts jump between consoles, SLAs are tracked by hand and the handling history is scattered.
-- **Answer:** one queue for every organization, SIEM and EDR, with the full incident-handling workflow (take ownership, analysis, journal, escalation, closure with outcome), SLA tracking and two-way sync with the source SIEM.
-- **Principle:** the source (SIEM or EDR) stays the system of record for detections and raw events; Nexum is the system of record for **handling** (who, when, what was done, outcome).
-- **AI analysis:** a language model (LLM) brings general security reasoning; [Mentis](https://github.com/thevidocq/mentis) brings each organization's internal knowledge (procedures, assets, tickets, integrations). Nexum runs the queries on the sources. See *AI analysis*.
+- **Problem:** a managed SOC serves many organizations, each with its own SIEM (Microsoft Sentinel, Google SecOps, Splunk ES, …) and EDR/XDR. The logs stay in each source; an analyst spends most of the time running the same queries in different consoles, collecting evidence and writing the outcome back by hand.
+- **Answer:** an investigation agent that runs those queries through Nexum on the organization's own source, within limits set per organization, adds the organization's procedures and context from [Mentis](https://github.com/thevidocq/mentis), and proposes a verdict with its evidence and the exact update for the source incident. The analyst reviews, asks for follow-ups, approves or rejects.
+- **Principle:** the source stays the system of record for detections, raw events and the incident; Nexum is the system of record for the **investigation** (plan, queries run, evidence, verdict) and the **human decision** (who approved what, when). Nexum does not copy the logs: it keeps references, the queries it ran and summaries of their results.
+- **Human in the loop:** the agent proposes; nothing is written to a source, and no incident is closed, without an analyst's approval, unless the organization's approval policy explicitly allows it for a narrow case (see *Approval policy*).
+- **Positioning:** SIEM vendors ship assistants for their own product. Nexum works across SIEMs and across the organizations of a SOC, follows each organization's procedures (Mentis), lets the SOC choose the model (including self-hosted ones) and keeps approvals, query budgets and a complete audit trail.
 - **Reliability first:** no alarm lost, none duplicated, no silent failure. See [`RELIABILITY.md`](RELIABILITY.md) and [`LOGGING.md`](LOGGING.md).
 - **Style:** modular code, Docker Compose first, React frontend, professional dense UI (see *User interface*).
 
@@ -27,6 +28,80 @@ Nexum is a standalone, multi-tenant web application that collects alarms and inc
 | Journal | The ordered, append-only record of everything done on an alarm or incident |
 | LLM provider | A configured language model connection (Anthropic, OpenAI, Azure OpenAI, OpenAI-compatible endpoint such as vLLM or Ollama) |
 | Analysis mode | Who conducts an AI analysis: Mentis, language model, or hybrid |
+| Investigation | The work on one alarm: plan, queries on the source, organization context, evidence, proposed verdict, analyst decision |
+| Investigation agent | The AI component that conducts an investigation through Nexum's tools; it proposes, it does not decide |
+| Query tool | A read-only query on an organization's source (KQL, SPL, UDM search, advanced hunting) run by Nexum within the organization's query limits |
+| Evidence | A numbered finding of an investigation, tied to the query or document it comes from, with a link to the source |
+| Review | The analyst's decision on a proposed verdict: approve, edit, reject, or request a follow-up |
+| Source update | The comment and changes (state, owner, tags) proposed for the source incident; sent only once approved |
+| Approval policy | Per-organization rules for what needs an analyst's approval: source updates, closure, queries beyond the limits |
+
+## Direction: investigation gateway (from 0.4)
+
+Mockups: [`docs/mockups/investigation/`](mockups/investigation/) — review queue, investigation page, follow-up request, approval policy.
+
+### Flow
+
+```
+alarm (source) ─▶ investigation agent ─▶ plan
+                         │
+                         ├─▶ query tools on the organization's source (read only, within limits)
+                         ├─▶ organization context (Mentis: procedures, assets, tickets)
+                         ▼
+                 proposed verdict + evidence + source update
+                         │
+                analyst review ── follow-up request ──▶ agent (new steps)
+                         │
+             approve ─▶ outbox ─▶ source incident updated (comment, state, owner, tags)
+             reject  ─▶ recorded with reason; nothing sent
+```
+
+### Investigation agent
+
+- Runs on the worker (job `kind=investigation`), one run per alarm and per follow-up request; a run is taken once and ends in a final state with an error code, like today's AI analysis.
+- Receives the alarm, the organization's approval policy and query limits, the investigation so far, and these tools: `query_source` (one read-only query on the organization's source), `organization_context` (Mentis), `related_alarms`, `propose_verdict`.
+- Each step is stored as it happens: plan, query (text, source, row count, duration, a bounded summary of the result, link to open the same query in the source), context consulted, verdict. The analyst sees the trace live.
+- The verdict carries the outcome, a confidence from 0 to 1, a short summary, numbered evidence (each linked to its step) and the proposed source update.
+- **First source:** Microsoft Sentinel (KQL through the Log Analytics query API, or Microsoft's Sentinel MCP server where available). Then Splunk ES (SPL), Google SecOps (UDM search), Defender XDR and CrowdStrike (advanced hunting).
+- **Start narrow:** query templates for the most frequent alarm types (sign-in from an unusual address, impossible travel, new privileged account, mailbox rules, suspicious process on a host); free-form queries only within the limits below.
+
+### Query limits (per organization)
+
+- Allowed tables or indexes, maximum time window, maximum rows per query, maximum queries per investigation, maximum query cost per day.
+- A query outside the limits is not run: it is shown to the analyst as *Approval required* with the reason, and runs only after *Run*.
+- Queries are read only by construction: Nexum uses read-only credentials and rejects statements that are not queries.
+
+### Approval policy (per organization)
+
+| Rule | Options | Default |
+| --- | --- | --- |
+| Source update (comment, state, owner, tags) | Always after an analyst's approval · Automatic for *benign* verdicts with confidence ≥ a threshold · Never (the analyst updates the source manually) | Always after approval |
+| Incident closure | Always decided by an analyst | Always (not changeable) |
+| Queries | Automatic within the limits, beyond them on approval · Every query on approval | Automatic within the limits |
+
+- An approval records who approved, when, and the exact text and changes sent. Editing before approval is allowed; the agent's original proposal stays in the trace.
+- Source updates go only through the transactional outbox (see [`RELIABILITY.md`](RELIABILITY.md)), with retries and a dead letter; a failed update is shown on the investigation and as a platform event.
+
+### Review (user interface)
+
+- **Review** queue (replaces the alarm queue as the start page): *Awaiting approval*, *Requires an analyst* (low confidence, insufficient data, agent failure), *Investigation in progress*, *Sent to the source today*, *All*. Columns: severity, alarm, AI verdict with confidence and evidence count, proposed update, review state, age.
+- **Investigation page:** header (title, organization, source reference, age; *More* for assign, release, manual closure), properties bar (state, AI verdict, confidence, reviewer, queries run, severity), tabs *Investigation*, *Journal*, *Original event*, *Activity*.
+  - *Proposed verdict* block, awaiting approval: verdict, confidence, summary, numbered evidence; the proposed comment and changes for the source incident, and what is excluded (closure); actions *Reject*, *Edit*, *Approve and send to <source>* — once, here only.
+  - *Investigation trace*: the timeline of steps (plan, each query with its text, row count and *Open in <source>*, Mentis context, verdict) and a *Request a follow-up* box.
+- **Organization › Investigation agent:** approval policy and query limits, with the minimum permissions required on the source.
+
+### Security
+
+- **Least privilege on the source:** read-only roles for queries (Sentinel: *Microsoft Sentinel Reader* and *Log Analytics Reader*); a separate permission only for approved updates (*Microsoft Sentinel Responder*). Documented per connector.
+- **Prompt injection:** log content is data written by attackers. The agent's instructions forbid following text found in results; tools are limited to reading and proposing; every write needs the approval policy; results are bounded and marked as untrusted in the prompt.
+- **Data protection:** the per-organization rules of *AI analysis › Data protection* apply to query results too (raw rows to the model only if allowed; exclusion from the language model).
+- **Audit:** every query, step, approval, rejection and source update has its audit record and log event.
+
+### What stays, what changes
+
+- **Stays:** multi-tenancy, organizations, connector framework and simulator (extended with query emulation), ingestion, journal, audit, AI settings and providers, Mentis integration, System status.
+- **Changes:** the alarm page becomes the investigation page; the manual analysis form becomes the exception (*Edit* on a verdict, or an analyst's own assessment when the agent cannot conclude); the queue starts from what needs a person.
+- **Measures of success:** share of verdicts approved without edits, time from alarm to approved verdict, queries per investigation, rejected proposals by reason.
 
 ## Users and roles
 
@@ -442,6 +517,8 @@ Full specification: [`RELIABILITY.md`](RELIABILITY.md).
 
 `tenants`, `organizations`, `users`, `user_organizations`, `roles` (seeded), `sessions`, `invitations`, `service_accounts`, `idempotency_keys`, `connectors`, `connector_state` (cursor, health, circuit), `connector_runs`, `connector_errors`, `ingest_quarantine`, `alarms`, `alarm_entities`, `extraction_rules`, `alarm_fields`, `source_query_cache`, `alarm_origin_refs`, `alarm_links`, `incidents`, `incident_alarms`, `journal_entries`, `analyses` (append-only), `outbox`, `sync_dead_letter`, `sla_policies`, `tenant_settings`, `mentis_mappings`, `ai_settings` (platform, tenant and organization levels), `llm_providers`, `ai_requests`, `audit_log`, `platform_events`.
 
+Planned for the investigation gateway: `investigations`, `investigation_steps`, `query_limits` (per organization), `approval_policies` (per organization), `source_updates` (proposed, approved, sent; through `outbox`).
+
 Every tenant-owned table has `tenant_id NOT NULL` and is covered by row-level security.
 
 ## Repository and workflow
@@ -463,20 +540,24 @@ docs/         DESIGN.md, LOGGING.md, RELIABILITY.md, release notes, manuals
 
 | Version | Scope |
 | --- | --- |
-| 0.1 | Foundations: Compose stack, logging foundation (structured log, request ids, event catalogue, audit log with hash chain, health endpoints, metrics), auth (password + TOTP, sessions), tenants, organizations, users, roles/permissions, i18n (en/it), app shell |
-| 0.2 | Alarm core: normalized model, queue with filters and saved views, detail, state machine, journal, take-ownership, optimistic locking, idempotency keys; ingestion pipeline with cursor-in-transaction, quarantine, connector runs/errors; Sentinel connector; source simulator (Sentinel emulation, scenarios `mssp-demo` and `load`) |
-| 0.3 | AI analysis (done in 0.3.0-alpha.2: configuration levels, models, data protection, engine, Mentis, automatic analysis); extracted fields (rules per connector, preview, recompute, indexed values), observables, source events tab (`source_query` capability), themes (dark, light, grey); organization page with its sources (replaces the Connectors page); System status (sources and internal components, read only for analysts) |
-| 0.4 | Real time (WebSocket with sequence and resync, presence); outbox, two-way sync, dead letter; Google SecOps and Splunk ES connectors |
-| 0.5 | Sidebar (chat on an alarm through the organization's mode); AI tools on the source events |
-| 0.6 | CrowdStrike Falcon and Microsoft Defender XDR connectors; cross-source linking; reconciliation job |
-| 0.7 | SLA policies, dashboard, incidents, bulk actions |
-| 0.8 | Platform events and notifications, Viewer role and organization reports; Trend Vision One, SentinelOne, QRadar, Elastic, Cortex XDR, generic webhook |
-| 1.0 | Hardening, load and fault-injection tests at target, backup/restore verified, manuals complete |
+| 0.1 | Foundations: Compose stack, logging, auth (password + TOTP), tenants, organizations, users, roles, i18n, app shell |
+| 0.2 | Alarm core: normalized model, queue, detail, state machine, journal, ownership, optimistic locking; ingestion pipeline; Sentinel connector; source simulator |
+| 0.3 | AI analysis (configuration levels, models, data protection, engine, Mentis, automatic analysis), AI assistant, alarm page redesign, related alarms, append-only analyses |
+| 0.4 | **Investigation agent on Microsoft Sentinel:** `query_source` (KQL, read only) with query limits, investigation trace, proposed verdict with evidence, approval policy, *Review* queue and investigation page, simulator query emulation |
+| 0.5 | **Source updates:** transactional outbox, approved comment/state/owner/tags to Sentinel, retries and dead letter; follow-up requests; query templates per alarm type |
+| 0.6 | Splunk ES (SPL) and Google SecOps (UDM search) as query sources and connectors; per-organization query cost limits |
+| 0.7 | Defender XDR and CrowdStrike Falcon (advanced hunting); cross-source investigations |
+| 0.8 | Measures and reports (approval rate, time to verdict, rejections by reason), notifications, organization reports |
+| 1.0 | Hardening, load and fault-injection tests, backup/restore verified, manuals complete |
 
 ## Open points
 
+- Sentinel access: Log Analytics query API with the connector's app registration, or Microsoft's Sentinel MCP server; decide per tenant (Azure Lighthouse delegation for MSSPs).
+- Query cost accounting per source (Sentinel analytics vs. basic/auxiliary logs, Splunk search quotas).
+- Which alarm types get query templates first, from the alarms of the pilot organizations.
+
 - Production host for Nexum (sizing above; not on the current shared VPS).
-- EDR response actions (contain host, disable user) from Nexum: out of scope for now; if added, behind a dedicated permission, a tenant setting off by default, and a confirmation with audit.
+- EDR response actions (contain host, disable user) from Nexum: out of scope; the agent may recommend them in the proposed comment, an analyst performs them in the source.
 - Notification channels (email, Microsoft Teams, webhook) and which events notify whom.
 - Data retention per tenant (closed alarms, journal, raw events cache).
 - Organization reports: format (PDF export of the alarm summary and organization-visible journal) and schedule.

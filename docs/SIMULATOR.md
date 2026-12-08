@@ -260,6 +260,10 @@ A scenario with an error (unknown template, fault on an unknown source, missing 
 | Connector *Failing* with *simulated connector, the source simulator is off* | The setting was turned off with simulated connectors still present: `sim reset` (with the setting on), or leave them, they never run |
 | Connector *Degraded* for a few minutes | Expected in `mssp-demo`: a fault window, or a record in quarantine |
 
+## Planned: query emulation (0.4)
+
+For the investigation agent (DESIGN.md, *Direction*), each emulated source will also answer read-only queries (Sentinel: the Log Analytics query API with a subset of KQL over the simulated tables `SigninLogs`, `DeviceProcessEvents`, `DeviceFileEvents`, `DeviceLogonEvents`, `OfficeActivity`), with data consistent with the incidents it emits, so that investigations can be developed and demonstrated without a real SIEM.
+
 ## For developers
 
 - Code: `simulator/` (engine, templates, vendor emulations, control API on `/_sim/*`), Nexum side in
