@@ -7,7 +7,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ## [Unreleased]
 
 ### Changed
-- **Alarm page redesign:** header with organization · source and reference link · opened ago; tabs Overview, Journal, Original event, Activity (the Entities tab is now part of the overview). Overview with two panels, *Alarm* (description, rule, products, MITRE, interval, entities with copy) and *Assessment* (analyst, note, AI state, hypothesis, impact, evidence, recommendations). Side column on every tab with *Details* and the last journal entries. Components `AlarmPanel`, `AssessmentPanel`, `DetailsPanel`, `RelatedAlarms`.
+- **Alarm page redesign:** header with organization · source and reference link · opened ago; tabs Overview, Journal, Original event, Activity (the Entities tab is now part of the overview). Overview with two panels, *Alarm* (description, rule, products, MITRE, interval, entities with copy) and *Assessment* (analyst, note, AI state, hypothesis, impact, evidence, recommendations). Side column with only *Details*, the same on every tab and kept in view while scrolling (no previews of tab content, so nothing repeats). Components `AlarmPanel`, `AssessmentPanel`, `DetailsPanel`, `RelatedAlarms`.
 - **Analyses are append-only:** no versions and no edits; a new analysis with an optional note takes the place of the previous one, which stays visible. Migration `0008_analyses_append_only` (adds `note`, drops `version`). `POST /alarms/{id}/analyses` without `base_version`; error `analysis_empty`.
 - Softer lines: new `--divider` token for structural lines; `--row-border` lighter in the dark and grey themes.
 
@@ -19,7 +19,6 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 - **Alarm page:** opening another alarm (a related one) kept the previous alarm's tab, dialogs and AI draft; the AI draft of one alarm could fill the analysis form of the next. The page is now keyed by the alarm id.
 - **Copy buttons** failed silently on plain HTTP (no Clipboard API outside a secure context): shared `copyText` with a selection-based fallback, and an error message when copying is not possible.
 - The Activity tab refreshes after an analysis is added.
-- The side *Journal* preview is hidden on the Journal tab, where the full journal is already shown.
 - Related alarms: "open first" uses the list of open states instead of comparing with `closed`.
 
 ## [0.3.0-alpha.9] – 2026-12-07

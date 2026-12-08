@@ -15,7 +15,6 @@ import { AssignDialog, CloseDialog, NoteDialog } from "./Dialogs";
 import { JournalTab } from "./JournalTab";
 import { DetailsPanel } from "./DetailsPanel";
 import { Overview } from "./Overview";
-import { RecentActivity } from "./RecentActivity";
 import { RelatedAlarms } from "./RelatedAlarms";
 import { AssistantPanel } from "./AssistantPanel";
 import { Changes } from "../../components/Changes";
@@ -149,7 +148,6 @@ function AlarmPage({ id }: { id: string }) {
         </div>
         <aside className="alarm-aside">
           <DetailsPanel alarm={a} />
-          {tab !== "journal" && <RecentActivity alarmId={a.id} onOpen={() => setTab("journal")} />}
         </aside>
       </div>
       {tab === "overview" && <RelatedAlarms alarmId={a.id} reference={a.external_ref} />}
