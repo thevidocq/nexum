@@ -4,6 +4,11 @@ All notable changes to this project are documented here. Every commit updates th
 
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follow [SemVer](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+- **Alarm queue: horizontal scroll bar on desktop.** The *Age* column (90 px) was narrower than some of its values ("l’altro ieri", "3 gg fa"): in a fixed-layout table the text drew past the table's right edge and the table box scrolled. *State* (150 px) was too narrow for "In attesa dell’organizzazione", which overlapped *Assigned to*. Root cause: column widths smaller than the longest value and cells that did not clip. Columns are now State 210 px and Age 112 px; every queue cell clips its content with an ellipsis (state and owner have the full value as tooltip, age already had it), so no value can widen the table again. The table keeps a 720 px minimum and scrolls inside its panel only when the panel is narrower (phones, narrow windows with the sidebar open).
+
 ## [0.3.0-alpha.9] – 2026-12-07
 
 ### Fixed

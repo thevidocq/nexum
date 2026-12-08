@@ -109,7 +109,7 @@ export function AlarmQueue() {
         <div className="table-wrap">
           {/* One alarm per row: severity, then the title with its origin under it, then who and how old. */}
           <table className="tbl queue">
-            <colgroup><col style={{ width: 110 }} /><col /><col style={{ width: 150 }} /><col style={{ width: 170 }} /><col style={{ width: 90 }} /></colgroup>
+            <colgroup><col style={{ width: 110 }} /><col /><col style={{ width: 210 }} /><col style={{ width: 170 }} /><col style={{ width: 112 }} /></colgroup>
             <thead>
               <tr>
                 <th>{t("alarm.severity")}</th>
@@ -130,8 +130,8 @@ export function AlarmQueue() {
                       {a.external_ref && <><span className="sep">·</span><span className="mono">{a.external_ref}</span></>}
                     </div>
                   </td>
-                  <td><StateTag state={a.state} /></td>
-                  <td className={a.owner ? "" : "unassigned"}>{a.owner?.name ?? t("alarm.unassigned")}</td>
+                  <td title={t(`state.${a.state}`)}><StateTag state={a.state} /></td>
+                  <td className={a.owner ? "" : "unassigned"} title={a.owner?.name}>{a.owner?.name ?? t("alarm.unassigned")}</td>
                   {/* Age of the detection in its source; the import time is in the tooltip. */}
                   <td className="mono muted" style={{ textAlign: "right" }}
                     title={`${t("alarm.created_at_source")}: ${formatDateTime(a.source_created_at)} · ${t("alarm.imported_at")}: ${formatDateTime(a.created_at)}`}>

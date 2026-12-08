@@ -652,5 +652,8 @@ dl.props.side-props dd.mono { white-space: nowrap; font-size: 12px; }
   .verdict-who { flex-basis: 100%; }
   .ov-kv { grid-template-columns: minmax(90px, 34%) 1fr; }
 }
-.tbl.queue { table-layout: fixed; }
-@media (max-width: 900px) { .tbl.queue { min-width: 640px; } }
+/* Below 720 px of panel (phones, or a narrow window with the sidebar open) the table scrolls inside its panel. */
+.tbl.queue { table-layout: fixed; min-width: 720px; }
+/* A fixed-layout cell never draws past its column: a long value is cut with an ellipsis (full value in the tooltip)
+   instead of overlapping the next column or widening the table, which opened a horizontal scroll bar. */
+.tbl.queue td { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
