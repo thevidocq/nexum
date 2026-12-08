@@ -44,7 +44,7 @@ export function OrganizationPage() {
       {o && (
         <div className="meta-line" style={{ marginTop: -6 }}>
           <span className="mono">{o.code}</span>
-          <span>{o.active ? t("common.active") : t("common.inactive")}</span>
+          <span>{o.active ? t("common.active_f") : t("common.inactive_f")}</span>
         </div>
       )}
       <ErrorAlert error={org.error} />
@@ -83,7 +83,7 @@ function Overview({ org, sources, onSources }: { org: Organization; sources: Con
             <dt>{t("organizations.name")}</dt><dd>{org.name}</dd>
             <dt>{t("organizations.code")}</dt><dd className="mono">{org.code}</dd>
             <dt>{t("organizations.description")}</dt><dd style={{ whiteSpace: "pre-wrap" }}>{org.description || "—"}</dd>
-            <dt>{t("common.status")}</dt><dd>{org.active ? t("common.active") : t("common.inactive")}</dd>
+            <dt>{t("common.status")}</dt><dd>{org.active ? t("common.active_f") : t("common.inactive_f")}</dd>
             <dt>{t("organizations.created")}</dt><dd className="mono">{formatDateTime(org.created_at)}</dd>
           </dl>
         </div>

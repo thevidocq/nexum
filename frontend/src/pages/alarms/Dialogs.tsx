@@ -88,6 +88,7 @@ export function CloseDialog({ alarm, pending, error, onSubmit, onClose }: Common
         <label className="field">
           <span>{t("alarm.closing_note")}</span>
           <textarea className="input" rows={4} required maxLength={20000} value={note} onChange={(e) => setNote(e.target.value)} />
+          <span className="hint">{t("alarm.closing_note_hint")}</span>
         </label>
       </form>
     </Modal>

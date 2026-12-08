@@ -12,7 +12,7 @@ import { formatDateTime, formatRelative } from "../../i18n";
 import { PageHead } from "../../layouts/Shell";
 import { QueueTrend } from "./QueueTrend";
 
-const VIEWS: AlarmView[] = ["open", "unassigned", "mine", "waiting_organization", "escalated", "closed_recent"];
+const VIEWS: AlarmView[] = ["open", "unassigned", "mine", "waiting_organization", "escalated", "closed_recent", "all"];
 // Until real-time updates arrive (0.3), the queue refreshes on its own.
 const REFRESH_MS = 30_000;
 

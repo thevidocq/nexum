@@ -118,7 +118,7 @@ export function Account() {
                   <td className="mono muted">{formatDateTime(s.last_seen_at)}</td>
                   <td className="mono muted">{formatDateTime(s.expires_at)}</td>
                   <td className="mono muted">{s.ip ?? "—"}</td>
-                  <td className="muted" style={{ maxWidth: 320, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{s.user_agent ?? "—"}</td>
+                  <td className="muted" title={s.user_agent ?? ""}>{browserName(s.user_agent, t("account.browser_on"))}</td>
                   <td className="actions">{s.current ? <span className="tag info">{t("account.this_session")}</span>
                     : <button className="btn small" type="button" onClick={() => revoke.mutate(s.id)}>{t("account.end_session")}</button>}</td>
                 </tr>
@@ -129,4 +129,15 @@ export function Account() {
       </section>
     </>
   );
+}
+
+/** "Chrome on Windows" from a user agent; the full string stays as tooltip. */
+function browserName(ua: string | null, on: string): string {
+  if (!ua) return "—";
+  const browser = /Edg\//.test(ua) ? "Edge" : /OPR\//.test(ua) ? "Opera" : /Firefox\//.test(ua) ? "Firefox"
+    : /Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : null;
+  const os = /Windows/.test(ua) ? "Windows" : /iPhone|iPad/.test(ua) ? "iOS" : /Mac OS X/.test(ua) ? "macOS"
+    : /Android/.test(ua) ? "Android" : /Linux/.test(ua) ? "Linux" : null;
+  if (!browser) return ua.slice(0, 40);
+  return os ? on.replace("{{browser}}", browser).replace("{{os}}", os) : browser;
 }

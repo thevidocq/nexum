@@ -22,7 +22,7 @@ function params(f: Filters, extra: Record<string, string> = {}): string {
 }
 
 export function Audit() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [draft, setDraft] = useState<Filters>({ action: "", actor: "", target: "", outcome: "" });
   const [filters, setFilters] = useState(draft);
   const [open, setOpen] = useState<number | null>(null);
@@ -48,7 +48,12 @@ export function Audit() {
       </PageHead>
       <section className="panel">
         <form className="toolbar" onSubmit={(e) => { e.preventDefault(); setFilters(draft); }}>
-          <input className="input" style={{ maxWidth: 200 }} placeholder={t("audit.action")} aria-label={t("audit.action")} value={draft.action} onChange={(e) => setDraft({ ...draft, action: e.target.value })} />
+          <select className="input" style={{ maxWidth: 260 }} aria-label={t("audit.action")} value={draft.action} onChange={(e) => setDraft({ ...draft, action: e.target.value })}>
+            <option value="">{t("audit.any_action")}</option>
+            {Object.keys(i18n.getResourceBundle(i18n.language, "translation")?.audit_actions ?? {}).sort()
+              .map((a) => ({ a, label: t(`audit_actions.${a}`) })).sort((x, y) => x.label.localeCompare(y.label))
+              .map(({ a, label }) => <option key={a} value={a}>{label}</option>)}
+          </select>
           <input className="input" style={{ maxWidth: 200 }} placeholder={t("audit.actor")} aria-label={t("audit.actor")} value={draft.actor} onChange={(e) => setDraft({ ...draft, actor: e.target.value })} />
           <input className="input" style={{ maxWidth: 200 }} placeholder={t("audit.target")} aria-label={t("audit.target")} value={draft.target} onChange={(e) => setDraft({ ...draft, target: e.target.value })} />
           <select className="input" style={{ maxWidth: 160 }} aria-label={t("audit.outcome")} value={draft.outcome} onChange={(e) => setDraft({ ...draft, outcome: e.target.value })}>
@@ -73,8 +78,8 @@ export function Audit() {
                 <Fragment key={r.id}>
                   <tr onClick={() => setOpen(open === r.id ? null : r.id)} style={{ cursor: "pointer" }}>
                     <td className="mono muted">{formatDateTime(r.ts)}</td>
-                    <td>{r.actor_label ?? t(`audit.actor_${r.actor_type}`)}</td>
-                    <td className="mono">{r.action}</td>
+                    <td>{r.actor_type === "system" || !r.actor_label ? t(`audit.actor_${r.actor_type}`) : r.actor_label}</td>
+                    <td title={r.action}>{t(`audit_actions.${r.action}`, { defaultValue: r.action })}</td>
                     <td>{r.target_label ?? r.target_id ?? "—"}</td>
                     <td><span className={`tag ${outcomeClass[r.outcome]}`}>{t(`audit.outcome_${r.outcome}`)}</span></td>
                     <td className="mono muted">{r.actor_ip ?? "—"}</td>

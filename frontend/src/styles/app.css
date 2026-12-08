@@ -516,8 +516,8 @@ h1.sev-mark + .page-sub { padding-left: 15px; }
 .pbar-group + .pbar-group { border-left: 1px solid var(--divider); }
 .prop { min-width: 0; }
 .prop dt { font-size: 12px; color: var(--muted); }
-.prop dd { margin: 2px 0 0; white-space: nowrap; }
-.prop dd .mono { font-size: 12px; }
+.prop dd { margin: 2px 0 0; overflow-wrap: anywhere; }
+.prop dd .mono { font-size: 12px; white-space: nowrap; }
 /* Groups inside a panel: a small heading, then rows of label and value on one grid. */
 .pgroup { padding: 14px 16px 6px; }
 .pgroup + .pgroup { border-top: 1px solid var(--divider); }
@@ -588,10 +588,6 @@ a.related-row:hover .related-title { color: var(--text-strong); text-decoration:
 .doc-form-foot .muted { margin-right: auto; font-size: 13px; }
 .small { font-size: 12px; }
 .nowrap { white-space: nowrap; }
-.change-log { border-top: 1px solid var(--divider); }
-.change-log > summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; padding: 14px 20px; cursor: pointer; font-weight: 600; }
-.change-log > summary span { font-weight: 400; font-size: 13px; }
-.change-log .table-wrap { border-top: 1px solid var(--divider); }
 @media (max-width: 760px) {
   .pbar-group { flex: 1 1 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 8px 16px; }
   .pbar-group + .pbar-group { border-left: 0; border-top: 1px solid var(--divider); }

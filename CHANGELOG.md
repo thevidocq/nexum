@@ -6,6 +6,18 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Changed
+- **Alarm › Activity:** only the timeline; the "Change log" section is gone. The audit records stay in the *Audit log*; the endpoint `GET /api/v1/alarms/{id}/audit`, readable with *alarm read* alone, is removed. The assignment audit record now also stores the assignee's name.
+- **Audit log:** actions in words (the code stays as tooltip), filter by a list of actions, the system as author shown as *System*.
+- **Entities:** source details with readable field names; a detail equal to the entity value is not repeated.
+- Italian: roles (*Super amministratore*, *Amministratore tenant*, *Responsabile SOC*), organizations *Attiva*, status *Ultima lettura* instead of *Ultimo polling*.
+- **Account › Active sessions:** the browser as "Chrome on Linux" (full user agent as tooltip).
+
+### Fixed
+- **Alarm queue:** opened from *Show in queue* (related alarms), the *View* filter showed no value: *All* is now one of the views.
+- **Close with outcome:** the closing note is required but did not say so; the button stayed disabled without a reason. The label says *(required)* and a hint says what to write.
+- **Properties bar on phones:** a long outcome ran out of the panel; values now wrap (dates stay on one line).
+
 ## [0.3.0-alpha.11] – 2026-12-08
 
 ### Changed

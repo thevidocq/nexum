@@ -58,7 +58,7 @@ export function Organizations() {
                         {degraded > 0 && <span className="tag warn"> · {t("health.degraded")} {degraded}</span>}
                       </td>
                     )}
-                    <td><span className={`tag ${o.active ? "" : "warn"}`}>{o.active ? t("common.active") : t("common.inactive")}</span></td>
+                    <td><span className={`tag ${o.active ? "" : "warn"}`}>{o.active ? t("common.active_f") : t("common.inactive_f")}</span></td>
                   </tr>
                 );
               })}

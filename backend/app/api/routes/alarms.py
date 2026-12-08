@@ -8,7 +8,6 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import select
 
 from app.api.deps import Signed, require, tenant_of
-from app.api.routes.audit import _out as audit_out
 from app.api.schemas import (
     AlarmListItem,
     AlarmOut,
@@ -18,7 +17,6 @@ from app.api.schemas import (
     AnalysisOut,
     AssigneeOut,
     AssignIn,
-    AuditOut,
     CloseIn,
     ConnectorRef,
     EntityOut,
@@ -33,7 +31,7 @@ from app.api.schemas import (
     VersionIn,
 )
 from app.core.permissions import Perm
-from app.models import Alarm, AlarmEntity, AuditRecord, Connector, Organization, User
+from app.models import Alarm, AlarmEntity, Connector, Organization, User
 from app.services import alarms, idempotency
 from app.services.alarm_queries import (
     RELATED_DAYS,
@@ -229,10 +227,3 @@ async def add_analysis(alarm_id: uuid.UUID, body: AnalysisIn, s: Signed = Depend
     return rec
 
 
-@router.get("/{alarm_id}/audit", response_model=list[AuditOut])
-async def alarm_audit(alarm_id: uuid.UUID, s: Signed = Depends(READ)) -> list[AuditOut]:
-    a = await get_alarm(s.db, s.actor, alarm_id)
-    rows = (await s.db.scalars(select(AuditRecord).where(
-        AuditRecord.tenant_id == a.tenant_id, AuditRecord.target_type == "alarm", AuditRecord.target_id == str(a.id))
-        .order_by(AuditRecord.id.desc()).limit(500))).all()
-    return [audit_out(r) for r in rows]

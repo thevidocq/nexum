@@ -75,8 +75,7 @@ function Entities({ entities }: { entities: AlarmEntity[] }) {
     <>
       <div className="kv-rows">
         {shown.map((e, i) => {
-          const details = e.details ? Object.entries(e.details).filter(([k, v]) => k !== "kind" && v !== null && v !== "")
-            .map(([k, v]) => `${k}: ${String(v)}`).join(" · ") : "";
+          const details = entityDetails(e, t);
           return (
             <div key={i} className="kv-row entity-row">
               <span className="k">{t(`entity.${e.type}`, { defaultValue: e.type })}</span>
@@ -106,4 +105,18 @@ function CopyButton({ value }: { value: string }) {
       <Icon name="copy" size={14} />
     </button>
   );
+}
+
+/** An entity's source details in words: known fields translated ("Display name: Laura Bianchi"), others with
+ *  their name made readable; values equal to the entity itself, empty ones and the source's kind are left out. */
+function entityDetails(e: { value: string; details?: Record<string, unknown> | null }, t: (k: string, o?: Record<string, unknown>) => string): string {
+  if (!e.details) return "";
+  const same = e.value.trim().toLowerCase();
+  return Object.entries(e.details)
+    .filter(([k, v]) => k !== "kind" && v !== null && v !== "" && typeof v !== "object" && String(v).trim().toLowerCase() !== same)
+    .map(([k, v]) => {
+      const readable = k.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/_/g, " ").toLowerCase();
+      return `${t(`entity_fields.${k}`, { defaultValue: readable.charAt(0).toUpperCase() + readable.slice(1) })}: ${String(v)}`;
+    })
+    .join(" · ");
 }

@@ -3,12 +3,12 @@ import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useParams } from "react-router-dom";
 import { api } from "../../api/client";
-import type { AiRunResult, Alarm, AlarmState, AuditRecord } from "../../api/types";
+import type { AiRunResult, Alarm, AlarmState } from "../../api/types";
 import { useAuth } from "../../auth/AuthContext";
 import { ErrorAlert, useToast } from "../../components/Feedback";
 import { Icon } from "../../components/Icon";
 import { Menu, type MenuItem } from "../../components/Menu";
-import { formatDateTime, formatRelative } from "../../i18n";
+import { formatRelative } from "../../i18n";
 import { PageHead } from "../../layouts/Shell";
 import { AnalysisTab } from "./AnalysisTab";
 import { AssignDialog, CloseDialog, NoteDialog } from "./Dialogs";
@@ -17,7 +17,6 @@ import { AlarmProperties } from "./AlarmProperties";
 import { Overview } from "./Overview";
 import { RelatedAlarms } from "./RelatedAlarms";
 import { AssistantPanel } from "./AssistantPanel";
-import { Changes } from "../../components/Changes";
 
 // Overview first; the journal holds the analyses and what analysts write; what the system records is in Activity, last.
 // Entities are part of the overview.
@@ -55,7 +54,6 @@ function AlarmPage({ id }: { id: string }) {
     if (updated) qc.setQueryData(["alarm", id], updated);
     void qc.invalidateQueries({ queryKey: ["alarm", id] });
     void qc.invalidateQueries({ queryKey: ["journal", id] });
-    void qc.invalidateQueries({ queryKey: ["alarm-audit", id] });
     void qc.invalidateQueries({ queryKey: ["alarms"] });
     void qc.invalidateQueries({ queryKey: ["alarm-counts"] });
   };
@@ -143,7 +141,6 @@ function AlarmPage({ id }: { id: string }) {
         {tab === "activity" && (
           <section className="panel">
             <JournalTab alarmId={a.id} canWrite={false} mode="activity" />
-            <ChangeLog alarmId={a.id} />
           </section>
         )}
         {tab === "raw" && <section className="panel"><Raw alarmId={a.id} /></section>}
@@ -180,30 +177,3 @@ function Raw({ alarmId }: { alarmId: string }) {
 }
 
 /** The audit trail of the alarm, folded under the journal: available for review, out of the way of the analysis. */
-function ChangeLog({ alarmId }: { alarmId: string }) {
-  const { t } = useTranslation();
-  const [open, setOpen] = useState(false);
-  const q = useQuery({ queryKey: ["alarm-audit", alarmId], enabled: open,
-    queryFn: () => api.get<AuditRecord[]>(`/api/v1/alarms/${alarmId}/audit`) });
-  return (
-    <details className="change-log" onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}>
-      <summary>{t("alarm.change_log")}<span className="muted">{t("alarm.change_log_hint")}</span></summary>
-      <ErrorAlert error={q.error} />
-      <div className="table-wrap">
-        <table className="tbl">
-          <thead><tr><th>{t("audit.time")}</th><th>{t("audit.actor")}</th><th>{t("audit.action")}</th><th>{t("audit.changes")}</th></tr></thead>
-          <tbody>
-            {q.data?.map((r) => (
-              <tr key={r.id}>
-                <td className="mono muted nowrap">{formatDateTime(r.ts)}</td>
-                <td className="nowrap">{r.actor_label ?? "—"}</td>
-                <td className="mono">{r.action}</td>
-                <td className="muted" style={{ fontSize: 12 }}><Changes changes={r.changes} /></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </details>
-  );
-}
