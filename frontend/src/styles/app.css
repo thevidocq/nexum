@@ -330,6 +330,21 @@ dl.props .props-row { display: contents; }
 .journal .meta time { margin-left: auto; font-family: var(--mono); white-space: nowrap; }
 .journal .body { margin-top: 4px; line-height: 1.55; color: var(--text-body); white-space: pre-wrap; word-break: break-word; }
 .journal li.system .body { color: var(--text-2); }
+/* Activity as a timeline: every event hangs on one vertical line, newest at the top. Each event is a light card
+   whose small tail points at its dot; the dot says the kind. */
+.journal.timeline li { position: relative; padding: 0 0 12px 30px; border-top: 0; }
+.journal.timeline li:last-child { padding-bottom: 0; }
+.journal.timeline li::before { content: ""; position: absolute; left: 5px; top: 10px; bottom: 0; width: 1px; background: var(--border-strong); }
+.journal.timeline li:last-child::before { display: none; }
+.journal.timeline li::after { content: ""; position: absolute; left: 0; top: -1px; width: 11px; height: 11px; box-sizing: border-box;
+  border-radius: 50%; border: 2px solid var(--muted); background: var(--panel); }
+.journal.timeline .entry { position: relative; padding: 10px 14px; border-radius: 0 8px 8px 8px; background: var(--raised); }
+.journal.timeline .entry::before { content: ""; position: absolute; left: -8px; top: 0; border-top: 8px solid var(--raised);
+  border-left: 8px solid transparent; }
+.journal.timeline li[data-kind="ai"]::after { border-color: var(--accent-text); background: var(--accent-text); }
+.journal.timeline li[data-kind="failed"]::after { border-color: var(--danger-text); }
+.journal.timeline li[data-kind="closed"]::after { border-color: var(--ok-text); background: var(--ok-text); }
+.journal.timeline li[data-kind="change"]::after { border-color: var(--text-2); }
 .split { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; }
 .split > .primary { flex: 999 1 560px; min-width: 0; }
 .split > .aside { flex: 1 1 320px; max-width: 400px; display: flex; flex-direction: column; gap: 12px; }

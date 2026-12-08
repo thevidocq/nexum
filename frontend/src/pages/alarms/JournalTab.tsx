@@ -57,6 +57,14 @@ function SystemText({ e }: { e: JournalEntry }) {
   }
 }
 
+/** Where an entry sits on the activity timeline: its dot says what kind of event it is. */
+function kindOf(e: JournalEntry): string {
+  if (e.type === "mentis") return e.details?.event === "ai_analysis_failed" ? "failed" : "ai";
+  if (e.type === "ingestion" || e.type === "sync" || e.type === "enrichment") return "source";
+  if (e.type === "state_change" && e.details?.event === "closed") return "closed";
+  return "change";
+}
+
 /** `journal`: what analysts write (notes, actions, communications) with the composer; `activity`: what the system
  *  records (import, source status, state and owner changes, AI analyses). */
 export function JournalTab({ alarmId, canWrite, mode = "journal" }: { alarmId: string; canWrite: boolean; mode?: "journal" | "activity" }) {
@@ -117,14 +125,15 @@ export function JournalTab({ alarmId, canWrite, mode = "journal" }: { alarmId: s
       )}
       <ErrorAlert error={add.error ?? q.error} />
       {entries && entries.length === 0 && <div className="empty">{t(mode === "journal" ? "journal.empty" : "journal.no_activity")}</div>}
-      <ol className="journal">
+      <ol className={mode === "activity" ? "journal timeline" : "journal"}>
         {entries?.map((e) => {
           const system = !WRITTEN.includes(e.type as EntryType);
           const sysText = system ? <SystemText e={e} /> : null;
           const hasNote = (e.type === "state_change" && (e.details?.note || e.details?.event === "closed" || e.details?.event === "reopened"))
             || e.details?.event === "ai_analysis";
           return (
-            <li key={e.id} className={system ? "system" : ""}>
+            <li key={e.id} className={system ? "system" : ""} data-kind={kindOf(e)}>
+              <div className="entry">
               <div className="meta">
                 <span>
                   <span className="who">{e.author_label.startsWith("connector:") ? e.author_label.slice(10) : e.author_label}</span>
@@ -135,6 +144,7 @@ export function JournalTab({ alarmId, canWrite, mode = "journal" }: { alarmId: s
               </div>
               {sysText && <div className="body">{sysText}</div>}
               {(!system || hasNote) && <div className="body">{e.body}</div>}
+              </div>
             </li>
           );
         })}

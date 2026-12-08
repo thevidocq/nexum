@@ -12,6 +12,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 - Softer lines: new `--divider` token for structural lines; `--row-border` lighter in the dark and grey themes.
 
 ### Added
+- **Alarm › Activity as a timeline:** every event hangs on a vertical line, newest at the top, in a light card whose tail at the top left points at its dot; the dot says the kind (analyst change, source, AI analysis, AI failure, closed).
 - **Related alarms:** same organization, last 30 days, shared entity value; `GET /api/v1/alarms/{id}/related`, queue filter `related_to`. Footer tree on the overview. Test `test_related_alarms_share_an_entity_in_the_same_organization`.
 - i18n check accepts plural keys (`_one`/`_other`).
 
