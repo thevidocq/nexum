@@ -6,6 +6,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+## [0.3.0-alpha.12] – 2026-12-08
+
 ### Changed
 - **Alarm › Activity:** only the timeline; the "Change log" section is gone. The audit records stay in the *Audit log*; the endpoint `GET /api/v1/alarms/{id}/audit`, readable with *alarm read* alone, is removed. The assignment audit record now also stores the assignee's name.
 - **Audit log:** actions in words (the code stays as tooltip), filter by a list of actions, the system as author shown as *System*.
