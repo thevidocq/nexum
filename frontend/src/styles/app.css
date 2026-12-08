@@ -433,6 +433,7 @@ h1.sev-mark.low { border-left-color: var(--sev-low); }
 
 
 /* AI analysis settings */
+.panel-head { flex-wrap: wrap; row-gap: 2px; }
 .panel-head .ph-right { margin-left: auto; display: flex; align-items: center; gap: 12px; font-weight: 400; font-size: 12px; color: var(--text-2); }
 .link-btn { display: inline-flex; align-items: center; gap: 4px; background: none; border: 0; padding: 0; font: inherit; color: var(--accent-text);
   cursor: pointer; white-space: nowrap; }
@@ -446,7 +447,6 @@ h1.sev-mark.low { border-left-color: var(--sev-low); }
 @media (max-width: 900px) {
   .ai-grid, .mode-row { grid-template-columns: minmax(0, 1fr); }
   .mode-hint { margin-top: 0; }
-  .panel-head { flex-wrap: wrap; }
 }
 
 /* Menu button: shown only on narrow screens */
@@ -553,7 +553,7 @@ h1.sev-mark + .page-sub { padding-left: 15px; }
 .related { margin-top: 10px; padding-top: 14px; border-top: 1px solid var(--divider); }
 .related-h { margin: 0 0 6px; font-size: 12px; font-weight: 600; color: var(--muted); }
 .related-h span { font-weight: 400; }
-.related-tree { max-width: 900px; }
+.related-tree { max-width: none; }
 .related-row { display: flex; align-items: center; height: 36px; font-size: 12px; color: var(--muted); }
 .related-row.head { height: 32px; }
 a.related-row:hover .related-title { color: var(--text-strong); text-decoration: underline; }
@@ -708,6 +708,12 @@ a.related-row:hover .related-title { color: var(--text-strong); text-decoration:
 }
 /* Below 720 px of panel (phones, or a narrow window with the sidebar open) the table scrolls inside its panel. */
 .tbl.queue { table-layout: fixed; min-width: 720px; }
+/* The alarm's title takes what the other columns leave: state and owner scale with the table (their full value is
+   the tooltip), severity and age keep a fixed width. */
+.tbl.queue col.c-sev { width: 96px; }
+.tbl.queue col.c-state { width: 19%; }
+.tbl.queue col.c-owner { width: 16%; }
+.tbl.queue col.c-age { width: 112px; }
 /* A fixed-layout cell never draws past its column: a long value is cut with an ellipsis (full value in the tooltip)
    instead of overlapping the next column or widening the table, which opened a horizontal scroll bar. */
 .tbl.queue td { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

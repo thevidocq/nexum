@@ -648,7 +648,7 @@
     "alarms_received_24h": "Allarmi ricevuti 24 h",
     "empty": "Nessuna sorgente.",
     "last_error": "Ultimo errore",
-    "last_poll": "Ultimo polling",
+    "last_poll": "Ultima lettura",
     "name": "Nome",
     "state": "Stato",
     "total": "Sorgenti",
