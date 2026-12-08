@@ -149,7 +149,7 @@ function AlarmPage({ id }: { id: string }) {
         </div>
         <aside className="alarm-aside">
           <DetailsPanel alarm={a} />
-          <RecentActivity alarmId={a.id} onOpen={() => setTab("journal")} />
+          {tab !== "journal" && <RecentActivity alarmId={a.id} onOpen={() => setTab("journal")} />}
         </aside>
       </div>
       {tab === "overview" && <RelatedAlarms alarmId={a.id} reference={a.external_ref} />}
