@@ -153,16 +153,50 @@ async def test_journal_idempotency_and_viewer_visibility(client):
         assert (await v.post(url, json={"type": "note", "body": "x"})).status_code == 403
 
 
-async def test_analysis_versions(client):
+async def test_analyses_are_added_never_changed(client):
     w = world()
     await sign_in(client, "ana@acme.test")
     url = f"/api/v1/alarms/{w['a1']}/analysis"
-    r = await client.post(url, json={"base_version": 0, "hypothesis": "AiTM phishing", "proposed_outcome": "benign"})
-    assert r.status_code == 201 and r.json()["version"] == 1
-    stale = await client.post(url, json={"base_version": 0, "hypothesis": "Other"})
-    assert stale.status_code == 409
-    await client.post(url, json={"base_version": 1, "hypothesis": "AiTM phishing confirmed"})
-    assert [v["version"] for v in (await client.get(url)).json()] == [2, 1]
+    r = await client.post(url, json={"hypothesis": "AiTM phishing", "proposed_outcome": "benign"})
+    assert r.status_code == 201 and r.json()["note"] is None and "version" not in r.json()
+    assert (await client.post(url, json={"hypothesis": "  ", "note": "only a note"})).status_code == 422
+    # A second analysis does not replace the first: both are kept, the newest first; no conflict between analysts.
+    r2 = await client.post(url, json={"hypothesis": "AiTM phishing confirmed", "proposed_outcome": "true_positive_malicious",
+                                      "note": "Replaces the analysis of 07:56: the user did not sign in."})
+    assert r2.status_code == 201
+    listed = (await client.get(url)).json()
+    assert [a["hypothesis"] for a in listed] == ["AiTM phishing confirmed", "AiTM phishing"]
+    assert listed[0]["note"].startswith("Replaces")
+    async with browser() as v:
+        await sign_in(v, "view@acme.test")
+        assert len((await v.get(url)).json()) == 2
+        assert (await v.post(url, json={"hypothesis": "x"})).status_code == 403
+
+
+async def test_related_alarms_share_an_entity_in_the_same_organization(client):
+    w = world()
+    a4 = make_alarm(w["tid"], w["bo"], w["k_bo"], "MFA denied", "low", minutes_ago=20)
+    old = make_alarm(w["tid"], w["bo"], w["k_bo"], "Old sign-in", "critical", minutes_ago=60 * 24 * 40)
+    with owner_conn() as c:
+        rows = [(w["a1"], "account", "l.bianchi@acme.test"), (w["a1"], "ip", "185.212.47.19"),
+                (w["a2"], "ip", "185.212.47.19"), (a4, "account", "L.Bianchi@acme.test"),
+                (w["a3"], "ip", "185.212.47.19"),  # other organization: never related
+                (old, "account", "l.bianchi@acme.test")]  # older than 30 days
+        for aid, typ, val in rows:
+            c.execute("INSERT INTO alarm_entities (tenant_id, alarm_id, type, value) VALUES (%s,%s,%s,%s)",
+                      (w["tid"], aid, typ, val))
+        c.execute("UPDATE alarms SET state = 'closed', outcome = 'benign', closed_at = now() WHERE id = %s", (w["a2"],))
+    await sign_in(client, "lead@acme.test")
+    r = (await client.get(f"/api/v1/alarms/{w['a1']}/related")).json()
+    assert r["total"] == 2 and r["days"] == 30
+    # Open first (a4, low), then closed (a2, high); shared entity types, letter case ignored.
+    assert [(i["title"], i["shared"]) for i in r["items"]] == [("MFA denied", ["account"]), ("Encoded PowerShell", ["ip"])]
+    assert (await client.get(f"/api/v1/alarms/{w['a1']}/related?limit=1")).json()["total"] == 2
+    page = (await client.get(f"/api/v1/alarms?view=all&related_to={w['a1']}")).json()
+    assert sorted(i["title"] for i in page["items"]) == ["Encoded PowerShell", "MFA denied"]
+    async with browser() as other:
+        await sign_in(other, "ana@acme.test")
+        assert (await other.get(f"/api/v1/alarms?related_to={w['a3']}")).status_code == 404  # out of scope
 
 
 def test_journal_and_analyses_are_append_only():

@@ -9,7 +9,6 @@ from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import case, func, select, update
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import Conflict, Forbidden, Invalid
@@ -225,32 +224,30 @@ async def add_entry(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, type_: 
 # --- Analysis ------------------------------------------------------------------
 
 async def analyses(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID) -> list[Analysis]:
+    """The analyses of an alarm, newest first: the first is the current assessment."""
     alarm = await get_alarm(db, actor, alarm_id)
     return list((await db.scalars(select(Analysis).where(Analysis.alarm_id == alarm.id)
-                                  .order_by(Analysis.version.desc()))).all())
+                                  .order_by(Analysis.created_at.desc(), Analysis.id.desc()))).all())
 
 
-async def save_analysis(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, base_version: int,
-                        fields: dict[str, str | None]) -> Analysis:
+async def add_analysis(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, fields: dict[str, str | None]) -> Analysis:
+    """Add an analysis. Analyses are never changed: a new one, with an optional note, takes the place of the
+    previous one as the current assessment. Two analysts adding at once both succeed; both are kept."""
     _require(actor, Perm.ALARM_HANDLE)
     alarm = await get_alarm(db, actor, alarm_id)
-    latest = await db.scalar(select(func.max(Analysis.version)).where(Analysis.alarm_id == alarm.id)) or 0
-    if base_version != latest:
-        raise Conflict("version_conflict", "The analysis was changed by someone else. Reload and try again.",
-                       current_version=latest)
     outcome = fields.get("proposed_outcome")
     if outcome is not None and outcome not in alarm_states.OUTCOMES:
         raise Invalid("invalid_outcome", "Unknown outcome.")
-    rec = Analysis(tenant_id=alarm.tenant_id, alarm_id=alarm.id, version=latest + 1, author_id=actor.user_id,
-                   author_label=actor.name or actor.label or "", **{k: (v.strip() or None) if isinstance(v, str) else v
-                                                     for k, v in fields.items()})
+    values = {k: (v.strip() or None) if isinstance(v, str) else v for k, v in fields.items()}
+    if not any(values.get(k) for k in ("hypothesis", "evidence", "impact", "recommendations", "proposed_outcome")):
+        raise Invalid("analysis_empty", "Write at least one field of the analysis.")
+    rec = Analysis(tenant_id=alarm.tenant_id, alarm_id=alarm.id, author_id=actor.user_id,
+                   author_label=actor.name or actor.label or "", **values)
     db.add(rec)
-    try:
-        await db.flush()
-    except IntegrityError as exc:  # someone saved the same version a moment earlier
-        raise Conflict("version_conflict", "The analysis was changed by someone else. Reload and try again.") from exc
+    await db.flush()
     await audit.record(db, actor, "analysis.saved", tenant_id=alarm.tenant_id, target_type="alarm", target_id=alarm.id,
-                       target_label=(alarm.external_ref or "") + " " + alarm.title[:200], changes={"version": rec.version})
+                       target_label=(alarm.external_ref or "") + " " + alarm.title[:200],
+                       changes={"analysis_id": str(rec.id), "proposed_outcome": rec.proposed_outcome})
     return rec
 
 

@@ -6,8 +6,21 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Changed
+- **Alarm page redesign:** header with organization · source and reference link · opened ago; tabs Overview, Journal, Original event, Activity (the Entities tab is now part of the overview). Overview with two panels, *Alarm* (description, rule, products, MITRE, interval, entities with copy) and *Assessment* (analyst, note, AI state, hypothesis, impact, evidence, recommendations). A properties bar under the header (state, owner, severity, outcome, source status, imported), the same on every tab; one column at most 1040 px wide, no side column, so no content repeats and no empty space. Components `AlarmPanel`, `AssessmentPanel`, `AlarmProperties`, `RelatedAlarms`.
+- **Analyses are append-only:** no versions and no edits; a new analysis with an optional note takes the place of the previous one, which stays visible. Migration `0008_analyses_append_only` (adds `note`, drops `version`). `POST /alarms/{id}/analyses` without `base_version`; error `analysis_empty`.
+- Softer lines: new `--divider` token for structural lines; `--row-border` lighter in the dark and grey themes.
+
+### Added
+- **Related alarms:** same organization, last 30 days, shared entity value; `GET /api/v1/alarms/{id}/related`, queue filter `related_to`. Footer tree on the overview. Test `test_related_alarms_share_an_entity_in_the_same_organization`.
+- i18n check accepts plural keys (`_one`/`_other`).
+
 ### Fixed
 - **Alarm queue: horizontal scroll bar on desktop.** The *Age* column (90 px) was narrower than some of its values ("l’altro ieri", "3 gg fa"): in a fixed-layout table the text drew past the table's right edge and the table box scrolled. *State* (150 px) was too narrow for "In attesa dell’organizzazione", which overlapped *Assigned to*. Root cause: column widths smaller than the longest value and cells that did not clip. Columns are now State 210 px and Age 112 px; every queue cell clips its content with an ellipsis (state and owner have the full value as tooltip, age already had it), so no value can widen the table again. The table keeps a 720 px minimum and scrolls inside its panel only when the panel is narrower (phones, narrow windows with the sidebar open).
+- **Alarm page:** opening another alarm (a related one) kept the previous alarm's tab, dialogs and AI draft; the AI draft of one alarm could fill the analysis form of the next. The page is now keyed by the alarm id.
+- **Copy buttons** failed silently on plain HTTP (no Clipboard API outside a secure context): shared `copyText` with a selection-based fallback, and an error message when copying is not possible.
+- The Activity tab refreshes after an analysis is added.
+- Related alarms: "open first" uses the list of open states instead of comparing with `closed`.
 
 ## [0.3.0-alpha.9] – 2026-12-07
 

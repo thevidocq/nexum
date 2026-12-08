@@ -1,4 +1,4 @@
-"""Alarms, their entities, the append-only journal and versioned analyses."""
+"""Alarms, their entities, the append-only journal and the append-only analyses."""
 
 import uuid
 from datetime import datetime
@@ -132,11 +132,11 @@ class JournalEntry(Base):
 
 
 class Analysis(Base):
-    """Structured analysis of an alarm. Every save is a new version; versions are never changed."""
+    """An analyst's analysis of an alarm. Never changed: the analyst adds a new analysis, which may carry a note
+    (for example that it replaces an earlier one). The newest analysis is the current assessment."""
 
     __tablename__ = "analyses"
     __table_args__ = (
-        UniqueConstraint("alarm_id", "version"),
         CheckConstraint("proposed_outcome IS NULL OR proposed_outcome IN ('true_positive_malicious', "
                         "'true_positive_authorized', 'benign', 'false_positive', 'duplicate')", name="proposed_outcome"),
     )
@@ -146,12 +146,12 @@ class Analysis(Base):
                                                  nullable=False)
     alarm_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("alarms.id", ondelete="CASCADE"),
                                                 nullable=False, index=True)
-    version: Mapped[int] = mapped_column(Integer, nullable=False)
     hypothesis: Mapped[str | None] = mapped_column(Text)
     evidence: Mapped[str | None] = mapped_column(Text)
     impact: Mapped[str | None] = mapped_column(Text)
     recommendations: Mapped[str | None] = mapped_column(Text)
     proposed_outcome: Mapped[str | None] = mapped_column(String(32))
+    note: Mapped[str | None] = mapped_column(Text)
     author_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"))
     author_label: Mapped[str] = mapped_column(String(254), nullable=False)
     created_at: Mapped[datetime] = created_at()
