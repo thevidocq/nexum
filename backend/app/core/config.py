@@ -16,7 +16,7 @@ class Settings(BaseSettings):
 
     # "production" refuses placeholder secrets at startup; "development" and "test" allow them.
     env: str = "production"
-    version: str = "0.3.0-alpha.10"  # also in backend/pyproject.toml and frontend/package.json (tests/test_version.py)
+    version: str = "0.3.0-alpha.11"  # also in backend/pyproject.toml and frontend/package.json (tests/test_version.py)
     service: str = "api"
 
     # The API connects as the application role (row-level security applies to it).

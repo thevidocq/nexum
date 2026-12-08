@@ -6,17 +6,25 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
-## [0.3.0-alpha.10] – 2026-12-08
+## [0.3.0-alpha.11] – 2026-12-08
 
 ### Changed
 - **Alarm page actions, compact:** the state changes move into a *State* menu and *Ask AI* becomes *AI*, so the actions fit on the title's line (*State*, *AI*, *More*, primary).
+
+### Added
+- **AI assistant: message actions as in Mentis.** Under a question: copy, edit (back into the box), time. Under a reply: helpful / not helpful (green or red thumb), copy, time; *Retry* on a failed reply; mode, model and duration inside the reply card. Feedback is saved per analyst (migration `0009_ai_run_feedback`, `PUT …/ai-runs/{run_id}/feedback`, event `ai.feedback.saved`). Components `AssistantMessages`, shared `copyText`.
+- **Alarm › Activity as a timeline:** every event hangs on a vertical line, newest at the top, in a light card whose tail at the top left points at its dot; the dot says the kind (analyst change, source, AI analysis, AI failure, closed).
+
+## [0.3.0-alpha.10] – 2026-12-08
+
+Note: the tag was created before the version files were updated, so an installation of this tag reports *0.3.0-alpha.9*.
+
+### Changed
 - **Alarm page redesign:** header with organization · source and reference link · opened ago; tabs Overview, Journal, Original event, Activity (the Entities tab is now part of the overview). Overview with two panels, *Alarm* (description, rule, products, MITRE, interval, entities with copy) and *Assessment* (analyst, note, AI state, hypothesis, impact, evidence, recommendations). A properties bar under the header (state, owner, severity, outcome, source status, imported), the same on every tab; one column at most 1040 px wide, no side column, so no content repeats and no empty space. Components `AlarmPanel`, `AssessmentPanel`, `AlarmProperties`, `RelatedAlarms`.
 - **Analyses are append-only:** no versions and no edits; a new analysis with an optional note takes the place of the previous one, which stays visible. Migration `0008_analyses_append_only` (adds `note`, drops `version`). `POST /alarms/{id}/analyses` without `base_version`; error `analysis_empty`.
 - Softer lines: new `--divider` token for structural lines; `--row-border` lighter in the dark and grey themes.
 
 ### Added
-- **AI assistant: message actions as in Mentis.** Under a question: copy, edit (back into the box), time. Under a reply: helpful / not helpful (green or red thumb), copy, time; *Retry* on a failed reply; mode, model and duration inside the reply card. Feedback is saved per analyst (migration `0009_ai_run_feedback`, `PUT …/ai-runs/{run_id}/feedback`, event `ai.feedback.saved`). Components `AssistantMessages`, shared `copyText`.
-- **Alarm › Activity as a timeline:** every event hangs on a vertical line, newest at the top, in a light card whose tail at the top left points at its dot; the dot says the kind (analyst change, source, AI analysis, AI failure, closed).
 - **Related alarms:** same organization, last 30 days, shared entity value; `GET /api/v1/alarms/{id}/related`, queue filter `related_to`. Footer tree on the overview. Test `test_related_alarms_share_an_entity_in_the_same_organization`.
 - i18n check accepts plural keys (`_one`/`_other`).
 
