@@ -491,7 +491,7 @@ h1.sev-mark + .page-sub { padding-left: 15px; }
 .src-ref { color: var(--text-2); text-decoration: underline dashed var(--muted); text-underline-offset: 3px; }
 .src-ref:hover { color: var(--text-strong); text-decoration-color: var(--text-2); }
 /* The alarm page keeps a readable width; the content runs in one column. */
-.alarm-page { --page-max: 960px; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.alarm-page { --page-max: 1040px; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .alarm-page > * { flex-shrink: 0; min-width: 0; }
 .alarm-body { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .alarm-body .panel { overflow: hidden; }
