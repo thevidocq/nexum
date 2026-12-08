@@ -324,7 +324,9 @@
     "provider_exists": "A model with this name already exists.",
     "provider_not_found": "Model not found.",
     "invalid_provider": "The model settings are not valid.",
-    "analysis_empty": "Write at least one field of the analysis."
+    "analysis_empty": "Write at least one field of the analysis.",
+    "ai_feedback_unfinished": "Only a finished reply can be rated.",
+    "ai_run_not_found": "AI reply not found."
   },
   "severity": {
     "critical": "Critical",
@@ -807,7 +809,10 @@
     "none_yet_short": "Not run",
     "failed_short": "No result",
     "running_short": "Running",
-    "retry": "Retry"
+    "retry": "Retry",
+    "mode_short_hybrid": "Hybrid",
+    "mode_short_llm": "Language model",
+    "mode_short_mentis": "Mentis"
   },
   "assistant": {
     "open": "Ask AI",
@@ -821,7 +826,13 @@
     "use": "Use in the analysis",
     "placeholder": "Ask a question about this alarm",
     "send": "Send",
-    "disclaimer": "The AI proposes, the analyst decides. Answers can be wrong: check them."
+    "disclaimer": "The AI proposes, the analyst decides. Answers can be wrong: check them.",
+    "copy_question": "Copy question",
+    "copy_answer": "Copy answer",
+    "edit": "Edit",
+    "edit_busy": "Wait for the answer",
+    "helpful": "Helpful",
+    "not_helpful": "Not helpful"
   },
   "trend": {
     "title": "Trend",

@@ -385,6 +385,7 @@ export interface AiRun {
   created_at: string;
   started_at: string | null;
   finished_at: string | null;
+  feedback: 1 | -1 | null;
 }
 
 export interface AiUsage {
