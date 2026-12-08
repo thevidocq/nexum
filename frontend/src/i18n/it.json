@@ -428,7 +428,7 @@
     "reopen": "Riapri",
     "outcome": "Esito",
     "choose_outcome": "Scegli l'esito",
-    "closing_note": "Nota di chiusura",
+    "closing_note": "Nota di chiusura (obbligatoria)",
     "duplicate_of": "Duplicato di",
     "duplicate_placeholder": "Riferimento o ID dell'allarme originale",
     "find": "Cerca",
@@ -481,7 +481,8 @@
     "show_all_entities": "Mostra tutte ({{count}})",
     "outcome_pending": "Da definire",
     "opened_ago": "aperto {{age}}",
-    "closed_ago": "chiuso {{age}}"
+    "closed_ago": "chiuso {{age}}",
+    "closing_note_hint": "Cosa è stato verificato e perché questo esito. Finisce nel diario."
   },
   "journal": {
     "type": "Tipo di voce",

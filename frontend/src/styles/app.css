@@ -516,8 +516,8 @@ h1.sev-mark + .page-sub { padding-left: 15px; }
 .pbar-group + .pbar-group { border-left: 1px solid var(--divider); }
 .prop { min-width: 0; }
 .prop dt { font-size: 12px; color: var(--muted); }
-.prop dd { margin: 2px 0 0; white-space: nowrap; }
-.prop dd .mono { font-size: 12px; }
+.prop dd { margin: 2px 0 0; overflow-wrap: anywhere; }
+.prop dd .mono { font-size: 12px; white-space: nowrap; }
 /* Groups inside a panel: a small heading, then rows of label and value on one grid. */
 .pgroup { padding: 14px 16px 6px; }
 .pgroup + .pgroup { border-top: 1px solid var(--divider); }

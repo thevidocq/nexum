@@ -428,7 +428,7 @@
     "reopen": "Reopen",
     "outcome": "Outcome",
     "choose_outcome": "Choose the outcome",
-    "closing_note": "Closing note",
+    "closing_note": "Closing note (required)",
     "duplicate_of": "Duplicate of",
     "duplicate_placeholder": "Reference or ID of the original alarm",
     "find": "Find",
@@ -481,7 +481,8 @@
     "show_all_entities": "Show all {{count}}",
     "outcome_pending": "Not set",
     "opened_ago": "opened {{age}}",
-    "closed_ago": "closed {{age}}"
+    "closed_ago": "closed {{age}}",
+    "closing_note_hint": "What was checked and why this outcome. It goes in the journal."
   },
   "journal": {
     "type": "Entry type",
