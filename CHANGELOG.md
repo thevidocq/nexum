@@ -7,6 +7,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ## [Unreleased]
 
 ### Changed
+- **Alarm page actions, compact:** the state changes move into a *State* menu and *Ask AI* becomes *AI*, so the actions fit on the title's line (*State*, *AI*, *More*, primary).
 - **Alarm page redesign:** header with organization · source and reference link · opened ago; tabs Overview, Journal, Original event, Activity (the Entities tab is now part of the overview). Overview with two panels, *Alarm* (description, rule, products, MITRE, interval, entities with copy) and *Assessment* (analyst, note, AI state, hypothesis, impact, evidence, recommendations). A properties bar under the header (state, owner, severity, outcome, source status, imported), the same on every tab; one column at most 1040 px wide, no side column, so no content repeats and no empty space. Components `AlarmPanel`, `AssessmentPanel`, `AlarmProperties`, `RelatedAlarms`.
 - **Analyses are append-only:** no versions and no edits; a new analysis with an optional note takes the place of the previous one, which stays visible. Migration `0008_analyses_append_only` (adds `note`, drops `version`). `POST /alarms/{id}/analyses` without `base_version`; error `analysis_empty`.
 - Softer lines: new `--divider` token for structural lines; `--row-border` lighter in the dark and grey themes.

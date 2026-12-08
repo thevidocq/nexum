@@ -75,7 +75,8 @@ function AlarmPage({ id }: { id: string }) {
   const canAct = can("alarm.handle") && (mine || lead);
   const next = NEXT[a.state] ?? [];
 
-  // One primary action; the state changes as buttons; assignment and the rest in a menu.
+  // Compact, on the title's line: the state changes in a *State* menu, the AI, *More* (assignment and the
+  // rest), then one primary action.
   const canTake = open && !a.owner && can("alarm.handle");
   const canClose = open && can("alarm.close") && (!a.owner || mine || lead);
   const transitions = open && canAct ? next : [];
@@ -101,12 +102,12 @@ function AlarmPage({ id }: { id: string }) {
         <span>{age}</span>
         </div>}>
         <div className="head-actions">
-          {transitions.map((st) => (
-            <button key={st} className="btn" type="button" onClick={() => setDialog(st)}>{t(`alarm.to_${st}`)}</button>
-          ))}
+          {transitions.length > 0 && (
+            <Menu label={t("alarm.state")} items={transitions.map((st) => ({ label: t(`alarm.to_${st}`), onSelect: () => setDialog(st) }))} />
+          )}
           {can("ai.use") && (
-            <button className="btn" type="button" aria-pressed={assistant} onClick={() => setAssistant((o) => !o)}>
-              <Icon name="spark" /> {t("assistant.open")}
+            <button className="btn" type="button" aria-pressed={assistant} title={t("assistant.open")} onClick={() => setAssistant((o) => !o)}>
+              <Icon name="spark" /> {t("assistant.ai")}
             </button>
           )}
           {!open && can("alarm.reopen") && <button className="btn" type="button" onClick={() => setDialog("reopen")}>{t("alarm.reopen")}</button>}
