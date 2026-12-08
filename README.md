@@ -2,18 +2,18 @@
 
 # Nexum
 
-One console for SOC alarms and incidents from every SIEM.
+AI investigation gateway for managed SOCs, with an analyst in the loop.
 
-Nexum imports alarms from the SIEMs and EDR/XDR platforms of every organization a SOC serves (Microsoft Sentinel, Google SecOps, Splunk ES, CrowdStrike Falcon, Microsoft Defender XDR, Trend Vision One, SentinelOne, IBM QRadar, Elastic Security, Cortex XDR) into a single queue, where analysts take ownership, analyse, keep a journal, escalate and close with an outcome, with SLA tracking and two-way sync back to the source. AI assistance comes from [Mentis](https://github.com/thevidocq/mentis).
+Nexum reads the alarms of every organization a SOC serves from their SIEM and EDR (Microsoft Sentinel first; then Splunk ES, Google SecOps, Defender XDR, CrowdStrike Falcon), lets an AI investigation agent query those sources and the organization's procedures in [Mentis](https://github.com/thevidocq/mentis), and proposes a verdict with its evidence and the update for the source incident. An analyst reviews, asks for follow-ups and approves: nothing is written to a source without that approval, unless the organization's policy allows it for a narrow case.
 
-> **Status:** 0.2 – alarm core: Microsoft Sentinel connector, ingestion worker, alarm queue and incident handling (journal, analysis, outcomes) on top of the 0.1 foundations. Next: extracted fields, observables, source events and themes (0.3); real-time updates and sync back to the SIEM (0.4); Mentis triage (0.5). See [`docs/DESIGN.md`](docs/DESIGN.md) and [`INSTALL.md`](INSTALL.md). No SIEM to connect yet? The [source simulator](docs/SIMULATOR.md) provides realistic organizations, alarms and faults.
+> **Status:** 0.3 – alarm core, Microsoft Sentinel connector, AI analysis and assistant. Next (0.4): investigation agent on Sentinel with query limits, investigation trace and analyst approval. See [`docs/DESIGN.md`](docs/DESIGN.md) (*Direction*) and [`INSTALL.md`](INSTALL.md). No SIEM to connect yet? The [source simulator](docs/SIMULATOR.md) provides realistic organizations, alarms and faults.
 
 ## Highlights
 
 - Multi-tenant: platform → tenant (SOC) → organizations → connectors, isolated server-side with PostgreSQL row-level security.
-- Full incident-handling workflow: state machine, append-only journal, structured analysis, incidents, outcomes, SLA policies.
-- Built for teams: atomic take-ownership, optimistic locking, real-time updates over WebSocket, presence.
-- Connector plugins with idempotent ingestion over Redis Streams, cross-source linking, transactional outbox for sync back.
+- Investigation agent: read-only queries on each organization's own source within per-organization limits, organization context from Mentis, numbered evidence with links to the source.
+- Analyst in the loop: review queue, proposed verdict and source update, approve / edit / reject, follow-up requests; approval policy per organization.
+- Connector plugins with idempotent ingestion over Redis Streams; source updates only through a transactional outbox.
 - Complete logging: structured application log, hash-chained audit log, per-run integration log, platform events, metrics.
 - Password + TOTP, server-side sessions, audit log.
 - UI in English and Italian; codebase in English.
@@ -26,7 +26,7 @@ FastAPI · PostgreSQL 16 · Redis 7 · React + TypeScript · Docker Compose
 
 | Document | Content |
 | --- | --- |
-| [`docs/DESIGN.md`](docs/DESIGN.md) | Scope, roles, tenancy, alarm lifecycle, connectors, Mentis integration, security, architecture, roadmap |
+| [`docs/DESIGN.md`](docs/DESIGN.md) | Direction (investigation gateway), scope, roles, tenancy, alarm lifecycle, connectors, Mentis, security, architecture, roadmap |
 | [`docs/LOGGING.md`](docs/LOGGING.md) | Logging, audit, integration log, metrics, event reference |
 | [`docs/RELIABILITY.md`](docs/RELIABILITY.md) | Guarantees and mechanisms for ingestion, sync, UI and data |
 | [`INSTALL.md`](INSTALL.md) | Installation, configuration, upgrade |
