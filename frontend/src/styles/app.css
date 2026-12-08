@@ -512,10 +512,14 @@ h1.sev-mark + .page-sub { padding-left: 15px; }
 .alarm-body { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .alarm-body .panel { overflow: hidden; }
 /* Properties bar under the header: handling, then the state in the source, the same on every tab. */
-.prop-bar { display: flex; flex-wrap: wrap; }
-.pbar-group { display: flex; flex-wrap: wrap; gap: 8px 32px; margin: 0; padding: 10px 16px; }
-.pbar-group + .pbar-group { border-left: 1px solid var(--divider); }
-.prop { min-width: 0; }
+/* Cells split by thin lines, as the summary above the alarm queue; the panel clips the outer lines. */
+.prop-bar { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); overflow: hidden; }
+/* Full rows only: six cells in one row, or three by two, or two by three, by the width of the page. */
+.alarm-page { container-type: inline-size; }
+@container (max-width: 860px) { .prop-bar { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@container (max-width: 540px) { .prop-bar { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.pbar-group { display: contents; }
+.prop { min-width: 0; margin: 0; padding: 10px 16px; box-shadow: 1px 0 0 var(--divider), 0 1px 0 var(--divider); }
 .prop dt { font-size: 12px; color: var(--muted); }
 .prop dd { margin: 2px 0 0; overflow-wrap: anywhere; }
 .prop dd .mono { font-size: 12px; white-space: nowrap; }
@@ -590,8 +594,6 @@ a.related-row:hover .related-title { color: var(--text-strong); text-decoration:
 .small { font-size: 12px; }
 .nowrap { white-space: nowrap; }
 @media (max-width: 760px) {
-  .pbar-group { flex: 1 1 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 8px 16px; }
-  .pbar-group + .pbar-group { border-left: 0; border-top: 1px solid var(--divider); }
 }
 @media (max-width: 900px) {
   .doc { padding: 14px; gap: 18px; }

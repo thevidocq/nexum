@@ -8,6 +8,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Changed
 - **Sidebar:** *System status* moves to *Control*, above *Audit log*.
+- **Alarm properties bar:** cells split by thin lines, as the summary above the queue; always full rows (six, three by two, or two by three by the page width).
 
 ### Fixed
 - **Alarm queue on narrower screens:** the alarm's title got about 150 px while state and owner kept fixed widths; state and owner now scale with the table, the title takes the rest.
