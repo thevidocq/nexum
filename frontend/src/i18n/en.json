@@ -214,8 +214,6 @@
     "request_id": "Request ID",
     "changes": "Details",
     "empty": "No records match.",
-    "value_up": "Helpful",
-    "value_down": "Not helpful",
     "any_action": "Any action"
   },
   "errors": {
@@ -469,7 +467,6 @@
     "techniques": "Techniques",
     "no_mitre": "The source reported no tactics or techniques.",
     "no_description": "The source provided no description.",
-    "change_log": "Audit trail",
     "assessment_analyst": "Analyst",
     "assessment_ai": "AI analysis",
     "no_outcome": "No outcome proposed",
@@ -484,10 +481,7 @@
     "show_all_entities": "Show all {{count}}",
     "outcome_pending": "Not set",
     "opened_ago": "opened {{age}}",
-    "closed_ago": "closed {{age}}",
-    "change_log_count_one": "{{count}} change",
-    "change_log_count_other": "{{count}} changes",
-    "change_log_empty": "No changes to this alarm yet."
+    "closed_ago": "closed {{age}}"
   },
   "journal": {
     "type": "Entry type",
@@ -906,17 +900,6 @@
     "user.role.changed": "Role changed",
     "user.scope.changed": "Organizations of the user changed",
     "user.updated": "User changed"
-  },
-  "audit_fields": {
-    "state": "State",
-    "outcome": "Outcome",
-    "assignee": "Assigned to",
-    "proposed_outcome": "Proposed outcome",
-    "type": "Type",
-    "organization_visible": "In the organization's report",
-    "mode": "Mode",
-    "kind": "Kind",
-    "value": "Rating"
   },
   "entity_fields": {
     "friendly_name": "Name",

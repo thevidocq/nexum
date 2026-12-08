@@ -214,8 +214,6 @@
     "request_id": "ID richiesta",
     "changes": "Dettagli",
     "empty": "Nessun record corrisponde.",
-    "value_up": "Utile",
-    "value_down": "Non utile",
     "any_action": "Qualsiasi azione"
   },
   "errors": {
@@ -469,7 +467,6 @@
     "techniques": "Tecniche",
     "no_mitre": "La sorgente non ha riportato tattiche o tecniche.",
     "no_description": "La sorgente non ha fornito una descrizione.",
-    "change_log": "Traccia di audit",
     "assessment_analyst": "Analista",
     "assessment_ai": "Analisi AI",
     "no_outcome": "Nessun esito proposto",
@@ -484,10 +481,7 @@
     "show_all_entities": "Mostra tutte ({{count}})",
     "outcome_pending": "Da definire",
     "opened_ago": "aperto {{age}}",
-    "closed_ago": "chiuso {{age}}",
-    "change_log_count_one": "{{count}} modifica",
-    "change_log_count_other": "{{count}} modifiche",
-    "change_log_empty": "Nessuna modifica a questo allarme."
+    "closed_ago": "chiuso {{age}}"
   },
   "journal": {
     "type": "Tipo di voce",
@@ -906,17 +900,6 @@
     "user.role.changed": "Ruolo cambiato",
     "user.scope.changed": "Organizzazioni dell'utente cambiate",
     "user.updated": "Utente modificato"
-  },
-  "audit_fields": {
-    "state": "Stato",
-    "outcome": "Esito",
-    "assignee": "Assegnato a",
-    "proposed_outcome": "Esito proposto",
-    "type": "Tipo",
-    "organization_visible": "Nel report dell'organizzazione",
-    "mode": "Modalità",
-    "kind": "Tipo",
-    "value": "Valutazione"
   },
   "entity_fields": {
     "friendly_name": "Nome",

@@ -7,7 +7,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ## [Unreleased]
 
 ### Changed
-- **Alarm › Activity:** "Change log" becomes **Audit trail**, one closed line with a chevron and the number of changes; actions and fields in words ("Alarm taken", "State: New → Taken"), identifiers left out; an assignment names the assignee.
+- **Alarm › Activity:** only the timeline; the "Change log" section is gone. The audit records stay in the *Audit log*; the endpoint `GET /api/v1/alarms/{id}/audit`, readable with *alarm read* alone, is removed. The assignment audit record now also stores the assignee's name.
 - **Audit log:** actions in words (the code stays as tooltip), filter by a list of actions, the system as author shown as *System*.
 - **Entities:** source details with readable field names; a detail equal to the entity value is not repeated.
 - Italian: roles (*Super amministratore*, *Amministratore tenant*, *Responsabile SOC*), organizations *Attiva*, status *Ultima lettura* instead of *Ultimo polling*.
