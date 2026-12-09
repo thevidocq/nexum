@@ -122,7 +122,8 @@ VERDICT_TOOL = {
                          "description": "The category after the investigation (the classification's, or a new one)."},
             "reclassification_reason": {"type": "string", "description": (
                 "When the category differs from the classification's: why, with the steps that show it.")},
-            "recommendations": {"type": "string", "description": "Checks or containment for the analyst, if any."},
+            "recommendations": {"type": "array", "items": {"type": "string"}, "description": (
+                "Checks or containment for the analyst, if any: one short imperative action per item.")},
             "source_update": {"type": "object", "description": "Proposed update of the source incident.", "properties": {
                 "comment": {"type": "string", "description": "Comment for the source incident: verdict and evidence."},
                 "tags": {"type": "array", "items": {"type": "string"}}},
@@ -535,7 +536,7 @@ class InvestigationRunner(Runner):
             "summary": str(r.get("summary") or "")[:4000],
             "analysis": str(r.get("analysis") or "")[:12000] or None,
             "evidence": evidence,
-            "recommendations": str(r.get("recommendations") or "")[:4000] or None,
+            "recommendations": recommendation_list(r.get("recommendations")),
             "source_update": {"comment": str(update.get("comment") or "")[:8000], "tags": tags},
             "questions": questions,
             "category": category,
@@ -619,14 +620,20 @@ def _agent_actor() -> Actor:
     return replace(system_actor(), label="AI investigation")
 
 
+def recommendation_list(value: Any) -> list[str]:
+    """Recommended actions as a list; verdicts stored before 0.5 hold them as one text."""
+    items = value if isinstance(value, list) else [value] if value else []
+    return [str(x).strip()[:500] for x in items if str(x).strip()][:20]
+
+
 def journal_text(r: dict[str, Any]) -> str:
     """An investigation's verdict as written in the journal."""
     v = r.get("verdict") or {}
     parts = [v.get("summary") or ""]
     if v.get("evidence"):
         parts.append("\n".join(f"{e['n']}. {e['finding']}" for e in v["evidence"]))
-    if v.get("recommendations"):
-        parts.append(v["recommendations"])
+    if recommendations := recommendation_list(v.get("recommendations")):
+        parts.append("\n".join(f"- {x}" for x in recommendations))
     return "\n\n".join(p for p in parts if p)[:20000]
 
 

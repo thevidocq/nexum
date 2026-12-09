@@ -154,3 +154,12 @@ async def test_automatic_investigation_for_new_alarms(client, simulated):  # noq
     with owner_conn() as c:
         kinds = c.execute("SELECT kind, trigger FROM ai_runs WHERE alarm_id = %s", (w["alarm"],)).fetchall()
     assert kinds == [("investigation", "automatic")]
+
+
+def test_recommendations_are_a_list():
+    from app.investigation.agent import journal_text, recommendation_list
+    assert recommendation_list(["Revoke sessions", " ", "Reset the password"]) == ["Revoke sessions", "Reset the password"]
+    assert recommendation_list("Revoke sessions and reset the password.") == ["Revoke sessions and reset the password."]
+    assert recommendation_list(None) == []
+    text = journal_text({"verdict": {"summary": "S", "recommendations": ["A", "B"]}})
+    assert text.endswith("- A\n- B")

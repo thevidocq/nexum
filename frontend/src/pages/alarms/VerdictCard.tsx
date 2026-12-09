@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import type { Investigation } from "../../api/types";
+import type { Investigation, Verdict } from "../../api/types";
 import { ErrorAlert } from "../../components/Feedback";
 import { Icon } from "../../components/Icon";
 import { formatDateTime } from "../../i18n";
@@ -32,6 +32,8 @@ export function VerdictCard({ run, inv, source, canDecide, onStep }: {
   const submitEdit = () => inv.approve.mutate({ run, comment, tags: tags.split(",").map((x) => x.trim()).filter(Boolean) },
     { onSuccess: () => setMode("view") });
 
+  const actions = recommendationList(v.recommendations);
+
   return (
     <section className="panel verdict-card">
       <div className="panel-head">
@@ -61,56 +63,55 @@ export function VerdictCard({ run, inv, source, canDecide, onStep }: {
           )}
         </div>
         {v.evidence.length > 0 && (
-          <div className="verdict-sec">
-              <div className="verdict-label">{t("investigation.evidence_title")}</div>
-              <ol className="evidence">
-                {v.evidence.map((e) => (
-                  <li key={e.n}>{e.finding}
-                    {e.steps.length > 0 && <><span className="sep">·</span>
-                      <button type="button" className="link-btn" onClick={() => onStep(e.steps[0])}>{t("investigation.step_n", { n: e.steps[0] })}</button></>}
-                  </li>
-                ))}
-              </ol>
-          </div>
+          <Section title={t("investigation.evidence_title")} count={String(v.evidence.length)}>
+            <ol className="evidence">
+              {v.evidence.map((e) => (
+                <li key={e.n}>{e.finding}
+                  {e.steps.length > 0 && <><span className="sep">·</span>
+                    <button type="button" className="link-btn" onClick={() => onStep(e.steps[0])}>{t("investigation.step_n", { n: e.steps[0] })}</button></>}
+                </li>
+              ))}
+            </ol>
+          </Section>
         )}
         {(v.questions?.length ?? 0) > 0 && (
-            <div className="verdict-sec">
-              <div className="verdict-label">{t("investigation.questions_title")} <span className="count">{t("investigation.questions_done", { done: answered(v), total: v.questions!.length })}</span></div>
-              <div className="qa-check">
-                {v.questions!.map((q, i) => (
-                  <div key={i} className={`qa-row ${q.status}`}>
-                    <span className="qa-icon"><Icon name={STATUS_ICON[q.status]} size={16} /></span>
-                    <div className="qa-body">
-                      <div className="qa-q">{q.source === "analyst" && <span className="qa-src">{t("investigation.q_by_analyst", { who: q.by ?? "" })}</span>}{q.question}</div>
-                      <div className="qa-a"><span className="q-status">{t(`investigation.q_${q.status}`)}</span>{q.answer && <><span className="sep">·</span>{q.answer}</>}</div>
-                    </div>
-                    <span className="qa-step">{q.steps.length > 0
-                      ? <button type="button" className="link-btn" onClick={() => onStep(q.steps[0])}>{t("investigation.step_n", { n: q.steps[0] })}</button>
-                      : <span className="muted">—</span>}</span>
+          <Section title={t("investigation.questions_title")}
+            count={t("investigation.questions_done", { done: answered(v), total: v.questions!.length })}>
+            <div className="qa-check">
+              {v.questions!.map((q, i) => (
+                <div key={i} className={`qa-row ${q.status}`}>
+                  <span className="qa-icon"><Icon name={STATUS_ICON[q.status]} size={16} /></span>
+                  <div className="qa-body">
+                    <div className="qa-q">{q.source === "analyst" && <span className="qa-src">{t("investigation.q_by_analyst", { who: q.by ?? "" })}</span>}{q.question}</div>
+                    <div className="qa-a"><span className="q-status">{t(`investigation.q_${q.status}`)}</span>{q.answer && <><span className="sep">·</span>{q.answer}</>}</div>
                   </div>
-                ))}
-              </div>
+                  <span className="qa-step">{q.steps.length > 0
+                    ? <button type="button" className="link-btn" onClick={() => onStep(q.steps[0])}>{t("investigation.step_n", { n: q.steps[0] })}</button>
+                    : <span className="muted">—</span>}</span>
+                </div>
+              ))}
             </div>
+          </Section>
         )}
-        {v.recommendations && (
-          <div className="verdict-sec">
-              <div className="verdict-label">{t("investigation.recommendations_title")}</div>
-              <p className="recommend">{v.recommendations}</p>
-          </div>
+        {actions.length > 0 && (
+          <Section title={t("investigation.recommendations_title")} count={String(actions.length)}>
+            <ul className="recommend">{actions.map((a, i) => <li key={i}>{a}</li>)}</ul>
+          </Section>
         )}
-        <div className="verdict-sec verdict-update">
-          <div className="verdict-label">{t(run.review_state === "approved" ? "investigation.approved_comment" : "investigation.proposed_comment", { source })}</div>
+        <Section title={t(run.review_state === "approved" ? "investigation.approved_update_title" : "investigation.update_title", { source })}
+          count={t("investigation.update_hint")} className="verdict-update">
           {mode === "edit"
-            ? <textarea className="input" rows={7} value={comment} onChange={(e) => setComment(e.target.value)} />
+            ? <label className="field"><span>{t("investigation.comment_label")}</span>
+                <textarea className="input" rows={7} value={comment} onChange={(e) => setComment(e.target.value)} /></label>
             : <div className="comment-box">{update.comment}</div>}
           {mode === "edit"
-            ? <label className="field"><span>{t("investigation.tags_label", { source })}</span>
+            ? <label className="field"><span>{t("investigation.tags_label")}</span>
                 <input className="input mono" value={tags} onChange={(e) => setTags(e.target.value)} placeholder={t("investigation.tags_hint")} /></label>
             : update.tags.length > 0 && (
-              <div className="update-tags"><span className="muted">{t("investigation.tags_label", { source })}</span>
+              <div className="update-tags"><span className="muted">{t("investigation.tags_label")}</span>
                 {update.tags.map((x) => <span key={x} className="tag-chip mono">{x}</span>)}</div>
             )}
-        </div>
+        </Section>
       </div>
       {mode === "reject" && (
         <div className="verdict-reject">
@@ -175,4 +176,19 @@ const STATUS_ICON = { confirmed: "check-circle", ruled_out: "minus-circle", inco
 /** Questions of the classification the investigation answered (confirmed or ruled out). */
 export function answered(v: { questions?: { status: string }[] }): number {
   return (v.questions ?? []).filter((q) => q.status === "confirmed" || q.status === "ruled_out").length;
+}
+
+/** A titled section of the verdict card. */
+function Section({ title, count, className, children }: { title: string; count?: string; className?: string; children: ReactNode }) {
+  return (
+    <section className={`verdict-sec ${className ?? ""}`}>
+      <div className="verdict-sec-head">{title}{count && <span className="count">{count}</span>}</div>
+      <div className="verdict-sec-body">{children}</div>
+    </section>
+  );
+}
+
+/** Recommended actions as a list; verdicts stored before 0.5 hold them as one text. */
+function recommendationList(value: Verdict["recommendations"]): string[] {
+  return (Array.isArray(value) ? value : value ? [value] : []).filter((x) => x.trim());
 }

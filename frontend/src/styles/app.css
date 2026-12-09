@@ -735,21 +735,23 @@ a.related-row:hover .related-title { color: var(--text-strong); text-decoration:
 .review-state::before { content: "·"; margin-right: 8px; color: var(--muted); }
 .review-state.needs_analyst { color: var(--warn); }
 .verdict-body { display: block; }
-.verdict-sec { padding: 12px 16px; border-top: 1px solid var(--divider); }
-.verdict-sec:first-child { border-top: 0; padding-top: 14px; }
-.verdict-label { margin: 0 0 8px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--text-2); }
-.verdict-label .count { margin-left: 8px; font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--muted); }
+.verdict-sec { border-top: 1px solid var(--divider); }
+.verdict-sec:first-child { border-top: 0; }
+.verdict-main { padding: 14px 16px; }
+.verdict-sec-head { display: flex; align-items: baseline; gap: 8px; padding: 7px 16px; font-size: 12.5px; font-weight: 600;
+  color: var(--text-strong); background: color-mix(in srgb, var(--panel-head) 45%, transparent); border-bottom: 1px solid var(--row-border); }
+.verdict-sec-head .count { font-size: 12px; font-weight: 400; color: var(--muted); }
+.verdict-sec-body { padding: 12px 16px; }
 .verdict-main h3 { margin: 0 0 6px; font-size: 16px; color: var(--text-strong); }
 .verdict-main p { margin: 10px 0 0; line-height: 1.55; color: var(--text-body); }
-.verdict-sec .recommend { margin: 0; font-size: 13px; line-height: 1.55; color: var(--text-body); }
+.verdict-sec .recommend { margin: 0; padding-left: 18px; line-height: 1.7; color: var(--text-body); }
 .verdict-sec .evidence { margin-top: 0; }
 .confidence { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--text-2); }
 .confidence .bar { width: 110px; height: 3px; border-radius: 2px; background: var(--border); overflow: hidden; }
 .confidence .bar span { display: block; height: 100%; background: var(--accent); }
 .evidence { margin: 10px 0 0; padding-left: 18px; line-height: 1.6; color: var(--text-body); }
 .evidence .sep { margin: 0 6px; color: var(--muted); }
-.verdict-update { display: flex; flex-direction: column; gap: 8px; font-size: 13px; color: var(--text-body); }
-.verdict-update .verdict-label { margin: 0; }
+.verdict-update .verdict-sec-body { display: flex; flex-direction: column; gap: 8px; font-size: 13px; color: var(--text-body); }
 .update-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; }
 .update-tags .muted { margin-right: 4px; }
 .tag-chip { font-size: 11.5px; padding: 1px 8px; border-radius: 4px; border: 1px solid var(--border); color: var(--text-2); }
