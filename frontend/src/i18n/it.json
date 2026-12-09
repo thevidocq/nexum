@@ -1113,8 +1113,12 @@
     "stop": "Interrompi",
     "stopped": "ha interrotto l'indagine",
     "start_again": "Avvia di nuovo",
-    "triage_context": "Conoscenza dell'organizzazione (Mentis) usata nella classificazione · {{n}} fonti",
-    "triage_context_failed": "Mentis non ha risposto: {{reason}}. Classificazione senza la conoscenza dell'organizzazione."
+    "mentis_in_classification": "Conoscenza dell'organizzazione (Mentis) usata nella classificazione",
+    "mentis_in_screening": "Mentis · passo {{n}}",
+    "mentis_in_verdict": "Conoscenza dell'organizzazione (Mentis) sugli elementi emersi · passo {{n}}",
+    "mentis_sources_one": "{{count}} fonte",
+    "mentis_sources_other": "{{count}} fonti",
+    "mentis_failed": "nessuna risposta: {{reason}}"
   },
   "schema": {
     "title": "Schema della sorgente",

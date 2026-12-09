@@ -9,6 +9,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ### Added
 - Investigations: **Stop** on the run in progress (a queued run ends at once, a running one within seconds; audited `investigation.stopped`), and what the run is doing now with the time elapsed (*model*, *waiting for Mentis*, *query on the source*). After a failure, stop or interruption the trace offers *Start again*.
 - Model and Mentis text in the trace and the detailed analysis is rendered as markdown (headings, lists, tables).
+- Trace: what Mentis said is shown inside the step it belongs to (closed by default, with question and sources): in the classification, in the screening step that raised the question, and the enrichment of what emerged inside the verdict.
 
 ### Changed
 - Investigation stages: one classification with the organization's knowledge in it. The model reads the alarm first; with Mentis, it asks Mentis about the alarm and its entities (in plain words, no alarm payload) and gives the final classification with that answer in it; the Mentis answer and sources show inside the classification. The enrichment through Mentis belongs to the classification and to the screening: no separate *Enrichment* stage (three stages: classification, screening, verdict).

@@ -6,6 +6,7 @@ import { Icon } from "../../components/Icon";
 import { Markdown } from "../../components/Markdown";
 import { formatDateTime, formatTime } from "../../i18n";
 import { RunActivity } from "./RunActivity";
+import { groupTrace } from "./traceGroups";
 import type { InvestigationApi } from "./useInvestigation";
 
 /** Every step of the alarm's investigations, oldest first, on one timeline: the analyst's requests, the agent's
@@ -19,6 +20,7 @@ export function InvestigationTrace({ runs, inv, source, canAct }: {
   const { t } = useTranslation();
   const latest = runs[runs.length - 1];
   const steps = runs.flatMap((r) => r.steps.map((s) => ({ run: r, step: s })));
+  const { items, mentis } = groupTrace(runs);
   const queries = steps.filter((x) => x.step.kind === "query" && x.step.status === "ok").length;
   const context = steps.filter((x) => x.step.kind === "context" || (x.step.kind === "triage" && x.step.data.context)).length;
   const busy = latest && (latest.status === "queued" || latest.status === "running");
@@ -30,17 +32,18 @@ export function InvestigationTrace({ runs, inv, source, canAct }: {
       <div className="panel-head">{t("investigation.trace_title")}
         <span className="ph-right muted">{t("investigation.trace_counts", { queries, context })}</span></div>
       <ol className="journal timeline trace">
-        {steps.map(({ run, step }, i) => (
+        {items.map(({ run, step }, i) => (
           <Fragment key={`${run.id}:${step.seq}`}>
-            {runs.length > 1 && step.seq === 1 && (
+            {runs.length > 1 && (i === 0 || items[i - 1].run.id !== run.id) && (
               <li className="run-sep"><span>{t(run.question ? "investigation.run_follow_up" : run.trigger === "automatic" ? "investigation.run_automatic" : "investigation.run_started",
                 { who: run.requested_label, when: formatDateTime(run.created_at) })}</span></li>
             )}
-            {(step.seq === 1 || phaseOf(step) !== phaseOf(steps[i - 1].step)) && (
+            {(i === 0 || items[i - 1].run.id !== run.id || phaseOf(step) !== phaseOf(items[i - 1].step)) && (
               <li className="run-sep phase"><span>{t(`investigation.phase_${phaseOf(step)}`)}</span></li>
             )}
             <Step run={run} step={step} inv={inv} source={source} canAct={canAct && run.id === latest.id}
-              evidence={cited.get(`${run.id}:${step.seq}`)} latest={run.id === latest.id} />
+              evidence={cited.get(`${run.id}:${step.seq}`)} latest={run.id === latest.id}
+              mentis={(mentis.get(`${run.id}:${step.seq}`) ?? []).map((m) => ({ step: m, evidence: cited.get(`${run.id}:${m.seq}`) }))} />
           </Fragment>
         ))}
         {busy && (
@@ -77,9 +80,9 @@ function phaseOf(step: InvestigationStep): Phase {
   return step.kind === "triage" ? "classification" : step.kind === "verdict" ? "verdict" : "screening";
 }
 
-function Step({ run, step, inv, source, canAct, evidence, latest }: {
+function Step({ run, step, inv, source, canAct, evidence, latest, mentis = [] }: {
   run: Investigation; step: InvestigationStep; inv: InvestigationApi; source: string; canAct: boolean;
-  evidence?: number; latest: boolean;
+  evidence?: number; latest: boolean; mentis?: { step: InvestigationStep; evidence?: number }[];
 }) {
   const { t } = useTranslation();
   const d = step.data;
@@ -114,15 +117,7 @@ function Step({ run, step, inv, source, canAct, evidence, latest }: {
               </>
             )}
             {!d.classified && <div className="hint">{t("investigation.triage_default")}</div>}
-            {d.context && (
-              <details className="triage-context">
-                <summary>{d.context.answer ? t("investigation.triage_context", { n: d.context.sources?.length ?? 0 })
-                  : t("investigation.triage_context_failed", { reason: t(`errors.${d.context.error_code}`, { defaultValue: d.context.error_code ?? "" }) })}</summary>
-                {d.context.answer && <Markdown text={d.context.answer} />}
-                {d.context.question && <div className="hint">{t("investigation.asked", { q: d.context.question })}</div>}
-                {d.context.sources?.length > 0 && <div className="hint">{t("investigation.sources", { list: d.context.sources.join(" · ") })}</div>}
-              </details>
-            )}
+            {d.context && <MentisBlock context={d.context} label={t("investigation.mentis_in_classification")} />}
           </div>
         )}
         {step.kind === "query" && <QueryStep run={run} step={step} inv={inv} source={source} canAct={canAct} />}
@@ -141,8 +136,37 @@ function Step({ run, step, inv, source, canAct, evidence, latest }: {
           <div className="body">{t("investigation.verdict_line", {
             outcome: d.outcome ? t(`outcome.${d.outcome}`) : t("investigation.undetermined"), n: Math.round(d.confidence * 100) })}</div>
         )}
+        {mentis.map((m) => (
+          <MentisBlock key={m.step.seq} id={latest ? `step-${m.step.seq}` : undefined} context={m.step.data}
+            label={t(m.step.data.enrichment || /emerged from the logs/.test(m.step.data.question ?? "") ? "investigation.mentis_in_verdict"
+              : "investigation.mentis_in_screening", { n: m.step.seq })} evidence={m.evidence} time={formatTime(m.step.created_at)} />
+        ))}
       </div>
     </li>
+  );
+}
+
+/** What Mentis said, inside the step it belongs to: closed by default, the answer as markdown, the question asked
+ *  and the sources. */
+function MentisBlock({ context, label, id, evidence, time }: {
+  context: { question?: string | null; answer?: string | null; sources?: string[]; error_code?: string | null };
+  label: string; id?: string; evidence?: number; time?: string;
+}) {
+  const { t } = useTranslation();
+  const n = context.sources?.length ?? 0;
+  return (
+    <details className="mentis-block" id={id}>
+      <summary>
+        <span>{label}</span>
+        <span className="muted">{context.answer ? t("investigation.mentis_sources", { count: n })
+          : t("investigation.mentis_failed", { reason: t(`errors.${context.error_code}`, { defaultValue: context.error_code ?? "" }) })}</span>
+        {evidence !== undefined && <span className="muted">{t("investigation.evidence_n", { n: evidence })}</span>}
+        {time && <time className="muted">{time}</time>}
+      </summary>
+      {context.answer && <Markdown text={context.answer} />}
+      {context.question && <div className="hint">{t("investigation.asked", { q: context.question })}</div>}
+      {n > 0 && <div className="hint">{t("investigation.sources", { list: context.sources!.join(" · ") })}</div>}
+    </details>
   );
 }
 
