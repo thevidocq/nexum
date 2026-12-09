@@ -17,6 +17,7 @@ from datetime import UTC, datetime, timedelta
 from redis.exceptions import RedisError
 from sqlalchemy import delete
 
+from app.ai import run_control
 from app.ai.runs import queue_automatic
 from app.cli import audit_verify
 from app.core.db import dispose_engine, session_scope
@@ -58,6 +59,11 @@ async def verify_audit() -> dict:
     return {"ok": code == 0}
 
 
+async def recover_runs() -> dict:
+    async with session_scope("platform") as db:
+        return await run_control.recover_lost(db)
+
+
 async def automatic_analyses() -> dict:
     async with session_scope("platform") as db:
         return await queue_automatic(db)
@@ -68,6 +74,7 @@ JOBS = [
     Job("relay_outbox", 5, outbox.relay),
     Job("refresh_schemas", 300, source_schema.queue_due),
     Job("automatic_analyses", 30, automatic_analyses),
+    Job("recover_runs", 60, recover_runs),
     Job("close_abandoned_runs", 300, close_abandoned_runs),
     Job("purge_expired", 3600, purge_expired),
     Job("audit_verify", 86400, verify_audit),

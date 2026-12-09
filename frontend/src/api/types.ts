@@ -458,6 +458,8 @@ export interface Investigation {
   source_update: SourceUpdate | null;
   source_update_policy: "approval" | "automatic" | "never" | null;
   source_accepts_updates: boolean | null;
+  /** Running: what the run is doing now (since: epoch seconds). */
+  activity?: { kind: "model" | "mentis" | "query"; detail: string | null; since: number } | null;
 }
 
 export interface SourceUpdate {

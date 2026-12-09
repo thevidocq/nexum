@@ -237,7 +237,7 @@ async def test_automatic_analysis_is_queued_from_the_threshold(client):
         assert (await runs.queue_automatic(db))["queued"] == 0  # once per alarm
     r = (await client.get(f"/api/v1/alarms/{w['alarm']}/ai-runs")).json()
     assert r[0]["trigger"] == "automatic" and r[0]["status"] == "queued"
-    assert await get_redis().xlen("ingest.jobs") == 1
+    assert await get_redis().xlen("ai.runs") == 1  # AI runs have their own queue
 
 
 async def test_platform_status_shows_components_and_instances(client):

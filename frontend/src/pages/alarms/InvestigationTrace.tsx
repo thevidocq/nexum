@@ -3,7 +3,9 @@ import { useTranslation } from "react-i18next";
 import type { Investigation, InvestigationStep } from "../../api/types";
 import { ErrorAlert } from "../../components/Feedback";
 import { Icon } from "../../components/Icon";
+import { Markdown } from "../../components/Markdown";
 import { formatDateTime, formatTime } from "../../i18n";
+import { RunActivity } from "./RunActivity";
 import type { InvestigationApi } from "./useInvestigation";
 
 /** Every step of the alarm's investigations, oldest first, on one timeline: the analyst's requests, the agent's
@@ -42,12 +44,23 @@ export function InvestigationTrace({ runs, inv, source, canAct }: {
           </Fragment>
         ))}
         {busy && (
-          <li data-kind="running"><div className="entry"><span className="muted with-spinner"><span className="spinner" aria-hidden="true" />{t("investigation.running")}</span></div></li>
+          <li data-kind="running"><div className="entry">
+            <RunActivity run={latest} stopping={inv.stop.isPending} onStop={() => inv.stop.mutate(latest)} />
+            <ErrorAlert error={inv.stop.error} />
+          </div></li>
         )}
         {latest?.status === "failed" && (
           <li data-kind="failed"><div className="entry">
-            <div className="meta"><span className="who">{t("investigation.agent")}</span><span>{t("investigation.failed")}</span></div>
-            <div className="body">{t(`errors.${latest.error_code}`, { defaultValue: latest.error_message ?? latest.error_code ?? "" })}</div>
+            <div className="meta"><span className="who">{latest.error_code === "stopped" ? latest.error_message : t("investigation.agent")}</span>
+              <span>{t(latest.error_code === "stopped" ? "investigation.stopped" : "investigation.failed")}</span>
+              {latest.finished_at && <time>{formatTime(latest.finished_at)}</time>}</div>
+            {latest.error_code !== "stopped" && (
+              <div className="body">{t(`errors.${latest.error_code}`, { defaultValue: latest.error_message ?? latest.error_code ?? "" })}</div>)}
+            <ErrorAlert error={inv.start.error} />
+            <div className="actions">
+              <button className="btn small" type="button" disabled={inv.start.isPending} onClick={() => inv.start.mutate(undefined)}>
+                {t("investigation.start_again")}</button>
+            </div>
           </div></li>
         )}
       </ol>
@@ -84,7 +97,8 @@ function Step({ run, step, inv, source, canAct, evidence, latest }: {
           <span>{kindLabel}{evidence !== undefined && <> · {t("investigation.evidence_n", { n: evidence })}</>}</span>
           <time>{formatTime(step.created_at)}</time>
         </div>
-        {(step.kind === "request" || step.kind === "plan") && <div className="body">{d.text}</div>}
+        {step.kind === "request" && <div className="body">{d.text}</div>}
+        {step.kind === "plan" && <div className="body"><Markdown text={d.text ?? ""} /></div>}
         {step.kind === "triage" && (
           <div className="body">
             <div className="triage-head">
@@ -104,7 +118,7 @@ function Step({ run, step, inv, source, canAct, evidence, latest }: {
         )}
         {step.kind === "query" && <QueryStep run={run} step={step} inv={inv} source={source} canAct={canAct} />}
         {step.kind === "context" && (
-          <div className="body">{d.answer ?? t(`errors.${d.error_code}`, { defaultValue: d.error_code ?? "" })}
+          <div className="body">{d.answer ? <Markdown text={d.answer} /> : t(`errors.${d.error_code}`, { defaultValue: d.error_code ?? "" })}
             {d.question && <div className="hint">{t("investigation.asked", { q: d.question })}</div>}
             {d.sources?.length > 0 && <div className="hint">{t("investigation.sources", { list: d.sources.join(" · ") })}</div>}
           </div>

@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import type { Investigation, Verdict } from "../../api/types";
 import { ErrorAlert } from "../../components/Feedback";
 import { Icon } from "../../components/Icon";
+import { Markdown } from "../../components/Markdown";
 import { formatDateTime } from "../../i18n";
 import type { InvestigationApi } from "./useInvestigation";
 
@@ -58,7 +59,7 @@ export function VerdictCard({ run, inv, source, canDecide, onStep }: {
           {v.analysis && (
             <details className="verdict-analysis">
               <summary>{t("investigation.detailed_analysis")}</summary>
-              <div>{v.analysis}</div>
+              <Markdown text={v.analysis} />
             </details>
           )}
         </div>

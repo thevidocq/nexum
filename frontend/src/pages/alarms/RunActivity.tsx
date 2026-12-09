@@ -1,0 +1,30 @@
+import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
+import type { Investigation } from "../../api/types";
+
+/** The investigation in progress: what it is doing now and for how long (a wait on Mentis can last minutes), with
+ *  the action that stops it. */
+export function RunActivity({ run, stopping, onStop }: { run: Investigation; stopping: boolean; onStop: () => void }) {
+  const { t } = useTranslation();
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, []);
+  const a = run.activity;
+  const label = run.status === "queued" ? t("investigation.activity_queued")
+    : a ? t(`investigation.activity_${a.kind}`, { detail: a.detail ?? "" }) : t("investigation.running");
+  const since = a ? a.since * 1000 : run.started_at ? Date.parse(run.started_at) : Date.parse(run.created_at);
+  return (
+    <div className="run-activity">
+      <span className="muted with-spinner"><span className="spinner" aria-hidden="true" />{label}</span>
+      <span className="muted mono">{elapsed(now - since)}</span>
+      <button className="btn small" type="button" disabled={stopping} onClick={onStop}>{t("investigation.stop")}</button>
+    </div>
+  );
+}
+
+function elapsed(ms: number): string {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}

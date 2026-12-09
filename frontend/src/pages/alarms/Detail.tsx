@@ -16,13 +16,12 @@ import { InvestigationTab } from "./InvestigationTab";
 import { JournalTab } from "./JournalTab";
 import { AlarmProperties } from "./AlarmProperties";
 import { Overview } from "./Overview";
-import { RelatedAlarms } from "./RelatedAlarms";
 import { AssistantPanel } from "./AssistantPanel";
 
 // The investigation (with AI use), the overview; the journal holds the analyses and what analysts write; what the
 // system records is in Activity, last. Entities are part of the overview.
 type Tab = "investigation" | "overview" | "journal" | "raw" | "activity";
-const TABS: Tab[] = ["investigation", "overview", "journal", "raw", "activity"];
+const TABS: Tab[] = ["overview", "investigation", "journal", "raw", "activity"];
 const NEXT: Partial<Record<AlarmState, AlarmState[]>> = {
   acknowledged: ["in_progress"],
   in_progress: ["waiting_organization", "escalated"],
@@ -148,7 +147,6 @@ function AlarmPage({ id }: { id: string }) {
         )}
         {tab === "raw" && <section className="panel"><Raw alarmId={a.id} /></section>}
       </div>
-      {tab === "overview" && <RelatedAlarms alarmId={a.id} reference={a.external_ref} />}
 
       {assistant && (
         <AssistantPanel alarmId={a.id} reference={a.external_ref ?? ""} canAsk={can("alarm.handle")} onClose={closeAssistant}

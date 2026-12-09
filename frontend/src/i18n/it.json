@@ -348,7 +348,9 @@
     "conflict": "l'incidente è stato modificato sulla sorgente",
     "not_supported": "la sorgente non accetta questo aggiornamento",
     "llm_model_not_found": "Il modello non esiste per questa chiave: sceglilo dall'elenco.",
-    "endpoint_required": "L'endpoint è obbligatorio per questo fornitore."
+    "endpoint_required": "L'endpoint è obbligatorio per questo fornitore.",
+    "stopped": "L'indagine è stata interrotta.",
+    "interrupted": "L'indagine si è interrotta: il worker si è fermato durante l'esecuzione (per esempio un riavvio). Avviala di nuovo."
   },
   "severity": {
     "critical": "Critica",
@@ -1082,12 +1084,12 @@
     "phase_request": "Richiesta di approfondimento",
     "phase_classification": "1 · Classificazione",
     "phase_screening": "2 · Screening",
-    "phase_verdict": "4 · Verdetto",
+    "phase_verdict": "3 · Verdetto",
     "triage_severity": "severità suggerita {{severity}}",
     "triage_questions": "Da verificare:",
     "triage_default": "Il modello non ha classificato l'allarme: classificazione predefinita.",
     "detailed_analysis": "Analisi di dettaglio",
-    "phase_enrichment": "3 · Arricchimento",
+    "phase_enrichment": "Arricchimento",
     "reclassified": "Classificazione rivista: da {{from}} a {{to}}",
     "questions_title": "Domande d'indagine",
     "q_confirmed": "Confermato",
@@ -1103,7 +1105,14 @@
     "update_title": "Aggiornamento per {{source}}",
     "update_hint": "commento e tag",
     "approved_update_title": "Aggiornamento approvato per {{source}}",
-    "comment_label": "Commento"
+    "comment_label": "Commento",
+    "activity_queued": "In attesa di un worker libero",
+    "activity_model": "Il modello sta lavorando ({{detail}})",
+    "activity_mentis": "In attesa di Mentis",
+    "activity_query": "Query sulla sorgente: {{detail}}",
+    "stop": "Interrompi",
+    "stopped": "ha interrotto l'indagine",
+    "start_again": "Avvia di nuovo"
   },
   "schema": {
     "title": "Schema della sorgente",

@@ -348,7 +348,9 @@
     "conflict": "the incident was changed at the source",
     "not_supported": "the source does not accept this update",
     "llm_model_not_found": "The model does not exist for this key: choose one from the list.",
-    "endpoint_required": "The endpoint is required for this provider."
+    "endpoint_required": "The endpoint is required for this provider.",
+    "stopped": "The investigation was stopped.",
+    "interrupted": "The investigation was interrupted: the worker stopped during the run (for example a restart). Start it again."
   },
   "severity": {
     "critical": "Critical",
@@ -1082,12 +1084,12 @@
     "phase_request": "Follow-up request",
     "phase_classification": "1 · Classification",
     "phase_screening": "2 · Screening",
-    "phase_verdict": "4 · Verdict",
+    "phase_verdict": "3 · Verdict",
     "triage_severity": "suggested severity {{severity}}",
     "triage_questions": "To verify:",
     "triage_default": "The model did not classify the alarm: default classification.",
     "detailed_analysis": "Detailed analysis",
-    "phase_enrichment": "3 · Enrichment",
+    "phase_enrichment": "Enrichment",
     "reclassified": "Classification revised: from {{from}} to {{to}}",
     "questions_title": "Investigation questions",
     "q_confirmed": "Confirmed",
@@ -1103,7 +1105,14 @@
     "update_title": "Update for {{source}}",
     "update_hint": "comment and tags",
     "approved_update_title": "Approved update for {{source}}",
-    "comment_label": "Comment"
+    "comment_label": "Comment",
+    "activity_queued": "Waiting for a free worker",
+    "activity_model": "The model is working ({{detail}})",
+    "activity_mentis": "Waiting for Mentis",
+    "activity_query": "Query on the source: {{detail}}",
+    "stop": "Stop",
+    "stopped": "stopped the investigation",
+    "start_again": "Start again"
   },
   "schema": {
     "title": "Source schema",

@@ -88,6 +88,7 @@ _DEFS: list[tuple[str, str, bool, str]] = [
     ("ai.analysis.requested", "info", True, "AI analysis of an alarm requested"),
     ("ai.analysis.completed", "info", False, "AI analysis finished with a proposal"),
     ("ai.analysis.failed", "warning", False, "AI analysis ended without a proposal"),
+    ("ai.run.interrupted", "warning", False, "AI run lost by its worker (stopped or restarted mid-run)"),
     ("ai.feedback.saved", "info", True, "An analyst marked an AI reply helpful or not helpful, or took the mark back"),
     ("ai.settings.updated", "info", True, "AI analysis settings changed (platform, tenant or organization)"),
     ("ai.provider.created", "info", True, "Language model provider added"),
@@ -101,6 +102,7 @@ _DEFS: list[tuple[str, str, bool, str]] = [
     ("investigation.verdict.approved", "info", True, "An analyst approved the proposed verdict and source update"),
     ("investigation.verdict.rejected", "info", True, "An analyst rejected the proposed verdict, with a reason"),
     ("investigation.query.dismissed", "info", True, "An analyst dismissed a query held for approval"),
+    ("investigation.stopped", "info", True, "An analyst stopped an investigation in progress"),
     ("source.schema.refreshed", "info", False, "The schema of a source was read"),
     ("source.schema.failed", "warning", False, "The schema of a source could not be read"),
     # Updates to the sources (outbox)

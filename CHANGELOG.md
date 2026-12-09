@@ -6,8 +6,19 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Added
+- Investigations: **Stop** on the run in progress (a queued run ends at once, a running one within seconds; audited `investigation.stopped`), and what the run is doing now with the time elapsed (*model*, *waiting for Mentis*, *query on the source*). After a failure, stop or interruption the trace offers *Start again*.
+- Model and Mentis text in the trace and the detailed analysis is rendered as markdown (headings, lists, tables).
+
 ### Changed
+- Investigation stages: the classification is the model's, from the alarm alone; with Mentis, the organization's knowledge of the alarm and its entities is then added to it (asked in plain words, no alarm payload). The enrichment through Mentis belongs to the classification and to the screening: no separate *Enrichment* stage (three stages: classification, screening, verdict).
+- AI runs have their own queue (`ai.runs`) and worker slots (`NEXUM_WORKER_AI_CONCURRENCY`, default 8): long investigations no longer hold up the ingestion, and ingestion jobs no longer delay the investigations.
+- Alarm page: *Overview* is the first tab; related alarms are no longer shown under the overview.
 - AI models: the endpoint starts with the provider's default address and the model is chosen from the list the provider gives for the key (Azure: the deployments), as in Mentis; a text field remains when the provider lists none. *Test connection* names a model the key does not offer (`llm_model_not_found`) instead of a generic rejection.
+
+### Fixed
+- An AI run whose worker stopped mid-run (restart, upgrade) stayed *running* for ever; it now ends as *interrupted* within two minutes (scheduler job `recover_runs`, event `ai.run.interrupted`).
+- Upgrade instructions: the simulator (profile `sim`) is built and restarted with its own command.
 
 ## [0.4.0-alpha.1] – 2026-12-09
 

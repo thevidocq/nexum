@@ -1,4 +1,6 @@
-"""The job queue (connector fetches and AI analyses): a Redis Stream with a consumer group (at-least-once delivery).
+"""The job queues: Redis Streams with a consumer group (at-least-once delivery). `ingest.jobs` carries the short jobs
+(connector fetches, source updates, schema reads); `ai.runs` the AI runs, which can last many minutes (a model in
+several steps, waits on Mentis) and have their own worker slots, so that they never hold up the ingestion.
 
 A job names a connector. Duplicate jobs are avoided with a per-connector "queued" key; two runs of the same
 connector never overlap thanks to a per-connector lock. A job held by a dead worker is reclaimed after
@@ -11,6 +13,7 @@ from redis.asyncio import Redis
 from redis.exceptions import ResponseError
 
 STREAM = "ingest.jobs"
+AI_STREAM = "ai.runs"
 GROUP = "workers"
 CLAIM_IDLE_MS = 15 * 60 * 1000
 LOCK_TTL = 15 * 60
@@ -24,9 +27,9 @@ def lock_key(connector_id: uuid.UUID | str) -> str:
     return f"ingest:lock:{connector_id}"
 
 
-async def ensure_group(r: Redis) -> None:
+async def ensure_group(r: Redis, stream: str = STREAM) -> None:
     try:
-        await r.xgroup_create(STREAM, GROUP, id="0", mkstream=True)
+        await r.xgroup_create(stream, GROUP, id="0", mkstream=True)
     except ResponseError as exc:
         if "BUSYGROUP" not in str(exc):
             raise
@@ -42,7 +45,7 @@ async def enqueue(r: Redis, connector_id: uuid.UUID, ttl_seconds: int) -> bool:
 
 async def enqueue_analysis(r: Redis, run_id: uuid.UUID) -> None:
     """Queue an AI analysis run. A run is taken once (status guard), so a duplicate job is harmless."""
-    await r.xadd(STREAM, {"run_id": str(run_id), "kind": "analysis"}, maxlen=100_000, approximate=True)
+    await r.xadd(AI_STREAM, {"run_id": str(run_id), "kind": "analysis"}, maxlen=100_000, approximate=True)
 
 
 async def enqueue_sync(r: Redis, outbox_id: uuid.UUID) -> None:

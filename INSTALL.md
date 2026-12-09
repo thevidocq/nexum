@@ -37,7 +37,7 @@ Open `NEXUM_PUBLIC_URL`, sign in with that e-mail and password, and scan the QR 
 | --- | --- |
 | `web` | nginx: the React app and the reverse proxy to the API. Only `/api/` is proxied |
 | `api` | FastAPI behind Gunicorn (`NEXUM_API_WORKERS`, default 4). Applies database migrations at start |
-| `worker` | Runs connectors: reads the sources, stores alarms (`NEXUM_WORKER_CONCURRENCY` runs at a time, default 4). Needs outbound HTTPS to the sources |
+| `worker` | Runs connectors (reads the sources, stores alarms), source updates and the AI runs: `NEXUM_WORKER_CONCURRENCY` short jobs (default 4) and `NEXUM_WORKER_AI_CONCURRENCY` AI runs (default 8) at a time. Needs outbound HTTPS to the sources, the model and Mentis |
 | `scheduler` | Queues due connector runs (every 5 s), closes abandoned runs, purges expired sessions, links and idempotency keys (hourly), verifies the audit chains (daily) |
 | `postgres` | PostgreSQL 16. Two roles: the owner (migrations) and `nexum_app` (the API; row-level security applies) |
 | `redis` | Rate limits, scheduler leadership; later queues and real-time events |
@@ -58,6 +58,7 @@ PostgreSQL and Redis are on an internal network without outbound access. Contain
 | `NEXUM_COOKIE_SECURE` | `true` | `false` only for a test install over plain HTTP |
 | `NEXUM_API_WORKERS` | `4` | API processes |
 | `NEXUM_WORKER_CONCURRENCY` | `4` | Connector runs in parallel per worker container; scale with `docker compose up -d --scale worker=N` |
+| `NEXUM_WORKER_AI_CONCURRENCY` | `8` | AI runs (analyses, investigations) in parallel per worker container, on their own queue |
 | `NEXUM_LOG_LEVEL` | `info` | `debug`, `info`, `warning`, `error` |
 | `NEXUM_SIMULATOR_ENABLED` | `false` | Source simulator for tests and demos ([docs/SIMULATOR.md](docs/SIMULATOR.md)). Never `true` in production |
 
@@ -140,6 +141,15 @@ docker compose ps
 ```
 
 Migrations run automatically when the `api` container starts.
+
+With the source simulator (demo or test servers, profile `sim`), build and restart it too: `docker compose up -d` leaves out the services of a profile.
+
+```sh
+docker compose --profile sim build simulator
+docker compose --profile sim up -d simulator
+```
+
+A restart of the worker interrupts the AI runs in progress: they end as *interrupted* within two minutes, and the analyst starts them again.
 
 ## Backup
 

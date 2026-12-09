@@ -91,11 +91,11 @@ async def test_stages_with_mentis_schema_and_guidance(client, simulated):  # noq
     inv = (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[0]
     steps = [(s["kind"], s["data"]["stage"], s["status"]) for s in inv["steps"]]
     assert steps == [
-        ("context", "classification", "ok"),   # Mentis on the alarm, before the classification
-        ("triage", "classification", "ok"),
+        ("triage", "classification", "ok"),    # the model's classification first
+        ("context", "classification", "ok"),   # then what Mentis knows of the alarm and its entities
         ("query", "screening", "ok"),
         ("query", "screening", "refused"),     # a table the source does not have: never sent
-        ("context", "enrichment", "ok"),       # what emerged, through Mentis
+        ("context", "screening", "ok"),        # what emerged, through Mentis
         ("verdict", "verdict", "ok"),
     ]
     assert inv["steps"][3]["data"]["reason"] == "table_not_in_source"
@@ -105,8 +105,10 @@ async def test_stages_with_mentis_schema_and_guidance(client, simulated):  # noq
     assert "emerged from the logs" in q2 and "ip:" in q2  # the sign-in addresses found by the query
 
     triage_call = fakes.sent[0]
-    assert "Mentis" in triage_call["messages"][-1]["content"]
+    assert "Mentis" not in triage_call["messages"][-1]["content"]  # the classification is the model's alone
     first = fakes.sent[1]["messages"]
+    assert "Mentis" in first[-1]["content"]  # the screening starts from the classification and Mentis's answer
+    assert "classified as" in q1 and "{" not in q1  # plain words, shown to the analyst as asked
     assert "SigninLogs" in first[0]["content"] and "Syslog" not in first[0]["content"]  # tables with data only
     assert "Guidance for this category" in first[-1]["content"] and "Switzerland" in first[-1]["content"]
     described = json.loads([m for m in fakes.sent[2]["messages"] if m["role"] == "tool"][0]["content"])
