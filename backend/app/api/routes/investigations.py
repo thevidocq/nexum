@@ -160,6 +160,7 @@ class ReviewItemOut(BaseModel):
     organization: str
     alarm_created_at: datetime
     investigation: InvestigationOut
+    triage: dict[str, Any] | None = None
 
 
 @router.get("/review", response_model=list[ReviewItemOut])
@@ -168,7 +169,8 @@ async def review_queue(view: str = Query("awaiting"), s: Signed = Depends(requir
         return []
     return [ReviewItemOut(alarm_id=i.alarm.id, title=i.alarm.title, severity=i.alarm.severity, state=i.alarm.state,
                           external_ref=i.alarm.external_ref, organization=i.organization,
-                          alarm_created_at=i.alarm.created_at, investigation=InvestigationOut.model_validate(i.run))
+                          alarm_created_at=i.alarm.created_at, investigation=InvestigationOut.model_validate(i.run),
+                          triage=i.triage)
             for i in await review.queue(s.db, s.actor, view)]
 
 

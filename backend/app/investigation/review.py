@@ -232,6 +232,7 @@ class QueueItem:
     alarm: Alarm
     organization: str
     run: AiRun
+    triage: dict[str, Any] | None  # the first-stage classification, as soon as the run has it
 
 
 def _latest_runs() -> Any:
@@ -258,8 +259,11 @@ async def queue(db: AsyncSession, actor: Actor, view: str, limit: int = 200) -> 
                .join(latest, latest.c.alarm_id == Alarm.id)
                .join(Organization, Organization.id == Alarm.organization_id))
     rows = (await db.execute(_view(q, latest, view).order_by(latest.c.created_at.desc()).limit(limit))).all()
-    by_id = {r.id: r for r in (await db.scalars(select(AiRun).where(AiRun.id.in_([x[2] for x in rows])))).all()}
-    return [QueueItem(alarm=a, organization=org, run=by_id[rid]) for a, org, rid in rows]
+    ids = [x[2] for x in rows]
+    by_id = {r.id: r for r in (await db.scalars(select(AiRun).where(AiRun.id.in_(ids)))).all()}
+    triage = {t.run_id: t.data for t in (await db.scalars(select(InvestigationStep).where(
+        InvestigationStep.run_id.in_(ids), InvestigationStep.kind == "triage"))).all()}
+    return [QueueItem(alarm=a, organization=org, run=by_id[rid], triage=triage.get(rid)) for a, org, rid in rows]
 
 
 async def counts(db: AsyncSession, actor: Actor) -> dict[str, int]:

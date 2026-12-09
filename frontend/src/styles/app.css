@@ -323,28 +323,28 @@ dl.props .props-row { display: contents; }
 .title-cell a:hover { color: var(--text-strong); text-decoration: underline; }
 .unassigned { color: var(--muted); font-style: italic; }
 .journal { list-style: none; margin: 0; padding: 0; }
-.journal li { padding: 12px 0; border-top: 1px solid var(--row-border); }
-.journal li:first-child { border-top: 0; padding-top: 0; }
+.journal > li { padding: 12px 0; border-top: 1px solid var(--row-border); }
+.journal > li:first-child { border-top: 0; padding-top: 0; }
 .journal .meta { display: flex; gap: 12px; align-items: baseline; font-size: 12px; color: var(--muted); }
 .journal .meta .who { color: var(--text); font-weight: 500; }
 .journal .meta time { margin-left: auto; font-family: var(--mono); white-space: nowrap; }
 .journal .body { margin-top: 4px; line-height: 1.55; color: var(--text-body); white-space: pre-wrap; word-break: break-word; }
-.journal li.system .body { color: var(--text-2); }
+.journal > li.system .body { color: var(--text-2); }
 /* Activity as a timeline: every event hangs on one vertical line, newest at the top. Each event is a light card
    whose small tail points at its dot; the dot says the kind. */
-.journal.timeline li { position: relative; padding: 0 0 12px 30px; border-top: 0; }
-.journal.timeline li:last-child { padding-bottom: 0; }
-.journal.timeline li::before { content: ""; position: absolute; left: 5px; top: 10px; bottom: 0; width: 1px; background: var(--border-strong); }
-.journal.timeline li:last-child::before { display: none; }
-.journal.timeline li::after { content: ""; position: absolute; left: 0; top: -1px; width: 11px; height: 11px; box-sizing: border-box;
+.journal.timeline > li { position: relative; padding: 0 0 12px 30px; border-top: 0; }
+.journal.timeline > li:last-child { padding-bottom: 0; }
+.journal.timeline > li::before { content: ""; position: absolute; left: 5px; top: 10px; bottom: 0; width: 1px; background: var(--border-strong); }
+.journal.timeline > li:last-child::before { display: none; }
+.journal.timeline > li::after { content: ""; position: absolute; left: 0; top: -1px; width: 11px; height: 11px; box-sizing: border-box;
   border-radius: 50%; border: 2px solid var(--muted); background: var(--panel); }
 .journal.timeline .entry { position: relative; padding: 10px 14px; border-radius: 0 8px 8px 8px; background: var(--raised); }
 .journal.timeline .entry::before { content: ""; position: absolute; left: -8px; top: 0; border-top: 8px solid var(--raised);
   border-left: 8px solid transparent; }
-.journal.timeline li[data-kind="ai"]::after { border-color: var(--accent-text); background: var(--accent-text); }
-.journal.timeline li[data-kind="failed"]::after { border-color: var(--danger-text); }
-.journal.timeline li[data-kind="closed"]::after { border-color: var(--ok-text); background: var(--ok-text); }
-.journal.timeline li[data-kind="change"]::after { border-color: var(--text-2); }
+.journal.timeline > li[data-kind="ai"]::after { border-color: var(--accent-text); background: var(--accent-text); }
+.journal.timeline > li[data-kind="failed"]::after { border-color: var(--danger-text); }
+.journal.timeline > li[data-kind="closed"]::after { border-color: var(--ok-text); background: var(--ok-text); }
+.journal.timeline > li[data-kind="change"]::after { border-color: var(--text-2); }
 .split { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; }
 .split > .primary { flex: 999 1 560px; min-width: 0; }
 .split > .aside { flex: 1 1 320px; max-width: 400px; display: flex; flex-direction: column; gap: 12px; }
@@ -755,8 +755,8 @@ a.related-row:hover .related-title { color: var(--text-strong); text-decoration:
 .trace .actions { margin: 10px 0 0; }
 @media (max-width: 900px) { .verdict-body { grid-template-columns: 1fr; } .verdict-main { border-right: 0; border-bottom: 1px solid var(--divider); } }
 .journal.trace { padding: 14px 16px; }
-.journal.timeline li[data-kind="held"]::after { border-color: var(--warn); }
-.journal.timeline li[data-kind="running"]::after { border-color: var(--accent-text); }
+.journal.timeline > li[data-kind="held"]::after { border-color: var(--warn); }
+.journal.timeline > li[data-kind="running"]::after { border-color: var(--accent-text); }
 .journal.timeline .entry.held { background: transparent; border: 1px dashed var(--warn); }
 .journal.timeline .entry.held::before { display: none; }
 .held-reason { margin-top: 6px; font-size: 13px; color: var(--warn); }
@@ -771,6 +771,14 @@ pre.query { margin: 8px 0 0; padding: 10px 12px; border-radius: 6px; background:
 .follow-up .input { flex: 1; }
 .send-state.sent { color: var(--ok-text); }
 .send-state.dead { color: var(--danger-text, var(--danger)); }
-.journal.timeline li.run-sep { padding: 6px 0 2px; font-size: 12px; color: var(--muted); }
-.journal.timeline li.run-sep::after, .journal.timeline li.run-sep::before { display: none; }
-.journal.timeline li.run-sep span { padding-left: 2px; text-transform: none; }
+.journal.timeline > li.run-sep { padding: 6px 0 2px; font-size: 12px; color: var(--muted); }
+.journal.timeline > li.run-sep::after, .journal.timeline > li.run-sep::before { display: none; }
+.journal.timeline > li.run-sep span { padding-left: 2px; text-transform: none; }
+.journal.timeline > li.run-sep.phase span { font-weight: 600; color: var(--text-2); letter-spacing: .02em; }
+.triage-head { color: var(--text-strong); }
+.triage-head .sep { margin: 0 6px; color: var(--muted); }
+.triage-text { margin: 6px 0 0; line-height: 1.5; }
+.triage-questions { margin: 4px 0 6px; padding-left: 18px; line-height: 1.55; color: var(--text-body); }
+.verdict-analysis { margin-top: 10px; font-size: 13px; }
+.verdict-analysis summary { cursor: pointer; color: var(--accent-text); }
+.verdict-analysis div { margin-top: 6px; white-space: pre-wrap; line-height: 1.55; color: var(--text-body); }

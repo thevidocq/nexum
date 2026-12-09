@@ -28,11 +28,14 @@ export function InvestigationTrace({ runs, inv, source, canAct }: {
       <div className="panel-head">{t("investigation.trace_title")}
         <span className="ph-right muted">{t("investigation.trace_counts", { queries, context })}</span></div>
       <ol className="journal timeline trace">
-        {steps.map(({ run, step }) => (
+        {steps.map(({ run, step }, i) => (
           <Fragment key={`${run.id}:${step.seq}`}>
             {runs.length > 1 && step.seq === 1 && (
               <li className="run-sep"><span>{t(run.question ? "investigation.run_follow_up" : run.trigger === "automatic" ? "investigation.run_automatic" : "investigation.run_started",
                 { who: run.requested_label, when: formatDateTime(run.created_at) })}</span></li>
+            )}
+            {(step.seq === 1 || phaseOf(step) !== phaseOf(steps[i - 1].step)) && (
+              <li className="run-sep phase"><span>{t(`investigation.phase_${phaseOf(step)}`)}</span></li>
             )}
             <Step run={run} step={step} inv={inv} source={source} canAct={canAct && run.id === latest.id}
               evidence={cited.get(`${run.id}:${step.seq}`)} latest={run.id === latest.id} />
@@ -52,6 +55,17 @@ export function InvestigationTrace({ runs, inv, source, canAct }: {
   );
 }
 
+type Phase = "request" | "classification" | "screening" | "deep_dive" | "verdict";
+
+/** The stage of the investigation a step belongs to: classification, screening, deep dive, verdict. */
+function phaseOf(step: InvestigationStep): Phase {
+  if (step.kind === "request") return "request";
+  if (step.kind === "triage") return "classification";
+  if (step.kind === "verdict") return "verdict";
+  if (step.kind === "query" && step.data.screening) return "screening";
+  return "deep_dive";
+}
+
 function Step({ run, step, inv, source, canAct, evidence, latest }: {
   run: Investigation; step: InvestigationStep; inv: InvestigationApi; source: string; canAct: boolean;
   evidence?: number; latest: boolean;
@@ -59,10 +73,10 @@ function Step({ run, step, inv, source, canAct, evidence, latest }: {
   const { t } = useTranslation();
   const d = step.data;
   const who = step.kind === "request" ? d.by : t("investigation.agent");
-  const kindLabel = step.kind === "query"
+  const kindLabel = step.kind === "triage" ? t("investigation.kind_triage") : step.kind === "query"
     ? t(d.screening ? "investigation.kind_screening" : step.status === "held" ? "investigation.kind_query_held" : "investigation.kind_query", { source })
     : t(`investigation.kind_${step.kind}`);
-  const dataKind = step.kind === "verdict" ? "closed" : step.status === "held" ? "held"
+  const dataKind = step.kind === "verdict" ? "closed" : step.kind === "triage" ? "change" : step.status === "held" ? "held"
     : step.status === "failed" || step.status === "refused" ? "failed" : step.kind === "request" ? "change" : "ai";
   return (
     <li id={latest ? `step-${step.seq}` : undefined} data-kind={dataKind}>
@@ -73,6 +87,26 @@ function Step({ run, step, inv, source, canAct, evidence, latest }: {
           <time>{formatTime(step.created_at)}</time>
         </div>
         {(step.kind === "request" || step.kind === "plan") && <div className="body">{d.text}</div>}
+        {step.kind === "triage" && (
+          <div className="body">
+            <div className="triage-head">
+              <strong>{t(`category.${d.category}`)}</strong>
+              {d.severity && <><span className="sep">·</span>{t("investigation.triage_severity", { severity: t(`severity.${d.severity}`) })}</>}
+            </div>
+            {d.hypothesis && <p className="triage-text">{d.hypothesis}</p>}
+            {d.rationale && <p className="hint">{d.rationale}</p>}
+            {d.questions?.length > 0 && (
+              <>
+                <div className="hint">{t("investigation.triage_questions")}</div>
+                <ul className="triage-questions">{d.questions.map((q: string, i: number) => <li key={i}>{q}</li>)}</ul>
+              </>
+            )}
+            {d.screening?.length > 0 && (
+              <div className="hint">{t("investigation.triage_screening", { list: d.screening.map((p: string) => t(`screening_pack.${p}`, { defaultValue: p })).join(" · ") })}</div>
+            )}
+            {!d.classified && <div className="hint">{t("investigation.triage_default")}</div>}
+          </div>
+        )}
         {step.kind === "query" && <QueryStep run={run} step={step} inv={inv} source={source} canAct={canAct} />}
         {step.kind === "context" && (
           <div className="body">{d.answer ?? t(`errors.${d.error_code}`, { defaultValue: d.error_code ?? "" })}

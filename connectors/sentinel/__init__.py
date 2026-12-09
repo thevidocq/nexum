@@ -43,6 +43,7 @@ from app.connectors.base import (
     TableSchema,
 )
 from app.connectors.http import ConnectorError
+from connectors.sentinel.screening import PACKS as SCREENING_PACKS
 from connectors.sentinel.screening import queries as screening_queries
 
 API_VERSION = "2024-03-01"
@@ -354,4 +355,5 @@ PLUGIN = ConnectorType(
     factory=SentinelConnector,
     capabilities=Capabilities(query_language="kql", push_comment=True, push_labels=True),
     screening=screening_queries,
+    screening_packs=SCREENING_PACKS,
 )

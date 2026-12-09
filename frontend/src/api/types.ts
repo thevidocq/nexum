@@ -399,13 +399,14 @@ export interface AiUsage {
 
 export type ReviewState = "awaiting" | "needs_analyst" | "approved" | "rejected";
 export type ReviewView = "awaiting" | "needs_analyst" | "running" | "approved_today" | "all";
-export type StepKind = "request" | "plan" | "query" | "context" | "related" | "verdict";
+export type StepKind = "request" | "triage" | "plan" | "query" | "context" | "related" | "verdict";
 export type StepStatus = "ok" | "held" | "dismissed" | "refused" | "failed";
 
 export interface Verdict {
   outcome: Outcome | null;
   confidence: number;
   summary: string;
+  analysis: string | null;
   evidence: { n: number; finding: string; steps: number[] }[];
   recommendations: string | null;
   source_update: { comment: string; tags: string[] };
@@ -469,4 +470,15 @@ export interface ReviewItem {
   organization: string;
   alarm_created_at: string;
   investigation: Investigation;
+  triage: Triage | null;
+}
+
+export interface Triage {
+  category: string;
+  hypothesis: string;
+  severity: Severity | null;
+  rationale: string | null;
+  questions: string[];
+  screening: string[] | null;
+  classified: boolean;
 }

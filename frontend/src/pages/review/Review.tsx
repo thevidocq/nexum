@@ -39,13 +39,13 @@ export function Review() {
         <ErrorAlert error={list.error} />
         <div className="table-wrap">
           <table className="tbl queue review">
-            <colgroup><col className="c-sev" /><col /><col className="c-verdict" /><col className="c-update" /><col className="c-review" /><col className="c-age" /></colgroup>
+            <colgroup><col className="c-sev" /><col /><col className="c-update" /><col className="c-verdict" /><col className="c-review" /><col className="c-age" /></colgroup>
             <thead>
               <tr>
                 <th>{t("alarm.severity")}</th>
                 <th>{t("alarms.col_alarm")}</th>
+                <th>{t("review.col_classification")}</th>
                 <th>{t("review.col_verdict")}</th>
-                <th>{t("review.col_update")}</th>
                 <th>{t("review.col_review")}</th>
                 <th style={{ textAlign: "right" }}>{t("alarm.age")}</th>
               </tr>
@@ -54,7 +54,6 @@ export function Review() {
               {rows.map((r) => {
                 const inv = r.investigation;
                 const v = inv.result?.verdict;
-                const update = inv.approved_update ?? v?.source_update;
                 const running = inv.status === "queued" || inv.status === "running";
                 return (
                   <tr key={r.alarm_id} className={`clickable sev-row ${r.severity}`} onClick={() => open(r.alarm_id)}>
@@ -63,13 +62,15 @@ export function Review() {
                       <a className="alarm-title" href={`/alarms/${r.alarm_id}`} onClick={(e) => e.preventDefault()}>{r.title}</a>
                       <div className="alarm-sub">{r.organization}{r.external_ref && <><span className="sep">·</span><span className="mono">{r.external_ref}</span></>}</div>
                     </td>
+                    <td>{r.triage ? <>{t(`category.${r.triage.category}`)}
+                      {r.triage.severity && <div className="alarm-sub">{t("investigation.triage_severity", { severity: t(`severity.${r.triage.severity}`) })}</div>}</>
+                      : <span className="muted">—</span>}</td>
                     <td>
                       {running ? <span className="muted">{t("review.in_progress")}</span>
                         : v ? <>{v.outcome ? t(`outcome.${v.outcome}`) : t("investigation.undetermined")}
                           <div className="alarm-sub">{Math.round(v.confidence * 100)}%<span className="sep">·</span>{t("review.evidence", { count: v.evidence.length })}</div></>
                         : <span className="tag danger">{t("review.no_verdict")}</span>}
                     </td>
-                    <td>{update?.comment ? [t("review.comment"), ...(update.tags.length ? [t("review.tags")] : [])].join(" · ") : "—"}</td>
                     <td><span className={`tag ${inv.review_state === "needs_analyst" ? "warn" : ""}`}>
                       {t(`review.state_${running ? "running" : inv.review_state}`)}</span></td>
                     <td className="mono muted" style={{ textAlign: "right" }} title={formatDateTime(r.alarm_created_at)}>{formatRelative(r.alarm_created_at)}</td>

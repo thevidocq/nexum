@@ -995,7 +995,8 @@
     "state_needs_analyst": "Richiede un analista",
     "state_running": "In corso",
     "state_approved": "Approvato",
-    "state_rejected": "Rifiutato"
+    "state_rejected": "Rifiutato",
+    "col_classification": "Classificazione"
   },
   "investigation": {
     "none": "L'agente non ha ancora indagato questo allarme.",
@@ -1073,7 +1074,18 @@
     "reason_table_not_in_source": "la tabella non esiste in questa sorgente",
     "run_started": "Indagine avviata da {{who}} · {{when}}",
     "run_automatic": "Indagine automatica · {{when}}",
-    "run_follow_up": "Approfondimento richiesto da {{who}} · {{when}}"
+    "run_follow_up": "Approfondimento richiesto da {{who}} · {{when}}",
+    "kind_triage": "classificazione iniziale",
+    "phase_request": "Richiesta di approfondimento",
+    "phase_classification": "1 · Classificazione",
+    "phase_screening": "2 · Screening",
+    "phase_deep_dive": "3 · Approfondimento",
+    "phase_verdict": "4 · Verdetto",
+    "triage_severity": "severità suggerita {{severity}}",
+    "triage_questions": "Da verificare:",
+    "triage_screening": "Screening: {{list}}",
+    "triage_default": "Il modello non ha classificato l'allarme: classificazione predefinita, tutti i pacchetti di screening.",
+    "detailed_analysis": "Analisi di dettaglio"
   },
   "schema": {
     "title": "Schema della sorgente",
@@ -1100,5 +1112,24 @@
     "ip_signins": "Accessi da {{subject}}",
     "ip_logons": "Logon sui dispositivi da {{subject}}",
     "file_devices": "Dispositivi che hanno eseguito il file {{subject}}"
+  },
+  "category": {
+    "identity_access": "Identità e accessi",
+    "phishing_email": "Phishing e posta",
+    "malware_execution": "Esecuzione di malware",
+    "ransomware_impact": "Ransomware e impatto",
+    "lateral_movement": "Movimento laterale",
+    "exfiltration": "Esfiltrazione di dati",
+    "network_threat": "Minaccia di rete",
+    "policy_violation": "Violazione di policy",
+    "other": "Altro"
+  },
+  "screening_pack": {
+    "account_activity": "attività dell'account",
+    "mailbox": "casella di posta",
+    "host_activity": "attività dell'host",
+    "host_files": "file sull'host",
+    "network_source": "indirizzo di origine",
+    "file_execution": "esecuzione del file"
   }
 }

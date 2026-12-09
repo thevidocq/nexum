@@ -47,6 +47,12 @@ export function VerdictCard({ run, inv, source, canDecide, onStep }: {
             {t("investigation.confidence", { n: pct })}
           </div>
           <p>{v.summary}</p>
+          {v.analysis && (
+            <details className="verdict-analysis">
+              <summary>{t("investigation.detailed_analysis")}</summary>
+              <div>{v.analysis}</div>
+            </details>
+          )}
           {v.evidence.length > 0 && (
             <ol className="evidence">
               {v.evidence.map((e) => (

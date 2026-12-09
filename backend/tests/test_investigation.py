@@ -35,7 +35,7 @@ def _fake_agent(body: dict) -> dict:
     else:
         name, args = "propose_verdict", {
             "outcome": "true_positive_malicious", "confidence": 0.82, "summary": "Account compromise.",
-            "evidence": [{"finding": "Failed sign-ins before a success.", "steps": [2, 99]}],
+            "evidence": [{"finding": "Failed sign-ins before a success.", "steps": [3, 99]}],
             "source_update": {"comment": "Nexum: compromise confirmed by sign-in logs.", "tags": ["nexum"]}}
     msg = {"role": "assistant", "content": content, "tool_calls": [
         {"id": f"call_{n}", "type": "function", "function": {"name": name, "arguments": json.dumps(args)}}]}
@@ -52,9 +52,22 @@ class Fakes(httpx.AsyncBaseTransport):
     async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
         if request.url.host == "llm.local":
             body = json.loads(request.content)
+            if triage := _triage(body):
+                return triage
             self.sent.append(body)
             return httpx.Response(200, json=_fake_agent(body))
         return await self.sim.handle_async_request(request)
+
+
+def _triage(body: dict) -> httpx.Response | None:
+    """The first stage: the model classifies the alarm (the only tool offered is classify_alarm)."""
+    if [t["function"]["name"] for t in body.get("tools") or []] != ["classify_alarm"]:
+        return None
+    args = {"category": "identity_access", "hypothesis": "Account takeover.", "severity": "high",
+            "questions": ["Did the sign-in succeed?"], "screening": ["account_activity"]}
+    msg = {"role": "assistant", "content": None, "tool_calls": [{"id": "t0", "type": "function", "function": {
+        "name": "classify_alarm", "arguments": json.dumps(args)}}]}
+    return httpx.Response(200, json={"choices": [{"message": msg}], "usage": {"prompt_tokens": 50, "completion_tokens": 10}})
 
 
 @pytest.fixture
@@ -91,13 +104,15 @@ async def test_investigation_end_to_end(client, simulated):
     inv = (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[0]
     steps = inv["steps"]
     assert [(s["seq"], s["kind"], s["status"]) for s in steps] == [
-        (1, "plan", "ok"), (2, "query", "ok"), (3, "query", "held"), (4, "related", "ok"), (5, "verdict", "ok")]
-    q = steps[1]["data"]
+        (1, "triage", "ok"), (2, "plan", "ok"), (3, "query", "ok"), (4, "query", "held"), (5, "related", "ok"),
+        (6, "verdict", "ok")]
+    assert steps[0]["data"]["category"] == "identity_access" and steps[0]["data"]["classified"]
+    q = steps[2]["data"]
     assert q["tables"] == ["SigninLogs"] and q["columns"] == ["ResultType", "count_"] and q["row_count"] > 0
-    assert steps[2]["data"]["reason"] == "window_too_long" and "sample" not in steps[2]["data"]
+    assert steps[3]["data"]["reason"] == "window_too_long" and "sample" not in steps[3]["data"]
     verdict = inv["result"]["verdict"]
     assert verdict["outcome"] == "true_positive_malicious" and verdict["confidence"] == 0.82
-    assert verdict["evidence"][0]["steps"] == [2]  # a step that does not exist is dropped
+    assert verdict["evidence"][0]["steps"] == [3]  # a step that does not exist is dropped
     assert verdict["source_update"]["comment"].startswith("Nexum:") and not verdict["needs_analyst"]
     assert inv["result"]["queries"] == 1 and inv["result"]["held"] == 1
 
@@ -105,7 +120,7 @@ async def test_investigation_end_to_end(client, simulated):
     assert "KQL" in fakes.sent[0]["messages"][0]["content"] and "72 hours" in fakes.sent[0]["messages"][0]["content"]
     tool_results = [m for m in fakes.sent[-1]["messages"] if m["role"] == "tool"]
     first = json.loads(tool_results[0]["content"])
-    assert first["step"] == 2 and "top_values" in first and "rows" not in first
+    assert first["step"] == 3 and "top_values" in first and "rows" not in first
 
     # Investigations stay out of the analyses list; the verdict is in the journal; the query is audited.
     assert (await client.get(f"/api/v1/alarms/{w['alarm']}/ai-runs")).json() == []
@@ -144,9 +159,10 @@ async def test_review_held_query_follow_up_and_decision(client, simulated):
     assert counts["awaiting"] == 1 and counts["running"] == 0
     item = (await client.get("/api/v1/review?view=awaiting")).json()[0]
     assert item["alarm_id"] == str(w["alarm"]) and item["investigation"]["review_state"] == "awaiting"
+    assert item["triage"]["category"] == "identity_access"
 
     inv = (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[0]
-    held = inv["steps"][2]
+    held = inv["steps"][3]
     assert held["status"] == "held"
     # The analyst runs the held query, edited (the service is called with the simulator's transport).
     from app.core.db import session_scope
@@ -154,12 +170,12 @@ async def test_review_held_query_follow_up_and_decision(client, simulated):
     async with session_scope("tenant", w["tid"]) as db:
         actor = Actor(user_id=None, tenant_id=w["tid"], role="tenant_admin", label="admin@acme.test",
                       all_organizations=True)
-        step = await review.run_held(db, actor, w["alarm"], uuid.UUID(run_id), 3, held["version"],
+        step = await review.run_held(db, actor, w["alarm"], uuid.UUID(run_id), 4, held["version"],
                                      "SigninLogs | take 2", transport=review_transport)
         await db.commit()
     assert step.status == "ok" and step.data["edited"] and step.data["row_count"] == 2
     assert step.data["held_reason"] == "window_too_long" and step.data["approved_by"] == "admin@acme.test"
-    again = await client.post(f"/api/v1/alarms/{w['alarm']}/investigations/{run_id}/steps/3/dismiss",
+    again = await client.post(f"/api/v1/alarms/{w['alarm']}/investigations/{run_id}/steps/4/dismiss",
                               json={"version": held["version"]})
     assert again.status_code == 409
 
