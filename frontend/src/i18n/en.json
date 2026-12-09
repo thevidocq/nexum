@@ -1019,10 +1019,7 @@
     "evidence_n": "Evidence {{n}}",
     "proposed_comment": "Proposed comment for the {{source}} incident",
     "approved_comment": "Approved comment for the {{source}} incident",
-    "tags": "Tags",
     "tags_hint": "Comma-separated",
-    "excluded": "Excluded",
-    "closure_excluded": "Closing the incident: decided by the analyst.",
     "approve_note": "Approval sends the comment and tags to the {{source}} incident. Closing it stays with the analyst.",
     "approved_by": "Approved by {{who}} · {{when}}",
     "rejected_by": "Rejected by {{who}} · {{when}}",
@@ -1030,7 +1027,6 @@
     "reject": "Reject",
     "edit": "Edit",
     "approve": "Approve",
-    "approve_edited": "Approve with changes",
     "reject_reason": "Reason for rejecting",
     "confirm_reject": "Reject verdict",
     "trace_title": "Investigation trace",
@@ -1063,8 +1059,6 @@
     "follow_up": "Request a follow-up",
     "follow_up_placeholder": "Request a follow-up: e.g. other hosts the account signed in to in the last 24 h",
     "follow_up_send": "Send request",
-    "approve_send": "Approve and send to {{source}}",
-    "approve_edited_send": "Approve with changes and send to {{source}}",
     "note_manual": "Organization policy: the analyst updates {{source}}; approval records the verdict.",
     "note_no_updates": "{{source}} does not accept updates from Nexum: approval records the verdict.",
     "by_policy": "the approval policy",
@@ -1094,7 +1088,8 @@
     "q_refuted": "Refuted",
     "q_unverifiable": "Not verifiable",
     "q_unverified": "Not verified",
-    "step_n": "step {{n}}"
+    "step_n": "step {{n}}",
+    "tags_label": "Tags added to the {{source}} incident"
   },
   "schema": {
     "title": "Source schema",

@@ -25,7 +25,6 @@ export function VerdictCard({ run, inv, source, canDecide, onStep }: {
   const open = run.review_state === "awaiting" || run.review_state === "needs_analyst";
   const update = run.approved_update ?? v.source_update;
   const error = inv.approve.error ?? inv.reject.error ?? inv.resend.error;
-  const sends = run.source_update_policy !== "never" && !!run.source_accepts_updates;
   const note = !run.source_accepts_updates ? "investigation.note_no_updates"
     : run.source_update_policy === "never" ? "investigation.note_manual" : "investigation.approve_note";
   const pct = Math.round(v.confidence * 100);
@@ -93,12 +92,13 @@ export function VerdictCard({ run, inv, source, canDecide, onStep }: {
           {mode === "edit"
             ? <textarea className="input" rows={7} value={comment} onChange={(e) => setComment(e.target.value)} />
             : <div className="comment-box">{update.comment}</div>}
-          <div className="label">{t("investigation.tags")}</div>
           {mode === "edit"
-            ? <input className="input mono" value={tags} onChange={(e) => setTags(e.target.value)} placeholder={t("investigation.tags_hint")} />
-            : <div className="mono">{update.tags.length ? update.tags.join(" · ") : "—"}</div>}
-          <div className="label">{t("investigation.excluded")}</div>
-          <div>{t("investigation.closure_excluded")}</div>
+            ? <label className="field"><span>{t("investigation.tags_label", { source })}</span>
+                <input className="input mono" value={tags} onChange={(e) => setTags(e.target.value)} placeholder={t("investigation.tags_hint")} /></label>
+            : update.tags.length > 0 && (
+              <div className="update-tags"><span className="muted">{t("investigation.tags_label", { source })}</span>
+                {update.tags.map((x) => <span key={x} className="tag-chip mono">{x}</span>)}</div>
+            )}
         </div>
       </div>
       {mode === "reject" && (
@@ -119,14 +119,14 @@ export function VerdictCard({ run, inv, source, canDecide, onStep }: {
             <button className="btn" type="button" onClick={() => setMode("reject")}>{t("investigation.reject")}</button>
             <button className="btn" type="button" onClick={() => setMode("edit")}>{t("investigation.edit")}</button>
             <button className="btn primary" type="button" disabled={inv.approve.isPending}
-              onClick={() => inv.approve.mutate({ run })}>{sends ? t("investigation.approve_send", { source }) : t("investigation.approve")}</button>
+              onClick={() => inv.approve.mutate({ run })}>{t("investigation.approve")}</button>
           </div>
         )}
         {open && canDecide && mode === "edit" && (
           <div className="actions">
             <button className="btn" type="button" onClick={() => setMode("view")}>{t("common.cancel")}</button>
             <button className="btn primary" type="button" disabled={inv.approve.isPending || !comment.trim()} onClick={submitEdit}>
-              {sends ? t("investigation.approve_edited_send", { source }) : t("investigation.approve_edited")}</button>
+              {t("investigation.approve")}</button>
           </div>
         )}
         {run.source_update?.status === "dead" && canDecide && (

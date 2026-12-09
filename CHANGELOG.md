@@ -6,6 +6,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Changed
+- Verdict card in one column: the verdict, then the proposed comment for the source with the tags to add, then the actions; *Approve* (the note says what it sends); the *Excluded* block is gone (the note says closure stays with the analyst).
+
 ### Added
 - **Verdict: questions and revised classification.** The verdict answers each question of the classification (confirmed, refuted, not verifiable, with the steps; a question left out is *not verified*) and gives the final category, with the reason when it differs from the classification's. A question not verified sends the investigation to *Requires an analyst* (no automatic approval). Verdict card: the questions with their state and *Classification revised*; *Review*: "2/3 verified" and the revised category.
 - **Investigation in four stages.** (1) Classification: Mentis first (what the organization knows of the alarm and its entities), then the model classifies the alarm from it and the original event (category, hypothesis, suggested severity, questions), shown in the trace and in *Review* (column *Classification*); (2) screening: the model's queries in cascade on the source's schema, guided by the questions, per-category guidance and the new *Investigation instructions* setting (tenant, organization); (3) enrichment: accounts, addresses and hosts that emerged from the results go to Mentis before the verdict is final; (4) verdict with the *Detailed analysis*. The trace is divided by stage. Step kind `triage` (migration 0014).
