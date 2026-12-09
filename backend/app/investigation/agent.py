@@ -20,11 +20,11 @@ from app.ai.engine import LANG, OUTCOMES, RELATED_TOOL, AnalysisFailed, Runner, 
 from app.ai.providers import access
 from app.connectors import registry
 from app.core.db import session_scope
+from app.investigation.review import result_data
 from app.investigation.source_query import run_query
-from app.models import Alarm, AlarmEntity, Connector, InvestigationStep, Organization, Tenant
+from app.models import AiRun, Alarm, AlarmEntity, Connector, InvestigationStep, Organization, Tenant
 from app.services.context import Actor, system_actor
 
-SAMPLE_ROWS = 20  # rows kept in the trace for the analyst
 MODEL_ROWS = 50  # rows given to the model when raw logs are allowed
 CELL_CHARS = 300
 TOP_VALUES = 5
@@ -162,6 +162,30 @@ class InvestigationRunner(Runner):
                 InvestigationStep.alarm_id == self.run.alarm_id, InvestigationStep.kind == "query",
                 InvestigationStep.status == "ok")) or 0
 
+    async def _so_far(self, raw_logs: bool) -> str:
+        """Earlier investigation runs of the alarm, bounded: their requests, queries (results as the model may see
+        them, including queries an analyst approved later) and verdicts."""
+        async with session_scope("tenant", self.run.tenant_id) as db:
+            steps = list((await db.scalars(
+                select(InvestigationStep).join(AiRun, AiRun.id == InvestigationStep.run_id)
+                .where(InvestigationStep.alarm_id == self.run.alarm_id, InvestigationStep.run_id != self.run.id,
+                       AiRun.created_at <= self.run.created_at)
+                .order_by(AiRun.created_at, InvestigationStep.seq))).all())
+        out: list[dict[str, Any]] = []
+        for st in steps:
+            d = st.data
+            if st.kind == "query":
+                item = {"query": d.get("query"), "status": st.status, "row_count": d.get("row_count"),
+                        "approved_by": d.get("approved_by")}
+                if st.status == "ok":
+                    item["result"] = ({"columns": d.get("columns"), "rows": (d.get("sample") or [])[:10]} if raw_logs
+                                      else {"top_values": summarize_rows(d.get("columns") or [], d.get("sample") or [])})
+                out.append(item)
+            elif st.kind in ("request", "verdict", "context"):
+                out.append({"kind": st.kind, **{k: d.get(k) for k in ("text", "summary", "outcome", "confidence",
+                                                                     "question", "answer") if d.get(k)}})
+        return json.dumps(out, ensure_ascii=False, default=str)[-12000:]
+
     async def execute(self) -> dict[str, Any]:
         run = self.run
         async with session_scope("tenant", run.tenant_id) as db:
@@ -206,6 +230,11 @@ class InvestigationRunner(Runner):
                                                   limits, names)},
             {"role": "user", "content": "Alarm to investigate:\n" + json.dumps(context, ensure_ascii=False, indent=1)},
         ]
+        if run.question:  # a follow-up: the analyst's request, with the investigation so far
+            await self.add_step("request", {"text": run.question[:4000], "by": run.requested_label})
+            messages.append({"role": "user", "content": "The investigation so far:\n" + await self._so_far(data["raw_logs"])
+                             + "\n\nThe analyst asks for a follow-up: " + run.question
+                             + "\nInvestigate it, then propose the verdict again (updated if needed)."})
         iterations = min(limits["max_queries"] + 6, 40)
         for i in range(iterations):
             last = i == iterations - 1
@@ -275,9 +304,8 @@ class InvestigationRunner(Runner):
                     "note": note}
         res = outcome.result
         self.queries_ok += 1
-        sample = [[_cell(c) for c in r] for r in res.rows[:SAMPLE_ROWS]]
-        seq = await self.add_step("query", {**step, "columns": res.columns, "row_count": len(res.rows),
-                                            "truncated": res.truncated, "sample": sample, "open_url": res.open_url})
+        seq = await self.add_step("query", {**step, **result_data(res.columns, res.rows, res.truncated,
+                                                                  res.open_url)})
         out: dict[str, Any] = {"step": seq, "status": "ok", "columns": res.columns, "row_count": len(res.rows),
                                "truncated": res.truncated}
         if raw_logs:

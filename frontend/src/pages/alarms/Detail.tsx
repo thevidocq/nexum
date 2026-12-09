@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Link, useParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import { api } from "../../api/client";
 import type { AiRunResult, Alarm, AlarmState } from "../../api/types";
 import { useAuth } from "../../auth/AuthContext";
@@ -12,16 +12,17 @@ import { formatRelative } from "../../i18n";
 import { PageHead } from "../../layouts/Shell";
 import { AnalysisTab } from "./AnalysisTab";
 import { AssignDialog, CloseDialog, NoteDialog } from "./Dialogs";
+import { InvestigationTab } from "./InvestigationTab";
 import { JournalTab } from "./JournalTab";
 import { AlarmProperties } from "./AlarmProperties";
 import { Overview } from "./Overview";
 import { RelatedAlarms } from "./RelatedAlarms";
 import { AssistantPanel } from "./AssistantPanel";
 
-// Overview first; the journal holds the analyses and what analysts write; what the system records is in Activity, last.
-// Entities are part of the overview.
-type Tab = "overview" | "journal" | "raw" | "activity";
-const TABS: Tab[] = ["overview", "journal", "raw", "activity"];
+// The investigation (with AI use), the overview; the journal holds the analyses and what analysts write; what the
+// system records is in Activity, last. Entities are part of the overview.
+type Tab = "investigation" | "overview" | "journal" | "raw" | "activity";
+const TABS: Tab[] = ["investigation", "overview", "journal", "raw", "activity"];
 const NEXT: Partial<Record<AlarmState, AlarmState[]>> = {
   acknowledged: ["in_progress"],
   in_progress: ["waiting_organization", "escalated"],
@@ -41,7 +42,8 @@ function AlarmPage({ id }: { id: string }) {
   const { me, can } = useAuth();
   const qc = useQueryClient();
   const toast = useToast();
-  const [tab, setTab] = useState<Tab>("overview");
+  const [params] = useSearchParams();
+  const [tab, setTab] = useState<Tab>(params.get("tab") === "investigation" && can("ai.use") ? "investigation" : "overview");
   const [assistant, setAssistant] = useState(false);
   const [draft, setDraft] = useState<AiRunResult | null>(null);
   const [compose, setCompose] = useState(false);
@@ -90,7 +92,7 @@ function AlarmPage({ id }: { id: string }) {
 
   return (
     <div className="alarm-page">
-      <PageHead crumb={<><Link to="/alarms">{t("alarms.title")}</Link>{a.external_ref && <> / <span className="mono">{a.external_ref}</span></>}</>} title={a.title} titleClass={`sev-mark ${a.severity}`}
+      <PageHead crumb={<>{params.get("from") === "review" ? <Link to="/review">{t("review.title")}</Link> : <Link to="/alarms">{t("alarms.title")}</Link>}{a.external_ref && <> / <span className="mono">{a.external_ref}</span></>}</>} title={a.title} titleClass={`sev-mark ${a.severity}`}
         sub={<div className="meta-line">
         <span>{a.organization.name}</span>
         <span title={a.connector.name}>{source}{a.external_ref && <> {a.external_url
@@ -120,7 +122,7 @@ function AlarmPage({ id }: { id: string }) {
       <AlarmProperties alarm={a} />
 
       <div className="tabs page-tabs" role="tablist">
-        {TABS.map((x) => (
+        {TABS.filter((x) => x !== "investigation" || can("ai.use")).map((x) => (
           <button key={x} role="tab" type="button" aria-selected={tab === x} onClick={() => setTab(x)}>
             {t(`alarm.tab_${x}`)}
           </button>
@@ -128,6 +130,7 @@ function AlarmPage({ id }: { id: string }) {
       </div>
 
       <div className="alarm-body">
+        {tab === "investigation" && <InvestigationTab alarmId={a.id} source={source} canDecide={can("alarm.handle") && open} />}
         {tab === "overview" && (
           <Overview alarm={a} canWrite={can("alarm.handle")} withAi={can("ai.use")} onOpenRaw={() => setTab("raw")}
             onNewAnalysis={() => { setCompose(true); setTab("journal"); }} onOpenAnalyses={() => setTab("journal")} />

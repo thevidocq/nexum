@@ -1,18 +1,21 @@
-"""Investigations of an alarm by the agent: start one, read them with their trace."""
+"""Investigations of an alarm by the agent, the analyst's review of them, and the review queue."""
 
 import uuid
 from datetime import datetime
 from typing import Any
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query, Response
+from pydantic import BaseModel, Field
 
 from app.ai import runs
 from app.api.deps import Signed, require
 from app.api.schemas import Out
+from app.core.errors import Forbidden
 from app.core.permissions import Perm
-from app.investigation import service
+from app.investigation import review, service
 
 router = APIRouter(prefix="/api/v1", tags=["investigations"])
+HANDLE = require(Perm.ALARM_HANDLE)
 
 
 class StepOut(Out):
@@ -20,6 +23,7 @@ class StepOut(Out):
     kind: str
     status: str
     data: dict[str, Any]
+    version: int
     created_at: datetime
 
 
@@ -28,6 +32,7 @@ class InvestigationOut(Out):
     trigger: str
     status: str
     mode: str
+    question: str | None
     result: dict[str, Any] | None
     error_code: str | None
     error_message: str | None
@@ -37,7 +42,18 @@ class InvestigationOut(Out):
     created_at: datetime
     started_at: datetime | None
     finished_at: datetime | None
+    review_state: str | None
+    reviewed_label: str | None
+    reviewed_at: datetime | None
+    review_reason: str | None
+    approved_update: dict[str, Any] | None
+    version: int
     steps: list[StepOut] = []
+
+
+def _ai(s: Signed) -> None:
+    if not s.actor.can(Perm.AI_USE):
+        raise Forbidden("forbidden", "You cannot use the AI analysis.")
 
 
 @router.get("/alarms/{alarm_id}/investigations", response_model=list[InvestigationOut])
@@ -48,9 +64,100 @@ async def list_investigations(alarm_id: uuid.UUID, s: Signed = Depends(require(P
             for run, steps in await service.list_with_steps(s.db, s.actor, alarm_id)]
 
 
+class StartIn(BaseModel):
+    request: str | None = Field(None, max_length=4000)  # a follow-up request; none: a new investigation
+
+
 @router.post("/alarms/{alarm_id}/investigations", response_model=InvestigationOut, status_code=201)
-async def start_investigation(alarm_id: uuid.UUID, s: Signed = Depends(require(Perm.AI_USE))) -> InvestigationOut:
-    run = await service.start(s.db, s.actor, alarm_id)
+async def start_investigation(alarm_id: uuid.UUID, body: StartIn | None = None,
+                              s: Signed = Depends(require(Perm.AI_USE))) -> InvestigationOut:
+    if body and body.request is not None:
+        run = await review.follow_up(s.db, s.actor, alarm_id, body.request)
+    else:
+        run = await service.start(s.db, s.actor, alarm_id)
     await s.db.commit()
     await runs.enqueue(run.id)
     return InvestigationOut.model_validate(run)
+
+
+class ApproveIn(BaseModel):
+    version: int
+    comment: str | None = Field(None, max_length=8000)  # none: as proposed
+    tags: list[str] | None = Field(None, max_length=10)
+
+
+@router.post("/alarms/{alarm_id}/investigations/{run_id}/approve", status_code=204)
+async def approve(alarm_id: uuid.UUID, run_id: uuid.UUID, body: ApproveIn, s: Signed = Depends(HANDLE)) -> Response:
+    _ai(s)
+    await review.approve(s.db, s.actor, alarm_id, run_id, body.version, body.comment, body.tags)
+    await s.db.commit()
+    return Response(status_code=204)
+
+
+class RejectIn(BaseModel):
+    version: int
+    reason: str = Field(max_length=2000)
+
+
+@router.post("/alarms/{alarm_id}/investigations/{run_id}/reject", status_code=204)
+async def reject(alarm_id: uuid.UUID, run_id: uuid.UUID, body: RejectIn, s: Signed = Depends(HANDLE)) -> Response:
+    _ai(s)
+    await review.reject(s.db, s.actor, alarm_id, run_id, body.version, body.reason)
+    await s.db.commit()
+    return Response(status_code=204)
+
+
+class RunHeldIn(BaseModel):
+    version: int
+    query: str | None = Field(None, max_length=8000)  # none: as proposed
+
+
+@router.post("/alarms/{alarm_id}/investigations/{run_id}/steps/{seq}/run", response_model=StepOut)
+async def run_held(alarm_id: uuid.UUID, run_id: uuid.UUID, seq: int, body: RunHeldIn,
+                   s: Signed = Depends(HANDLE)) -> StepOut:
+    _ai(s)
+    step = await review.run_held(s.db, s.actor, alarm_id, run_id, seq, body.version, body.query)
+    out = StepOut.model_validate(step)
+    await s.db.commit()
+    return out
+
+
+class VersionIn(BaseModel):
+    version: int
+
+
+@router.post("/alarms/{alarm_id}/investigations/{run_id}/steps/{seq}/dismiss", status_code=204)
+async def dismiss_held(alarm_id: uuid.UUID, run_id: uuid.UUID, seq: int, body: VersionIn,
+                       s: Signed = Depends(HANDLE)) -> Response:
+    _ai(s)
+    await review.dismiss_held(s.db, s.actor, alarm_id, run_id, seq, body.version)
+    await s.db.commit()
+    return Response(status_code=204)
+
+
+class ReviewItemOut(BaseModel):
+    alarm_id: uuid.UUID
+    title: str
+    severity: str
+    state: str
+    external_ref: str | None
+    organization: str
+    alarm_created_at: datetime
+    investigation: InvestigationOut
+
+
+@router.get("/review", response_model=list[ReviewItemOut])
+async def review_queue(view: str = Query("awaiting"), s: Signed = Depends(require(Perm.ALARM_READ))) -> list[ReviewItemOut]:
+    if not s.actor.can(Perm.AI_USE):
+        return []
+    return [ReviewItemOut(alarm_id=i.alarm.id, title=i.alarm.title, severity=i.alarm.severity, state=i.alarm.state,
+                          external_ref=i.alarm.external_ref, organization=i.organization,
+                          alarm_created_at=i.alarm.created_at, investigation=InvestigationOut.model_validate(i.run))
+            for i in await review.queue(s.db, s.actor, view)]
+
+
+@router.get("/review/counts", response_model=dict[str, int])
+async def review_counts(s: Signed = Depends(require(Perm.ALARM_READ))) -> dict[str, int]:
+    if not s.actor.can(Perm.AI_USE):
+        return {v: 0 for v in review.VIEWS}
+    return await review.counts(s.db, s.actor)

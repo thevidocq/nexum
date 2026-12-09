@@ -1,0 +1,143 @@
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+import type { Investigation, InvestigationStep } from "../../api/types";
+import { ErrorAlert } from "../../components/Feedback";
+import { Icon } from "../../components/Icon";
+import { formatTime } from "../../i18n";
+import type { InvestigationApi } from "./useInvestigation";
+
+/** Every step of the alarm's investigations, oldest first, on one timeline: the analyst's requests, the agent's
+ *  plans, queries (with the held ones to run or dismiss), context, related alarms and verdicts. */
+export function InvestigationTrace({ runs, inv, source, canAct }: {
+  runs: Investigation[]; // oldest first
+  inv: InvestigationApi;
+  source: string;
+  canAct: boolean;
+}) {
+  const { t } = useTranslation();
+  const latest = runs[runs.length - 1];
+  const steps = runs.flatMap((r) => r.steps.map((s) => ({ run: r, step: s })));
+  const queries = steps.filter((x) => x.step.kind === "query" && x.step.status === "ok").length;
+  const context = steps.filter((x) => x.step.kind === "context").length;
+  const busy = latest && (latest.status === "queued" || latest.status === "running");
+  const cited = new Map<string, number>();
+  for (const r of runs) for (const e of r.result?.verdict.evidence ?? []) for (const s of e.steps) cited.set(`${r.id}:${s}`, e.n);
+
+  return (
+    <section className="panel">
+      <div className="panel-head">{t("investigation.trace_title")}
+        <span className="ph-right muted">{t("investigation.trace_counts", { queries, context })}</span></div>
+      <ol className="journal timeline trace">
+        {steps.map(({ run, step }) => (
+          <Step key={`${run.id}:${step.seq}`} run={run} step={step} inv={inv} source={source} canAct={canAct && run.id === latest.id}
+            evidence={cited.get(`${run.id}:${step.seq}`)} latest={run.id === latest.id} />
+        ))}
+        {busy && (
+          <li data-kind="running"><div className="entry"><span className="muted">{t("investigation.running")}</span></div></li>
+        )}
+        {latest?.status === "failed" && (
+          <li data-kind="failed"><div className="entry">
+            <div className="meta"><span className="who">{t("investigation.agent")}</span><span>{t("investigation.failed")}</span></div>
+            <div className="body">{t(`errors.${latest.error_code}`, { defaultValue: latest.error_message ?? latest.error_code ?? "" })}</div>
+          </div></li>
+        )}
+      </ol>
+    </section>
+  );
+}
+
+function Step({ run, step, inv, source, canAct, evidence, latest }: {
+  run: Investigation; step: InvestigationStep; inv: InvestigationApi; source: string; canAct: boolean;
+  evidence?: number; latest: boolean;
+}) {
+  const { t } = useTranslation();
+  const d = step.data;
+  const who = step.kind === "request" ? d.by : t("investigation.agent");
+  const kindLabel = step.kind === "query"
+    ? t(step.status === "held" ? "investigation.kind_query_held" : "investigation.kind_query", { source })
+    : t(`investigation.kind_${step.kind}`);
+  const dataKind = step.kind === "verdict" ? "closed" : step.status === "held" ? "held"
+    : step.status === "failed" || step.status === "refused" ? "failed" : step.kind === "request" ? "change" : "ai";
+  return (
+    <li id={latest ? `step-${step.seq}` : undefined} data-kind={dataKind}>
+      <div className={`entry${step.status === "held" ? " held" : ""}`}>
+        <div className="meta">
+          <span className="who">{who}</span>
+          <span>{kindLabel}{evidence !== undefined && <> · {t("investigation.evidence_n", { n: evidence })}</>}</span>
+          <time>{formatTime(step.created_at)}</time>
+        </div>
+        {(step.kind === "request" || step.kind === "plan") && <div className="body">{d.text}</div>}
+        {step.kind === "query" && <QueryStep run={run} step={step} inv={inv} source={source} canAct={canAct} />}
+        {step.kind === "context" && (
+          <div className="body">{d.answer ?? t(`errors.${d.error_code}`, { defaultValue: d.error_code ?? "" })}
+            {d.question && <div className="hint">{t("investigation.asked", { q: d.question })}</div>}
+            {d.sources?.length > 0 && <div className="hint">{t("investigation.sources", { list: d.sources.join(" · ") })}</div>}
+          </div>
+        )}
+        {step.kind === "related" && (
+          <div className="body">{t("investigation.related", { count: d.count, value: d.value })}
+            {d.items?.length > 0 && <div className="hint">{d.items.map((x: { reference: string | null; title: string }) => x.reference ?? x.title).join(" · ")}</div>}
+          </div>
+        )}
+        {step.kind === "verdict" && (
+          <div className="body">{t("investigation.verdict_line", {
+            outcome: d.outcome ? t(`outcome.${d.outcome}`) : t("investigation.undetermined"), n: Math.round(d.confidence * 100) })}</div>
+        )}
+      </div>
+    </li>
+  );
+}
+
+function QueryStep({ run, step, inv, source, canAct }: {
+  run: Investigation; step: InvestigationStep; inv: InvestigationApi; source: string; canAct: boolean;
+}) {
+  const { t } = useTranslation();
+  const d = step.data;
+  const [edit, setEdit] = useState(false);
+  const [text, setText] = useState<string>(d.query ?? "");
+  const [rows, setRows] = useState(false);
+  const pending = inv.runHeld.isPending || inv.dismissHeld.isPending;
+  return (
+    <>
+      {d.purpose && <div className="body">{d.purpose}</div>}
+      {step.status === "held" && (
+        <div className="held-reason">{t("investigation.held_reason", { reason: t(`investigation.reason_${d.reason}`, { defaultValue: d.reason }) })}</div>
+      )}
+      {edit ? <textarea className="input mono query-edit" rows={Math.min(12, text.split("\n").length + 1)} value={text} onChange={(e) => setText(e.target.value)} />
+        : <pre className="query">{d.query}</pre>}
+      <div className="query-meta">
+        {step.status === "ok" && <span>{t("investigation.rows", { count: d.row_count })}{d.truncated && <> · {t("investigation.truncated")}</>}</span>}
+        {d.tables?.length > 0 && <span className="mono">{d.tables.join(", ")}</span>}
+        {d.approved_by && <span>{t("investigation.run_by", { who: d.approved_by })}{d.edited && <> · {t("investigation.edited")}</>}</span>}
+        {step.status === "dismissed" && <span>{t("investigation.dismissed_by", { who: d.dismissed_by })}</span>}
+        {(step.status === "failed" || step.status === "refused") && <span className="tag danger">{d.message ?? d.reason}</span>}
+        {step.status === "ok" && d.sample?.length > 0 && (
+          <button type="button" className="link-btn" onClick={() => setRows((o) => !o)}>{t(rows ? "investigation.hide_rows" : "investigation.show_rows")}</button>
+        )}
+        {d.open_url && <a href={d.open_url} target="_blank" rel="noopener noreferrer">{t("investigation.open_in", { source })} <Icon name="external" size={12} /></a>}
+      </div>
+      {rows && (
+        <div className="table-wrap sample">
+          <table className="tbl">
+            <thead><tr>{d.columns.map((c: string) => <th key={c}>{c}</th>)}</tr></thead>
+            <tbody>{d.sample.map((r: unknown[], i: number) => (
+              <tr key={i}>{r.map((c, j) => <td key={j} className="mono">{c === null ? "" : String(c)}</td>)}</tr>
+            ))}</tbody>
+          </table>
+        </div>
+      )}
+      {step.status === "held" && canAct && (
+        <>
+          <ErrorAlert error={inv.runHeld.error ?? inv.dismissHeld.error} />
+          <div className="actions">
+            <button className="btn small" type="button" disabled={pending} onClick={() => inv.dismissHeld.mutate({ run, step })}>{t("investigation.dismiss")}</button>
+            {!edit && <button className="btn small" type="button" onClick={() => setEdit(true)}>{t("investigation.edit")}</button>}
+            <button className="btn small primary" type="button" disabled={pending || !text.trim()}
+              onClick={() => inv.runHeld.mutate({ run, step, query: edit ? text : undefined }, { onSuccess: () => setEdit(false) })}>
+              {t("investigation.run")}</button>
+          </div>
+        </>
+      )}
+    </>
+  );
+}

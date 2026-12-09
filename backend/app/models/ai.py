@@ -94,7 +94,10 @@ class AiRun(Base):
         CheckConstraint("mode IN ('mentis', 'llm', 'hybrid')", name="mode"),
         CheckConstraint("trigger IN ('manual', 'automatic')", name="trigger"),
         CheckConstraint("kind IN ('analysis', 'question', 'investigation')", name="kind"),
-        CheckConstraint("(kind = 'question') = (question IS NOT NULL)", name="question"),
+        CheckConstraint("(kind <> 'question' OR question IS NOT NULL) AND (kind <> 'analysis' OR question IS NULL)",
+                        name="question"),
+        CheckConstraint("review_state IN ('awaiting', 'needs_analyst', 'approved', 'rejected')", name="review_state"),
+        Index("ix_ai_runs_review", "tenant_id", "kind", "review_state", "created_at"),
         Index("ix_ai_runs_alarm", "alarm_id", "created_at"),
     )
 
@@ -127,6 +130,16 @@ class AiRun(Base):
     created_at: Mapped[datetime] = created_at()
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Investigations only: the analyst's review of the proposed verdict. "awaiting" (a verdict to approve),
+    # "needs_analyst" (low confidence, no outcome, or the agent failed), "approved", "rejected".
+    review_state: Mapped[str | None] = mapped_column(String(16))
+    reviewed_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"))
+    reviewed_label: Mapped[str | None] = mapped_column(String(254))
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    review_reason: Mapped[str | None] = mapped_column(Text)
+    # The source update as approved (the proposal, or the analyst's edit): {"comment", "tags", "edited"}.
+    approved_update: Mapped[dict | None] = mapped_column(JSONB)
+    version: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default="1")
 
 
 class AiRequest(Base):

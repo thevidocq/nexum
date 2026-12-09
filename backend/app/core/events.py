@@ -98,6 +98,9 @@ _DEFS: list[tuple[str, str, bool, str]] = [
     ("source.query.held", "info", False, "A query outside the organization's limits waits for an analyst's approval"),
     ("source.query.refused", "warning", False, "A query was refused: the source cannot run it or it is not a plain read"),
     ("source.query.failed", "warning", False, "A query on the source failed"),
+    ("investigation.verdict.approved", "info", True, "An analyst approved the proposed verdict and source update"),
+    ("investigation.verdict.rejected", "info", True, "An analyst rejected the proposed verdict, with a reason"),
+    ("investigation.query.dismissed", "info", True, "An analyst dismissed a query held for approval"),
     # Real time and UI
     ("ws.connected", "debug", False, "WebSocket connected"),
     ("ws.disconnected", "debug", False, "WebSocket disconnected"),
