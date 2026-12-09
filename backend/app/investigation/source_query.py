@@ -69,7 +69,7 @@ async def run_query(db: AsyncSession, actor: Actor, alarm: Alarm, text: str, sta
             return _refused("query_invalid", [], str(exc))
         held = check_limits(tables, start, end, used, limits)
         if held and not approved:
-            emit("source.query.held", reason=held, tables=tables, connector_id=connector.id)
+            emit("source.query.held", reason=held, tables=tables, connector_id=str(connector.id))
             return QueryOutcome("held", held, tables)
         try:
             result = await source.query(text, start, end, limits["max_rows"])

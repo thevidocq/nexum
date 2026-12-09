@@ -393,3 +393,65 @@ export interface AiUsage {
   services: { key: string; kind: "llm" | "mentis"; label: string; requests_24h: number; errors_24h: number;
     p95_ms: number | null; tokens_today: number; tokens_limit: number | null }[];
 }
+
+// --- Investigation agent ------------------------------------------------------------------------------------
+
+export type ReviewState = "awaiting" | "needs_analyst" | "approved" | "rejected";
+export type ReviewView = "awaiting" | "needs_analyst" | "running" | "approved_today" | "all";
+export type StepKind = "request" | "plan" | "query" | "context" | "related" | "verdict";
+export type StepStatus = "ok" | "held" | "dismissed" | "refused" | "failed";
+
+export interface Verdict {
+  outcome: Outcome | null;
+  confidence: number;
+  summary: string;
+  evidence: { n: number; finding: string; steps: number[] }[];
+  recommendations: string | null;
+  source_update: { comment: string; tags: string[] };
+  needs_analyst: boolean;
+}
+
+export interface InvestigationStep {
+  seq: number;
+  kind: StepKind;
+  status: StepStatus;
+  version: number;
+  created_at: string;
+  // request: text, by; plan: text; query: query, purpose, start, end, tables, columns, row_count, truncated, sample,
+  // open_url, reason, message, approved_by, edited, dismissed_by; context: question, answer, sources, error_code;
+  // related: value, count, items; verdict: the Verdict.
+  data: Record<string, any>;
+}
+
+export interface Investigation {
+  id: string;
+  trigger: "manual" | "automatic";
+  status: "queued" | "running" | "succeeded" | "failed";
+  mode: string;
+  question: string | null;
+  result: { verdict: Verdict; mode: string; notes: string[]; queries: number; held: number } | null;
+  error_code: string | null;
+  error_message: string | null;
+  requested_label: string;
+  created_at: string;
+  started_at: string | null;
+  finished_at: string | null;
+  review_state: ReviewState | null;
+  reviewed_label: string | null;
+  reviewed_at: string | null;
+  review_reason: string | null;
+  approved_update: { comment: string; tags: string[]; edited: boolean } | null;
+  version: number;
+  steps: InvestigationStep[];
+}
+
+export interface ReviewItem {
+  alarm_id: string;
+  title: string;
+  severity: Severity;
+  state: AlarmState;
+  external_ref: string | null;
+  organization: string;
+  alarm_created_at: string;
+  investigation: Investigation;
+}

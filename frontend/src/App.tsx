@@ -1,3 +1,4 @@
+import { Review } from "./pages/review/Review";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { AuthProvider, useAuth } from "./auth/AuthContext";
@@ -23,6 +24,7 @@ import { Users } from "./pages/Users";
 function Home() {
   const { can } = useAuth();
   if (can("platform.manage")) return <Navigate to="/platform/tenants" replace />;
+  if (can("alarm.read") && can("ai.use")) return <Navigate to="/review" replace />;
   if (can("alarm.read")) return <Navigate to="/alarms" replace />;
   if (can("organization.read")) return <Navigate to="/organizations" replace />;
   return <Navigate to="/account" replace />;
@@ -52,6 +54,7 @@ function Routed() {
           <Route path="/platform/admins" element={<Guard perm="platform.manage"><SuperAdmins /></Guard>} />
           <Route path="/platform/ai" element={<Guard perm="platform.manage"><PlatformAi /></Guard>} />
           <Route path="/platform/status" element={<Guard perm="platform.manage"><PlatformStatus /></Guard>} />
+          <Route path="/review" element={<Guard perm="ai.use"><Review /></Guard>} />
           <Route path="/alarms" element={<Guard perm="alarm.read"><AlarmQueue /></Guard>} />
           <Route path="/alarms/:id" element={<Guard perm="alarm.read"><AlarmDetail /></Guard>} />
           <Route path="/status" element={<Guard perm="connector.read"><SystemStatus /></Guard>} />

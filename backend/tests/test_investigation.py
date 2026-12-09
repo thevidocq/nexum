@@ -118,3 +118,74 @@ async def test_investigation_end_to_end(client, simulated):
 def test_summarize_rows_keeps_frequent_values_only():
     out = summarize_rows(["user", "ip"], [["a", "1"], ["a", "2"], ["b", "1"]])
     assert out == {"user": [["a", 2], ["b", 1]], "ip": [["1", 2], ["2", 1]]}
+
+
+async def test_review_held_query_follow_up_and_decision(client, simulated):
+    w = world()
+    with owner_conn() as c:
+        c.execute("UPDATE connectors SET simulated = true, config = config || '{\"workspace_name\": \"bo-sentinel\"}' "
+                  "WHERE id = %s", (w["k"],))
+    await sign_in(client, "admin@acme.test")
+    pid = await _provider(client)
+    t = (await client.get("/api/v1/ai/settings")).json()
+    await client.patch("/api/v1/ai/settings", json={"version": t["version"], "sections": {
+        "provider": {"provider_id": pid}, "mode": {"mode": "llm"},
+        "queries": {"allowed_tables": [], "max_window_hours": 72, "max_rows": 1000, "max_queries": 10}}})
+    run_id = (await client.post(f"/api/v1/alarms/{w['alarm']}/investigations")).json()["id"]
+    assert (await client.get("/api/v1/review/counts")).json()["running"] == 1
+    from app.investigation import review
+    fakes = Fakes()
+    review_transport = fakes  # the held query, run by the analyst, goes to the simulator too
+    assert await engine.run_analysis(uuid.UUID(run_id), transport=fakes) == "succeeded"
+
+    counts = (await client.get("/api/v1/review/counts")).json()
+    assert counts["awaiting"] == 1 and counts["running"] == 0
+    item = (await client.get("/api/v1/review?view=awaiting")).json()[0]
+    assert item["alarm_id"] == str(w["alarm"]) and item["investigation"]["review_state"] == "awaiting"
+
+    inv = (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[0]
+    held = inv["steps"][2]
+    assert held["status"] == "held"
+    # The analyst runs the held query, edited (the service is called with the simulator's transport).
+    from app.core.db import session_scope
+    from app.services.context import Actor
+    async with session_scope("tenant", w["tid"]) as db:
+        actor = Actor(user_id=None, tenant_id=w["tid"], role="tenant_admin", label="admin@acme.test",
+                      all_organizations=True)
+        step = await review.run_held(db, actor, w["alarm"], uuid.UUID(run_id), 3, held["version"],
+                                     "SigninLogs | take 2", transport=review_transport)
+        await db.commit()
+    assert step.status == "ok" and step.data["edited"] and step.data["row_count"] == 2
+    assert step.data["held_reason"] == "window_too_long" and step.data["approved_by"] == "admin@acme.test"
+    again = await client.post(f"/api/v1/alarms/{w['alarm']}/investigations/{run_id}/steps/3/dismiss",
+                              json={"version": held["version"]})
+    assert again.status_code == 409
+
+    # Approve with an edited comment; a second decision with the old version conflicts.
+    ok = await client.post(f"/api/v1/alarms/{w['alarm']}/investigations/{run_id}/approve",
+                           json={"version": inv["version"], "comment": "Compromise confirmed. Reset done."})
+    assert ok.status_code == 204, ok.text
+    late = await client.post(f"/api/v1/alarms/{w['alarm']}/investigations/{run_id}/reject",
+                             json={"version": inv["version"], "reason": "no"})
+    assert late.status_code == 409
+    inv = (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[0]
+    assert inv["review_state"] == "approved" and inv["approved_update"]["edited"] is True
+    assert inv["approved_update"]["tags"] == ["nexum"]
+    assert (await client.get("/api/v1/review/counts")).json()["approved_today"] == 1
+
+    # A follow-up: a new run that starts with the analyst's request and sees the investigation so far.
+    r = await client.post(f"/api/v1/alarms/{w['alarm']}/investigations", json={"request": "Other hosts of a.ferri?"})
+    assert r.status_code == 201
+    fakes2 = Fakes()
+    assert await engine.run_analysis(uuid.UUID(r.json()["id"]), transport=fakes2) == "succeeded"
+    latest = (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[0]
+    assert latest["question"] == "Other hosts of a.ferri?" and latest["steps"][0]["kind"] == "request"
+    first_user = [m for m in fakes2.sent[0]["messages"] if m["role"] == "user"][-1]["content"]
+    assert "Other hosts of a.ferri?" in first_user and "SigninLogs | take 2" in first_user
+    stale = await client.post(f"/api/v1/alarms/{w['alarm']}/investigations/{run_id}/reject",
+                              json={"version": inv["version"], "reason": "x"})
+    assert stale.status_code == 409 and stale.json()["error"]["code"] == "investigation_superseded"
+    with owner_conn() as c:
+        actions = [a for (a,) in c.execute("SELECT action FROM audit_log WHERE action LIKE 'investigation.%%' "
+                                           "OR action = 'source.query.run' ORDER BY id").fetchall()]
+    assert actions == ["source.query.run", "source.query.run", "investigation.verdict.approved", "source.query.run"]

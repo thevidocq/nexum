@@ -27,6 +27,12 @@ export function Shell() {
   // Desktop: the sidebar folds into a rail of icons; the choice is kept in this browser.
   const [rail, setRail] = useState(() => readRail());
   const toggleRail = () => setRail((r) => { writeRail(!r); return !r; });
+  const review = useQuery({
+    queryKey: ["review-counts"],
+    queryFn: () => api.get<Record<string, number>>("/api/v1/review/counts"),
+    enabled: can("ai.use") && can("alarm.read"),
+    refetchInterval: 30_000,
+  });
   const counts = useQuery({
     queryKey: ["alarm-counts"],
     queryFn: () => api.get<Record<string, number>>("/api/v1/alarms/counts"),
@@ -37,6 +43,7 @@ export function Shell() {
 
   const sections: { title: string; items: Item[] }[] = [
     { title: t("nav.operations"), items: [
+      { to: "/review", icon: "review", label: t("nav.review"), perm: "ai.use", badge: review.data?.awaiting },
       { to: "/alarms", icon: "bell", label: t("nav.alarms"), perm: "alarm.read", badge: counts.data?.open },
     ] },
     { title: t("nav.platform"), items: [

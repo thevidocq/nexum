@@ -282,6 +282,9 @@ The catalogue lives in `backend/app/core/events.py`; `backend/tests/test_event_c
 | `source.query.held` | info | no | A query outside the organization's limits waits for an analyst's approval |
 | `source.query.refused` | warning | no | A query was refused: the source cannot run it or it is not a plain read |
 | `source.query.failed` | warning | no | A query on the source failed |
+| `investigation.verdict.approved` | info | yes | An analyst approved the proposed verdict and source update |
+| `investigation.verdict.rejected` | info | yes | An analyst rejected the proposed verdict, with a reason |
+| `investigation.query.dismissed` | info | yes | An analyst dismissed a query held for approval |
 | `ws.connected` | debug | no | WebSocket connected |
 | `ws.disconnected` | debug | no | WebSocket disconnected |
 | `ws.resync` | info | no | Client caught up after reconnect |

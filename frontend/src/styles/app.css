@@ -717,3 +717,55 @@ a.related-row:hover .related-title { color: var(--text-strong); text-decoration:
 /* A fixed-layout cell never draws past its column: a long value is cut with an ellipsis (full value in the tooltip)
    instead of overlapping the next column or widening the table, which opened a horizontal scroll bar. */
 .tbl.queue td { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Review queue: views as a row of buttons with their counts. */
+.view-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.view-chips button { display: inline-flex; align-items: center; gap: 8px; height: 30px; padding: 0 12px; border: 1px solid var(--border);
+  border-radius: 6px; background: transparent; color: var(--text-2); font: inherit; font-size: 13px; cursor: pointer; }
+.view-chips button[aria-selected="true"] { background: var(--selected); border-color: var(--border-strong); color: var(--text-strong); font-weight: 600; }
+.view-chips button .mono { font-size: 12px; color: var(--muted); }
+.tbl.review col.c-verdict { width: 22%; }
+.tbl.review col.c-update { width: 16%; }
+.tbl.review col.c-review { width: 14%; }
+
+/* Investigation: the verdict to review, then the trace. */
+.investigation { display: flex; flex-direction: column; gap: 12px; }
+.verdict-card { border-color: var(--accent-strong); }
+.review-badge { font-size: 11px; font-weight: 500; padding: 1px 8px; border-radius: 10px; border: 1px solid var(--border-strong); color: var(--text-2); }
+.review-badge.awaiting { border-color: var(--accent); color: var(--accent-text); }
+.review-badge.needs_analyst { border-color: var(--warn); color: var(--warn); }
+.review-badge.approved { border-color: var(--ok); color: var(--ok-text); }
+.verdict-body { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
+.verdict-main { padding: 14px 16px; border-right: 1px solid var(--divider); }
+.verdict-main h3 { margin: 0 0 6px; font-size: 16px; color: var(--text-strong); }
+.verdict-main p { margin: 10px 0 0; line-height: 1.55; color: var(--text-body); }
+.verdict-main .recommend { font-size: 13px; }
+.confidence { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--text-2); }
+.confidence .bar { width: 110px; height: 3px; border-radius: 2px; background: var(--border); overflow: hidden; }
+.confidence .bar span { display: block; height: 100%; background: var(--accent); }
+.evidence { margin: 10px 0 0; padding-left: 18px; line-height: 1.6; color: var(--text-body); }
+.evidence .sep { margin: 0 6px; color: var(--muted); }
+.verdict-update { padding: 14px 16px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--text-body); }
+.verdict-update .label { font-size: 12px; color: var(--muted); margin-top: 6px; }
+.verdict-update .label:first-child { margin-top: 0; }
+.comment-box { padding: 10px 12px; border-radius: 6px; background: var(--raised); white-space: pre-wrap; line-height: 1.5; }
+.verdict-reject { padding: 0 16px 12px; }
+.verdict-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 16px; border-top: 1px solid var(--divider); font-size: 12px; }
+.verdict-foot .actions, .trace .actions { margin-left: auto; display: flex; gap: 8px; }
+.trace .actions { margin: 10px 0 0; }
+@media (max-width: 900px) { .verdict-body { grid-template-columns: 1fr; } .verdict-main { border-right: 0; border-bottom: 1px solid var(--divider); } }
+.journal.trace { padding: 14px 16px; }
+.journal.timeline li[data-kind="held"]::after { border-color: var(--warn); }
+.journal.timeline li[data-kind="running"]::after { border-color: var(--accent-text); }
+.journal.timeline .entry.held { background: transparent; border: 1px dashed var(--warn); }
+.journal.timeline .entry.held::before { display: none; }
+.held-reason { margin-top: 6px; font-size: 13px; color: var(--warn); }
+pre.query { margin: 8px 0 0; padding: 10px 12px; border-radius: 6px; background: var(--field); border: 1px solid var(--border);
+  font: 12px/1.6 var(--mono); color: var(--text-code); white-space: pre-wrap; word-break: break-word; }
+.query-edit { margin-top: 8px; width: 100%; font: 12px/1.6 var(--mono); }
+.query-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 6px; font-size: 12px; color: var(--text-2); }
+.query-meta a { display: inline-flex; align-items: center; gap: 4px; }
+.sample { margin-top: 8px; max-height: 320px; overflow: auto; border: 1px solid var(--border); border-radius: 6px; }
+.sample .tbl td { font-size: 12px; white-space: nowrap; max-width: 360px; overflow: hidden; text-overflow: ellipsis; }
+.follow-up { display: flex; gap: 8px; padding: 10px 12px; }
+.follow-up .input { flex: 1; }

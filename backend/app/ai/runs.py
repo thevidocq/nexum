@@ -48,7 +48,7 @@ async def request(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, question:
     conf = await ai_settings.resolve(db, alarm.tenant_id, alarm.organization_id)
     run = AiRun(tenant_id=alarm.tenant_id, organization_id=alarm.organization_id, alarm_id=alarm.id, mode=conf.mode,
                 trigger="manual", status="queued", requested_by=actor.user_id,
-                kind=kind, question=question if kind == "question" else None,
+                kind=kind, question=question if kind != "analysis" else None,
                 requested_label=actor.name or actor.label or "user")
     db.add(run)
     await db.flush()

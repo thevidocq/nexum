@@ -1,0 +1,214 @@
+"""The analyst's side of an investigation: approve or reject the proposed verdict, run or dismiss a held query,
+request a follow-up, and the review queue (docs/DESIGN.md, *Review*).
+
+Approval records the verdict and the source update as approved (the proposal or the analyst's edit). Sending it
+to the source goes through the outbox (0.5); the incident's closure is always the analyst's own action.
+Every decision is a conditional update on the run's or the step's `version`, with its audit record.
+"""
+
+import uuid
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from typing import Any
+
+from sqlalchemy import Select, func, select, update
+from sqlalchemy.dialects.postgresql import distinct_on
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.ai import runs
+from app.core.errors import Conflict, Invalid, NotFound
+from app.investigation.source_query import run_query
+from app.models import AiRun, Alarm, InvestigationStep, Organization
+from app.services import audit
+from app.services.alarm_queries import get_alarm, scoped
+from app.services.context import Actor
+
+SAMPLE_ROWS = 20
+CELL_CHARS = 300
+VIEWS = ("awaiting", "needs_analyst", "running", "approved_today", "all")
+OPEN_REVIEW = ("awaiting", "needs_analyst")
+
+
+def now() -> datetime:
+    return datetime.now(UTC)
+
+
+def result_data(columns: list[str], rows: list[list[Any]], truncated: bool, open_url: str | None) -> dict[str, Any]:
+    """What a query step keeps of its result: columns, row count and a bounded sample."""
+    def cell(v: Any) -> Any:
+        return v[:CELL_CHARS] + "…" if isinstance(v, str) and len(v) > CELL_CHARS else v
+    return {"columns": columns, "row_count": len(rows), "truncated": truncated,
+            "sample": [[cell(c) for c in r] for r in rows[:SAMPLE_ROWS]], "open_url": open_url}
+
+
+def _label(alarm: Alarm) -> str:
+    return ((alarm.external_ref or "") + " " + alarm.title[:200]).strip()
+
+
+async def _latest(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, run_id: uuid.UUID) -> tuple[Alarm, AiRun]:
+    """The alarm and its investigation run; only the latest run of the alarm can be decided on."""
+    alarm = await get_alarm(db, actor, alarm_id)
+    run = await db.scalar(select(AiRun).where(AiRun.id == run_id, AiRun.alarm_id == alarm.id,
+                                              AiRun.kind == "investigation"))
+    if run is None:
+        raise NotFound("investigation_not_found", "Investigation not found.")
+    latest = await db.scalar(select(AiRun.id).where(AiRun.alarm_id == alarm.id, AiRun.kind == "investigation")
+                             .order_by(AiRun.created_at.desc()).limit(1))
+    if latest != run.id:
+        raise Conflict("investigation_superseded", "A newer investigation of this alarm exists.")
+    return alarm, run
+
+
+async def _decide(db: AsyncSession, run: AiRun, version: int, values: dict[str, Any]) -> None:
+    res = await db.execute(update(AiRun).where(AiRun.id == run.id, AiRun.version == version,
+                                               AiRun.review_state.in_(OPEN_REVIEW))
+                           .values(**values, version=AiRun.version + 1))
+    if res.rowcount != 1:
+        raise Conflict("version_conflict", "This investigation was changed by someone else. Reload and try again.")
+
+
+async def approve(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, run_id: uuid.UUID, version: int,
+                  comment: str | None, tags: list[str] | None) -> None:
+    """Approve the proposed verdict and source update, as proposed or as edited by the analyst."""
+    alarm, run = await _latest(db, actor, alarm_id, run_id)
+    verdict = (run.result or {}).get("verdict")
+    if run.status != "succeeded" or not verdict:
+        raise Invalid("investigation_no_verdict", "This investigation has no verdict to approve.")
+    proposed = verdict.get("source_update") or {}
+    final = {"comment": (comment if comment is not None else proposed.get("comment") or "").strip()[:8000],
+             "tags": sorted({t.strip()[:60] for t in (tags if tags is not None else proposed.get("tags") or [])
+                             if t.strip()})[:10]}
+    if not final["comment"]:
+        raise Invalid("investigation_comment_required", "The comment for the source is required.")
+    final["edited"] = final["comment"] != (proposed.get("comment") or "").strip() or \
+        final["tags"] != sorted(proposed.get("tags") or [])
+    await _decide(db, run, version, {"review_state": "approved", "reviewed_by": actor.user_id,
+                                     "reviewed_label": actor.name or actor.label, "reviewed_at": now(),
+                                     "approved_update": final})
+    await audit.record(db, actor, "investigation.verdict.approved", tenant_id=alarm.tenant_id, target_type="alarm",
+                       target_id=alarm.id, target_label=_label(alarm),
+                       changes={"run_id": str(run.id), "outcome": verdict.get("outcome"),
+                                "confidence": verdict.get("confidence"), "edited": final["edited"],
+                                "comment": final["comment"], "tags": final["tags"]})
+
+
+async def reject(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, run_id: uuid.UUID, version: int,
+                 reason: str) -> None:
+    alarm, run = await _latest(db, actor, alarm_id, run_id)
+    reason = reason.strip()[:2000]
+    if not reason:
+        raise Invalid("investigation_reason_required", "Give the reason for rejecting.")
+    await _decide(db, run, version, {"review_state": "rejected", "reviewed_by": actor.user_id,
+                                     "reviewed_label": actor.name or actor.label, "reviewed_at": now(),
+                                     "review_reason": reason})
+    verdict = (run.result or {}).get("verdict") or {}
+    await audit.record(db, actor, "investigation.verdict.rejected", tenant_id=alarm.tenant_id, target_type="alarm",
+                       target_id=alarm.id, target_label=_label(alarm),
+                       changes={"run_id": str(run.id), "outcome": verdict.get("outcome"), "reason": reason})
+
+
+async def _held_step(db: AsyncSession, run: AiRun, seq: int, version: int) -> InvestigationStep:
+    step = await db.scalar(select(InvestigationStep).where(InvestigationStep.run_id == run.id,
+                                                           InvestigationStep.seq == seq))
+    if step is None or step.kind != "query":
+        raise NotFound("investigation_step_not_found", "Step not found.")
+    if step.status != "held" or step.version != version:
+        raise Conflict("version_conflict", "This query was handled by someone else. Reload and try again.")
+    return step
+
+
+async def _update_step(db: AsyncSession, step: InvestigationStep, version: int, status: str, data: dict) -> None:
+    res = await db.execute(update(InvestigationStep).where(InvestigationStep.id == step.id,
+                                                           InvestigationStep.version == version,
+                                                           InvestigationStep.status == "held")
+                           .values(status=status, data=data, version=InvestigationStep.version + 1))
+    if res.rowcount != 1:
+        raise Conflict("version_conflict", "This query was handled by someone else. Reload and try again.")
+
+
+async def run_held(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, run_id: uuid.UUID, seq: int, version: int,
+                   query: str | None, transport=None) -> InvestigationStep:
+    """Run a held query (as proposed, or as edited by the analyst) on the analyst's approval."""
+    alarm, run = await _latest(db, actor, alarm_id, run_id)
+    step = await _held_step(db, run, seq, version)
+    text = (query if query is not None else step.data.get("query") or "").strip()[:8000]
+    start = datetime.fromisoformat(step.data["start"])
+    end = datetime.fromisoformat(step.data["end"])
+    outcome = await run_query(db, actor, alarm, text, start, end, approved=True, transport=transport)
+    data = {**step.data, "query": text, "edited": text != step.data.get("query"), "tables": outcome.tables,
+            "approved_by": actor.name or actor.label, "approved_at": now().isoformat(),
+            "held_reason": step.data.get("reason"), "reason": outcome.reason, "message": outcome.message}
+    if outcome.status == "ok" and outcome.result is not None:
+        r = outcome.result
+        data |= result_data(r.columns, r.rows, r.truncated, r.open_url)
+    if outcome.status == "held":  # cannot happen with approved=True; kept as a guard
+        raise Conflict("investigation_query_held", "The query is still held.")
+    await _update_step(db, step, version, outcome.status, data)
+    await db.refresh(step)
+    return step
+
+
+async def dismiss_held(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, run_id: uuid.UUID, seq: int,
+                       version: int) -> None:
+    alarm, run = await _latest(db, actor, alarm_id, run_id)
+    step = await _held_step(db, run, seq, version)
+    await _update_step(db, step, version, "dismissed",
+                       {**step.data, "dismissed_by": actor.name or actor.label, "dismissed_at": now().isoformat()})
+    await audit.record(db, actor, "investigation.query.dismissed", tenant_id=alarm.tenant_id, target_type="alarm",
+                       target_id=alarm.id, target_label=_label(alarm),
+                       changes={"run_id": str(run.id), "step": seq, "reason": step.data.get("reason"),
+                                "tables": step.data.get("tables")})
+
+
+async def follow_up(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, request: str) -> AiRun:
+    """A new investigation run that continues the earlier ones with the analyst's request."""
+    request = request.strip()[:4000]
+    if not request:
+        raise Invalid("investigation_request_required", "Write what the agent should look into.")
+    return await runs.request(db, actor, alarm_id, request, kind="investigation")
+
+
+# --- Review queue -------------------------------------------------------------------------------------------
+
+@dataclass
+class QueueItem:
+    alarm: Alarm
+    organization: str
+    run: AiRun
+
+
+def _latest_runs() -> Any:
+    return (select(AiRun).where(AiRun.kind == "investigation").ext(distinct_on(AiRun.alarm_id))
+            .order_by(AiRun.alarm_id, AiRun.created_at.desc()).subquery())
+
+
+def _view(q: Select, latest: Any, view: str) -> Select:
+    if view in OPEN_REVIEW:
+        return q.where(latest.c.review_state == view, Alarm.state != "closed")
+    if view == "running":
+        return q.where(latest.c.status.in_(("queued", "running")))
+    if view == "approved_today":
+        return q.where(latest.c.review_state == "approved",
+                       latest.c.reviewed_at >= now().replace(hour=0, minute=0, second=0, microsecond=0))
+    return q
+
+
+async def queue(db: AsyncSession, actor: Actor, view: str, limit: int = 200) -> list[QueueItem]:
+    if view not in VIEWS:
+        raise Invalid("invalid_view", "Unknown view.", field="view")
+    latest = _latest_runs()
+    q = scoped(actor, select(Alarm, Organization.name, latest.c.id)
+               .join(latest, latest.c.alarm_id == Alarm.id)
+               .join(Organization, Organization.id == Alarm.organization_id))
+    rows = (await db.execute(_view(q, latest, view).order_by(latest.c.created_at.desc()).limit(limit))).all()
+    by_id = {r.id: r for r in (await db.scalars(select(AiRun).where(AiRun.id.in_([x[2] for x in rows])))).all()}
+    return [QueueItem(alarm=a, organization=org, run=by_id[rid]) for a, org, rid in rows]
+
+
+async def counts(db: AsyncSession, actor: Actor) -> dict[str, int]:
+    latest = _latest_runs()
+    out: dict[str, int] = {}
+    for view in VIEWS:
+        q = scoped(actor, select(func.count()).select_from(Alarm).join(latest, latest.c.alarm_id == Alarm.id))
+        out[view] = await db.scalar(_view(q, latest, view)) or 0
+    return out
