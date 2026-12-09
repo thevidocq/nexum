@@ -348,7 +348,8 @@
     "conflict": "l'incidente è stato modificato sulla sorgente",
     "not_supported": "la sorgente non accetta questo aggiornamento",
     "llm_model_not_found": "Il modello non esiste per questa chiave: sceglilo dall'elenco.",
-    "endpoint_required": "L'endpoint è obbligatorio per questo fornitore."
+    "endpoint_required": "L'endpoint è obbligatorio per questo fornitore.",
+    "llm_no_credit": "L'account del fornitore non ha credito o quota: ricaricalo nella pagina di fatturazione del fornitore."
   },
   "severity": {
     "critical": "Critica",

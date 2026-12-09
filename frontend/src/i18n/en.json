@@ -348,7 +348,8 @@
     "conflict": "the incident was changed at the source",
     "not_supported": "the source does not accept this update",
     "llm_model_not_found": "The model does not exist for this key: choose one from the list.",
-    "endpoint_required": "The endpoint is required for this provider."
+    "endpoint_required": "The endpoint is required for this provider.",
+    "llm_no_credit": "The provider account has no credit or quota left: top it up on the provider's billing page."
   },
   "severity": {
     "critical": "Critical",
