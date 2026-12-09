@@ -1121,12 +1121,16 @@
     "stop": "Stop",
     "stopped": "stopped the investigation",
     "start_again": "Start again",
-    "triage_context": "Organization knowledge (Mentis) used in the classification · {{n}} sources",
-    "triage_context_failed": "Mentis did not answer: {{reason}}. Classification without the organization's knowledge.",
     "kind_lookup": "lookup in {{product}}",
     "activity_lookup": "Reading {{detail}}",
     "lookup_line": "{{operation}} · {{count}} found",
-    "lookup_args": "Asked: {{args}}"
+    "lookup_args": "Asked: {{args}}",
+    "mentis_in_classification": "Organization knowledge (Mentis) used in the classification",
+    "mentis_in_screening": "Mentis · step {{n}}",
+    "mentis_in_verdict": "Organization knowledge (Mentis) on what emerged · step {{n}}",
+    "mentis_sources_one": "{{count}} source",
+    "mentis_sources_other": "{{count}} sources",
+    "mentis_failed": "no answer: {{reason}}"
   },
   "schema": {
     "title": "Source schema",

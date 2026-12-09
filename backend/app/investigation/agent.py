@@ -464,7 +464,9 @@ class InvestigationRunner(Runner):
                 "question": str(args.get("question", ""))[:1000],
                 "answer": (output.get("answer") or "")[:4000] if not failed else None,
                 "sources": output.get("sources", []) if not failed else [],
-                "error_code": output.get("error") if failed else None}, "failed" if failed else "ok")
+                "error_code": output.get("error") if failed else None,
+                # What emerged from the queries, before the verdict: shown with the verdict in the trace.
+                "enrichment": call["id"] == "enrichment"}, "failed" if failed else "ok")
             return {"step": seq, **output}
         return output
 

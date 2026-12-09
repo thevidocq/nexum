@@ -815,6 +815,7 @@ pre.query { margin: 8px 0 0; padding: 10px 12px; border-radius: 6px; background:
 .md p, .md ul, .md ol, .md table, .md pre { margin: 0 0 8px; }
 .md ul, .md ol { padding-left: 20px; }
 .md li + li { margin-top: 2px; }
+.md li > p { margin: 0; }
 .md h1, .md h2, .md h3, .md h4 { margin: 12px 0 6px; font-size: 13px; font-weight: 600; color: var(--text-strong); }
 .md code { font-family: var(--mono); font-size: 12px; }
 .md pre { padding: 8px 10px; border-radius: 6px; background: var(--raised); overflow-x: auto; }
@@ -826,10 +827,12 @@ pre.query { margin: 8px 0 0; padding: 10px 12px; border-radius: 6px; background:
 .run-activity { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .run-activity .btn { margin-left: auto; }
 
-/* The organization's knowledge (Mentis) inside the classification. */
-.triage-context { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--row-border); font-size: 13px; }
-.triage-context summary { cursor: pointer; color: var(--accent-text); }
-.triage-context .md { margin-top: 8px; }
+/* What Mentis said, inside the step it belongs to (classification, screening step, verdict). */
+.mentis-block { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--row-border); font-size: 13px; }
+.mentis-block summary { cursor: pointer; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.mentis-block summary > span:first-child { color: var(--accent-text); }
+.mentis-block summary time { margin-left: auto; font-family: var(--mono); font-size: 12px; }
+.mentis-block .md { margin-top: 8px; }
 
 /* Records read from an integration (Try a lookup, investigation trace). */
 .records { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
