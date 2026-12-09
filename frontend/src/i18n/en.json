@@ -857,10 +857,12 @@
     "mode_short_llm": "Language model",
     "mode_short_mentis": "Mentis",
     "automatic_kind": "What starts on its own",
-    "automatic_kind_investigation": "Investigation by the agent (screening on the source)",
+    "automatic_kind_investigation": "Investigation by the agent",
     "automatic_kind_analysis": "Analysis of the alarm only",
-    "screening": "Screening before the agent",
-    "screening_hint": "Runs the source's standard first queries on the alarm's accounts, hosts and addresses before the agent reasons. They count towards the query limits."
+    "investigation_title": "Investigation instructions",
+    "investigation_instructions": "What the investigation must always check, or what is normal, for this organization",
+    "investigation_placeholder": "e.g. always check the proxy logs; sign-ins from Switzerland are normal (branch office)",
+    "investigation_hint": "Given to the agent with the guidance for the alarm's category. The agent writes the queries itself on the source's schema. The organization's text replaces the tenant's."
   },
   "assistant": {
     "open": "Ask AI",
@@ -1070,7 +1072,6 @@
     "retrying": "Sending to {{source}}: attempt {{n}} failed, retrying",
     "send_again": "Send again",
     "reason_approval_policy": "the organization's policy holds every query for approval",
-    "kind_screening": "screening on {{source}}",
     "reason_table_not_in_source": "the table does not exist in this source",
     "run_started": "Investigation started by {{who}} · {{when}}",
     "run_automatic": "Automatic investigation · {{when}}",
@@ -1079,13 +1080,12 @@
     "phase_request": "Follow-up request",
     "phase_classification": "1 · Classification",
     "phase_screening": "2 · Screening",
-    "phase_deep_dive": "3 · Deep dive",
     "phase_verdict": "4 · Verdict",
     "triage_severity": "suggested severity {{severity}}",
     "triage_questions": "To verify:",
-    "triage_screening": "Screening: {{list}}",
-    "triage_default": "The model did not classify the alarm: default classification, every screening pack.",
-    "detailed_analysis": "Detailed analysis"
+    "triage_default": "The model did not classify the alarm: default classification.",
+    "detailed_analysis": "Detailed analysis",
+    "phase_enrichment": "3 · Enrichment"
   },
   "schema": {
     "title": "Source schema",
@@ -1103,16 +1103,6 @@
     "has_data": "Receives data",
     "no_data": "No data"
   },
-  "screening": {
-    "account_signins": "Sign-ins of {{subject}} by result, address and country",
-    "account_mailbox": "Mailbox operations of {{subject}}",
-    "account_logons": "Logons of {{subject}} by host and result",
-    "host_processes": "Processes started on {{subject}}",
-    "host_logons": "Logons on {{subject}} by account and result",
-    "ip_signins": "Sign-ins from {{subject}}",
-    "ip_logons": "Logons on devices from {{subject}}",
-    "file_devices": "Devices that ran the file {{subject}}"
-  },
   "category": {
     "identity_access": "Identity and access",
     "phishing_email": "Phishing and email",
@@ -1123,13 +1113,5 @@
     "network_threat": "Network threat",
     "policy_violation": "Policy violation",
     "other": "Other"
-  },
-  "screening_pack": {
-    "account_activity": "account activity",
-    "mailbox": "mailbox",
-    "host_activity": "host activity",
-    "host_files": "host files",
-    "network_source": "source address",
-    "file_execution": "file execution"
   }
 }

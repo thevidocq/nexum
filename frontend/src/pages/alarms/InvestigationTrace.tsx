@@ -55,15 +55,13 @@ export function InvestigationTrace({ runs, inv, source, canAct }: {
   );
 }
 
-type Phase = "request" | "classification" | "screening" | "deep_dive" | "verdict";
+type Phase = "request" | "classification" | "screening" | "enrichment" | "verdict";
 
-/** The stage of the investigation a step belongs to: classification, screening, deep dive, verdict. */
+/** The stage of the investigation a step belongs to (recorded on the step by the agent). */
 function phaseOf(step: InvestigationStep): Phase {
   if (step.kind === "request") return "request";
-  if (step.kind === "triage") return "classification";
-  if (step.kind === "verdict") return "verdict";
-  if (step.kind === "query" && step.data.screening) return "screening";
-  return "deep_dive";
+  if (step.data.stage) return step.data.stage as Phase;
+  return step.kind === "triage" ? "classification" : step.kind === "verdict" ? "verdict" : "screening";
 }
 
 function Step({ run, step, inv, source, canAct, evidence, latest }: {
@@ -74,7 +72,7 @@ function Step({ run, step, inv, source, canAct, evidence, latest }: {
   const d = step.data;
   const who = step.kind === "request" ? d.by : t("investigation.agent");
   const kindLabel = step.kind === "triage" ? t("investigation.kind_triage") : step.kind === "query"
-    ? t(d.screening ? "investigation.kind_screening" : step.status === "held" ? "investigation.kind_query_held" : "investigation.kind_query", { source })
+    ? t(step.status === "held" ? "investigation.kind_query_held" : "investigation.kind_query", { source })
     : t(`investigation.kind_${step.kind}`);
   const dataKind = step.kind === "verdict" ? "closed" : step.kind === "triage" ? "change" : step.status === "held" ? "held"
     : step.status === "failed" || step.status === "refused" ? "failed" : step.kind === "request" ? "change" : "ai";
@@ -100,9 +98,6 @@ function Step({ run, step, inv, source, canAct, evidence, latest }: {
                 <div className="hint">{t("investigation.triage_questions")}</div>
                 <ul className="triage-questions">{d.questions.map((q: string, i: number) => <li key={i}>{q}</li>)}</ul>
               </>
-            )}
-            {d.screening?.length > 0 && (
-              <div className="hint">{t("investigation.triage_screening", { list: d.screening.map((p: string) => t(`screening_pack.${p}`, { defaultValue: p })).join(" · ") })}</div>
             )}
             {!d.classified && <div className="hint">{t("investigation.triage_default")}</div>}
           </div>
@@ -139,9 +134,7 @@ function QueryStep({ run, step, inv, source, canAct }: {
   const pending = inv.runHeld.isPending || inv.dismissHeld.isPending;
   return (
     <>
-      {(d.screening?.key || d.purpose) && (
-        <div className="body">{d.screening?.key ? t(`screening.${d.screening.key}`, { subject: d.screening.subject, defaultValue: d.purpose }) : d.purpose}</div>
-      )}
+      {d.purpose && <div className="body">{d.purpose}</div>}
       {step.status === "held" && (
         <div className="held-reason">{t("investigation.held_reason", { reason: t(`investigation.reason_${d.reason}`, { defaultValue: d.reason }) })}</div>
       )}

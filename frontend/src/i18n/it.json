@@ -857,10 +857,12 @@
     "mode_short_llm": "Modello linguistico",
     "mode_short_mentis": "Mentis",
     "automatic_kind": "Cosa parte da solo",
-    "automatic_kind_investigation": "Indagine dell'agente (screening sulla sorgente)",
+    "automatic_kind_investigation": "Indagine dell'agente",
     "automatic_kind_analysis": "Solo analisi dell'allarme",
-    "screening": "Screening prima dell'agente",
-    "screening_hint": "Esegue le prime query standard della sorgente su account, host e indirizzi dell'allarme prima che l'agente ragioni. Contano nei limiti delle query."
+    "investigation_title": "Istruzioni di indagine",
+    "investigation_instructions": "Cosa l'indagine deve sempre verificare, o cosa è normale, per questa organizzazione",
+    "investigation_placeholder": "es. controlla sempre i log del proxy; gli accessi dalla Svizzera sono normali (filiale)",
+    "investigation_hint": "Date all'agente insieme alle linee guida per la categoria dell'allarme. Le query le scrive l'agente sullo schema della sorgente. Il testo dell'organizzazione sostituisce quello del tenant."
   },
   "assistant": {
     "open": "Chiedi all'AI",
@@ -1070,7 +1072,6 @@
     "retrying": "Invio a {{source}}: tentativo {{n}} non riuscito, nuovo tentativo",
     "send_again": "Invia di nuovo",
     "reason_approval_policy": "la policy dell'organizzazione richiede l'approvazione di ogni query",
-    "kind_screening": "screening su {{source}}",
     "reason_table_not_in_source": "la tabella non esiste in questa sorgente",
     "run_started": "Indagine avviata da {{who}} · {{when}}",
     "run_automatic": "Indagine automatica · {{when}}",
@@ -1079,13 +1080,12 @@
     "phase_request": "Richiesta di approfondimento",
     "phase_classification": "1 · Classificazione",
     "phase_screening": "2 · Screening",
-    "phase_deep_dive": "3 · Approfondimento",
     "phase_verdict": "4 · Verdetto",
     "triage_severity": "severità suggerita {{severity}}",
     "triage_questions": "Da verificare:",
-    "triage_screening": "Screening: {{list}}",
-    "triage_default": "Il modello non ha classificato l'allarme: classificazione predefinita, tutti i pacchetti di screening.",
-    "detailed_analysis": "Analisi di dettaglio"
+    "triage_default": "Il modello non ha classificato l'allarme: classificazione predefinita.",
+    "detailed_analysis": "Analisi di dettaglio",
+    "phase_enrichment": "3 · Arricchimento"
   },
   "schema": {
     "title": "Schema della sorgente",
@@ -1103,16 +1103,6 @@
     "has_data": "Riceve dati",
     "no_data": "Nessun dato"
   },
-  "screening": {
-    "account_signins": "Accessi di {{subject}} per esito, indirizzo e paese",
-    "account_mailbox": "Operazioni sulla casella di {{subject}}",
-    "account_logons": "Logon di {{subject}} per host ed esito",
-    "host_processes": "Processi avviati su {{subject}}",
-    "host_logons": "Logon su {{subject}} per account ed esito",
-    "ip_signins": "Accessi da {{subject}}",
-    "ip_logons": "Logon sui dispositivi da {{subject}}",
-    "file_devices": "Dispositivi che hanno eseguito il file {{subject}}"
-  },
   "category": {
     "identity_access": "Identità e accessi",
     "phishing_email": "Phishing e posta",
@@ -1123,13 +1113,5 @@
     "network_threat": "Minaccia di rete",
     "policy_violation": "Violazione di policy",
     "other": "Altro"
-  },
-  "screening_pack": {
-    "account_activity": "attività dell'account",
-    "mailbox": "casella di posta",
-    "host_activity": "attività dell'host",
-    "host_files": "file sull'host",
-    "network_source": "indirizzo di origine",
-    "file_execution": "esecuzione del file"
   }
 }
