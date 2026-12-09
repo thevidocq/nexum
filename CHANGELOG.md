@@ -6,6 +6,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Changed
+- AI models: the endpoint starts with the provider's default address and the model is chosen from the list the provider gives for the key (Azure: the deployments), as in Mentis; a text field remains when the provider lists none. *Test connection* names a model the key does not offer (`llm_model_not_found`) instead of a generic rejection.
+
 ## [0.4.0-alpha.1] – 2026-12-09
 
 ### Changed

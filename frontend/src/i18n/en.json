@@ -346,7 +346,9 @@
     "query_unsupported": "This source cannot be queried.",
     "outbox_item_not_found": "Update not found.",
     "conflict": "the incident was changed at the source",
-    "not_supported": "the source does not accept this update"
+    "not_supported": "the source does not accept this update",
+    "llm_model_not_found": "The model does not exist for this key: choose one from the list.",
+    "endpoint_required": "The endpoint is required for this provider."
   },
   "severity": {
     "critical": "Critical",
@@ -741,7 +743,6 @@
     "provider_unavailable": "Model no longer available",
     "platform_provider": "platform",
     "endpoint": "Endpoint",
-    "endpoint_default": "Vendor default",
     "api_key": "API key",
     "api_version": "API version",
     "key_kept": "Set — leave empty to keep it",
@@ -811,9 +812,9 @@
     "kind_openai": "OpenAI",
     "kind_azure_openai": "Azure OpenAI",
     "kind_openai_compatible": "OpenAI-compatible endpoint",
-    "kind_anthropic_hint": "Anthropic Messages API, e.g. claude-sonnet-4-5.",
-    "kind_openai_hint": "OpenAI Chat Completions, e.g. gpt-4.1.",
-    "kind_azure_openai_hint": "Your Azure OpenAI resource; the model field is the deployment name.",
+    "kind_anthropic_hint": "Anthropic Messages API. The models are read from the provider with your key.",
+    "kind_openai_hint": "OpenAI Chat Completions. The models are read from the provider with your key.",
+    "kind_azure_openai_hint": "Your Azure OpenAI resource: the deployments are read from it; the model field holds the deployment name.",
     "kind_openai_compatible_hint": "A model hosted by you (vLLM, Ollama, LM Studio): data stays in your network.",
     "test": "Test connection",
     "testing": "Testing…",
@@ -862,7 +863,14 @@
     "investigation_title": "Investigation instructions",
     "investigation_instructions": "What the investigation must always check, or what is normal, for this organization",
     "investigation_placeholder": "e.g. always check the proxy logs; sign-ins from Switzerland are normal (branch office)",
-    "investigation_hint": "Given to the agent with the guidance for the alarm's category. The agent writes the queries itself on the source's schema. The organization's text replaces the tenant's."
+    "investigation_hint": "Given to the agent with the guidance for the alarm's category. The agent writes the queries itself on the source's schema. The organization's text replaces the tenant's.",
+    "models_reload": "Read the models again",
+    "models_none": "The provider lists no models",
+    "models_manual": "type the model ID",
+    "models_loading": "Reading the models…",
+    "models_need_key": "Enter the API key to read the models",
+    "model_pick": "Choose a model ({{n}} available)",
+    "model_unavailable": "{{id}} (not offered by this key)"
   },
   "assistant": {
     "open": "Ask AI",

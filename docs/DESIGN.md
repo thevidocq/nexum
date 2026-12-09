@@ -378,7 +378,7 @@ Settings resolve from the most specific level that defines them; a level stores 
 - Each section shows *Inherited from the platform / tenant*, *Default value* or *Customized*, with *Customize* / *Restore … values*. Inherited sections are read only. Saving uses the level's version (optimistic locking) and writes `ai.settings.updated` with the changes.
 - Enforced rules can only be made stricter at lower levels; a lower level asking for more than the platform maximums is refused (`ai_limit_above_platform`, `ai_rule_enforced`), and the effective values are clamped in any case.
 - Keys (model providers, Mentis) are encrypted at rest and write-only; a tenant never sees a platform model's key or endpoint.
-- Providers: Anthropic Messages, OpenAI Chat Completions, Azure OpenAI (deployment, API version), OpenAI-compatible endpoints (vLLM, Ollama, LM Studio). Each has *Test connection*.
+- Providers: Anthropic Messages, OpenAI Chat Completions, Azure OpenAI (deployment, API version), OpenAI-compatible endpoints (vLLM, Ollama, LM Studio). The endpoint field starts with the provider's default address (`GET …/provider-kinds`); the model is chosen from the list the provider gives for the key (`POST …/providers/models`: Anthropic and OpenAI-style `GET /models`, Azure its deployments; OpenAI chat models only), with a text field when the provider lists none. *Test connection* first checks that the model is among the key's models (`llm_model_not_found`), then sends one message. A 400/404 that names the model is `llm_model_not_found`.
 
 ### Mentis integration (Mentis 0.11 or later)
 

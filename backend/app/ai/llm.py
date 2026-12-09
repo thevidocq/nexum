@@ -8,6 +8,7 @@ One internal message format:
 """
 
 import json
+import re
 import time
 from dataclasses import dataclass, field
 from typing import Any
@@ -19,6 +20,13 @@ from app.ai.providers import ProviderAccess
 TIMEOUT = httpx.Timeout(connect=10, read=120, write=30, pool=10)
 ANTHROPIC_URL = "https://api.anthropic.com/v1"
 OPENAI_URL = "https://api.openai.com/v1"
+# The endpoint a provider kind uses when none is set; the kinds without one need it.
+DEFAULT_ENDPOINTS: dict[str, str | None] = {"anthropic": ANTHROPIC_URL, "openai": OPENAI_URL,
+                                            "azure_openai": None, "openai_compatible": None}
+MODEL_ERROR = re.compile(r"\bmodel\b|deployment", re.IGNORECASE)
+# OpenAI lists every model of the account: keep the ones that answer chat completions.
+NOT_CHAT = re.compile(r"embedding|tts|whisper|dall-e|davinci|babbage|moderation|image|audio|realtime|transcribe|"
+                      r"search|computer-use", re.IGNORECASE)
 
 
 class LlmError(Exception):
@@ -44,6 +52,8 @@ def _error(resp: httpx.Response) -> LlmError:
         detail = json.dumps(resp.json())[:300]
     except ValueError:
         detail = resp.text[:300]
+    if resp.status_code in (400, 404) and MODEL_ERROR.search(detail):
+        code = "llm_model_not_found"
     return LlmError(code, f"HTTP {resp.status_code}: {detail}", resp.status_code)
 
 
@@ -62,6 +72,59 @@ async def chat(p: ProviderAccess, messages: list[dict[str, Any]], tools: list[di
         raise LlmError("llm_unreachable", f"{type(exc).__name__}") from exc
     reply.duration_ms = round((time.perf_counter() - start) * 1000)
     return reply
+
+
+@dataclass
+class Model:
+    id: str
+    label: str
+
+
+async def list_models(kind: str, endpoint: str | None, api_key: str | None, api_version: str | None = None,
+                      *, transport: httpx.AsyncBaseTransport | None = None) -> list[Model]:
+    """The models (Azure: the deployments) the key can call, newest first as the provider lists them."""
+    base = (endpoint or DEFAULT_ENDPOINTS.get(kind) or "").rstrip("/")
+    if not base:
+        raise LlmError("endpoint_required", "The endpoint is required for this provider.")
+    try:
+        async with httpx.AsyncClient(timeout=TIMEOUT, transport=transport) as client:
+            if kind == "anthropic":
+                return await _anthropic_models(client, base, api_key)
+            if kind == "azure_openai":
+                resp = await client.get(f"{base}/openai/deployments", params={"api-version": "2022-12-01"},
+                                        headers={"api-key": api_key or ""})
+                if resp.status_code >= 400:
+                    raise _error(resp)
+                return [Model(d["id"], f"{d['id']} · {d.get('model', '')}".rstrip(" ·"))
+                        for d in resp.json().get("data", []) if d.get("id")]
+            headers = {"authorization": f"Bearer {api_key}"} if api_key else {}
+            resp = await client.get(f"{base}/models", headers=headers)
+            if resp.status_code >= 400:
+                raise _error(resp)
+            ids = sorted({str(m["id"]) for m in resp.json().get("data", []) if m.get("id")}, reverse=True)
+            return [Model(i, i) for i in ids if kind != "openai" or not NOT_CHAT.search(i)]
+    except httpx.TimeoutException as exc:
+        raise LlmError("llm_timeout", "The provider did not answer in time.") from exc
+    except httpx.HTTPError as exc:
+        raise LlmError("llm_unreachable", f"{type(exc).__name__}") from exc
+    except (ValueError, KeyError, AttributeError) as exc:
+        raise LlmError("llm_bad_response", "Unexpected model list from the provider.") from exc
+
+
+async def _anthropic_models(client: httpx.AsyncClient, base: str, api_key: str | None) -> list[Model]:
+    headers = {"x-api-key": api_key or "", "anthropic-version": "2023-06-01"}
+    models: list[Model] = []
+    params: dict[str, Any] = {"limit": 100}
+    for _ in range(5):  # at most 500 models
+        resp = await client.get(f"{base}/models", params=params, headers=headers)
+        if resp.status_code >= 400:
+            raise _error(resp)
+        page = resp.json()
+        models += [Model(m["id"], m.get("display_name") or m["id"]) for m in page.get("data", [])]
+        if not page.get("has_more"):
+            break
+        params["after_id"] = page.get("last_id")
+    return models
 
 
 # --- OpenAI Chat Completions --------------------------------------------------------------

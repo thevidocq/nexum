@@ -355,6 +355,10 @@ export interface AiProvider {
   version: number;
 }
 
+export interface ProviderKindInfo { kind: ProviderKind; default_endpoint: string | null }
+
+export interface ProviderModels { ok: boolean; models: { id: string; label: string }[]; error_code: string | null; message: string | null }
+
 export interface AiTest { ok: boolean; error_code: string | null; message: string | null; duration_ms: number | null }
 
 export interface AiRunResult {

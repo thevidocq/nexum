@@ -346,7 +346,9 @@
     "query_unsupported": "Questa sorgente non supporta le query.",
     "outbox_item_not_found": "Aggiornamento non trovato.",
     "conflict": "l'incidente è stato modificato sulla sorgente",
-    "not_supported": "la sorgente non accetta questo aggiornamento"
+    "not_supported": "la sorgente non accetta questo aggiornamento",
+    "llm_model_not_found": "Il modello non esiste per questa chiave: sceglilo dall'elenco.",
+    "endpoint_required": "L'endpoint è obbligatorio per questo fornitore."
   },
   "severity": {
     "critical": "Critica",
@@ -741,7 +743,6 @@
     "provider_unavailable": "Modello non più disponibile",
     "platform_provider": "piattaforma",
     "endpoint": "Endpoint",
-    "endpoint_default": "Predefinito del fornitore",
     "api_key": "Chiave API",
     "api_version": "Versione API",
     "key_kept": "Impostata — lascia vuoto per mantenerla",
@@ -811,9 +812,9 @@
     "kind_openai": "OpenAI",
     "kind_azure_openai": "Azure OpenAI",
     "kind_openai_compatible": "Endpoint compatibile OpenAI",
-    "kind_anthropic_hint": "API Messages di Anthropic, ad esempio claude-sonnet-4-5.",
-    "kind_openai_hint": "Chat Completions di OpenAI, ad esempio gpt-4.1.",
-    "kind_azure_openai_hint": "La tua risorsa Azure OpenAI; nel campo modello va il nome del deployment.",
+    "kind_anthropic_hint": "API Messages di Anthropic. I modelli si leggono dal fornitore con la tua chiave.",
+    "kind_openai_hint": "Chat Completions di OpenAI. I modelli si leggono dal fornitore con la tua chiave.",
+    "kind_azure_openai_hint": "La tua risorsa Azure OpenAI: i deployment si leggono dalla risorsa; nel campo modello va il nome del deployment.",
     "kind_openai_compatible_hint": "Un modello ospitato da te (vLLM, Ollama, LM Studio): i dati restano nella tua rete.",
     "test": "Verifica connessione",
     "testing": "Verifica in corso…",
@@ -862,7 +863,14 @@
     "investigation_title": "Istruzioni di indagine",
     "investigation_instructions": "Cosa l'indagine deve sempre verificare, o cosa è normale, per questa organizzazione",
     "investigation_placeholder": "es. controlla sempre i log del proxy; gli accessi dalla Svizzera sono normali (filiale)",
-    "investigation_hint": "Date all'agente insieme alle linee guida per la categoria dell'allarme. Le query le scrive l'agente sullo schema della sorgente. Il testo dell'organizzazione sostituisce quello del tenant."
+    "investigation_hint": "Date all'agente insieme alle linee guida per la categoria dell'allarme. Le query le scrive l'agente sullo schema della sorgente. Il testo dell'organizzazione sostituisce quello del tenant.",
+    "models_reload": "Rileggi i modelli",
+    "models_none": "Il fornitore non elenca modelli",
+    "models_manual": "scrivi l'ID del modello",
+    "models_loading": "Lettura dei modelli…",
+    "models_need_key": "Inserisci la chiave API per leggere i modelli",
+    "model_pick": "Scegli un modello ({{n}} disponibili)",
+    "model_unavailable": "{{id}} (non offerto da questa chiave)"
   },
   "assistant": {
     "open": "Chiedi all'AI",
