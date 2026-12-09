@@ -1085,11 +1085,11 @@
     "reclassified": "Classificazione rivista: da {{from}} a {{to}}",
     "questions_title": "Domande della classificazione · {{done}}/{{total}} con risposta",
     "q_confirmed": "Confermato",
-    "q_refuted": "Smentito",
-    "q_unverifiable": "Non verificabile",
     "q_unverified": "Non verificato",
     "step_n": "passo {{n}}",
-    "tags_label": "Tag aggiunti all'incidente {{source}}"
+    "tags_label": "Tag aggiunti all'incidente {{source}}",
+    "q_ruled_out": "Escluso",
+    "q_inconclusive": "Non concludente"
   },
   "schema": {
     "title": "Schema della sorgente",

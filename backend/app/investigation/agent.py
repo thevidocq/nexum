@@ -111,8 +111,9 @@ VERDICT_TOOL = {
                 "Each question of the classification, in its order, with what the investigation found."),
                 "items": {"type": "object", "properties": {
                     "question": {"type": "string"},
-                    "status": {"type": "string", "enum": ["confirmed", "refuted", "unverifiable"],
-                               "description": "unverifiable: the data to answer it is not available."},
+                    "status": {"type": "string", "enum": ["confirmed", "ruled_out", "inconclusive"],
+                               "description": "confirmed: the evidence shows it; ruled_out: the evidence excludes it; "
+                                              "inconclusive: the data available does not answer it."},
                     "answer": {"type": "string", "description": "One sentence."},
                     "steps": {"type": "array", "items": {"type": "integer"}}},
                     "required": ["question", "status", "answer"]}},
@@ -509,7 +510,7 @@ class InvestigationRunner(Runner):
         initial = (self.triage or {}).get("category")
         category = r.get("category") if r.get("category") in CATEGORIES else initial
         reclassified = bool(initial and category and category != initial)
-        open_questions = sum(q["status"] in ("unverifiable", "unverified") for q in questions)
+        open_questions = sum(q["status"] in ("inconclusive", "unverified") for q in questions)
         return {
             "outcome": outcome if outcome in OUTCOMES else None,
             "confidence": confidence,
@@ -536,7 +537,7 @@ class InvestigationRunner(Runner):
         out = []
         for i, q in enumerate(asked):
             a = by_text.get(q.strip().lower()) or (answers[i] if i < len(answers) else None)
-            status = a.get("status") if a and a.get("status") in ("confirmed", "refuted", "unverifiable") else None
+            status = a.get("status") if a and a.get("status") in ("confirmed", "ruled_out", "inconclusive") else None
             out.append({"question": q, "status": status or "unverified",
                         "answer": str(a.get("answer") or "")[:1000] if a and status else None,
                         "steps": [s for s in (a.get("steps") or []) if isinstance(s, int) and s in self.seqs]

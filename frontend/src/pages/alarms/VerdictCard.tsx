@@ -35,7 +35,7 @@ export function VerdictCard({ run, inv, source, canDecide, onStep }: {
     <section className="panel verdict-card">
       <div className="panel-head">
         {t("investigation.verdict_title")}
-        <span className={`review-badge ${run.review_state ?? ""}`}>{t(`investigation.review_${run.review_state}`)}</span>
+        <span className={`review-state ${run.review_state ?? ""}`}>{t(`investigation.review_${run.review_state}`)}</span>
         <SendState run={run} source={source} />
       </div>
       <div className="verdict-body">
@@ -76,10 +76,12 @@ export function VerdictCard({ run, inv, source, canDecide, onStep }: {
               <ul>
                 {v.questions!.map((q, i) => (
                   <li key={i}>
-                    <span className={`q-state ${q.status}`}>{t(`investigation.q_${q.status}`)}</span>
-                    <span>{q.question}{q.answer && <span className="muted"> — {q.answer}</span>}
-                      {q.steps.length > 0 && <> <button type="button" className="link-btn" onClick={() => onStep(q.steps[0])}>{t("investigation.step_n", { n: q.steps[0] })}</button></>}
-                    </span>
+                    <div>{q.question}</div>
+                    <div className="q-answer">
+                      <span className={`q-status ${q.status}`}>{t(`investigation.q_${q.status}`)}</span>
+                      {q.answer && <> · {q.answer}</>}
+                      {q.steps.length > 0 && <> · <button type="button" className="link-btn" onClick={() => onStep(q.steps[0])}>{t("investigation.step_n", { n: q.steps[0] })}</button></>}
+                    </div>
                   </li>
                 ))}
               </ul>
@@ -159,7 +161,7 @@ function SendState({ run, source }: { run: Investigation; source: string }) {
   return <span className="ph-right muted">{t(u.attempts > 0 ? "investigation.retrying" : "investigation.sending", { source, n: u.attempts })}</span>;
 }
 
-/** Questions of the classification the investigation answered (confirmed or refuted). */
+/** Questions of the classification the investigation answered (confirmed or ruled out). */
 export function answered(v: { questions?: { status: string }[] }): number {
-  return (v.questions ?? []).filter((q) => q.status === "confirmed" || q.status === "refuted").length;
+  return (v.questions ?? []).filter((q) => q.status === "confirmed" || q.status === "ruled_out").length;
 }

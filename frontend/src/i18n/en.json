@@ -1085,11 +1085,11 @@
     "reclassified": "Classification revised: from {{from}} to {{to}}",
     "questions_title": "Questions of the classification · {{done}}/{{total}} answered",
     "q_confirmed": "Confirmed",
-    "q_refuted": "Refuted",
-    "q_unverifiable": "Not verifiable",
     "q_unverified": "Not verified",
     "step_n": "step {{n}}",
-    "tags_label": "Tags added to the {{source}} incident"
+    "tags_label": "Tags added to the {{source}} incident",
+    "q_ruled_out": "Ruled out",
+    "q_inconclusive": "Inconclusive"
   },
   "schema": {
     "title": "Source schema",
