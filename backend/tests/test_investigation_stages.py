@@ -1,0 +1,132 @@
+"""The investigation's stages: classification (the original event and Mentis), screening (the model's queries in
+cascade, guided by the category and the organization's instructions, on the source's stored schema), enrichment of
+what emerged through Mentis, verdict. Also: tables the source does not have, automatic investigations."""
+
+import json
+import uuid
+
+import httpx
+
+from app.ai import engine
+from app.ai.runs import queue_automatic
+from app.core.db import session_scope
+from app.investigation import schema as source_schema
+from tests.conftest import owner_conn, sign_in
+from tests.test_ai import CUSTOMER, _provider, world
+from tests.test_ai import Fakes as MentisFakes
+from tests.test_investigation import Fakes, _triage, simulated  # noqa: F401  (fixture)
+
+
+class Model(Fakes):
+    """The simulator, Mentis, and a model that classifies, queries, then proposes a verdict twice (draft, final)."""
+
+    def __init__(self):
+        super().__init__()
+        self.mentis = MentisFakes()
+
+    async def handle_async_request(self, request):
+        if request.url.host == "mentis.test":
+            return await self.mentis.handle_async_request(request)
+        if request.url.host != "llm.local":
+            return await self.sim.handle_async_request(request)
+        body = json.loads(request.content)
+        if triage := _triage(body):
+            self.sent.append(body)
+            return triage
+        self.sent.append(body)
+        n = sum(len(m.get("tool_calls") or []) for m in body["messages"] if m.get("role") == "assistant")
+        verdict = {"outcome": "true_positive_malicious", "confidence": 0.8, "summary": "s", "analysis": "a",
+                   "evidence": [], "source_update": {"comment": "c"}}
+        name, args = [
+            ("describe_table", {"table": "SigninLogs"}),
+            ("query_source", {"query": "SigninLogs\n| project IPAddress, UserPrincipalName, Location\n| take 20",
+                              "purpose": "Recent sign-ins"}),
+            ("query_source", {"query": "Firewall_CL | take 5", "purpose": "Firewall"}),
+            ("propose_verdict", verdict),
+            ("propose_verdict", verdict | {"confidence": 0.9}),
+        ][min(n, 4)]
+        msg = {"role": "assistant", "content": None, "tool_calls": [
+            {"id": f"c{n}", "type": "function", "function": {"name": name, "arguments": json.dumps(args)}}]}
+        return httpx.Response(200, json={"choices": [{"message": msg}], "usage": {"prompt_tokens": 1, "completion_tokens": 1}})
+
+
+async def _setup(client, mentis: bool = False) -> dict:
+    w = world()
+    with owner_conn() as c:
+        c.execute("UPDATE connectors SET simulated = true, config = config || '{\"workspace_name\": \"bo-sentinel\"}' "
+                  "WHERE id = %s", (w["k"],))
+    await sign_in(client, "admin@acme.test")
+    pid = await _provider(client)
+    t = (await client.get("/api/v1/ai/settings")).json()
+    sections = {"provider": {"provider_id": pid}, "mode": {"mode": "hybrid" if mentis else "llm"},
+                "investigation": {"instructions": "Sign-ins from Switzerland are normal for this customer."}}
+    if mentis:
+        sections["mentis"] = {"url": "https://mentis.test"}
+    r = await client.patch("/api/v1/ai/settings", json={"version": t["version"], "sections": sections,
+                                                         **({"mentis_key": "k"} if mentis else {})})
+    assert r.status_code == 200, r.text
+    if mentis:
+        o = (await client.get(f"/api/v1/organizations/{w['bo']}/ai")).json()
+        await client.patch(f"/api/v1/organizations/{w['bo']}/ai", json={"version": o["version"], "sections": {
+            "knowledge_base": {"customer_id": CUSTOMER, "name": "Banca Orizzonte"}}})
+    return w
+
+
+async def test_stages_with_mentis_schema_and_guidance(client, simulated):  # noqa: F811
+    w = await _setup(client, mentis=True)
+    assert await source_schema.refresh(w["k"], transport=Fakes().sim) == "ok"
+    async with session_scope("tenant", w["tid"]) as db:
+        stored = await source_schema.stored(db, w["k"])
+    by_name = {t["name"]: t for t in stored.tables}
+    assert by_name["SigninLogs"]["has_data"] and not by_name["Syslog"]["has_data"]
+
+    run_id = (await client.post(f"/api/v1/alarms/{w['alarm']}/investigations")).json()["id"]
+    fakes = Model()
+    assert await engine.run_analysis(uuid.UUID(run_id), transport=fakes) == "succeeded"
+    inv = (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[0]
+    steps = [(s["kind"], s["data"]["stage"], s["status"]) for s in inv["steps"]]
+    assert steps == [
+        ("context", "classification", "ok"),   # Mentis on the alarm, before the classification
+        ("triage", "classification", "ok"),
+        ("query", "screening", "ok"),
+        ("query", "screening", "refused"),     # a table the source does not have: never sent
+        ("context", "enrichment", "ok"),       # what emerged, through Mentis
+        ("verdict", "verdict", "ok"),
+    ]
+    assert inv["steps"][3]["data"]["reason"] == "table_not_in_source"
+    assert inv["result"]["verdict"]["confidence"] == 0.9  # the verdict after the enrichment
+    q1, q2 = fakes.mentis.mentis_questions
+    assert "a.ferri" in q1
+    assert "emerged from the logs" in q2 and "ip:" in q2  # the sign-in addresses found by the query
+
+    triage_call = fakes.sent[0]
+    assert "Mentis" in triage_call["messages"][-1]["content"]
+    first = fakes.sent[1]["messages"]
+    assert "SigninLogs" in first[0]["content"] and "Syslog" not in first[0]["content"]  # tables with data only
+    assert "Guidance for this category" in first[-1]["content"] and "Switzerland" in first[-1]["content"]
+    described = json.loads([m for m in fakes.sent[2]["messages"] if m["role"] == "tool"][0]["content"])
+    assert {"name": "IPAddress", "type": "string"} in described["columns"]
+
+
+async def test_without_mentis_no_enrichment(client, simulated):  # noqa: F811
+    w = await _setup(client)
+    run_id = (await client.post(f"/api/v1/alarms/{w['alarm']}/investigations")).json()["id"]
+    assert await engine.run_analysis(uuid.UUID(run_id), transport=Model()) == "succeeded"
+    inv = (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[0]
+    assert [s["kind"] for s in inv["steps"]][0] == "triage"
+    assert all(s["data"]["stage"] != "enrichment" for s in inv["steps"])
+    assert inv["result"]["verdict"]["confidence"] == 0.8  # the first proposal is final
+
+
+async def test_automatic_investigation_for_new_alarms(client, simulated):  # noqa: F811
+    w = await _setup(client)
+    t = (await client.get("/api/v1/ai/settings")).json()
+    r = await client.patch("/api/v1/ai/settings", json={"version": t["version"], "sections": {
+        "automatic": {"enabled": True, "min_severity": "high", "max_iterations": 6, "kind": "investigation"}}})
+    assert r.status_code == 200, r.text
+    async with session_scope("platform") as db:
+        out = await queue_automatic(db)
+    assert out["queued"] >= 1
+    with owner_conn() as c:
+        kinds = c.execute("SELECT kind, trigger FROM ai_runs WHERE alarm_id = %s", (w["alarm"],)).fetchall()
+    assert kinds == [("investigation", "automatic")]

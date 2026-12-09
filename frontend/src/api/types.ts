@@ -308,7 +308,7 @@ export interface PlatformStatus {
 
 export type AiMode = "mentis" | "llm" | "hybrid";
 export type AiLevel = "platform" | "tenant" | "organization";
-export type AiSection = "mode" | "provider" | "mentis" | "knowledge_base" | "automatic" | "data" | "limits" | "queries" | "approval" | "enforced";
+export type AiSection = "mode" | "provider" | "mentis" | "knowledge_base" | "automatic" | "data" | "limits" | "queries" | "approval" | "investigation" | "enforced";
 export type AiValues = {
   mode: { mode: AiMode };
   provider: { provider_id: string | null };
@@ -317,7 +317,8 @@ export type AiValues = {
   automatic: { enabled: boolean; min_severity: Severity; max_iterations: number; kind: "investigation" | "analysis" };
   data: { raw_logs: boolean; exclude_llm: boolean };
   limits: { analyses_per_hour: number; tokens_per_day: number };
-  queries: { allowed_tables: string[]; max_window_hours: number; max_rows: number; max_queries: number; screening: boolean };
+  queries: { allowed_tables: string[]; max_window_hours: number; max_rows: number; max_queries: number };
+  investigation: { instructions: string };
   approval: { source_updates: "approval" | "automatic" | "never"; auto_min_confidence: number; queries: "within_limits" | "approval" };
   enforced: { no_raw_logs: boolean; max_analyses_per_hour: number; max_tokens_per_day: number };
 };
@@ -479,6 +480,5 @@ export interface Triage {
   severity: Severity | null;
   rationale: string | null;
   questions: string[];
-  screening: string[] | null;
   classified: boolean;
 }

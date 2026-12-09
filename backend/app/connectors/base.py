@@ -18,7 +18,7 @@ organization's query limits first) and `query_tables(text)`, the tables a query 
 """
 
 from abc import ABC, abstractmethod
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Literal
@@ -67,18 +67,6 @@ class TableSchema:
     name: str
     columns: list[tuple[str, str]]  # (name, type)
     has_data: bool  # rows received recently: a table that exists but is empty is not worth querying
-
-
-@dataclass
-class ScreeningQuery:
-    """One of the source's standard first queries for an alarm's entity."""
-
-    pack: str         # the group it belongs to, chosen by the triage (e.g. "account_activity")
-    key: str          # what it checks, e.g. "account_signins": the user interface names it in its language
-    subject: str      # the entity it checks (account, host, address, hash)
-    purpose: str      # the same in English, for the model and the logs
-    query: str
-    tables: list[str]
 
 
 class InvalidQuery(Exception):
@@ -191,11 +179,6 @@ class ConnectorType:
     # Names of the base URLs the plugin calls (e.g. "login", "management"). The source simulator serves
     # each of them under /<type_id>/<name>; a plugin without names cannot run against the simulator.
     endpoints: tuple[str, ...] = ()
-    # The source's standard first queries for an alarm's entities ((type, value) pairs), from the packs the
-    # investigation's triage chose (None: every pack). Run before the deep dive, only on tables with data.
-    screening: Callable[[list[tuple[str, str]], list[str] | None], list[ScreeningQuery]] | None = None
-    # The screening packs and what each checks (English, for the triage's choice).
-    screening_packs: dict[str, str] = field(default_factory=dict)
 
     def secret_fields(self) -> set[str]:
         return {f.name for f in self.fields if f.kind == "secret"}

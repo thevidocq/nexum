@@ -32,7 +32,7 @@ DEFAULTS: dict[str, dict[str, Any]] = {
     "provider": {"provider_id": None},
     "mentis": {"url": None, "answer_minutes": 10},
     "knowledge_base": {"customer_id": None, "name": None},
-    # kind: what starts on its own for a new alarm: "investigation" (the agent, with the source's screening) or
+    # kind: what starts on its own for a new alarm: "investigation" (the investigation agent) or
     # "analysis" (an analysis of the alarm alone).
     "automatic": {"enabled": False, "min_severity": "high", "max_iterations": 6, "kind": "investigation"},
     "data": {"raw_logs": False, "exclude_llm": False},
@@ -40,9 +40,10 @@ DEFAULTS: dict[str, dict[str, Any]] = {
     # Queries the investigation may run on the organization's source (app.investigation.source_query).
     # Inside these limits a query runs on its own; outside them it waits for an analyst's approval.
     # `allowed_tables` empty: any table of the source.
-    # screening: run the source's standard first queries on the alarm's entities before the agent reasons.
-    "queries": {"allowed_tables": [], "max_window_hours": 168, "max_rows": 5000, "max_queries": 20,
-                "screening": True},
+    "queries": {"allowed_tables": [], "max_window_hours": 168, "max_rows": 5000, "max_queries": 20},
+    # The organization's own instructions for the investigation: what to always check, what is normal for it
+    # (given to the model with the guidance for the alarm's category; the most specific level wins).
+    "investigation": {"instructions": ""},
     # Approval policy (docs/DESIGN.md, *Approval policy*). source_updates: "approval" (sent after an analyst's
     # approval), "automatic" (also sent without one for benign or false-positive verdicts with confidence at least
     # `auto_min_confidence` %), "never" (the analyst updates the source; approval only records the verdict).
@@ -55,9 +56,10 @@ DEFAULTS: dict[str, dict[str, Any]] = {
 
 # Which sections each level may customize.
 LEVEL_SECTIONS: dict[str, tuple[str, ...]] = {
-    "platform": ("mode", "provider", "mentis", "automatic", "data", "limits", "queries", "approval", "enforced"),
-    "tenant": ("mode", "provider", "mentis", "automatic", "data", "limits", "queries", "approval"),
-    "organization": ("mode", "provider", "knowledge_base", "automatic", "data", "limits", "queries", "approval"),
+    "platform": ("mode", "provider", "mentis", "automatic", "data", "limits", "queries", "approval", "investigation", "enforced"),
+    "tenant": ("mode", "provider", "mentis", "automatic", "data", "limits", "queries", "approval", "investigation"),
+    "organization": ("mode", "provider", "knowledge_base", "automatic", "data", "limits", "queries", "approval",
+                     "investigation"),
 }
 
 
@@ -83,6 +85,8 @@ def _check(section: str, value: dict[str, Any]) -> dict[str, Any]:
         v = value.get(key, default)
         if isinstance(default, bool) and not isinstance(v, bool):
             raise Invalid("invalid_ai_setting", "Value not valid.", section=section, field=key)
+        if isinstance(default, str) and not isinstance(v, str):
+            raise Invalid("invalid_ai_setting", "Value not valid.", section=section, field=key)
         if isinstance(default, list):
             if not isinstance(v, list) or len(v) > 100 or not all(isinstance(x, str) for x in v):
                 raise Invalid("invalid_ai_setting", "Value not valid.", section=section, field=key)
@@ -97,6 +101,8 @@ def _check(section: str, value: dict[str, Any]) -> dict[str, Any]:
         for key, (low, high) in QUERY_BOUNDS.items():
             if not low <= out[key] <= high:
                 raise Invalid("invalid_ai_setting", "Value not valid.", section=section, field=key)
+    if section == "investigation" and len(out["instructions"]) > 4000:
+        raise Invalid("invalid_ai_setting", "Up to 4,000 characters.", section=section, field="instructions")
     if section == "approval":
         if out["source_updates"] not in ("approval", "automatic", "never"):
             raise Invalid("invalid_ai_setting", "Value not valid.", section=section, field="source_updates")
