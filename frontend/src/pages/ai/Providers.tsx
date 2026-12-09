@@ -1,13 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../../api/client";
-import type { AiProvider, ProviderKind } from "../../api/types";
+import type { AiProvider, ProviderKind, ProviderKindInfo } from "../../api/types";
 import { ErrorAlert, useToast } from "../../components/Feedback";
 import { Icon } from "../../components/Icon";
 import { Modal } from "../../components/Modal";
 import { SecretInput } from "../../components/SecretInput";
 import { TestButton } from "./LevelEditor";
+import { ModelPicker, type ModelProbe } from "./ModelPicker";
 
 const KINDS: ProviderKind[] = ["anthropic", "openai", "azure_openai", "openai_compatible"];
 
@@ -80,6 +81,25 @@ function ProviderForm({ base, provider, platform, queryKey, onClose }: {
   const remove = useMutation({ mutationFn: () => api.del(`${base}/${provider!.id}`), onSuccess: done });
   const [confirmDelete, setConfirmDelete] = useState(false);
   const needsEndpoint = f.kind === "azure_openai" || f.kind === "openai_compatible";
+  const kinds = useQuery({
+    queryKey: ["provider-kinds", base],
+    queryFn: () => api.get<ProviderKindInfo[]>(base.replace(/\/providers$/, "/provider-kinds")),
+    staleTime: Infinity,
+  });
+  const defaultEndpoint = (k: ProviderKind) => kinds.data?.find((x) => x.kind === k)?.default_endpoint ?? "";
+  // The endpoint field shows the provider's default address, editable; a new kind replaces an untouched default.
+  useEffect(() => {
+    if (kinds.data && !f.endpoint) set({ endpoint: defaultEndpoint(f.kind) });
+  }, [kinds.data]); // eslint-disable-line react-hooks/exhaustive-deps
+  const chooseKind = (k: ProviderKind) =>
+    set({ kind: k, model: "", endpoint: !f.endpoint || f.endpoint === defaultEndpoint(f.kind) ? defaultEndpoint(k) : f.endpoint });
+  // The models are read again only when a field is committed (blur, change of kind), not on every keystroke.
+  const commit = (): ModelProbe => ({ kind: f.kind, endpoint: f.endpoint, api_version: f.api_version, api_key: f.api_key,
+    provider_id: provider?.id ?? null });
+  const [probe, setProbe] = useState<ModelProbe>(commit);
+  useEffect(() => setProbe(commit()), [f.kind]); // eslint-disable-line react-hooks/exhaustive-deps
+  const recommit = () => setProbe(commit());
+  const ready = !!probe.endpoint && (!!probe.api_key || !!provider?.key_set || probe.kind === "openai_compatible");
 
   return (
     <Modal title={provider ? provider.name : t("ai.add_provider")} onClose={onClose}
@@ -100,27 +120,29 @@ function ProviderForm({ base, provider, platform, queryKey, onClose }: {
         <label className="field"><span>{t("ai.name")}</span>
           <input className="input" required maxLength={80} value={f.name} onChange={(e) => set({ name: e.target.value })} /></label>
         <label className="field"><span>{t("ai.kind")}</span>
-          <select className="input" disabled={!!provider} value={f.kind} onChange={(e) => set({ kind: e.target.value as ProviderKind })}>
+          <select className="input" disabled={!!provider} value={f.kind} onChange={(e) => chooseKind(e.target.value as ProviderKind)}>
             {KINDS.map((k) => <option key={k} value={k}>{t(`ai.kind_${k}`)}</option>)}
           </select>
           <span className="hint">{t(`ai.kind_${f.kind}_hint`)}</span></label>
+        <label className="field"><span>{t("ai.endpoint")}</span>
+          <input className="input mono" type="url" required={needsEndpoint} value={f.endpoint} onBlur={recommit}
+            onChange={(e) => set({ endpoint: e.target.value })}
+            placeholder={f.kind === "azure_openai" ? "https://<resource>.openai.azure.com" : "http://vllm.internal:8000/v1"} /></label>
+        {f.kind === "azure_openai" && (
+          <label className="field"><span>{t("ai.api_version")}</span>
+            <input className="input mono" value={f.api_version} placeholder="2024-10-21" onBlur={recommit}
+              onChange={(e) => set({ api_version: e.target.value })} /></label>
+        )}
+        <label className="field"><span>{t("ai.api_key")}</span>
+          <SecretInput value={f.api_key} required={!provider && f.kind !== "openai_compatible"} onBlur={recommit}
+            hint={provider?.key_set ? provider.key_hint ?? t("ai.key_kept") : null} onChange={(e) => set({ api_key: e.target.value })} />
+          <span className="hint">{t("ai.key_hint")}</span></label>
+        <ModelPicker base={base} probe={probe} ready={ready} value={f.model}
+          onChange={(model, label) => set({ model, name: f.name || label })} />
         <div className="grid-2">
-          <label className="field"><span>{f.kind === "azure_openai" ? t("ai.deployment") : t("ai.model")}</span>
-            <input className="input mono" required value={f.model} onChange={(e) => set({ model: e.target.value })} /></label>
           <label className="field"><span>{t("ai.context_window")}</span>
             <input className="input mono" type="number" min={1000} value={f.context_window} onChange={(e) => set({ context_window: Number(e.target.value) })} /></label>
         </div>
-          <label className="field"><span>{t("ai.endpoint")}</span>
-            <input className="input mono" type="url" required={needsEndpoint} value={f.endpoint} onChange={(e) => set({ endpoint: e.target.value })}
-              placeholder={f.kind === "azure_openai" ? "https://<resource>.openai.azure.com" : f.kind === "openai_compatible" ? "http://vllm.internal:8000/v1" : t("ai.endpoint_default")} /></label>
-        {f.kind === "azure_openai" && (
-          <label className="field"><span>{t("ai.api_version")}</span>
-            <input className="input mono" value={f.api_version} placeholder="2024-10-21" onChange={(e) => set({ api_version: e.target.value })} /></label>
-        )}
-          <label className="field"><span>{t("ai.api_key")}</span>
-            <SecretInput value={f.api_key} required={!provider && f.kind !== "openai_compatible"}
-              hint={provider?.key_set ? provider.key_hint ?? t("ai.key_kept") : null} onChange={(e) => set({ api_key: e.target.value })} />
-            <span className="hint">{t("ai.key_hint")}</span></label>
         {platform && <label className="check"><input type="checkbox" checked={f.shared} onChange={(e) => set({ shared: e.target.checked })} /> {t("ai.shared_label")}</label>}
         <label className="check"><input type="checkbox" checked={f.enabled} onChange={(e) => set({ enabled: e.target.checked })} /> {t("ai.enabled")}</label>
         {provider && <TestButton endpoint={`${base}/${provider.id}/test`} />}

@@ -16,6 +16,7 @@ from app.core import crypto
 from app.core.errors import Invalid
 from app.core.permissions import Perm
 from app.models import AiRequest, AiRun, LlmProvider
+from app.models.ai import PROVIDER_KINDS
 from app.services import tenancy
 
 router = APIRouter(prefix="/api/v1", tags=["ai"])
@@ -68,6 +69,31 @@ class ProviderOut(Out):
 class ProvidersOut(Out):
     own: list[ProviderOut]
     shared: list[ProviderOut]
+
+
+class ProviderKindOut(Out):
+    kind: str
+    default_endpoint: str | None
+
+
+class ModelsIn(BaseModel):
+    kind: str
+    endpoint: str | None = Field(None, max_length=300)
+    api_version: str | None = Field(None, max_length=40)
+    api_key: str | None = Field(None, max_length=500)
+    provider_id: uuid.UUID | None = None  # use this provider's stored key when no key is given
+
+
+class ModelOut(Out):
+    id: str
+    label: str
+
+
+class ModelsOut(Out):
+    ok: bool
+    models: list[ModelOut] = []
+    error_code: str | None = None
+    message: str | None = None
 
 
 class TestOut(Out):
@@ -125,11 +151,36 @@ def _provider_out(p: LlmProvider, *, hide: bool = False) -> ProviderOut:
                        enabled=p.enabled, version=p.version)
 
 
+def _kinds() -> list[ProviderKindOut]:
+    return [ProviderKindOut(kind=k, default_endpoint=llm.DEFAULT_ENDPOINTS.get(k)) for k in PROVIDER_KINDS]
+
+
+async def _models(s: Signed, tenant_id: uuid.UUID | None, body: ModelsIn) -> ModelsOut:
+    if body.kind not in PROVIDER_KINDS:
+        raise Invalid("invalid_provider", "Unknown provider kind.", field="kind")
+    key = body.api_key
+    if not key and body.provider_id:
+        p = await providers.get_own(s.db, tenant_id, body.provider_id)
+        key = crypto.decrypt(p.api_key_enc) if p.api_key_enc else None
+    try:
+        found = await llm.list_models(body.kind, (body.endpoint or "").strip() or None, key, body.api_version)
+    except llm.LlmError as exc:
+        return ModelsOut(ok=False, error_code=exc.code, message=str(exc)[:300])
+    return ModelsOut(ok=True, models=[ModelOut(id=m.id, label=m.label) for m in found])
+
+
 async def _test_provider(s: Signed, tenant_id: uuid.UUID | None, provider_id: uuid.UUID) -> TestOut:
     await providers.get_own(s.db, tenant_id, provider_id)
     acc = await providers.access(s.db, tenant_id, provider_id)
     if acc is None:
         return TestOut(ok=False, error_code="provider_disabled")
+    try:
+        listed = await llm.list_models(acc.kind, acc.endpoint, acc.api_key, acc.api_version)
+    except llm.LlmError:
+        listed = []  # not every endpoint lists its models: the chat below decides
+    if listed and acc.model not in {m.id for m in listed}:
+        return TestOut(ok=False, error_code="llm_model_not_found",
+                       message=f"The model {acc.model!r} is not among the {len(listed)} models of this key.")
     try:
         reply = await llm.chat(acc, [{"role": "user", "content": "Reply with the single word OK."}], [], max_tokens=10)
     except llm.LlmError as exc:
@@ -173,6 +224,16 @@ async def tenant_providers(s: Signed = Depends(TENANT)) -> ProvidersOut:
     tid = tenant_of(s)
     return ProvidersOut(own=[_provider_out(p) for p in await providers.list_own(s.db, tid)],
                         shared=[_provider_out(p, hide=True) for p in await providers.list_shared()])
+
+
+@router.get("/ai/provider-kinds", response_model=list[ProviderKindOut])
+async def tenant_provider_kinds(s: Signed = Depends(TENANT)) -> list[ProviderKindOut]:
+    return _kinds()
+
+
+@router.post("/ai/providers/models", response_model=ModelsOut)
+async def tenant_provider_models(body: ModelsIn, s: Signed = Depends(TENANT)) -> ModelsOut:
+    return await _models(s, tenant_of(s), body)
 
 
 @router.post("/ai/providers", response_model=ProviderOut, status_code=201)
@@ -278,6 +339,16 @@ async def save_platform_settings(body: SettingsIn, s: Signed = Depends(PLATFORM)
 @router.get("/platform/ai/providers", response_model=list[ProviderOut])
 async def platform_providers(s: Signed = Depends(PLATFORM)) -> list[ProviderOut]:
     return [_provider_out(p) for p in await providers.list_own(s.db, None)]
+
+
+@router.get("/platform/ai/provider-kinds", response_model=list[ProviderKindOut])
+async def platform_provider_kinds(s: Signed = Depends(PLATFORM)) -> list[ProviderKindOut]:
+    return _kinds()
+
+
+@router.post("/platform/ai/providers/models", response_model=ModelsOut)
+async def platform_provider_models(body: ModelsIn, s: Signed = Depends(PLATFORM)) -> ModelsOut:
+    return await _models(s, None, body)
 
 
 @router.post("/platform/ai/providers", response_model=ProviderOut, status_code=201)

@@ -803,3 +803,7 @@ pre.query { margin: 8px 0 0; padding: 10px 12px; border-radius: 6px; background:
 .q-status { font-weight: 600; color: var(--text-strong); }
 .qa-row.inconclusive .q-status, .qa-row.unverified .q-status { color: var(--warn); }
 .qa-step { flex: none; font-size: 12px; white-space: nowrap; }
+
+/* A field with an action beside it (model picker and its reload). */
+.field-row { display: flex; gap: 6px; align-items: center; }
+.field-row .input { flex: 1; min-width: 0; }
