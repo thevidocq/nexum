@@ -27,6 +27,7 @@ Read `docs/DESIGN.md` before changing anything. It is the source of truth for sc
 ```
 backend/      FastAPI API, domain, services, workers, scheduler
 connectors/   Connector plugins (sentinel/, secops/, splunk/, crowdstrike/, defender/, ...)
+plugins/      Integration plugins shared with Mentis (ticketing, EDR, identity): the same packages in both repositories
 simulator/    Source simulator: vendor API emulations and scenarios (development and demos only)
 frontend/     React app
 assets/       Logo and brand assets

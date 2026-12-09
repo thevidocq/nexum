@@ -37,6 +37,8 @@ jobs:
         run: |
           PGPASSWORD=nexum psql -h localhost -U nexum -d postgres -c "ALTER ROLE nexum CREATEDB" -c "CREATE ROLE nexum_app LOGIN PASSWORD 'nexum_app'"
       - run: pytest -q
+      # Integration plugins shared with Mentis (plugins/<name>/): their own tests, against a fake HTTP client.
+      - run: python -m pytest -q ../plugins
 
   frontend:
     runs-on: ubuntu-latest

@@ -1,0 +1,8 @@
+pyproject.toml
+mentis_defender/__init__.py
+mentis_defender.egg-info/PKG-INFO
+mentis_defender.egg-info/SOURCES.txt
+mentis_defender.egg-info/dependency_links.txt
+mentis_defender.egg-info/entry_points.txt
+mentis_defender.egg-info/top_level.txt
+tests/test_defender.py

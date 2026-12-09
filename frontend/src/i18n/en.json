@@ -137,7 +137,8 @@
     "sources": "Sources",
     "tab_overview": "Overview",
     "tab_sources": "Sources",
-    "tab_ai": "AI analysis"
+    "tab_ai": "AI analysis",
+    "tab_integrations": "Integrations"
   },
   "users": {
     "title": "Users and roles",
@@ -350,7 +351,14 @@
     "llm_model_not_found": "The model does not exist for this key: choose one from the list.",
     "endpoint_required": "The endpoint is required for this provider.",
     "stopped": "The investigation was stopped.",
-    "interrupted": "The investigation was interrupted: the worker stopped during the run (for example a restart). Start it again."
+    "interrupted": "The investigation was interrupted: the worker stopped during the run (for example a restart). Start it again.",
+    "integration_type_disabled": "This integration type is not enabled. Ask a Super Admin.",
+    "integration_invalid": "Check the configuration.",
+    "integration_credentials_again": "The address or the account fields changed: enter the credentials again.",
+    "integration_name_taken": "This organization already has an integration with this name.",
+    "integration_not_found": "Integration not found.",
+    "integration_unknown_operation": "Unknown lookup.",
+    "integration_not_installed": "Integration type not installed."
   },
   "severity": {
     "critical": "Critical",
@@ -1114,7 +1122,11 @@
     "stopped": "stopped the investigation",
     "start_again": "Start again",
     "triage_context": "Organization knowledge (Mentis) used in the classification · {{n}} sources",
-    "triage_context_failed": "Mentis did not answer: {{reason}}. Classification without the organization's knowledge."
+    "triage_context_failed": "Mentis did not answer: {{reason}}. Classification without the organization's knowledge.",
+    "kind_lookup": "lookup in {{product}}",
+    "activity_lookup": "Reading {{detail}}",
+    "lookup_line": "{{operation}} · {{count}} found",
+    "lookup_args": "Asked: {{args}}"
   },
   "schema": {
     "title": "Source schema",
@@ -1142,5 +1154,46 @@
     "network_threat": "Network threat",
     "policy_violation": "Policy violation",
     "other": "Other"
+  },
+  "integrations": {
+    "title": "Integrations",
+    "add": "Add integration",
+    "type": "Type",
+    "name": "Name",
+    "product": "Product",
+    "last_test": "Last test",
+    "type_ticketing": "Ticketing",
+    "type_edr": "EDR",
+    "type_identity": "Identity",
+    "type_siem": "SIEM",
+    "type_off": "Type not enabled",
+    "type_disabled": "This integration type is no longer enabled. Ask a Super Admin.",
+    "intro": "The organization's ticketing, EDR and identity systems. The investigation reads tickets, devices, alerts and users from them, with the link to each record. Read only: nothing is ever changed in these systems.",
+    "none_enabled": "No integration type is enabled yet. A Super Admin enables them in Platform › Integrations.",
+    "none": "No integration yet. Add the organization's ServiceNow, Jira, EDR or Entra ID.",
+    "test": "Test",
+    "testing": "Testing…",
+    "try": "Try a lookup",
+    "turn_off": "Turn off",
+    "turn_on": "Turn on",
+    "delete_title": "Delete {{name}}?",
+    "delete_text": "Its stored credentials are deleted. Investigations no longer read it.",
+    "secret_kept": "Stored: leave empty to keep it",
+    "read_only_note": "Read only: Nexum never changes anything in this system. Use an account with read permissions only. Credentials are stored encrypted, never shown again, and sent only to the address above.",
+    "try_title": "Try a lookup · {{name}}",
+    "lookup": "Lookup",
+    "run": "Run",
+    "running": "Reading…",
+    "open": "Open",
+    "platform_title": "Integrations",
+    "platform_intro": "Integration types installed with this release (the same plugins as Mentis). Enable the ones Tenant Admins may configure for their organizations; addresses and credentials stay with each organization. Every integration is read only.",
+    "types": "Integration types",
+    "operations": "Lookups",
+    "instances": "Configured",
+    "enabled": "Enabled",
+    "none_installed": "No integration plugin is installed in this image.",
+    "private_title": "Private network addresses",
+    "private_label": "Allow private network addresses and plain HTTP",
+    "private_hint": "Off: integrations reach only public HTTPS addresses. On: also private networks (10.x, 172.16–31.x, 192.168.x) and plain HTTP, for on-premise systems reached through a VPN. Nexum's own services, loopback and cloud metadata addresses stay refused either way."
   }
 }

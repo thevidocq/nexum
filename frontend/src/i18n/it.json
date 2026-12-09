@@ -137,7 +137,8 @@
     "sources": "Sorgenti",
     "tab_overview": "Panoramica",
     "tab_sources": "Sorgenti",
-    "tab_ai": "Analisi AI"
+    "tab_ai": "Analisi AI",
+    "tab_integrations": "Integrazioni"
   },
   "users": {
     "title": "Utenti e ruoli",
@@ -350,7 +351,14 @@
     "llm_model_not_found": "Il modello non esiste per questa chiave: sceglilo dall'elenco.",
     "endpoint_required": "L'endpoint è obbligatorio per questo fornitore.",
     "stopped": "L'indagine è stata interrotta.",
-    "interrupted": "L'indagine si è interrotta: il worker si è fermato durante l'esecuzione (per esempio un riavvio). Avviala di nuovo."
+    "interrupted": "L'indagine si è interrotta: il worker si è fermato durante l'esecuzione (per esempio un riavvio). Avviala di nuovo.",
+    "integration_type_disabled": "Questo tipo di integrazione non è abilitato. Chiedi a un Super Admin.",
+    "integration_invalid": "Controlla la configurazione.",
+    "integration_credentials_again": "L'indirizzo o i campi dell'account sono cambiati: inserisci di nuovo le credenziali.",
+    "integration_name_taken": "L'organizzazione ha già un'integrazione con questo nome.",
+    "integration_not_found": "Integrazione non trovata.",
+    "integration_unknown_operation": "Ricerca sconosciuta.",
+    "integration_not_installed": "Tipo di integrazione non installato."
   },
   "severity": {
     "critical": "Critica",
@@ -1114,7 +1122,11 @@
     "stopped": "ha interrotto l'indagine",
     "start_again": "Avvia di nuovo",
     "triage_context": "Conoscenza dell'organizzazione (Mentis) usata nella classificazione · {{n}} fonti",
-    "triage_context_failed": "Mentis non ha risposto: {{reason}}. Classificazione senza la conoscenza dell'organizzazione."
+    "triage_context_failed": "Mentis non ha risposto: {{reason}}. Classificazione senza la conoscenza dell'organizzazione.",
+    "kind_lookup": "ricerca in {{product}}",
+    "activity_lookup": "Lettura di {{detail}}",
+    "lookup_line": "{{operation}} · {{count}} trovati",
+    "lookup_args": "Richiesta: {{args}}"
   },
   "schema": {
     "title": "Schema della sorgente",
@@ -1142,5 +1154,46 @@
     "network_threat": "Minaccia di rete",
     "policy_violation": "Violazione di policy",
     "other": "Altro"
+  },
+  "integrations": {
+    "title": "Integrazioni",
+    "add": "Aggiungi integrazione",
+    "type": "Tipo",
+    "name": "Nome",
+    "product": "Prodotto",
+    "last_test": "Ultima verifica",
+    "type_ticketing": "Ticketing",
+    "type_edr": "EDR",
+    "type_identity": "Identità",
+    "type_siem": "SIEM",
+    "type_off": "Tipo non abilitato",
+    "type_disabled": "Questo tipo di integrazione non è più abilitato. Chiedi a un Super Admin.",
+    "intro": "I sistemi di ticketing, EDR e identità dell'organizzazione. L'indagine ne legge ticket, dispositivi, alert e utenti, con il link a ogni record. Sola lettura: in questi sistemi non viene mai cambiato niente.",
+    "none_enabled": "Nessun tipo di integrazione è ancora abilitato. Lo abilita un Super Admin in Piattaforma › Integrazioni.",
+    "none": "Nessuna integrazione. Aggiungi ServiceNow, Jira, l'EDR o Entra ID dell'organizzazione.",
+    "test": "Verifica",
+    "testing": "Verifica in corso…",
+    "try": "Prova una ricerca",
+    "turn_off": "Disattiva",
+    "turn_on": "Attiva",
+    "delete_title": "Eliminare {{name}}?",
+    "delete_text": "Le credenziali salvate vengono eliminate. Le indagini non la leggono più.",
+    "secret_kept": "Salvata: lascia vuoto per mantenerla",
+    "read_only_note": "Sola lettura: Nexum non cambia mai niente in questo sistema. Usa un account con soli permessi di lettura. Le credenziali sono salvate cifrate, non vengono più mostrate e sono inviate solo all'indirizzo indicato.",
+    "try_title": "Prova una ricerca · {{name}}",
+    "lookup": "Ricerca",
+    "run": "Esegui",
+    "running": "Lettura in corso…",
+    "open": "Apri",
+    "platform_title": "Integrazioni",
+    "platform_intro": "I tipi di integrazione installati con questa release (gli stessi plugin di Mentis). Abilita quelli che i Tenant Admin possono configurare per le loro organizzazioni; indirizzi e credenziali restano a ogni organizzazione. Ogni integrazione è in sola lettura.",
+    "types": "Tipi di integrazione",
+    "operations": "Ricerche",
+    "instances": "Configurate",
+    "enabled": "Abilitato",
+    "none_installed": "Nessun plugin di integrazione è installato in questa immagine.",
+    "private_title": "Indirizzi di rete privati",
+    "private_label": "Consenti indirizzi di rete privati e HTTP in chiaro",
+    "private_hint": "Disattivato: le integrazioni raggiungono solo indirizzi HTTPS pubblici. Attivato: anche reti private (10.x, 172.16–31.x, 192.168.x) e HTTP in chiaro, per sistemi on-premise raggiunti via VPN. I servizi interni di Nexum, il loopback e gli indirizzi dei metadati cloud restano sempre rifiutati."
   }
 }

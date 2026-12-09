@@ -830,3 +830,17 @@ pre.query { margin: 8px 0 0; padding: 10px 12px; border-radius: 6px; background:
 .triage-context { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--row-border); font-size: 13px; }
 .triage-context summary { cursor: pointer; color: var(--accent-text); }
 .triage-context .md { margin-top: 8px; }
+
+/* Records read from an integration (Try a lookup, investigation trace). */
+.records { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.record { padding: 8px 10px; border: 1px solid var(--row-border); border-radius: 6px; font-size: 13px; }
+.record-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; }
+.record-head a { margin-left: auto; font-size: 12px; }
+.record-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 4px 16px; margin: 6px 0 0; }
+.record-fields div { display: flex; gap: 6px; min-width: 0; }
+.record-fields dt { color: var(--muted); flex: none; }
+.record-fields dd { margin: 0; overflow-wrap: anywhere; }
+.record-text { margin: 6px 0 0; white-space: pre-wrap; font-family: var(--sans); font-size: 12.5px; color: var(--text-2); max-height: 160px; overflow: auto; }
+.panel-note { margin: 0; padding: 10px 16px; border-bottom: 1px solid var(--row-border); }
+.row-actions { display: flex; gap: 6px; justify-content: flex-end; white-space: nowrap; }
+.warn-text { color: var(--warn); }

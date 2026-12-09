@@ -58,3 +58,8 @@ ignore = ["S101", "B008"]
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["S105", "S106"]
 "migrations/*" = ["E501", "S608"]
+# Shared with Mentis byte for byte (or nearly): its line length and style.
+"app/connectors/contract.py" = ["E501", "UP037"]
+"app/integrations/http.py" = ["E501"]
+"app/integrations/registry.py" = ["E501"]
+"app/integrations/schema.py" = ["E501"]

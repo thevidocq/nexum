@@ -50,6 +50,7 @@ export function Shell() {
       { to: "/platform/tenants", icon: "building", label: t("nav.tenants"), perm: "platform.manage" },
       { to: "/platform/admins", icon: "shield", label: t("nav.super_admins"), perm: "platform.manage" },
       { to: "/platform/ai", icon: "spark", label: t("nav.ai"), perm: "platform.manage" },
+      { to: "/platform/integrations", icon: "plug", label: t("nav.integrations"), perm: "platform.manage" },
       { to: "/platform/status", icon: "activity", label: t("nav.status"), perm: "platform.manage" },
     ] },
     { title: t("nav.administration"), items: [

@@ -5,6 +5,7 @@ import { ErrorAlert } from "../../components/Feedback";
 import { Icon } from "../../components/Icon";
 import { Markdown } from "../../components/Markdown";
 import { formatDateTime, formatTime } from "../../i18n";
+import { RecordList } from "../integrations/RecordList";
 import { RunActivity } from "./RunActivity";
 import type { InvestigationApi } from "./useInvestigation";
 
@@ -86,7 +87,7 @@ function Step({ run, step, inv, source, canAct, evidence, latest }: {
   const who = step.kind === "request" ? d.by : t("investigation.agent");
   const kindLabel = step.kind === "triage" ? t("investigation.kind_triage") : step.kind === "query"
     ? t(step.status === "held" ? "investigation.kind_query_held" : "investigation.kind_query", { source })
-    : t(`investigation.kind_${step.kind}`);
+    : t(`investigation.kind_${step.kind}`, { product: d.product ?? "" });
   const dataKind = step.kind === "verdict" ? "closed" : step.kind === "triage" ? "change" : step.status === "held" ? "held"
     : step.status === "failed" || step.status === "refused" ? "failed" : step.kind === "request" ? "change" : "ai";
   return (
@@ -130,6 +131,16 @@ function Step({ run, step, inv, source, canAct, evidence, latest }: {
           <div className="body">{d.answer ? <Markdown text={d.answer} /> : t(`errors.${d.error_code}`, { defaultValue: d.error_code ?? "" })}
             {d.question && <div className="hint">{t("investigation.asked", { q: d.question })}</div>}
             {d.sources?.length > 0 && <div className="hint">{t("investigation.sources", { list: d.sources.join(" · ") })}</div>}
+          </div>
+        )}
+        {step.kind === "lookup" && (
+          <div className="body">
+            {d.purpose && <div>{d.purpose}</div>}
+            <div className="hint">{t("investigation.lookup_args", { args: Object.entries(d.args ?? {}).map(([k, v]) => `${k} ${v}`).join(" · ") || d.operation })}
+              {" · "}{d.integration}</div>
+            {d.error ? <span className="tag danger">{d.error}</span>
+              : <><div className="hint">{t("investigation.lookup_line", { operation: d.operation, count: d.records?.length ?? 0 })}</div>
+                <RecordList records={d.records ?? []} /></>}
           </div>
         )}
         {step.kind === "related" && (
