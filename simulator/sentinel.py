@@ -10,6 +10,7 @@ connector uses as its login and management endpoints:
     GET  .../incidents/{name}            PUT .../incidents/{name}  (labels; etag checked)
     GET  .../incidents/{name}/comments   PUT .../incidents/{name}/comments/{id}
     POST /sentinel/loganalytics/v1/workspaces/{workspace}/query      (Log Analytics query API, a subset of KQL)
+    GET  /sentinel/loganalytics/v1/workspaces/{workspace}/metadata   (the workspace schema: tables and columns)
 
 The workspace name (management API) and the workspace id (query API) are the scenario source's key.
 """
@@ -276,3 +277,14 @@ async def query(workspace: str, request: Request, authorization: str | None = He
     return JSONResponse({"tables": [{"name": "PrimaryResult",
                                      "columns": [{"name": c, "type": _type(sample.get(c))} for c in columns],
                                      "rows": [[_cell(r.get(c)) for c in columns] for r in rows]}]})
+
+
+@router.get("/sentinel/loganalytics/v1/workspaces/{workspace}/metadata")
+async def metadata(workspace: str, authorization: str | None = Header(None)) -> JSONResponse:
+    """The workspace schema, in the shape of the Log Analytics metadata API (tables with their columns)."""
+    problem = _check(workspace, authorization)
+    if problem:
+        return problem
+    return JSONResponse({"tables": [{"id": f"t/{name}", "name": name, "timespanColumn": "TimeGenerated",
+                                     "columns": [{"name": c, "type": t} for c, t in cols]}
+                                    for name, cols in logs.SCHEMAS.items()]})

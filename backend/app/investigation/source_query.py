@@ -2,7 +2,8 @@
 
 A query inside the limits runs at once. A query outside them (a table not allowed, a window too long, the
 investigation's query budget spent) is held: it runs only once an analyst approves it (`approved=True`).
-A query the source cannot run (no query capability, not a read of its own tables) is refused and never runs.
+A query the source cannot run (no query capability, not a read of its own tables, a table that the source's stored
+schema does not have) is refused and never runs.
 The query text is never logged; the audit record keeps the tables, the window and the row count.
 """
 
@@ -17,7 +18,7 @@ from app.connectors.base import InvalidQuery, QueryResult
 from app.connectors.factory import build_connector
 from app.connectors.http import ConnectorError, SourceHttp, new_client
 from app.core.logging import emit
-from app.models import Alarm, Connector
+from app.models import Alarm, Connector, SourceSchema
 from app.services import audit
 from app.services.context import Actor
 
@@ -69,6 +70,11 @@ async def run_query(db: AsyncSession, actor: Actor, alarm: Alarm, text: str, sta
             tables = source.query_tables(text)
         except InvalidQuery as exc:
             return _refused("query_invalid", [], str(exc))
+        schema = await db.get(SourceSchema, connector.id)
+        known = {t["name"].lower() for t in schema.tables} if schema and schema.tables else None
+        missing = [t for t in tables if known is not None and t.lower() not in known]
+        if missing:  # not sent to the source: the table does not exist in this workspace
+            return _refused("table_not_in_source", tables, f"Not in this source: {', '.join(missing)}.")
         held = check_limits(tables, start, end, used, limits, conf.values["approval"]["queries"] == "approval")
         if held and not approved:
             emit("source.query.held", reason=held, tables=tables, connector_id=str(connector.id))

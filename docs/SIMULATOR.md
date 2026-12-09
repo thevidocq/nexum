@@ -266,6 +266,7 @@ For the investigation (DESIGN.md, *Direction*), the Sentinel emulation answers t
 
 - **Tables** (`simulator/logs.py`), the last 14 days, consistent with the incidents: `SigninLogs`, `DeviceProcessEvents`, `DeviceFileEvents`, `DeviceLogonEvents`, `OfficeActivity`, `SecurityAlert`. Normal background activity, plus the traces of each incident's template (unusual sign-ins, failed logons, suspicious command lines, renamed files, mailbox rules).
 - **KQL subset** (`simulator/kql.py`): a table, then `where` (`==`, `!=`, `=~`, `!~`, `has`, `contains`, `startswith`, `in`, comparisons, `ago()`, `now()`, `datetime()`, `and`/`or`), `project`, `summarize count() [by …]`, `distinct`, `sort by`/`order by`, `take`/`limit`. Anything else answers 400 `BadArgumentError`; control commands are refused.
+- **Schema:** `GET /sentinel/loganalytics/v1/workspaces/{workspace}/metadata` lists the tables and columns (`simulator/logs.py`, `SCHEMAS`), including tables without data (`Syslog`, `CommonSecurityLog`); the `Usage` table has one row per table and day with data.
 - Same authentication and fault windows as the incident API.
 
 ## Writes (approved updates)

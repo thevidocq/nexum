@@ -101,6 +101,8 @@ _DEFS: list[tuple[str, str, bool, str]] = [
     ("investigation.verdict.approved", "info", True, "An analyst approved the proposed verdict and source update"),
     ("investigation.verdict.rejected", "info", True, "An analyst rejected the proposed verdict, with a reason"),
     ("investigation.query.dismissed", "info", True, "An analyst dismissed a query held for approval"),
+    ("source.schema.refreshed", "info", False, "The schema of a source was read"),
+    ("source.schema.failed", "warning", False, "The schema of a source could not be read"),
     # Updates to the sources (outbox)
     ("source.update.queued", "info", False, "An approved update of a source incident was queued"),
     ("source.update.sent", "info", True, "An update was written to the source incident"),

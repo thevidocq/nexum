@@ -5,6 +5,7 @@ from app.models.base import Base
 from app.models.connectors import Connector, ConnectorError, ConnectorRun, ConnectorState, IngestQuarantine
 from app.models.investigation import InvestigationStep
 from app.models.outbox import OutboxItem
+from app.models.source_schema import SourceSchema
 from app.models.tenancy import Organization, Tenant
 from app.models.users import AuthSession, User, UserOrganization, UserToken
 
@@ -13,5 +14,5 @@ __all__ = [
     "Alarm", "AlarmEntity", "Analysis", "AuditRecord", "AuthSession", "Base", "Connector", "ConnectorError",
     "ConnectorRun", "ConnectorState", "InvestigationStep", "OutboxItem", "Organization", "IdempotencyKey",
     "IngestQuarantine", "JournalEntry",
-    "PlatformEvent", "Tenant", "User", "UserOrganization", "UserToken",
+    "PlatformEvent", "SourceSchema", "Tenant", "User", "UserOrganization", "UserToken",
 ]

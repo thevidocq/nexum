@@ -114,7 +114,7 @@ async def queue_automatic(db: AsyncSession) -> dict:
         if not auto["enabled"] or SEVERITIES.index(severity) > SEVERITIES.index(auto["min_severity"]):
             continue
         run = AiRun(tenant_id=tenant_id, organization_id=org_id, alarm_id=alarm_id, mode=conf.mode,
-                    trigger="automatic", status="queued", requested_label="automatic")
+                    trigger="automatic", status="queued", requested_label="automatic", kind=auto["kind"])
         db.add(run)
         await db.flush()
         created.append(run.id)

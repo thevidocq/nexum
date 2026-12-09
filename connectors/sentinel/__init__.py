@@ -14,6 +14,7 @@ API (api-version 2024-03-01):
 - updates:   PUT  …/incidents/{name}/comments/{id}  (the id is Nexum's: a repeated delivery replaces, never adds)
              GET then PUT …/incidents/{name} with the etag, labels added (412 if changed meanwhile: retried later)
 - queries:   POST https://{loganalytics}/v1/workspaces/{workspaceId}/query
+- schema:    GET  https://{loganalytics}/v1/workspaces/{workspaceId}/metadata, and `Usage` for the tables with data
 """
 
 import base64
@@ -21,7 +22,7 @@ import gzip
 import re
 import time
 from collections.abc import AsyncIterator
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from urllib.parse import quote
 
@@ -39,8 +40,10 @@ from app.connectors.base import (
     Page,
     QueryResult,
     SourceRecord,
+    TableSchema,
 )
 from app.connectors.http import ConnectorError
+from connectors.sentinel.screening import queries as screening_queries
 
 API_VERSION = "2024-03-01"
 PAGE_SIZE = 100
@@ -246,15 +249,42 @@ class SentinelConnector(Connector):
             await self.http.put_json(f"{url}/comments/{quote(comment_id)}", operation="add_comment", params=params,
                                      json={"properties": {"message": comment[:30000]}}, headers=await self._auth())
 
+    async def schema(self) -> list[TableSchema]:
+        """The workspace's tables and columns (metadata API), and which received data in the last 30 days
+        (the `Usage` table)."""
+        workspace_id = self._workspace_id()
+        body = await self.http.get_json(f"{self._log_analytics}/v1/workspaces/{quote(workspace_id)}/metadata",
+                                        operation="metadata", headers=await self._auth(self._log_analytics))
+        tables = body.get("tables") if isinstance(body, dict) else None
+        if not isinstance(tables, list):
+            raise ConnectorError("invalid_response", "metadata: no tables in the response")
+        end = datetime.now(UTC)
+        usage = await self.query("Usage\n| where TimeGenerated > ago(30d)\n| distinct DataType",
+                                 end - timedelta(days=30), end, 2000)
+        with_data = {str(r[0]) for r in usage.rows if r}
+        out: dict[str, TableSchema] = {}
+        for t in tables:
+            name = t.get("name") if isinstance(t, dict) else None
+            if not name or name in out:
+                continue
+            cols = [(str(c.get("name")), str(c.get("type") or "string")) for c in t.get("columns") or []
+                    if isinstance(c, dict) and c.get("name")]
+            out[name] = TableSchema(name=name, columns=cols[:500], has_data=name in with_data)
+        return sorted(out.values(), key=lambda x: x.name)
+
     def query_tables(self, text: str) -> list[str]:
         return kql_tables(text)
+
+    def _workspace_id(self) -> str:
+        workspace_id = self.config.get("workspace_id") or (self.config["workspace_name"] if self.endpoints else None)
+        if not workspace_id:
+            raise ConnectorError("configuration", "the Log Analytics workspace ID is not set")
+        return workspace_id
 
     async def query(self, text: str, start: datetime, end: datetime, max_rows: int) -> QueryResult:
         """One KQL query on the workspace through the Log Analytics query API (`workspace_id`: the workspace's
         GUID, *Workspace ID* in the Azure portal). The connector's app needs *Log Analytics Reader* on it."""
-        workspace_id = self.config.get("workspace_id") or (self.config["workspace_name"] if self.endpoints else None)
-        if not workspace_id:
-            raise ConnectorError("not_configured", "query: the Log Analytics workspace ID is not set")
+        workspace_id = self._workspace_id()
         body = await self.http.post_json(
             f"{self._log_analytics}/v1/workspaces/{quote(workspace_id)}/query", operation="query",
             headers=await self._auth(self._log_analytics),
@@ -323,4 +353,5 @@ PLUGIN = ConnectorType(
     default_severity_map={"High": "high", "Medium": "medium", "Low": "low", "Informational": "low"},
     factory=SentinelConnector,
     capabilities=Capabilities(query_language="kql", push_comment=True, push_labels=True),
+    screening=screening_queries,
 )

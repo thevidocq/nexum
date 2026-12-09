@@ -5,7 +5,9 @@ sign-in, the process, the file renames, …) plus background activity of the sam
 investigation finds both the anomaly and what is normal. Deterministic: the same scenario and time give the
 same rows.
 
-Tables: SigninLogs, DeviceProcessEvents, DeviceFileEvents, DeviceLogonEvents, OfficeActivity, SecurityAlert.
+Tables: SigninLogs, DeviceProcessEvents, DeviceFileEvents, DeviceLogonEvents, OfficeActivity, SecurityAlert, and
+Usage (one row per table and day with data). `SCHEMAS` is the workspace schema the metadata API answers: it also
+lists tables that exist but receive no data (Syslog, CommonSecurityLog), as in a real workspace.
 """
 
 from datetime import datetime, timedelta
@@ -18,6 +20,28 @@ WINDOW_DAYS = 14
 Row = dict[str, Any]
 TABLES = ("SigninLogs", "DeviceProcessEvents", "DeviceFileEvents", "DeviceLogonEvents", "OfficeActivity",
           "SecurityAlert")
+_DEVICE = [("TimeGenerated", "datetime"), ("Timestamp", "datetime"), ("DeviceName", "string"), ("AccountName", "string"),
+           ("ActionType", "string")]
+SCHEMAS: dict[str, list[tuple[str, str]]] = {
+    "SigninLogs": [("TimeGenerated", "datetime"), ("UserPrincipalName", "string"), ("IPAddress", "string"),
+                   ("Location", "string"), ("City", "string"), ("AppDisplayName", "string"), ("ResultType", "string"),
+                   ("AuthenticationRequirement", "string")],
+    "DeviceProcessEvents": [*_DEVICE, ("FileName", "string"), ("ProcessCommandLine", "string"),
+                            ("InitiatingProcessFileName", "string"), ("SHA256", "string")],
+    "DeviceFileEvents": [*_DEVICE, ("FileName", "string"), ("PreviousFileName", "string"),
+                         ("InitiatingProcessFileName", "string")],
+    "DeviceLogonEvents": [*_DEVICE, ("LogonType", "string"), ("RemoteIP", "string")],
+    "OfficeActivity": [("TimeGenerated", "datetime"), ("UserId", "string"), ("Operation", "string"),
+                       ("ClientIP", "string"), ("Parameters", "string"), ("OfficeWorkload", "string")],
+    "SecurityAlert": [("TimeGenerated", "datetime"), ("AlertName", "string"), ("AlertSeverity", "string"),
+                      ("ProductName", "string"), ("Tactics", "string"), ("SystemAlertId", "string")],
+    "Usage": [("TimeGenerated", "datetime"), ("DataType", "string"), ("Quantity", "real"), ("IsBillable", "bool")],
+    "Syslog": [("TimeGenerated", "datetime"), ("Computer", "string"), ("Facility", "string"),
+               ("SeverityLevel", "string"), ("SyslogMessage", "string")],
+    "CommonSecurityLog": [("TimeGenerated", "datetime"), ("DeviceVendor", "string"), ("DeviceProduct", "string"),
+                          ("SourceIP", "string"), ("DestinationIP", "string"), ("DestinationPort", "long"),
+                          ("DeviceAction", "string")],
+}
 
 
 def _signin(t: datetime, upn: str, ip: str, country: str, city: str, app: str, result: str = "0",
@@ -79,4 +103,11 @@ def tables(tl: engine.Timeline, source_key: str, now: datetime) -> dict[str, lis
     for name in out:
         out[name] = [r for r in out[name] if since <= r["TimeGenerated"] <= now]
         out[name].sort(key=lambda r: r["TimeGenerated"], reverse=True)
+    usage: dict[tuple[str, datetime], int] = {}
+    for name, rows in out.items():
+        for r in rows:
+            day = r["TimeGenerated"].replace(hour=0, minute=0, second=0, microsecond=0)
+            usage[(name, day)] = usage.get((name, day), 0) + 1
+    out["Usage"] = [{"TimeGenerated": day, "DataType": name, "Quantity": n / 1000, "IsBillable": True}
+                    for (name, day), n in sorted(usage.items(), key=lambda x: x[0][1], reverse=True)]
     return out

@@ -48,3 +48,8 @@ async def enqueue_analysis(r: Redis, run_id: uuid.UUID) -> None:
 async def enqueue_sync(r: Redis, outbox_id: uuid.UUID) -> None:
     """Queue the delivery of one outbox item. An item is claimed once (status guard): a duplicate is harmless."""
     await r.xadd(STREAM, {"outbox_id": str(outbox_id), "kind": "sync"}, maxlen=100_000, approximate=True)
+
+
+async def enqueue_schema(r: Redis, connector_id: uuid.UUID) -> None:
+    """Queue a refresh of a source's schema (app.investigation.schema)."""
+    await r.xadd(STREAM, {"schema_connector_id": str(connector_id), "kind": "schema"}, maxlen=100_000, approximate=True)

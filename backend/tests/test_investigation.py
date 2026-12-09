@@ -79,7 +79,8 @@ async def test_investigation_end_to_end(client, simulated):
     t = (await client.get("/api/v1/ai/settings")).json()
     r = await client.patch("/api/v1/ai/settings", json={"version": t["version"], "sections": {
         "mode": {"mode": "llm"}, "provider": {"provider_id": pid},
-        "queries": {"allowed_tables": [], "max_window_hours": 72, "max_rows": 1000, "max_queries": 10}}})
+        "queries": {"allowed_tables": [], "max_window_hours": 72, "max_rows": 1000, "max_queries": 10,
+                    "screening": False}}})
     assert r.status_code == 200, r.text
 
     started = await client.post(f"/api/v1/alarms/{w['alarm']}/investigations")
@@ -130,7 +131,8 @@ async def test_review_held_query_follow_up_and_decision(client, simulated):
     t = (await client.get("/api/v1/ai/settings")).json()
     await client.patch("/api/v1/ai/settings", json={"version": t["version"], "sections": {
         "provider": {"provider_id": pid}, "mode": {"mode": "llm"},
-        "queries": {"allowed_tables": [], "max_window_hours": 72, "max_rows": 1000, "max_queries": 10}}})
+        "queries": {"allowed_tables": [], "max_window_hours": 72, "max_rows": 1000, "max_queries": 10,
+                    "screening": False}}})
     run_id = (await client.post(f"/api/v1/alarms/{w['alarm']}/investigations")).json()["id"]
     assert (await client.get("/api/v1/review/counts")).json()["running"] == 1
     from app.investigation import review

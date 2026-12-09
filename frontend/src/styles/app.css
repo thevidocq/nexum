@@ -771,3 +771,6 @@ pre.query { margin: 8px 0 0; padding: 10px 12px; border-radius: 6px; background:
 .follow-up .input { flex: 1; }
 .send-state.sent { color: var(--ok-text); }
 .send-state.dead { color: var(--danger-text, var(--danger)); }
+.journal.timeline li.run-sep { padding: 6px 0 2px; font-size: 12px; color: var(--muted); }
+.journal.timeline li.run-sep::after, .journal.timeline li.run-sep::before { display: none; }
+.journal.timeline li.run-sep span { padding-left: 2px; text-transform: none; }

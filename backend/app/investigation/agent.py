@@ -2,9 +2,12 @@
 function calling, and proposes a verdict with evidence and an update for the source incident.
 
 Tools: `query_source` (read-only queries on the organization's source, inside its limits, through
-app.investigation.source_query), `organization_context` (Mentis, when the organization has a knowledge base),
-`related_alarms`, and `propose_verdict` to conclude. Each step is stored as it happens (investigation_steps), so
-the analyst sees the trace live. Nothing is written to the source here: the proposed update waits for an analyst.
+app.investigation.source_query), `describe_table` (the stored schema of the source), `organization_context`
+(Mentis, when the organization has a knowledge base), `related_alarms`, and `propose_verdict` to conclude.
+Before the model reasons, the source's screening (standard first queries on the alarm's entities, on the tables
+that receive data) runs as ordinary query steps; the model gets their results and the source's tables.
+Each step is stored as it happens (investigation_steps), so the analyst sees the trace live. Nothing is written
+to the source here: the proposed update waits for an analyst.
 """
 
 import json
@@ -19,10 +22,12 @@ from app.ai import settings as ai_settings
 from app.ai.engine import LANG, OUTCOMES, RELATED_TOOL, AnalysisFailed, Runner, _alarm_context
 from app.ai.providers import access
 from app.connectors import registry
+from app.connectors.base import ScreeningQuery
 from app.core.db import session_scope
+from app.investigation import schema as source_schema
 from app.investigation.review import result_data
 from app.investigation.source_query import run_query
-from app.models import AiRun, Alarm, AlarmEntity, Connector, InvestigationStep, Organization, Tenant
+from app.models import AiRun, Alarm, AlarmEntity, Connector, InvestigationStep, Organization, SourceSchema, Tenant
 from app.services.context import Actor, system_actor
 
 MODEL_ROWS = 50  # rows given to the model when raw logs are allowed
@@ -30,6 +35,8 @@ CELL_CHARS = 300
 TOP_VALUES = 5
 MAX_COLUMNS = 20
 DEFAULT_LOOKBACK = timedelta(hours=24)
+SCREENING_WINDOW_HOURS = 168  # the screening looks at the week before the alarm (or the organization's maximum)
+SCREENING_MAX = 8
 
 QUERY_TOOL = {
     "name": "query_source",
@@ -50,6 +57,11 @@ CONTEXT_TOOL = {
     "description": ("Search the organization's own knowledge (operating procedures, asset inventory, accounts, "
                     "past tickets) in Mentis. Ask a precise question."),
     "parameters": {"type": "object", "properties": {"question": {"type": "string"}}, "required": ["question"]},
+}
+DESCRIBE_TOOL = {
+    "name": "describe_table",
+    "description": "The columns of one table of the source (from the stored schema; does not query the source).",
+    "parameters": {"type": "object", "properties": {"table": {"type": "string"}}, "required": ["table"]},
 }
 VERDICT_TOOL = {
     "name": "propose_verdict",
@@ -83,7 +95,8 @@ def now() -> datetime:
 
 
 def _prompt(language: str, organization: str, source: str | None, query_language: str | None,
-            limits: dict[str, Any], tools: list[str], every_query_approved: bool = False) -> str:
+            limits: dict[str, Any], tools: list[str], every_query_approved: bool = False,
+            tables: list[str] | None = None) -> str:
     lines = [
         "You are a senior SOC analyst at a managed security service provider. You investigate one alarm of the "
         f"organization '{organization}' and propose a verdict to a colleague, who approves, edits or rejects it.",
@@ -97,6 +110,11 @@ def _prompt(language: str, organization: str, source: str | None, query_language
             f"{limits['max_queries']} queries per investigation. A query beyond them is held for an analyst's "
             "approval: do not repeat it, continue with what you can verify. Prefer small, aggregated queries "
             "(summarize, count by) over raw rows.")
+        if tables:
+            lines.append("Tables of this source that receive data (query only these; describe_table gives their "
+                         f"columns): {', '.join(tables)}.")
+        else:
+            lines.append("The source's schema is not known yet: use the standard tables of this source.")
         if every_query_approved:
             lines.append("This organization's policy holds every query for an analyst's approval: propose only the "
                          "queries that matter most, then conclude with what you can verify without them.")
@@ -147,6 +165,7 @@ class InvestigationRunner(Runner):
         self.seqs: set[int] = set()
         self.queries_ok = 0
         self.queries_held = 0
+        self.schema_tables: list[dict[str, Any]] = []
 
     async def add_step(self, kind: str, data: dict[str, Any], status: str = "ok") -> int:
         """Store a step at once (committed): the trace is visible while the run goes on."""
@@ -196,6 +215,7 @@ class InvestigationRunner(Runner):
             entities = list((await db.scalars(select(AlarmEntity).where(AlarmEntity.alarm_id == run.alarm_id))).all())
             org = await db.get(Organization, run.organization_id)
             connector = await db.get(Connector, alarm.connector_id) if alarm else None
+            stored_schema = await db.get(SourceSchema, connector.id) if connector else None
             conf = await ai_settings.resolve(db, run.tenant_id, run.organization_id)
             provider = await access(db, run.tenant_id, conf.values["provider"]["provider_id"])
         async with session_scope("platform") as pdb:
@@ -223,14 +243,19 @@ class InvestigationRunner(Runner):
         source_label = f"{connector.name} ({plugin.type_id})" if connector and plugin else None
         language = tenant.default_language if tenant else "en"
 
+        self.schema_tables = stored_schema.tables if stored_schema and query_language else []
+        if query_language and not self.schema_tables:
+            notes.append("schema_unknown")
         tools = [*([QUERY_TOOL | {"description": f"Run one read-only {query_language.upper()} query on the "
                                                   f"organization's source {source_label}."}] if query_language else []),
+                 *([DESCRIBE_TOOL] if self.schema_tables else []),
                  *([CONTEXT_TOOL] if with_context else []), RELATED_TOOL, VERDICT_TOOL]
         names = [t["name"] for t in tools]
         context = _alarm_context(alarm, entities, data["raw_logs"])
         messages: list[dict[str, Any]] = [
             {"role": "system", "content": _prompt(language, org.name, source_label, query_language, limits, names,
-                                                  conf.values["approval"]["queries"] == "approval")},
+                                                  conf.values["approval"]["queries"] == "approval",
+                                                  source_schema.prompt_tables(self.schema_tables))},
             {"role": "user", "content": "Alarm to investigate:\n" + json.dumps(context, ensure_ascii=False, indent=1)},
         ]
         if run.question:  # a follow-up: the analyst's request, with the investigation so far
@@ -238,6 +263,14 @@ class InvestigationRunner(Runner):
             messages.append({"role": "user", "content": "The investigation so far:\n" + await self._so_far(data["raw_logs"])
                              + "\n\nThe analyst asks for a follow-up: " + run.question
                              + "\nInvestigate it, then propose the verdict again (updated if needed)."})
+        elif query_language and plugin and plugin.screening and limits["screening"]:
+            screened = await self._screening(alarm, plugin.screening([(e.type, e.value) for e in entities]),
+                                             limits, data["raw_logs"])
+            if screened:
+                messages.append({"role": "user", "content": "Screening already run on the source (standard "
+                                 "first checks of the alarm's entities; cite these step numbers):\n"
+                                 + json.dumps(screened, ensure_ascii=False, default=str)[:24000]
+                                 + "\nContinue from these results: verify what they leave open."})
         iterations = min(limits["max_queries"] + 6, 40)
         for i in range(iterations):
             last = i == iterations - 1
@@ -266,6 +299,9 @@ class InvestigationRunner(Runner):
         args = call["arguments"] or {}
         if call["name"] == "query_source":
             return await self._query(alarm, args, raw_logs)
+        if call["name"] == "describe_table":
+            found = source_schema.describe(self.schema_tables, str(args.get("table", "")))
+            return found or {"error": "unknown_table", "tables": source_schema.prompt_tables(self.schema_tables)}
         before = len(self.steps)
         output = await self._tool(call, alarm, mentis_url, mentis_key, kb)
         if call["name"] == "related_alarms":
@@ -283,7 +319,24 @@ class InvestigationRunner(Runner):
             return {"step": seq, **output}
         return output
 
-    async def _query(self, alarm: Alarm, args: dict[str, Any], raw_logs: bool) -> dict[str, Any]:
+    async def _screening(self, alarm: Alarm, planned: list[ScreeningQuery], limits: dict[str, Any],
+                         raw_logs: bool) -> list[dict[str, Any]]:
+        """The source's standard first queries, on the tables that receive data, inside the query limits."""
+        with_data = {t["name"] for t in self.schema_tables if t.get("has_data")}
+        span = timedelta(hours=min(SCREENING_WINDOW_HOURS, limits["max_window_hours"])) - timedelta(minutes=1)
+        end = now()
+        start = max((alarm.first_event_at or alarm.created_at) - span, end - span)
+        out = []
+        for sq in planned[:SCREENING_MAX]:
+            if self.schema_tables and not set(sq.tables) <= with_data:
+                continue
+            out.append(await self._query(alarm, {"query": sq.query, "purpose": sq.purpose, "start": start.isoformat(),
+                                                "end": end.isoformat()},
+                                         raw_logs, screening={"key": sq.key, "subject": sq.subject}))
+        return out
+
+    async def _query(self, alarm: Alarm, args: dict[str, Any], raw_logs: bool,
+                     screening: dict[str, str] | None = None) -> dict[str, Any]:
         text = str(args.get("query", "")).strip()[:8000]
         end = _when(args.get("end"), now())
         start = _when(args.get("start"), (alarm.first_event_at or alarm.created_at) - DEFAULT_LOOKBACK)
@@ -294,7 +347,7 @@ class InvestigationRunner(Runner):
                                       transport=self.transport)
             await db.commit()
         ms = round((now() - began).total_seconds() * 1000)
-        step: dict[str, Any] = {"query": text, "purpose": str(args.get("purpose", ""))[:500],
+        step: dict[str, Any] = {"query": text, "purpose": str(args.get("purpose", ""))[:500], "screening": screening,
                                 "start": start.isoformat(), "end": end.isoformat(), "tables": outcome.tables,
                                 "reason": outcome.reason, "message": outcome.message, "duration_ms": ms}
         if outcome.status != "ok" or outcome.result is None:

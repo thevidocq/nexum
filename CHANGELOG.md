@@ -7,10 +7,17 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ## [Unreleased]
 
 ### Added
+- **Source schema.** The tables, columns and tables with data of each queryable source are read once a day (scheduler, worker; Sentinel: metadata API and `Usage`) and stored (`source_schemas`, migration 0013). Connector tab *Schema* with *Read again*. The agent gets the tables with data and the tool `describe_table`; a query on a table the source does not have is refused before reaching it.
+- **Screening.** Before the agent reasons, the source's standard first queries on the alarm's accounts, hosts, addresses and file hashes run on the tables with data (Sentinel: sign-ins, mailbox operations, processes, logons), shown in the trace as *screening*; setting *Screening before the agent*.
+- **Automatic investigations.** *What starts on its own*: the agent's investigation (default) or the analysis only, for new alarms at or above the threshold severity. The trace separates the runs of an alarm (started by, automatic, follow-up).
 - **Source updates (0.5).** Approving an investigation's verdict sends the approved comment and tags to the Sentinel incident through a transactional outbox (migration 0012): written with the approval, relayed by the scheduler, delivered by a worker with a conditional claim, retried with backoff and jitter (10 attempts), dead letter with a journal entry, a platform event and *Send again*; updates of one alarm go in order. Sentinel connector: comments (idempotent, under the outbox id) and labels (with the etag); new HTTP error code `conflict` (409/412). Simulator: comments and labels on the emulated incidents.
 - **Approval policy** (*Settings › AI analysis*, tenant and organization): source updates after approval, automatic for benign and false-positive verdicts above a confidence threshold, or never; every query on approval. Closure stays with the analyst. Verdict card: *Approve and send to <source>*, sending state, *Send again*.
 
+### Fixed
+- `test_queue_trend_counts_received_and_open` failed in the first minutes of each hour (the 2-minute-old alarm is in the previous hour's bucket).
+
 ### Documentation
+- DESIGN (schema, screening, automatic investigations), SIMULATOR (metadata API, `Usage`), LOGGING (`source.schema.*`).
 - RELIABILITY (outbox as implemented), DESIGN (approval policy, data model), INSTALL (*Microsoft Sentinel Responder*), SIMULATOR (writes), LOGGING (`source.update.*`, `conflict`).
 
 ### Added

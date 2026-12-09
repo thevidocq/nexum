@@ -19,6 +19,7 @@ from app.core.logging import bind_context, clear_context, configure_logging, emi
 from app.core.redis import blocking_redis, close_redis, get_redis
 from app.ingestion import queue
 from app.ingestion.runner import run_fetch
+from app.investigation import schema as source_schema
 from app.sync import outbox
 
 CONCURRENCY = int(os.environ.get("NEXUM_WORKER_CONCURRENCY", "4"))
@@ -40,6 +41,12 @@ class Worker:
         try:
             if fields.get("kind") == "analysis":
                 await run_analysis(uuid.UUID(fields["run_id"]))
+                return
+            if fields.get("kind") == "schema":
+                try:
+                    await source_schema.refresh(uuid.UUID(fields["schema_connector_id"]))
+                finally:
+                    await r.delete(source_schema.queued_key(fields["schema_connector_id"]))
                 return
             if fields.get("kind") == "sync":
                 try:
