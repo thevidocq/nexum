@@ -7,8 +7,8 @@ import pytest
 
 from app.ai import engine, run_control
 from tests.conftest import owner_conn
-from tests.test_investigation_stages import _setup
 from tests.test_investigation import simulated  # noqa: F401  (fixture)
+from tests.test_investigation_stages import _setup
 
 
 async def test_stop_a_queued_investigation(client, simulated):  # noqa: F811
