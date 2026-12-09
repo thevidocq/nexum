@@ -40,7 +40,7 @@ export function VerdictCard({ run, inv, source, canDecide, onStep }: {
         <SendState run={run} source={source} />
       </div>
       <div className="verdict-body">
-        <div className="verdict-main">
+        <div className="verdict-sec verdict-main">
           <h3>{v.outcome ? t(`outcome.${v.outcome}`) : t("investigation.undetermined")}</h3>
           <div className="confidence">
             <span className="bar"><span style={{ width: `${pct}%` }} /></span>
@@ -59,8 +59,9 @@ export function VerdictCard({ run, inv, source, canDecide, onStep }: {
               <div>{v.analysis}</div>
             </details>
           )}
-          {v.evidence.length > 0 && (
-            <>
+        </div>
+        {v.evidence.length > 0 && (
+          <div className="verdict-sec">
               <div className="verdict-label">{t("investigation.evidence_title")}</div>
               <ol className="evidence">
                 {v.evidence.map((e) => (
@@ -70,11 +71,11 @@ export function VerdictCard({ run, inv, source, canDecide, onStep }: {
                   </li>
                 ))}
               </ol>
-            </>
-          )}
-          {(v.questions?.length ?? 0) > 0 && (
-            <div className="verdict-questions">
-              <div className="label">{t("investigation.questions_title")} <span>{t("investigation.questions_done", { done: answered(v), total: v.questions!.length })}</span></div>
+          </div>
+        )}
+        {(v.questions?.length ?? 0) > 0 && (
+            <div className="verdict-sec">
+              <div className="verdict-label">{t("investigation.questions_title")} <span className="count">{t("investigation.questions_done", { done: answered(v), total: v.questions!.length })}</span></div>
               <div className="qa-check">
                 {v.questions!.map((q, i) => (
                   <div key={i} className={`qa-row ${q.status}`}>
@@ -90,16 +91,15 @@ export function VerdictCard({ run, inv, source, canDecide, onStep }: {
                 ))}
               </div>
             </div>
-          )}
-          {v.recommendations && (
-            <>
+        )}
+        {v.recommendations && (
+          <div className="verdict-sec">
               <div className="verdict-label">{t("investigation.recommendations_title")}</div>
               <p className="recommend">{v.recommendations}</p>
-            </>
-          )}
-        </div>
-        <div className="verdict-update">
-          <div className="label">{t(run.review_state === "approved" ? "investigation.approved_comment" : "investigation.proposed_comment", { source })}</div>
+          </div>
+        )}
+        <div className="verdict-sec verdict-update">
+          <div className="verdict-label">{t(run.review_state === "approved" ? "investigation.approved_comment" : "investigation.proposed_comment", { source })}</div>
           {mode === "edit"
             ? <textarea className="input" rows={7} value={comment} onChange={(e) => setComment(e.target.value)} />
             : <div className="comment-box">{update.comment}</div>}
