@@ -9,19 +9,20 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base, created_at, uuid_pk
 
-STEP_KINDS = ("request", "plan", "query", "context", "related", "verdict")
+STEP_KINDS = ("request", "triage", "plan", "query", "context", "related", "verdict")
 STEP_STATES = ("ok", "held", "dismissed", "refused", "failed")
 
 
 class InvestigationStep(Base):
-    """A step as it happened: the analyst's follow-up request, the agent's plan, a query on the source (text,
-    window, tables, rows, a bounded sample, link to the source), Mentis context, related alarms, the verdict.
-    `seq` numbers the steps of one run from 1; the verdict's evidence cites them. A held query waits for an
-    analyst, who runs it ('ok') or dismisses it ('dismissed')."""
+    """A step as it happened: the analyst's follow-up request, the first-stage classification (triage), the
+    agent's plan, a query on the source (text, window, tables, rows, a bounded sample, link to the source; the
+    screening's queries are marked), Mentis context, related alarms, the verdict. `seq` numbers the steps of one
+    run from 1; the verdict's evidence cites them. A held query waits for an analyst, who runs it ('ok') or
+    dismisses it ('dismissed')."""
 
     __tablename__ = "investigation_steps"
     __table_args__ = (
-        CheckConstraint("kind IN ('request', 'plan', 'query', 'context', 'related', 'verdict')", name="kind"),
+        CheckConstraint("kind IN ('request', 'triage', 'plan', 'query', 'context', 'related', 'verdict')", name="kind"),
         CheckConstraint("status IN ('ok', 'held', 'dismissed', 'refused', 'failed')", name="status"),
         UniqueConstraint("run_id", "seq"),
         Index("ix_investigation_steps_alarm", "alarm_id", "created_at"),

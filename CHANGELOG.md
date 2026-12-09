@@ -7,6 +7,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ## [Unreleased]
 
 ### Added
+- **Investigation in four stages.** (1) Classification: the model classifies the alarm from the alarm alone (category, hypothesis, suggested severity, questions to verify, screening packs), shown in the trace and in *Review* (column *Classification*); (2) screening of the chosen packs (Sentinel packs: account activity, mailbox, host activity, host files, source address, file execution); (3) deep dive; (4) verdict with the *Detailed analysis*. The trace is divided by stage. Step kind `triage` (migration 0014).
 - **Source schema.** The tables, columns and tables with data of each queryable source are read once a day (scheduler, worker; Sentinel: metadata API and `Usage`) and stored (`source_schemas`, migration 0013). Connector tab *Schema* with *Read again*. The agent gets the tables with data and the tool `describe_table`; a query on a table the source does not have is refused before reaching it.
 - **Screening.** Before the agent reasons, the source's standard first queries on the alarm's accounts, hosts, addresses and file hashes run on the tables with data (Sentinel: sign-ins, mailbox operations, processes, logons), shown in the trace as *screening*; setting *Screening before the agent*.
 - **Automatic investigations.** *What starts on its own*: the agent's investigation (default) or the analysis only, for new alarms at or above the threshold severity. The trace separates the runs of an alarm (started by, automatic, follow-up).
@@ -14,6 +15,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 - **Approval policy** (*Settings › AI analysis*, tenant and organization): source updates after approval, automatic for benign and false-positive verdicts above a confidence threshold, or never; every query on approval. Closure stays with the analyst. Verdict card: *Approve and send to <source>*, sending state, *Send again*.
 
 ### Fixed
+- Timeline styles applied to lists nested in a timeline entry (now direct children only).
 - `test_queue_trend_counts_received_and_open` failed in the first minutes of each hour (the 2-minute-old alarm is in the previous hour's bucket).
 
 ### Documentation

@@ -995,7 +995,8 @@
     "state_needs_analyst": "Requires an analyst",
     "state_running": "In progress",
     "state_approved": "Approved",
-    "state_rejected": "Rejected"
+    "state_rejected": "Rejected",
+    "col_classification": "Classification"
   },
   "investigation": {
     "none": "The agent has not investigated this alarm yet.",
@@ -1073,7 +1074,18 @@
     "reason_table_not_in_source": "the table does not exist in this source",
     "run_started": "Investigation started by {{who}} · {{when}}",
     "run_automatic": "Automatic investigation · {{when}}",
-    "run_follow_up": "Follow-up requested by {{who}} · {{when}}"
+    "run_follow_up": "Follow-up requested by {{who}} · {{when}}",
+    "kind_triage": "first-stage classification",
+    "phase_request": "Follow-up request",
+    "phase_classification": "1 · Classification",
+    "phase_screening": "2 · Screening",
+    "phase_deep_dive": "3 · Deep dive",
+    "phase_verdict": "4 · Verdict",
+    "triage_severity": "suggested severity {{severity}}",
+    "triage_questions": "To verify:",
+    "triage_screening": "Screening: {{list}}",
+    "triage_default": "The model did not classify the alarm: default classification, every screening pack.",
+    "detailed_analysis": "Detailed analysis"
   },
   "schema": {
     "title": "Source schema",
@@ -1100,5 +1112,24 @@
     "ip_signins": "Sign-ins from {{subject}}",
     "ip_logons": "Logons on devices from {{subject}}",
     "file_devices": "Devices that ran the file {{subject}}"
+  },
+  "category": {
+    "identity_access": "Identity and access",
+    "phishing_email": "Phishing and email",
+    "malware_execution": "Malware execution",
+    "ransomware_impact": "Ransomware and impact",
+    "lateral_movement": "Lateral movement",
+    "exfiltration": "Data exfiltration",
+    "network_threat": "Network threat",
+    "policy_violation": "Policy violation",
+    "other": "Other"
+  },
+  "screening_pack": {
+    "account_activity": "account activity",
+    "mailbox": "mailbox",
+    "host_activity": "host activity",
+    "host_files": "host files",
+    "network_source": "source address",
+    "file_execution": "file execution"
   }
 }

@@ -12,13 +12,14 @@ from app.core.db import session_scope
 from app.investigation import schema as source_schema
 from tests.conftest import owner_conn, sign_in
 from tests.test_ai import _provider, world
-from tests.test_investigation import Fakes, simulated  # noqa: F401  (fixture)
+from tests.test_investigation import Fakes, _triage, simulated  # noqa: F401  (fixture)
 
 
 def test_screening_queries_quote_values_and_cover_entities():
     out = screening([("account", 'a.ferri@x.it'), ("host", "BO-WS-0114.corp.local"), ("ip", "1.2.3.4"),
                      ("account", 'CORP\\evil"user')])
-    assert out[0].key == "account_signins" and out[0].subject == "a.ferri@x.it"
+    assert out[0].key == "account_signins" and out[0].subject == "a.ferri@x.it" and out[0].pack == "account_activity"
+    assert {x.pack for x in screening([("host", "h1")], ["host_files"])} == {"host_files"}
     assert any(x.subject == "BO-WS-0114" for x in out)
     q = next(x.query for x in out if "evil" in x.subject)
     assert 'AccountName =~ "evil\\"user"' in q  # quoted, domain removed
@@ -36,6 +37,8 @@ class Model(Fakes):
         if request.url.host != "llm.local":
             return await self.sim.handle_async_request(request)
         body = json.loads(request.content)
+        if triage := _triage(body):
+            return triage
         self.sent.append(body)
         n = sum(len(m.get("tool_calls") or []) for m in body["messages"] if m.get("role") == "assistant")
         name, args = [("describe_table", {"table": "SigninLogs"}),
@@ -76,13 +79,16 @@ async def test_schema_screening_and_unknown_tables(client, simulated):  # noqa: 
     screened = [s for s in steps if s["kind"] == "query" and s["data"]["screening"]]
     assert screened[0]["data"]["screening"] == {"key": "account_signins", "subject": "a.ferri@bancaorizzonte.it"}
     assert screened and all(s["status"] == "ok" for s in screened)
-    assert screened[0]["seq"] == 1 and screened[0]["data"]["purpose"].startswith("Sign-ins of a.ferri")
+    assert steps[0]["kind"] == "triage" and steps[0]["data"]["screening"] == ["account_activity"]
+    assert screened[0]["seq"] == 2 and screened[0]["data"]["purpose"].startswith("Sign-ins of a.ferri")
+    # Only the pack the triage chose: no mailbox or host queries.
+    assert {s["data"]["screening"]["key"] for s in screened} <= {"account_signins", "account_logons"}
     refused = next(s for s in steps if s["kind"] == "query" and not s["data"]["screening"])
     assert refused["status"] == "refused" and refused["data"]["reason"] == "table_not_in_source"
 
     first = fakes.sent[0]["messages"]
     assert "SigninLogs" in first[0]["content"] and "Syslog" not in first[0]["content"]  # tables with data only
-    assert "Screening already run" in first[-1]["content"]
+    assert "Screening run on the source" in first[-1]["content"] and "First-stage classification" in first[-2]["content"]
     described = json.loads([m for m in fakes.sent[1]["messages"] if m["role"] == "tool"][0]["content"])
     assert {"name": "IPAddress", "type": "string"} in described["columns"]
 
