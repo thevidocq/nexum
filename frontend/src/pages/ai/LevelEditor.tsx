@@ -187,6 +187,29 @@ export function LevelEditor({ view, endpoint, onSaved, providers, testMentis }: 
               <span className="hint">{t("ai.allowed_tables_hint")}</span></label>
           </Section>
         )}
+        {has("approval") && (
+          <Section title={t("ai.approval_title")} head={head("approval")}>
+            <div className="grid-2">
+              <label className="field"><span>{t("ai.approval_updates")}</span>
+                <select className="input" disabled={ro("approval")} value={value("approval").source_updates}
+                  onChange={(e) => set("approval", { source_updates: e.target.value as AiValues["approval"]["source_updates"] })}>
+                  {(["approval", "automatic", "never"] as const).map((x) => <option key={x} value={x}>{t(`ai.approval_updates_${x}`)}</option>)}
+                </select></label>
+              <label className="field"><span>{t("ai.approval_threshold")}</span>
+                <input className="input mono" type="number" min={50} max={100} disabled={ro("approval") || value("approval").source_updates !== "automatic"}
+                  value={value("approval").auto_min_confidence}
+                  onChange={(e) => set("approval", { auto_min_confidence: Number(e.target.value) })} /></label>
+              <label className="field"><span>{t("ai.approval_queries")}</span>
+                <select className="input" disabled={ro("approval")} value={value("approval").queries}
+                  onChange={(e) => set("approval", { queries: e.target.value as AiValues["approval"]["queries"] })}>
+                  {(["within_limits", "approval"] as const).map((x) => <option key={x} value={x}>{t(`ai.approval_queries_${x}`)}</option>)}
+                </select></label>
+              <label className="field"><span>{t("ai.approval_closure")}</span>
+                <input className="input" disabled value={t("ai.approval_closure_value")} /></label>
+            </div>
+            <p className="muted" style={{ margin: 0, fontSize: 12 }}>{t("ai.approval_hint")}</p>
+          </Section>
+        )}
         {has("enforced") && (
           <Section title={t("ai.enforced_title")} head={null}>
             <p className="muted" style={{ margin: 0, fontSize: 12 }}>{t("ai.enforced_hint")}</p>

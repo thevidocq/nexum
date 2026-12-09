@@ -2,7 +2,8 @@
 
 Every failed exchange is reported to `on_error` (the runner writes it to `connector_errors`) and counted.
 Errors are normalised to the codes of docs/LOGGING.md: auth_failed, permission_denied, not_found,
-rate_limited, timeout, server_error, invalid_response, network.
+rate_limited, timeout, server_error, conflict, invalid_response, network (not_supported: the connector has no such
+operation).
 """
 
 import asyncio
@@ -60,6 +61,8 @@ def classify(status: int) -> str:
         return "not_found"
     if status == 429:
         return "rate_limited"
+    if status in (409, 412):
+        return "conflict"
     if status >= 500:
         return "server_error"
     return "invalid_response"
@@ -132,6 +135,9 @@ class SourceHttp:
 
     async def post_json(self, url: str, *, operation: str, **kwargs: Any) -> Any:
         return _json(await self.request("POST", url, operation=operation, **kwargs), operation, url)
+
+    async def put_json(self, url: str, *, operation: str, **kwargs: Any) -> Any:
+        return _json(await self.request("PUT", url, operation=operation, **kwargs), operation, url)
 
 
 def _retry_after(resp: httpx.Response) -> float | None:

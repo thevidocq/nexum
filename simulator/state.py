@@ -30,6 +30,8 @@ def stop() -> None:
     global _timeline
     _timeline = None
     STATE_FILE.unlink(missing_ok=True)
+    from simulator import writes  # writes belong to the scenario that is stopping
+    writes.reset()
 
 
 def restore() -> None:

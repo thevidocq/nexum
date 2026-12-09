@@ -25,7 +25,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
-from app.connectors.http import SourceHttp
+from app.connectors.http import ConnectorError, SourceHttp
 
 FieldKind = Literal["text", "secret", "select", "number", "bool"]
 
@@ -45,7 +45,8 @@ class FieldSpec:
 @dataclass(frozen=True)
 class Capabilities:
     push_state: bool = False
-    push_comment: bool = False
+    push_comment: bool = False  # update_incident() adds a comment to the source incident
+    push_labels: bool = False   # update_incident() adds labels (tags) to the source incident
     query_language: str | None = None  # e.g. "kql": the source answers read-only queries in this language
 
 
@@ -145,6 +146,12 @@ class Connector(ABC):
     async def query(self, text: str, start: datetime, end: datetime, max_rows: int) -> QueryResult:
         """Run one read-only query over [start, end]. Raises ConnectorError."""
         raise InvalidQuery("This source does not answer queries.")
+
+    async def update_incident(self, external_id: str, *, comment: str | None, comment_id: str,
+                              labels: list[str]) -> None:
+        """Write an approved update to the source incident: a comment (created under `comment_id`, so that a
+        repeated delivery does not add it twice) and labels added to the existing ones. Raises ConnectorError."""
+        raise ConnectorError("not_supported", "This source does not accept updates.")
 
 
 @dataclass(frozen=True)

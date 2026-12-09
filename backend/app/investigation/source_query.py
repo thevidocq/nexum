@@ -32,8 +32,10 @@ class QueryOutcome:
 
 
 def check_limits(tables: list[str], start: datetime, end: datetime, used: int,
-                 limits: dict) -> str | None:
-    """The first limit the query goes beyond, or None."""
+                 limits: dict, every_query: bool = False) -> str | None:
+    """The first limit the query goes beyond, or None. `every_query`: the approval policy holds every query."""
+    if every_query:
+        return "approval_policy"
     allowed = set(limits["allowed_tables"])
     if allowed and not set(tables) <= allowed:
         return "table_not_allowed"
@@ -67,7 +69,7 @@ async def run_query(db: AsyncSession, actor: Actor, alarm: Alarm, text: str, sta
             tables = source.query_tables(text)
         except InvalidQuery as exc:
             return _refused("query_invalid", [], str(exc))
-        held = check_limits(tables, start, end, used, limits)
+        held = check_limits(tables, start, end, used, limits, conf.values["approval"]["queries"] == "approval")
         if held and not approved:
             emit("source.query.held", reason=held, tables=tables, connector_id=str(connector.id))
             return QueryOutcome("held", held, tables)

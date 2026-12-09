@@ -101,6 +101,12 @@ _DEFS: list[tuple[str, str, bool, str]] = [
     ("investigation.verdict.approved", "info", True, "An analyst approved the proposed verdict and source update"),
     ("investigation.verdict.rejected", "info", True, "An analyst rejected the proposed verdict, with a reason"),
     ("investigation.query.dismissed", "info", True, "An analyst dismissed a query held for approval"),
+    # Updates to the sources (outbox)
+    ("source.update.queued", "info", False, "An approved update of a source incident was queued"),
+    ("source.update.sent", "info", True, "An update was written to the source incident"),
+    ("source.update.retry", "warning", False, "Writing an update to the source failed; it will be retried"),
+    ("source.update.failed", "error", True, "An update could not be written to the source (dead letter)"),
+    ("source.update.resent", "info", True, "An analyst sent a failed update again"),
     # Real time and UI
     ("ws.connected", "debug", False, "WebSocket connected"),
     ("ws.disconnected", "debug", False, "WebSocket disconnected"),

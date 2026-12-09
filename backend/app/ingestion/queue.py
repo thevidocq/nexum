@@ -43,3 +43,8 @@ async def enqueue(r: Redis, connector_id: uuid.UUID, ttl_seconds: int) -> bool:
 async def enqueue_analysis(r: Redis, run_id: uuid.UUID) -> None:
     """Queue an AI analysis run. A run is taken once (status guard), so a duplicate job is harmless."""
     await r.xadd(STREAM, {"run_id": str(run_id), "kind": "analysis"}, maxlen=100_000, approximate=True)
+
+
+async def enqueue_sync(r: Redis, outbox_id: uuid.UUID) -> None:
+    """Queue the delivery of one outbox item. An item is claimed once (status guard): a duplicate is harmless."""
+    await r.xadd(STREAM, {"outbox_id": str(outbox_id), "kind": "sync"}, maxlen=100_000, approximate=True)

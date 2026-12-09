@@ -24,7 +24,10 @@ export function VerdictCard({ run, inv, source, canDecide, onStep }: {
 
   const open = run.review_state === "awaiting" || run.review_state === "needs_analyst";
   const update = run.approved_update ?? v.source_update;
-  const error = inv.approve.error ?? inv.reject.error;
+  const error = inv.approve.error ?? inv.reject.error ?? inv.resend.error;
+  const sends = run.source_update_policy !== "never" && !!run.source_accepts_updates;
+  const note = !run.source_accepts_updates ? "investigation.note_no_updates"
+    : run.source_update_policy === "never" ? "investigation.note_manual" : "investigation.approve_note";
   const pct = Math.round(v.confidence * 100);
   const submitEdit = () => inv.approve.mutate({ run, comment, tags: tags.split(",").map((x) => x.trim()).filter(Boolean) },
     { onSuccess: () => setMode("view") });
@@ -34,7 +37,7 @@ export function VerdictCard({ run, inv, source, canDecide, onStep }: {
       <div className="panel-head">
         {t("investigation.verdict_title")}
         <span className={`review-badge ${run.review_state ?? ""}`}>{t(`investigation.review_${run.review_state}`)}</span>
-        <span className="ph-right muted">{t("investigation.nothing_sent", { source })}</span>
+        <SendState run={run} source={source} />
       </div>
       <div className="verdict-body">
         <div className="verdict-main">
@@ -79,9 +82,9 @@ export function VerdictCard({ run, inv, source, canDecide, onStep }: {
       )}
       <ErrorAlert error={error} />
       <div className="verdict-foot">
-        {open ? <span className="muted">{t("investigation.approve_note", { source })}</span>
+        {open ? <span className="muted">{t(note, { source })}</span>
           : <span className="muted">{t(run.review_state === "approved" ? "investigation.approved_by" : "investigation.rejected_by",
-              { who: run.reviewed_label ?? "—", when: formatDateTime(run.reviewed_at) })}
+              { who: run.approved_update?.automatic ? t("investigation.by_policy") : run.reviewed_label ?? "—", when: formatDateTime(run.reviewed_at) })}
             {run.review_state === "approved" && run.approved_update?.edited && <> · {t("investigation.edited")}</>}
             {run.review_reason && <> · {run.review_reason}</>}</span>}
         {open && canDecide && mode === "view" && (
@@ -89,14 +92,20 @@ export function VerdictCard({ run, inv, source, canDecide, onStep }: {
             <button className="btn" type="button" onClick={() => setMode("reject")}>{t("investigation.reject")}</button>
             <button className="btn" type="button" onClick={() => setMode("edit")}>{t("investigation.edit")}</button>
             <button className="btn primary" type="button" disabled={inv.approve.isPending}
-              onClick={() => inv.approve.mutate({ run })}>{t("investigation.approve")}</button>
+              onClick={() => inv.approve.mutate({ run })}>{sends ? t("investigation.approve_send", { source }) : t("investigation.approve")}</button>
           </div>
         )}
         {open && canDecide && mode === "edit" && (
           <div className="actions">
             <button className="btn" type="button" onClick={() => setMode("view")}>{t("common.cancel")}</button>
             <button className="btn primary" type="button" disabled={inv.approve.isPending || !comment.trim()} onClick={submitEdit}>
-              {t("investigation.approve_edited")}</button>
+              {sends ? t("investigation.approve_edited_send", { source }) : t("investigation.approve_edited")}</button>
+          </div>
+        )}
+        {run.source_update?.status === "dead" && canDecide && (
+          <div className="actions">
+            <button className="btn" type="button" disabled={inv.resend.isPending}
+              onClick={() => run.source_update && inv.resend.mutate(run.source_update)}>{t("investigation.send_again")}</button>
           </div>
         )}
         {open && canDecide && mode === "reject" && (
@@ -109,4 +118,16 @@ export function VerdictCard({ run, inv, source, canDecide, onStep }: {
       </div>
     </section>
   );
+}
+
+/** Where the approved update stands at the source: not sent, sending, sent, or not sent (dead letter). */
+function SendState({ run, source }: { run: Investigation; source: string }) {
+  const { t } = useTranslation();
+  const u = run.source_update;
+  if (!u) return <span className="ph-right muted">{t("investigation.nothing_sent", { source })}</span>;
+  if (u.status === "sent") return <span className="ph-right send-state sent">{t("investigation.sent", { source, when: formatDateTime(u.sent_at) })}</span>;
+  if (u.status === "dead") {
+    return <span className="ph-right send-state dead">{t("investigation.not_sent", { source, code: t(`errors.${u.last_error_code}`, { defaultValue: u.last_error_code ?? "" }) })}</span>;
+  }
+  return <span className="ph-right muted">{t(u.attempts > 0 ? "investigation.retrying" : "investigation.sending", { source, n: u.attempts })}</span>;
 }

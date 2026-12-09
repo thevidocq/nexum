@@ -37,11 +37,14 @@ The same detection can arrive twice: from an EDR directly and from the SIEM it f
 
 ## Outbound sync (Nexum → SIEM / EDR)
 
-- **Transactional outbox:** a state change, owner change, closure or synced journal entry writes its sync job to the `outbox` table **in the same transaction** as the change. A relay in the worker moves outbox rows to the `sync.jobs` stream. If Redis is down, jobs wait in the database; nothing is lost.
-- **Ordering:** jobs for the same alarm are processed in order (per-alarm sequence); a later job waits for the earlier one.
-- **Retries:** exponential backoff with jitter (30 s → 1 h, 10 attempts by default); `Retry-After` is honoured.
-- **Dead letter:** after the last attempt the job moves to `sync_dead_letter`, the alarm journal gets a `sync` entry ("Not synchronised to Sentinel: permission denied"), a platform event opens, and the UI offers *Retry* (permission `connector.manage` or alarm owner).
-- Permanent errors (`permission_denied`, `not_found` at the source) go to dead letter immediately, without retries.
+Implemented for the investigation's approved updates (comment and tags on the source incident); state, owner and closure sync will use the same path.
+
+- **Transactional outbox:** the approval (by an analyst, or by the organization's approval policy) writes its update to the `outbox` table **in the same transaction** (`backend/app/sync/outbox.py`). The scheduler's relay (every 5 s) queues due items on the worker stream; if Redis is down, items wait in the table; nothing is lost.
+- **Delivery:** a worker claims an item with a conditional update (`pending` → `sending`), so a duplicate job is harmless. Writes are idempotent at the source where the API allows it (Sentinel: the comment is created under the item's id, so a repeated delivery replaces it). An item left in `sending` by a dead worker returns to `pending` after 10 minutes.
+- **Ordering:** items of the same alarm are sent in order: one waits while an earlier one is pending or sending.
+- **Retries:** exponential backoff with jitter (30 s doubling up to 1 h, ±20 %), 10 attempts; HTTP-level retries and `Retry-After` inside each attempt as for every connector call.
+- **Dead letter:** after the last attempt, or at once for a permanent error (`permission_denied`, `not_found`, `invalid_response`, `not_supported`, `configuration`), the item becomes `dead`: the alarm's journal gets a `sync` entry ("Update not sent to …: permission_denied"), a platform event opens for the connector (resolved by the next successful update), and the investigation offers *Send again* (permission `alarm.handle`).
+- **Records:** `source.update.sent`, `source.update.failed` and `source.update.resent` have their audit records; `source.update.queued` and `source.update.retry` are logged.
 
 ## Connector resilience
 

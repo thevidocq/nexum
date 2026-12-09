@@ -308,7 +308,7 @@ export interface PlatformStatus {
 
 export type AiMode = "mentis" | "llm" | "hybrid";
 export type AiLevel = "platform" | "tenant" | "organization";
-export type AiSection = "mode" | "provider" | "mentis" | "knowledge_base" | "automatic" | "data" | "limits" | "queries" | "enforced";
+export type AiSection = "mode" | "provider" | "mentis" | "knowledge_base" | "automatic" | "data" | "limits" | "queries" | "approval" | "enforced";
 export type AiValues = {
   mode: { mode: AiMode };
   provider: { provider_id: string | null };
@@ -318,6 +318,7 @@ export type AiValues = {
   data: { raw_logs: boolean; exclude_llm: boolean };
   limits: { analyses_per_hour: number; tokens_per_day: number };
   queries: { allowed_tables: string[]; max_window_hours: number; max_rows: number; max_queries: number };
+  approval: { source_updates: "approval" | "automatic" | "never"; auto_min_confidence: number; queries: "within_limits" | "approval" };
   enforced: { no_raw_logs: boolean; max_analyses_per_hour: number; max_tokens_per_day: number };
 };
 
@@ -440,9 +441,23 @@ export interface Investigation {
   reviewed_label: string | null;
   reviewed_at: string | null;
   review_reason: string | null;
-  approved_update: { comment: string; tags: string[]; edited: boolean } | null;
+  approved_update: { comment: string; tags: string[]; edited: boolean; automatic?: boolean } | null;
   version: number;
   steps: InvestigationStep[];
+  source_update: SourceUpdate | null;
+  source_update_policy: "approval" | "automatic" | "never" | null;
+  source_accepts_updates: boolean | null;
+}
+
+export interface SourceUpdate {
+  id: string;
+  status: "pending" | "sending" | "sent" | "dead";
+  attempts: number;
+  sent_at: string | null;
+  next_attempt_at: string;
+  last_error_code: string | null;
+  created_label: string;
+  version: number;
 }
 
 export interface ReviewItem {

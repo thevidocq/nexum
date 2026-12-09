@@ -39,15 +39,21 @@ DEFAULTS: dict[str, dict[str, Any]] = {
     # Inside these limits a query runs on its own; outside them it waits for an analyst's approval.
     # `allowed_tables` empty: any table of the source.
     "queries": {"allowed_tables": [], "max_window_hours": 168, "max_rows": 5000, "max_queries": 20},
+    # Approval policy (docs/DESIGN.md, *Approval policy*). source_updates: "approval" (sent after an analyst's
+    # approval), "automatic" (also sent without one for benign or false-positive verdicts with confidence at least
+    # `auto_min_confidence` %), "never" (the analyst updates the source; approval only records the verdict).
+    # queries: "within_limits" (run on their own inside the limits) or "approval" (every query waits).
+    # Closing the incident is always the analyst's: not a setting.
+    "approval": {"source_updates": "approval", "auto_min_confidence": 90, "queries": "within_limits"},
     "enforced": {"no_raw_logs": False, "max_analyses_per_hour": 120,
                  "max_tokens_per_day": 10_000_000},
 }
 
 # Which sections each level may customize.
 LEVEL_SECTIONS: dict[str, tuple[str, ...]] = {
-    "platform": ("mode", "provider", "mentis", "automatic", "data", "limits", "queries", "enforced"),
-    "tenant": ("mode", "provider", "mentis", "automatic", "data", "limits", "queries"),
-    "organization": ("mode", "provider", "knowledge_base", "automatic", "data", "limits", "queries"),
+    "platform": ("mode", "provider", "mentis", "automatic", "data", "limits", "queries", "approval", "enforced"),
+    "tenant": ("mode", "provider", "mentis", "automatic", "data", "limits", "queries", "approval"),
+    "organization": ("mode", "provider", "knowledge_base", "automatic", "data", "limits", "queries", "approval"),
 }
 
 
@@ -87,6 +93,13 @@ def _check(section: str, value: dict[str, Any]) -> dict[str, Any]:
         for key, (low, high) in QUERY_BOUNDS.items():
             if not low <= out[key] <= high:
                 raise Invalid("invalid_ai_setting", "Value not valid.", section=section, field=key)
+    if section == "approval":
+        if out["source_updates"] not in ("approval", "automatic", "never"):
+            raise Invalid("invalid_ai_setting", "Value not valid.", section=section, field="source_updates")
+        if out["queries"] not in ("within_limits", "approval"):
+            raise Invalid("invalid_ai_setting", "Value not valid.", section=section, field="queries")
+        if not 50 <= out["auto_min_confidence"] <= 100:
+            raise Invalid("invalid_ai_setting", "Value not valid.", section=section, field="auto_min_confidence")
     if section == "mode" and out["mode"] not in MODES:
         raise Invalid("invalid_ai_setting", "Value not valid.", section=section, field="mode")
     if section == "automatic":

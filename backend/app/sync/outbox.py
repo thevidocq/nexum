@@ -1,0 +1,219 @@
+"""Updates to the sources through the transactional outbox (docs/RELIABILITY.md, *Outbound sync*).
+
+`add` writes an update in the caller's transaction (the approval that causes it). The scheduler's `relay` queues
+the due items on the worker stream (Redis down: they wait in the table); a worker `deliver`s one item at a time
+(claimed with a conditional update, so a duplicate job is harmless). A transient failure is retried with
+exponential backoff and jitter; a permanent failure, or the last attempt, ends in the dead letter: a journal entry
+on the alarm, a platform event, and *Send again* for the analyst. Items of one alarm are sent in order.
+"""
+
+import random
+import uuid
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+import httpx
+from redis.exceptions import RedisError
+from sqlalchemy import and_, exists, select, update
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
+
+from app.connectors.factory import build_connector
+from app.connectors.http import ConnectorError, SourceHttp, new_client
+from app.core.errors import Conflict, NotFound
+from app.core.logging import bind_context, emit, emit_error
+from app.core.redis import get_redis
+from app.ingestion import queue
+from app.models import Alarm, Connector, JournalEntry, OutboxItem
+from app.services import audit, platform_events
+from app.services.alarm_queries import get_alarm
+from app.services.context import Actor, system_actor
+
+MAX_ATTEMPTS = 10
+FIRST_BACKOFF = 30.0
+MAX_BACKOFF = 3600.0
+STALE_SENDING = timedelta(minutes=10)  # a worker died while sending: the item goes back to pending
+RELAY_BATCH = 200
+QUEUED_TTL = 120
+PERMANENT = {"permission_denied", "not_found", "invalid_response", "not_supported", "configuration"}
+
+
+def now() -> datetime:
+    return datetime.now(UTC)
+
+
+def queued_key(item_id: uuid.UUID | str) -> str:
+    return f"outbox:queued:{item_id}"
+
+
+def backoff(attempt: int) -> timedelta:
+    """30 s, 60 s, 2 min … capped at 1 h, with ±20 % jitter."""
+    base = min(FIRST_BACKOFF * 2 ** max(attempt - 1, 0), MAX_BACKOFF)
+    return timedelta(seconds=base * random.uniform(0.8, 1.2))  # noqa: S311 - jitter, not security
+
+
+def _label(alarm: Alarm) -> str:
+    return ((alarm.external_ref or "") + " " + alarm.title[:200]).strip()
+
+
+async def add(db: AsyncSession, alarm: Alarm, *, comment: str | None, labels: list[str], created_label: str,
+              run_id: uuid.UUID | None = None) -> OutboxItem:
+    """An update of the alarm's source incident, in the caller's transaction."""
+    item = OutboxItem(tenant_id=alarm.tenant_id, alarm_id=alarm.id, connector_id=alarm.connector_id, run_id=run_id,
+                      kind="source_update", payload={"comment": comment or None, "labels": labels},
+                      status="pending", next_attempt_at=now(), created_label=created_label)
+    db.add(item)
+    await db.flush()
+    emit("source.update.queued", outbox_id=str(item.id), alarm_id=str(alarm.id), labels=len(labels),
+         comment=bool(comment))
+    return item
+
+
+async def relay() -> dict[str, int]:
+    """Queue the due items on the worker stream, oldest first, one per alarm at a time."""
+    from app.core.db import session_scope
+    async with session_scope("platform") as db:
+        stale = (await db.execute(update(OutboxItem).where(
+            OutboxItem.status == "sending", OutboxItem.claimed_at < now() - STALE_SENDING)
+            .values(status="pending", next_attempt_at=now(), version=OutboxItem.version + 1))).rowcount or 0
+        await db.commit()
+        earlier = aliased(OutboxItem)
+        due = list((await db.scalars(
+            select(OutboxItem.id).where(
+                OutboxItem.status == "pending", OutboxItem.next_attempt_at <= now(),
+                ~exists().where(and_(earlier.alarm_id == OutboxItem.alarm_id, earlier.created_at < OutboxItem.created_at,
+                                     earlier.status.in_(("pending", "sending")))))
+            .order_by(OutboxItem.created_at).limit(RELAY_BATCH))).all())
+    queued = 0
+    try:
+        r = get_redis()
+        for item_id in due:
+            if await r.set(queued_key(item_id), "1", nx=True, ex=QUEUED_TTL):
+                await queue.enqueue_sync(r, item_id)
+                queued += 1
+    except RedisError as exc:  # the items stay pending in the table and are queued on a later tick
+        emit_error("system.dependency.unavailable", exc, dependency="redis")
+    return {"due": len(due), "queued": queued, "stale": stale}
+
+
+async def deliver(item_id: uuid.UUID, transport: httpx.AsyncBaseTransport | None = None) -> str:
+    """Send one item. Returns its status afterwards ('skipped' when another worker has it or it is not due)."""
+    from app.core.db import session_scope
+    async with session_scope("platform") as db:
+        item = (await db.scalars(update(OutboxItem).where(
+            OutboxItem.id == item_id, OutboxItem.status == "pending", OutboxItem.next_attempt_at <= now())
+            .values(status="sending", claimed_at=now(), attempts=OutboxItem.attempts + 1,
+                    version=OutboxItem.version + 1).returning(OutboxItem))).one_or_none()
+        await db.commit()
+        if item is None:
+            return "skipped"
+        alarm = await db.get(Alarm, item.alarm_id)
+        connector = await db.get(Connector, item.connector_id)
+    bind_context(tenant_id=item.tenant_id, alarm_id=item.alarm_id, connector_id=item.connector_id)
+    error: ConnectorError | None = None
+    client = new_client(transport)
+    try:
+        if alarm is None or connector is None:
+            raise ConnectorError("not_found", "The alarm or its source no longer exists.")
+        plugin, source = build_connector(connector, SourceHttp(client=client))
+        labels = item.payload.get("labels") or [] if plugin.capabilities.push_labels else []
+        comment = item.payload.get("comment") if plugin.capabilities.push_comment else None
+        if not labels and not comment:
+            raise ConnectorError("not_supported", "This source does not accept these updates.")
+        await source.update_incident(alarm.external_id, comment=comment, comment_id=str(item.id), labels=labels)
+    except ConnectorError as exc:
+        error = exc
+    finally:
+        await client.aclose()
+
+    async with session_scope("tenant", item.tenant_id) as db:
+        if error is None:
+            await _sent(db, item, alarm, connector)
+            status = "sent"
+        elif error.code not in PERMANENT and item.attempts < MAX_ATTEMPTS:
+            await db.execute(update(OutboxItem).where(OutboxItem.id == item.id).values(
+                status="pending", next_attempt_at=now() + backoff(item.attempts), last_error_code=error.code,
+                last_error=str(error)[:500], version=OutboxItem.version + 1))
+            emit("source.update.retry", outbox_id=str(item.id), error_code=error.code, attempts=item.attempts,
+                 http_status=error.http_status)
+            status = "pending"
+        else:
+            await _dead(db, item, alarm, connector, error)
+            status = "dead"
+        await db.commit()
+    return status
+
+
+async def _sent(db: AsyncSession, item: OutboxItem, alarm: Alarm, connector: Connector) -> None:
+    await db.execute(update(OutboxItem).where(OutboxItem.id == item.id).values(
+        status="sent", sent_at=now(), last_error_code=None, last_error=None, version=OutboxItem.version + 1))
+    parts = [*(["comment"] if item.payload.get("comment") else []), *(["labels"] if item.payload.get("labels") else [])]
+    db.add(JournalEntry(tenant_id=item.tenant_id, alarm_id=item.alarm_id, author_label="Nexum", type="sync",
+                        body=f"Update sent to {connector.name}: {', '.join(parts)}.",
+                        details={"event": "source_update_sent", "outbox_id": str(item.id), "parts": parts,
+                                 "labels": item.payload.get("labels") or []}))
+    await audit.record(db, system_actor(), "source.update.sent", tenant_id=item.tenant_id, target_type="alarm",
+                       target_id=alarm.id, target_label=_label(alarm),
+                       changes={"outbox_id": str(item.id), "connector": connector.name, "parts": parts,
+                                "attempts": item.attempts},
+                       log_fields={"outbox_id": str(item.id), "attempts": item.attempts})
+    await platform_events.resolve(db, f"connector:{connector.id}", "source.update.failed")
+
+
+async def _dead(db: AsyncSession, item: OutboxItem, alarm: Alarm | None, connector: Connector | None,
+                error: ConnectorError) -> None:
+    await db.execute(update(OutboxItem).where(OutboxItem.id == item.id).values(
+        status="dead", last_error_code=error.code, last_error=str(error)[:500], version=OutboxItem.version + 1))
+    if alarm is None or connector is None:
+        emit("source.update.failed", outbox_id=str(item.id), error_code=error.code, attempts=item.attempts)
+        return
+    db.add(JournalEntry(tenant_id=item.tenant_id, alarm_id=item.alarm_id, author_label="Nexum", type="sync",
+                        body=f"Update not sent to {connector.name}: {error.code}.",
+                        details={"event": "source_update_failed", "outbox_id": str(item.id),
+                                 "error_code": error.code}))
+    await audit.record(db, system_actor(), "source.update.failed", tenant_id=item.tenant_id, target_type="alarm",
+                       target_id=alarm.id, target_label=_label(alarm),
+                       changes={"outbox_id": str(item.id), "connector": connector.name, "error_code": error.code,
+                                "attempts": item.attempts},
+                       log_fields={"outbox_id": str(item.id), "error_code": error.code, "attempts": item.attempts,
+                                   "http_status": error.http_status})
+    await platform_events.open_problem(
+        db, f"connector:{connector.id}", "source.update.failed",
+        f"Updates to {connector.name} are not being sent: {error.code}", tenant_id=item.tenant_id,
+        details={"error_code": error.code, "connector_id": str(connector.id)})
+
+
+async def resend(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, item_id: uuid.UUID, version: int) -> OutboxItem:
+    """Send a dead item again (after the cause is fixed: permissions, connector settings)."""
+    alarm = await get_alarm(db, actor, alarm_id)
+    item = await db.scalar(select(OutboxItem).where(OutboxItem.id == item_id, OutboxItem.alarm_id == alarm.id))
+    if item is None:
+        raise NotFound("outbox_item_not_found", "Update not found.")
+    res = await db.execute(update(OutboxItem).where(
+        OutboxItem.id == item.id, OutboxItem.status == "dead", OutboxItem.version == version)
+        .values(status="pending", attempts=0, next_attempt_at=now(), version=OutboxItem.version + 1))
+    if res.rowcount != 1:
+        raise Conflict("version_conflict", "This update was changed meanwhile. Reload and try again.")
+    await audit.record(db, actor, "source.update.resent", tenant_id=alarm.tenant_id, target_type="alarm",
+                       target_id=alarm.id, target_label=_label(alarm),
+                       changes={"outbox_id": str(item.id), "previous_error": item.last_error_code})
+    await db.refresh(item)
+    return item
+
+
+async def for_runs(db: AsyncSession, run_ids: list[uuid.UUID]) -> dict[uuid.UUID, OutboxItem]:
+    """The latest update of each investigation run."""
+    out: dict[uuid.UUID, OutboxItem] = {}
+    if run_ids:
+        for item in await db.scalars(select(OutboxItem).where(OutboxItem.run_id.in_(run_ids))
+                                     .order_by(OutboxItem.created_at)):
+            out[item.run_id] = item  # type: ignore[index]
+    return out
+
+
+def view(item: OutboxItem | None) -> dict[str, Any] | None:
+    if item is None:
+        return None
+    return {"id": str(item.id), "status": item.status, "attempts": item.attempts, "sent_at": item.sent_at,
+            "next_attempt_at": item.next_attempt_at, "last_error_code": item.last_error_code,
+            "created_label": item.created_label, "version": item.version}
