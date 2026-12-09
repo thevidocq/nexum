@@ -1,0 +1,41 @@
+"""The investigation's trace: one row per step of an investigation run (ai_runs, kind 'investigation')."""
+
+import uuid
+from datetime import datetime
+
+from sqlalchemy import CheckConstraint, ForeignKey, Index, Integer, String, UniqueConstraint
+from sqlalchemy.dialects.postgresql import JSONB, UUID
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.models.base import Base, created_at, uuid_pk
+
+STEP_KINDS = ("plan", "query", "context", "related", "verdict")
+STEP_STATES = ("ok", "held", "refused", "failed")
+
+
+class InvestigationStep(Base):
+    """A step as it happened: the agent's plan, a query on the source (text, window, tables, rows, a bounded sample,
+    link to the source), Mentis context, related alarms, the verdict. `seq` numbers the steps of one run from 1;
+    the verdict's evidence cites them. A held query waits for an analyst's approval (`status` 'held')."""
+
+    __tablename__ = "investigation_steps"
+    __table_args__ = (
+        CheckConstraint("kind IN ('plan', 'query', 'context', 'related', 'verdict')", name="kind"),
+        CheckConstraint("status IN ('ok', 'held', 'refused', 'failed')", name="status"),
+        UniqueConstraint("run_id", "seq"),
+        Index("ix_investigation_steps_alarm", "alarm_id", "created_at"),
+    )
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    tenant_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("tenants.id", ondelete="CASCADE"),
+                                                 nullable=False, index=True)
+    run_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("ai_runs.id", ondelete="CASCADE"),
+                                              nullable=False)
+    alarm_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("alarms.id", ondelete="CASCADE"),
+                                                nullable=False)
+    seq: Mapped[int] = mapped_column(Integer, nullable=False)
+    kind: Mapped[str] = mapped_column(String(16), nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="ok")
+    data: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+    version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    created_at: Mapped[datetime] = created_at()

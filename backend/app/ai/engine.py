@@ -403,12 +403,18 @@ async def run_analysis(run_id: uuid.UUID, transport: httpx.AsyncBaseTransport | 
         if taken.rowcount != 1:
             return run.status
     bind_context(tenant_id=run.tenant_id, alarm_id=run.alarm_id, run_id=run.id)
-    runner = Runner(run, transport)
+    if run.kind == "investigation":
+        from app.investigation.agent import InvestigationRunner  # the agent builds on this module
+        runner: Runner = InvestigationRunner(run, transport)
+    else:
+        runner = Runner(run, transport)
     values: dict[str, Any]
     try:
         result = await runner.execute()
         values = {"status": "succeeded", "result": result}
-        emit("ai.analysis.completed", kind=run.kind, mode=result["mode"], outcome=result.get("proposed_outcome"),
+        outcome = (result.get("verdict") or {}).get("outcome") if run.kind == "investigation" \
+            else result.get("proposed_outcome")
+        emit("ai.analysis.completed", kind=run.kind, mode=result["mode"], outcome=outcome,
              input_tokens=runner.input_tokens, output_tokens=runner.output_tokens)
     except AnalysisFailed as exc:
         values = {"status": "failed", "error_code": exc.code, "error_message": str(exc)[:500],
@@ -424,7 +430,13 @@ async def run_analysis(run_id: uuid.UUID, transport: httpx.AsyncBaseTransport | 
             await db.commit()
             return values["status"]
         result = values.get("result") or {}
-        if values["status"] == "succeeded":
+        if values["status"] == "succeeded" and run.kind == "investigation":
+            from app.investigation.agent import journal_text as verdict_text
+            verdict = result["verdict"]
+            body = verdict_text(result)
+            details = {"event": "ai_investigation", "run_id": str(run.id), "outcome": verdict["outcome"],
+                       "confidence": verdict["confidence"], "mode": result["mode"]}
+        elif values["status"] == "succeeded":
             body = journal_text(result)
             details = {"event": "ai_analysis", "run_id": str(run.id), "outcome": result["proposed_outcome"],
                        "confidence": result["confidence"], "mode": result["mode"]}

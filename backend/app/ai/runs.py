@@ -36,8 +36,11 @@ async def enqueue(run_id: uuid.UUID) -> None:
         emit_error("system.dependency.unavailable", exc, dependency="redis")
 
 
-async def request(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, question: str | None = None) -> AiRun:
-    """An analysis of the alarm, or (with `question`) an analyst's question in its AI assistant."""
+async def request(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, question: str | None = None, *,
+                  kind: str | None = None) -> AiRun:
+    """An analysis of the alarm, (with `question`) an analyst's question in its AI assistant, or (kind
+    "investigation") an investigation by the agent."""
+    kind = kind or ("question" if question else "analysis")
     alarm = await get_alarm(db, actor, alarm_id)
     busy = await db.scalar(select(AiRun.id).where(AiRun.alarm_id == alarm.id, AiRun.status.in_(("queued", "running"))))
     if busy:
@@ -45,7 +48,7 @@ async def request(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, question:
     conf = await ai_settings.resolve(db, alarm.tenant_id, alarm.organization_id)
     run = AiRun(tenant_id=alarm.tenant_id, organization_id=alarm.organization_id, alarm_id=alarm.id, mode=conf.mode,
                 trigger="manual", status="queued", requested_by=actor.user_id,
-                kind="question" if question else "analysis", question=question,
+                kind=kind, question=question if kind == "question" else None,
                 requested_label=actor.name or actor.label or "user")
     db.add(run)
     await db.flush()
@@ -56,9 +59,10 @@ async def request(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, question:
 
 
 async def list_runs(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID) -> list[AiRun]:
-    """The alarm's runs, newest first; each carries `feedback`, the requesting analyst's own judgement of it."""
+    """The alarm's analyses and questions (investigations: app.investigation.service), newest first; each carries
+    `feedback`, the requesting analyst's own judgement of it."""
     alarm = await get_alarm(db, actor, alarm_id)
-    items = list((await db.scalars(select(AiRun).where(AiRun.alarm_id == alarm.id)
+    items = list((await db.scalars(select(AiRun).where(AiRun.alarm_id == alarm.id, AiRun.kind != "investigation")
                                    .order_by(AiRun.created_at.desc()).limit(100))).all())
     mine: dict[uuid.UUID, int] = {}
     if items and actor.user_id:

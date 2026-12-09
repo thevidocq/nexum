@@ -63,6 +63,8 @@ alarm (source) ─▶ investigation agent ─▶ plan
 - Each step is stored as it happens: plan, query (text, source, row count, duration, a bounded summary of the result, link to open the same query in the source), context consulted, verdict. The analyst sees the trace live.
 - The verdict carries the outcome, a confidence from 0 to 1, a short summary, numbered evidence (each linked to its step) and the proposed source update.
 - **First source:** Microsoft Sentinel (KQL through the Log Analytics query API, or Microsoft's Sentinel MCP server where available). Then Splunk ES (SPL), Google SecOps (UDM search), Defender XDR and CrowdStrike (advanced hunting).
+- **Implementation (0.4):** `backend/app/investigation/agent.py`. An investigation is an AI run of kind `investigation` (same queue, limits, request log and requeue as the analyses), executed by the language model with function calling; it needs a model even in *Mentis* mode, and Mentis is consulted when the organization has a knowledge base. Steps in `investigation_steps` (`plan`, `query`, `context`, `related`, `verdict`; status `ok`, `held`, `refused`, `failed`), each committed as it happens. A query step keeps the text, purpose, window, tables, row count, the first 20 rows (cells cut at 300 characters) and the link to the source. The verdict: outcome, confidence, summary, numbered evidence citing step numbers (unknown steps dropped), recommendations, proposed source update (comment, tags); confidence below 0.5 or no outcome marks it *needs an analyst*. The verdict is also written to the journal. API: `POST/GET /api/v1/alarms/{id}/investigations`.
+- **Query results to the model:** with *raw logs* allowed (*Data protection*), up to 50 rows; otherwise the column names, the row count and the five most frequent values of each column. The analyst always sees the sample in the trace.
 - **Start narrow:** query templates for the most frequent alarm types (sign-in from an unusual address, impossible travel, new privileged account, mailbox rules, suspicious process on a host); free-form queries only within the limits below.
 
 ### Query limits (per organization)
@@ -530,7 +532,7 @@ Full specification: [`RELIABILITY.md`](RELIABILITY.md).
 
 `tenants`, `organizations`, `users`, `user_organizations`, `roles` (seeded), `sessions`, `invitations`, `service_accounts`, `idempotency_keys`, `connectors`, `connector_state` (cursor, health, circuit), `connector_runs`, `connector_errors`, `ingest_quarantine`, `alarms`, `alarm_entities`, `extraction_rules`, `alarm_fields`, `source_query_cache`, `alarm_origin_refs`, `alarm_links`, `incidents`, `incident_alarms`, `journal_entries`, `analyses` (append-only), `outbox`, `sync_dead_letter`, `sla_policies`, `tenant_settings`, `mentis_mappings`, `ai_settings` (platform, tenant and organization levels), `llm_providers`, `ai_requests`, `audit_log`, `platform_events`.
 
-Planned for the investigation gateway: `investigations`, `investigation_steps`, `query_limits` (per organization), `approval_policies` (per organization), `source_updates` (proposed, approved, sent; through `outbox`).
+Investigation gateway: investigations are `ai_runs` of kind `investigation`, their trace is `investigation_steps`; query limits are the `queries` section of `ai_settings`. Planned: `approval_policies` (per organization), `source_updates` (proposed, approved, sent; through `outbox`).
 
 Every tenant-owned table has `tenant_id NOT NULL` and is covered by row-level security.
 
