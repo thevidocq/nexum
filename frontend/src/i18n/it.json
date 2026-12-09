@@ -1091,7 +1091,9 @@
     "q_ruled_out": "Escluso",
     "q_inconclusive": "Non concludente",
     "questions_done": "{{done}} di {{total}} con risposta",
-    "q_by_analyst": "Analista · {{who}}"
+    "q_by_analyst": "Analista · {{who}}",
+    "evidence_title": "Evidenze",
+    "recommendations_title": "Azioni raccomandate"
   },
   "schema": {
     "title": "Schema della sorgente",

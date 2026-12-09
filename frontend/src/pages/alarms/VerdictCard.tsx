@@ -60,16 +60,17 @@ export function VerdictCard({ run, inv, source, canDecide, onStep }: {
             </details>
           )}
           {v.evidence.length > 0 && (
-            <ol className="evidence">
-              {v.evidence.map((e) => (
-                <li key={e.n}>
-                  {e.steps.length > 0
-                    ? <button type="button" className="link-btn" onClick={() => onStep(e.steps[0])}>{t("investigation.evidence_n", { n: e.n })}</button>
-                    : <span className="muted">{t("investigation.evidence_n", { n: e.n })}</span>}
-                  <span className="sep">·</span>{e.finding}
-                </li>
-              ))}
-            </ol>
+            <>
+              <div className="verdict-label">{t("investigation.evidence_title")}</div>
+              <ol className="evidence">
+                {v.evidence.map((e) => (
+                  <li key={e.n}>{e.finding}
+                    {e.steps.length > 0 && <><span className="sep">·</span>
+                      <button type="button" className="link-btn" onClick={() => onStep(e.steps[0])}>{t("investigation.step_n", { n: e.steps[0] })}</button></>}
+                  </li>
+                ))}
+              </ol>
+            </>
           )}
           {(v.questions?.length ?? 0) > 0 && (
             <div className="verdict-questions">
@@ -90,7 +91,12 @@ export function VerdictCard({ run, inv, source, canDecide, onStep }: {
               </div>
             </div>
           )}
-          {v.recommendations && <p className="muted recommend">{v.recommendations}</p>}
+          {v.recommendations && (
+            <>
+              <div className="verdict-label">{t("investigation.recommendations_title")}</div>
+              <p className="recommend">{v.recommendations}</p>
+            </>
+          )}
         </div>
         <div className="verdict-update">
           <div className="label">{t(run.review_state === "approved" ? "investigation.approved_comment" : "investigation.proposed_comment", { source })}</div>

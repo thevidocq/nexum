@@ -738,7 +738,9 @@ a.related-row:hover .related-title { color: var(--text-strong); text-decoration:
 .verdict-main { padding: 14px 16px; }
 .verdict-main h3 { margin: 0 0 6px; font-size: 16px; color: var(--text-strong); }
 .verdict-main p { margin: 10px 0 0; line-height: 1.55; color: var(--text-body); }
-.verdict-main .recommend { font-size: 13px; }
+.verdict-main .recommend { margin-top: 4px; font-size: 13px; }
+.verdict-label { margin-top: 14px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.verdict-main .evidence { margin-top: 4px; }
 .confidence { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--text-2); }
 .confidence .bar { width: 110px; height: 3px; border-radius: 2px; background: var(--border); overflow: hidden; }
 .confidence .bar span { display: block; height: 100%; background: var(--accent); }

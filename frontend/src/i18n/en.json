@@ -1091,7 +1091,9 @@
     "q_ruled_out": "Ruled out",
     "q_inconclusive": "Inconclusive",
     "questions_done": "{{done}} of {{total}} answered",
-    "q_by_analyst": "Analyst · {{who}}"
+    "q_by_analyst": "Analyst · {{who}}",
+    "evidence_title": "Evidence",
+    "recommendations_title": "Recommended actions"
   },
   "schema": {
     "title": "Source schema",
