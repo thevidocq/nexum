@@ -1,7 +1,8 @@
 """Microsoft Sentinel: incidents of one Log Analytics workspace, through the Azure Resource Manager API.
 
-Minimum permission: the *Microsoft Sentinel Reader* role on the workspace (or its resource group),
-granted to an Entra ID app registration with a client secret.
+Minimum permissions, granted to an Entra ID app registration with a client secret, on the workspace (or its
+resource group): *Microsoft Sentinel Reader* (incidents), *Log Analytics Reader* (the investigation's queries),
+*Microsoft Sentinel Responder* (approved updates: comments and labels).
 
 API (api-version 2024-03-01):
 - token:     POST https://{login}/{tenant}/oauth2/v2.0/token   (client credentials, scope {management}/.default)
@@ -10,6 +11,9 @@ API (api-version 2024-03-01):
              ?$filter=properties/lastModifiedTimeUtc ge {since}&$orderby=properties/lastModifiedTimeUtc asc&$top=…
              paginated with `nextLink`
 - entities:  POST …/incidents/{name}/entities
+- updates:   PUT  …/incidents/{name}/comments/{id}  (the id is Nexum's: a repeated delivery replaces, never adds)
+             GET then PUT …/incidents/{name} with the etag, labels added (412 if changed meanwhile: retried later)
+- queries:   POST https://{loganalytics}/v1/workspaces/{workspaceId}/query
 """
 
 import base64
@@ -219,6 +223,29 @@ class SentinelConnector(Connector):
             raise InvalidRecord(str(exc)[:500]) from exc
 
 
+    async def update_incident(self, external_id: str, *, comment: str | None, comment_id: str,
+                              labels: list[str]) -> None:
+        url = f"{self._workspace}/incidents/{quote(external_id)}"
+        params = {"api-version": API_VERSION}
+        if labels:
+            current = await self.http.get_json(url, operation="get_incident", params=params, headers=await self._auth())
+            props = current.get("properties") if isinstance(current, dict) else None
+            if not isinstance(props, dict):
+                raise ConnectorError("invalid_response", "get_incident: missing 'properties'")
+            have = [x for x in props.get("labels") or [] if isinstance(x, dict) and x.get("labelName")]
+            names = {x["labelName"] for x in have}
+            new = [{"labelName": x, "labelType": "User"} for x in labels if x not in names]
+            if new:
+                body = {"etag": current.get("etag"), "properties": {
+                    k: props[k] for k in ("title", "severity", "status", "classification", "classificationReason",
+                                          "classificationComment", "owner", "description") if props.get(k) is not None}
+                    | {"labels": [{"labelName": x["labelName"], "labelType": x.get("labelType", "User")} for x in have] + new}}
+                await self.http.put_json(url, operation="update_incident", params=params, json=body,
+                                         headers=await self._auth())
+        if comment:
+            await self.http.put_json(f"{url}/comments/{quote(comment_id)}", operation="add_comment", params=params,
+                                     json={"properties": {"message": comment[:30000]}}, headers=await self._auth())
+
     def query_tables(self, text: str) -> list[str]:
         return kql_tables(text)
 
@@ -295,5 +322,5 @@ PLUGIN = ConnectorType(
     endpoints=("login", "management", "loganalytics"),
     default_severity_map={"High": "high", "Medium": "medium", "Low": "low", "Informational": "low"},
     factory=SentinelConnector,
-    capabilities=Capabilities(query_language="kql"),
+    capabilities=Capabilities(query_language="kql", push_comment=True, push_labels=True),
 )

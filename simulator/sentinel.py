@@ -7,6 +7,8 @@ connector uses as its login and management endpoints:
     GET  /sentinel/management/subscriptions/{sub}/resourceGroups/{rg}/providers/Microsoft.OperationalInsights/
          workspaces/{workspace}/providers/Microsoft.SecurityInsights/incidents
     POST .../incidents/{name}/entities
+    GET  .../incidents/{name}            PUT .../incidents/{name}  (labels; etag checked)
+    GET  .../incidents/{name}/comments   PUT .../incidents/{name}/comments/{id}
     POST /sentinel/loganalytics/v1/workspaces/{workspace}/query      (Log Analytics query API, a subset of KQL)
 
 The workspace name (management API) and the workspace id (query API) are the scenario source's key.
@@ -20,7 +22,7 @@ from urllib.parse import parse_qs, urlencode
 from fastapi import APIRouter, Header, Request
 from fastapi.responses import JSONResponse
 
-from simulator import engine, kql, logs
+from simulator import engine, kql, logs, writes
 from simulator.state import running
 
 router = APIRouter()
@@ -75,19 +77,27 @@ async def token(tenant: str, request: Request) -> JSONResponse:
     return JSONResponse({"access_token": TOKEN, "expires_in": 3600, "token_type": "Bearer"})
 
 
+def _modified(inc: engine.Incident, state: dict[str, Any]) -> datetime:
+    """Last change: the scenario's, or a client's write."""
+    w = writes.of(inc.source, inc.name)["modified"]
+    return max(state["modified"], datetime.fromisoformat(w)) if w else state["modified"]
+
+
 def _incident(base: str, inc: engine.Incident, state: dict[str, Any]) -> dict[str, Any]:
     t = inc.template
+    modified = _modified(inc, state)
     props: dict[str, Any] = {
         "title": engine.render(t.title, inc.values),
         "description": engine.render(t.description, inc.values),
         "severity": state["severity"], "status": state["status"], "incidentNumber": inc.number,
         "incidentUrl": f"https://portal.azure.com/#asset/Microsoft_Azure_Security_Insights/Incident{base}/Incidents/{inc.name}",
-        "createdTimeUtc": _iso(inc.created), "lastModifiedTimeUtc": _iso(state["modified"]),
+        "createdTimeUtc": _iso(inc.created), "lastModifiedTimeUtc": _iso(modified),
         "firstActivityTimeUtc": _iso(inc.created - timedelta(minutes=12)),
         "lastActivityTimeUtc": _iso(inc.created - timedelta(minutes=2)),
         "additionalData": {"alertsCount": 1, "tactics": list(t.tactics), "techniques": list(t.techniques),
                            "alertProductNames": list(t.products)},
-        "labels": [], "relatedAnalyticRuleIds": [],
+        "labels": [{"labelName": x, "labelType": "User"} for x in writes.of(inc.source, inc.name)["labels"]],
+        "relatedAnalyticRuleIds": [],
     }
     if state["classification"]:
         props["classification"] = state["classification"]
@@ -95,7 +105,7 @@ def _incident(base: str, inc: engine.Incident, state: dict[str, Any]) -> dict[st
         # A record the connector cannot normalise: it must go to quarantine, not stop the run.
         props.pop("title")
         props.pop("severity")
-    return {"id": f"{base}/Incidents/{inc.name}", "name": inc.name, "etag": f'"{state["modified"].timestamp()}"',
+    return {"id": f"{base}/Incidents/{inc.name}", "name": inc.name, "etag": f'"{modified.timestamp()}"',
             "type": "Microsoft.SecurityInsights/Incidents", "properties": props}
 
 
@@ -118,9 +128,9 @@ async def incidents(request: Request, sub: str, rg: str, workspace: str,
         except (IndexError, ValueError):
             return _error(400, "BadRequest", "Unsupported $filter: only properties/lastModifiedTimeUtc ge <time>")
     now = engine.now()
-    items = sorted(tl.incidents(workspace, now), key=lambda x: (x[1]["modified"], x[0].number))
+    items = sorted(tl.incidents(workspace, now), key=lambda x: (_modified(*x), x[0].number))
     if since:
-        items = [x for x in items if x[1]["modified"] >= since]
+        items = [x for x in items if _modified(*x) >= since]
     try:
         top = min(int(params.get("$top") or MAX_TOP), MAX_TOP)
         skip = int(params.get("$skipToken") or 0)
@@ -137,6 +147,69 @@ async def incidents(request: Request, sub: str, rg: str, workspace: str,
             query["$orderby"] = params["$orderby"]
         body["nextLink"] = f"{base}/incidents?{urlencode(query)}"
     return JSONResponse(body)
+
+
+def _one(workspace: str, name: str) -> tuple[engine.Incident, dict[str, Any]] | JSONResponse:
+    tl = running()
+    assert tl is not None
+    found = next(((i, st) for i, st in tl.incidents(workspace, engine.now()) if i.name == name), None)
+    return found or _error(404, "NotFound", f"Incident '{name}' not found")
+
+
+@router.get(PREFIX + "/incidents/{name}")
+async def get_incident(request: Request, sub: str, rg: str, workspace: str, name: str,
+                       authorization: str | None = Header(None)) -> JSONResponse:
+    found = _check(workspace, authorization) or _one(workspace, name)
+    if isinstance(found, JSONResponse):
+        return found
+    return JSONResponse(_incident(str(request.url).split("/incidents")[0], *found))
+
+
+@router.put(PREFIX + "/incidents/{name}")
+async def put_incident(request: Request, sub: str, rg: str, workspace: str, name: str,
+                       authorization: str | None = Header(None)) -> JSONResponse:
+    """Only the labels are applied; the etag must match the current one (412 otherwise), as in Sentinel."""
+    found = _check(workspace, authorization) or _one(workspace, name)
+    if isinstance(found, JSONResponse):
+        return found
+    base = str(request.url).split("/incidents")[0]
+    body = await request.json()
+    current = _incident(base, *found)
+    if body.get("etag") and body["etag"] != current["etag"]:
+        return _error(412, "PreconditionFailed", "The incident was changed: read it again")
+    props = body.get("properties") or {}
+    if not props.get("title") or not props.get("severity") or not props.get("status"):
+        return _error(400, "BadRequest", "title, severity and status are required")
+    labels = [x.get("labelName", "") for x in props.get("labels") or [] if x.get("labelName")]
+    writes.set_labels(found[0].source, name, labels, engine.now())
+    return JSONResponse(_incident(base, *found))
+
+
+@router.get(PREFIX + "/incidents/{name}/comments")
+async def comments(sub: str, rg: str, workspace: str, name: str,
+                   authorization: str | None = Header(None)) -> JSONResponse:
+    found = _check(workspace, authorization) or _one(workspace, name)
+    if isinstance(found, JSONResponse):
+        return found
+    items = writes.of(found[0].source, name)["comments"]
+    return JSONResponse({"value": [{"name": cid, "properties": {"message": c["message"], "createdTimeUtc": c["created"],
+                                                                 "author": {"name": c["author"]}}}
+                                   for cid, c in sorted(items.items(), key=lambda x: x[1]["created"])]})
+
+
+@router.put(PREFIX + "/incidents/{name}/comments/{comment_id}")
+async def put_comment(request: Request, sub: str, rg: str, workspace: str, name: str, comment_id: str,
+                      authorization: str | None = Header(None)) -> JSONResponse:
+    found = _check(workspace, authorization) or _one(workspace, name)
+    if isinstance(found, JSONResponse):
+        return found
+    message = ((await request.json()).get("properties") or {}).get("message") or ""
+    if not message or len(message) > 30000:
+        return _error(400, "BadRequest", "properties.message is required (up to 30,000 characters)")
+    c, created = writes.put_comment(found[0].source, name, comment_id, message, "Nexum app", engine.now())
+    return JSONResponse({"name": comment_id, "properties": {"message": c["message"], "createdTimeUtc": c["created"],
+                                                              "author": {"name": c["author"]}}},
+                        status_code=201 if created else 200)
 
 
 @router.post(PREFIX + "/incidents/{name}/entities")

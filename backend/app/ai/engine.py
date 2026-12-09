@@ -429,6 +429,9 @@ async def run_analysis(run_id: uuid.UUID, transport: httpx.AsyncBaseTransport | 
     async with session_scope("tenant", run.tenant_id) as db:
         await db.execute(update(AiRun).where(AiRun.id == run.id).values(
             **values, finished_at=now(), input_tokens=runner.input_tokens, output_tokens=runner.output_tokens))
+        if values.get("review_state") == "awaiting":
+            from app.investigation.review import auto_approve  # the investigation builds on this module
+            await auto_approve(db, run.id, run.alarm_id, values["result"]["verdict"])
         if run.kind == "question":  # a conversation in the assistant, not a fact of the case
             await db.commit()
             return values["status"]

@@ -343,7 +343,10 @@
     "invalid_view": "Unknown view.",
     "source_not_found": "The alarm's source no longer exists.",
     "query_invalid": "Not a read-only query on the source's own tables.",
-    "query_unsupported": "This source cannot be queried."
+    "query_unsupported": "This source cannot be queried.",
+    "outbox_item_not_found": "Update not found.",
+    "conflict": "the incident was changed at the source",
+    "not_supported": "the source does not accept this update"
   },
   "severity": {
     "critical": "Critical",
@@ -589,7 +592,7 @@
   },
   "connector_types": {
     "sentinel": "Microsoft Sentinel",
-    "sentinel_permissions": "Minimum permissions: Microsoft Sentinel Reader (incidents) and Log Analytics Reader (investigation queries) on the workspace, for an Entra ID app registration with a client secret."
+    "sentinel_permissions": "Minimum permissions on the workspace, for an Entra ID app registration with a client secret: Microsoft Sentinel Reader (incidents), Log Analytics Reader (investigation queries), Microsoft Sentinel Responder (approved updates: comments and tags)."
   },
   "connector_fields": {
     "sentinel": {
@@ -773,6 +776,18 @@
     "max_queries": "Queries per investigation",
     "allowed_tables": "Allowed tables",
     "allowed_tables_hint": "One table per line. Empty: any table of the source.",
+    "approval_title": "Approval policy",
+    "approval_updates": "Updates to the source incident",
+    "approval_updates_approval": "After an analyst's approval",
+    "approval_updates_automatic": "Automatic for benign and false-positive verdicts",
+    "approval_updates_never": "Never: the analyst updates the source",
+    "approval_threshold": "Minimum confidence for automatic updates (%)",
+    "approval_queries": "Queries on the source",
+    "approval_queries_within_limits": "Automatic within the limits",
+    "approval_queries_approval": "Every query on approval",
+    "approval_closure": "Incident closure",
+    "approval_closure_value": "Always decided by an analyst",
+    "approval_hint": "Malicious or uncertain verdicts always wait for an analyst. Every update sent is recorded in the audit log.",
     "enforced_title": "Enforced rules",
     "enforced_hint": "Tenants and organizations can only make these rules stricter.",
     "forbid_raw_logs": "Raw logs never sent",
@@ -997,7 +1012,7 @@
     "tags_hint": "Comma-separated",
     "excluded": "Excluded",
     "closure_excluded": "Closing the incident: decided by the analyst.",
-    "approve_note": "Approval records the verdict and the update in the audit log. Sending it to {{source}} is not active yet.",
+    "approve_note": "Approval sends the comment and tags to the {{source}} incident. Closing it stays with the analyst.",
     "approved_by": "Approved by {{who}} · {{when}}",
     "rejected_by": "Rejected by {{who}} · {{when}}",
     "edited": "edited",
@@ -1036,6 +1051,17 @@
     "verdict_line": "{{outcome}}, confidence {{n}}%.",
     "follow_up": "Request a follow-up",
     "follow_up_placeholder": "Request a follow-up: e.g. other hosts the account signed in to in the last 24 h",
-    "follow_up_send": "Send request"
+    "follow_up_send": "Send request",
+    "approve_send": "Approve and send to {{source}}",
+    "approve_edited_send": "Approve with changes and send to {{source}}",
+    "note_manual": "Organization policy: the analyst updates {{source}}; approval records the verdict.",
+    "note_no_updates": "{{source}} does not accept updates from Nexum: approval records the verdict.",
+    "by_policy": "the approval policy",
+    "sent": "Sent to {{source}} · {{when}}",
+    "not_sent": "Not sent to {{source}}: {{code}}",
+    "sending": "Sending to {{source}}…",
+    "retrying": "Sending to {{source}}: attempt {{n}} failed, retrying",
+    "send_again": "Send again",
+    "reason_approval_policy": "the organization's policy holds every query for approval"
   }
 }

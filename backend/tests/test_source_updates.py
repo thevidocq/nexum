@@ -1,0 +1,177 @@
+"""Updates to the source: Sentinel comments and labels on the simulator, the outbox (approval in the same
+transaction, delivery, retries, dead letter, send again, order per alarm) and the approval policy."""
+
+import json
+import uuid
+
+import httpx
+from simulator import engine as sim_engine
+from simulator import state
+
+from app.ai import engine
+from app.investigation.source_query import check_limits
+from app.sync import outbox
+from tests.conftest import owner_conn, sign_in
+from tests.test_ai import _provider, world
+from tests.test_investigation import Fakes, simulated  # noqa: F401  (fixture)
+
+
+def _verdict_model(outcome: str, confidence: float):
+    def model(body: dict) -> dict:
+        msg = {"role": "assistant", "content": None, "tool_calls": [{"id": "c0", "type": "function", "function": {
+            "name": "propose_verdict", "arguments": json.dumps({
+                "outcome": outcome, "confidence": confidence, "summary": "Checked.", "evidence": [],
+                "source_update": {"comment": f"Nexum: {outcome}.", "tags": ["nexum"]}})}}]}
+        return {"choices": [{"message": msg}], "usage": {"prompt_tokens": 10, "completion_tokens": 5}}
+    return model
+
+
+class Source(Fakes):
+    """The simulator, a scripted model, and failures injected on the writes to the source."""
+
+    def __init__(self, model=None, fail: int | None = None):
+        super().__init__()
+        self.model, self.fail, self.writes = model, fail, 0
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        if request.url.host == "llm.local" and self.model:
+            return httpx.Response(200, json=self.model(json.loads(request.content)))
+        if request.method == "PUT":
+            self.writes += 1
+            if self.fail:
+                return httpx.Response(self.fail, json={"error": {"code": "X", "message": "injected"}})
+        return await super().handle_async_request(request)
+
+
+async def _setup(client, policy: dict | None = None) -> dict:
+    w = world()
+    name, _ = sorted(state.running().incidents("bo-sentinel", sim_engine.now()), key=lambda x: x[0].number)[0]
+    w["incident"] = name.name
+    with owner_conn() as c:
+        c.execute("UPDATE connectors SET simulated = true, config = config || '{\"workspace_name\": \"bo-sentinel\"}' "
+                  "WHERE id = %s", (w["k"],))
+        c.execute("UPDATE alarms SET external_id = %s WHERE id = %s", (name.name, w["alarm"]))
+    await sign_in(client, "admin@acme.test")
+    pid = await _provider(client)
+    t = (await client.get("/api/v1/ai/settings")).json()
+    sections = {"provider": {"provider_id": pid}, "mode": {"mode": "llm"}}
+    if policy:
+        sections["approval"] = {"source_updates": "approval", "auto_min_confidence": 90, "queries": "within_limits",
+                                **policy}
+    r = await client.patch("/api/v1/ai/settings", json={"version": t["version"], "sections": sections})
+    assert r.status_code == 200, r.text
+    return w
+
+
+async def _investigate(client, w, model) -> dict:
+    run_id = (await client.post(f"/api/v1/alarms/{w['alarm']}/investigations")).json()["id"]
+    assert await engine.run_analysis(uuid.UUID(run_id), transport=Source(model)) == "succeeded"
+    return (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[0]
+
+
+async def _comments(w) -> list[str]:
+    async with httpx.AsyncClient(transport=Fakes().sim, base_url="http://sim") as c:
+        base = ("/sentinel/management/subscriptions/s/resourceGroups/r/providers/Microsoft.OperationalInsights/"
+                f"workspaces/bo-sentinel/providers/Microsoft.SecurityInsights/incidents/{w['incident']}")
+        auth = {"Authorization": "Bearer sim-token"}
+        inc = (await c.get(base, params={"api-version": "2024-03-01"}, headers=auth)).json()
+        comments = (await c.get(base + "/comments", headers=auth)).json()["value"]
+    return [x["labelName"] for x in inc["properties"]["labels"]], [x["properties"]["message"] for x in comments]
+
+
+async def test_approval_sends_comment_and_labels_once(client, simulated):  # noqa: F811
+    w = await _setup(client)
+    inv = await _investigate(client, w, _verdict_model("true_positive_malicious", 0.8))
+    assert inv["source_update_policy"] == "approval" and inv["source_accepts_updates"] is True
+    r = await client.post(f"/api/v1/alarms/{w['alarm']}/investigations/{inv['id']}/approve",
+                          json={"version": inv["version"], "tags": ["nexum", "tp"]})
+    assert r.status_code == 204
+    item = (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[0]["source_update"]
+    assert item["status"] == "pending"
+
+    relayed = await outbox.relay()
+    assert relayed["due"] == 1
+    assert await outbox.deliver(uuid.UUID(item["id"]), transport=Source()) == "sent"
+    assert await outbox.deliver(uuid.UUID(item["id"]), transport=Source()) == "skipped"  # a duplicate job
+    labels, comments = await _comments(w)
+    assert labels == ["nexum", "tp"] and comments == ["Nexum: true_positive_malicious."]
+    inv = (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[0]
+    assert inv["source_update"]["status"] == "sent" and inv["source_update"]["attempts"] == 1
+    journal = (await client.get(f"/api/v1/alarms/{w['alarm']}/journal")).json()
+    assert any(e["type"] == "sync" and e["details"]["event"] == "source_update_sent" for e in journal)
+
+
+async def test_transient_failure_retries_and_permanent_goes_to_dead_letter(client, simulated):  # noqa: F811
+    w = await _setup(client)
+    inv = await _investigate(client, w, _verdict_model("true_positive_malicious", 0.8))
+    await client.post(f"/api/v1/alarms/{w['alarm']}/investigations/{inv['id']}/approve", json={"version": inv["version"]})
+    item_id = uuid.UUID((await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[0]["source_update"]["id"])
+
+    assert await outbox.deliver(item_id, transport=Source(fail=503)) == "pending"
+    with owner_conn() as c:
+        attempts, due = c.execute("SELECT attempts, next_attempt_at > now() FROM outbox WHERE id = %s",
+                                  (item_id,)).fetchone()
+        assert attempts == 1 and due
+        c.execute("UPDATE outbox SET next_attempt_at = now() WHERE id = %s", (item_id,))
+    assert await outbox.deliver(item_id, transport=Source(fail=403)) == "dead"
+    inv = (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[0]
+    assert inv["source_update"]["status"] == "dead" and inv["source_update"]["last_error_code"] == "permission_denied"
+    with owner_conn() as c:
+        assert c.execute("SELECT count(*) FROM platform_events WHERE event = 'source.update.failed' "
+                         "AND resolved_at IS NULL").fetchone()[0] == 1
+
+    r = await client.post(f"/api/v1/alarms/{w['alarm']}/source-updates/{item_id}/resend",
+                          json={"version": inv["source_update"]["version"]})
+    assert r.status_code == 204
+    assert await outbox.deliver(item_id, transport=Source()) == "sent"
+    with owner_conn() as c:
+        assert c.execute("SELECT count(*) FROM platform_events WHERE event = 'source.update.failed' "
+                         "AND resolved_at IS NULL").fetchone()[0] == 0
+        actions = [a for (a,) in c.execute("SELECT action FROM audit_log WHERE action LIKE 'source.update.%%' "
+                                           "ORDER BY id").fetchall()]
+    assert actions == ["source.update.failed", "source.update.resent", "source.update.sent"]
+
+
+async def test_updates_of_one_alarm_go_in_order(client, simulated):  # noqa: F811
+    w = await _setup(client)
+    from app.core.db import session_scope
+    from app.models import Alarm
+    async with session_scope("tenant", w["tid"]) as db:
+        alarm = await db.get(Alarm, w["alarm"])
+        first = await outbox.add(db, alarm, comment="one", labels=[], created_label="x")
+        second = await outbox.add(db, alarm, comment="two", labels=[], created_label="x")
+        await db.commit()
+    from app.core.redis import get_redis
+    await get_redis().delete(outbox.queued_key(first.id), outbox.queued_key(second.id))
+    assert (await outbox.relay())["due"] == 1
+    assert await outbox.deliver(first.id, transport=Source()) == "sent"
+    assert (await outbox.relay())["due"] == 1
+    assert await outbox.deliver(second.id, transport=Source()) == "sent"
+    assert (await _comments(w))[1] == ["one", "two"]
+
+
+async def test_policy_automatic_for_benign_and_never(client, simulated):  # noqa: F811
+    w = await _setup(client, {"source_updates": "automatic", "auto_min_confidence": 90})
+    inv = await _investigate(client, w, _verdict_model("benign", 0.95))
+    assert inv["review_state"] == "approved" and inv["reviewed_label"] == "Approval policy"
+    assert inv["source_update"]["status"] == "pending"
+    inv = await _investigate(client, w, _verdict_model("true_positive_malicious", 0.99))
+    assert inv["review_state"] == "awaiting" and inv["source_update"] is None  # malicious: always an analyst
+    inv = await _investigate(client, w, _verdict_model("benign", 0.85))
+    assert inv["review_state"] == "awaiting"  # below the threshold
+
+    t = (await client.get("/api/v1/ai/settings")).json()
+    await client.patch("/api/v1/ai/settings", json={"version": t["version"], "sections": {"approval": {
+        "source_updates": "never", "auto_min_confidence": 90, "queries": "approval"}}})
+    r = await client.post(f"/api/v1/alarms/{w['alarm']}/investigations/{inv['id']}/approve",
+                          json={"version": inv["version"]})
+    assert r.status_code == 204
+    inv = (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[0]
+    assert inv["review_state"] == "approved" and inv["source_update"] is None and inv["source_update_policy"] == "never"
+
+
+def test_policy_holds_every_query():
+    from datetime import UTC, datetime, timedelta
+    end = datetime.now(UTC)
+    limits = {"allowed_tables": [], "max_window_hours": 168, "max_rows": 10, "max_queries": 20}
+    assert check_limits(["SigninLogs"], end - timedelta(hours=1), end, 0, limits, every_query=True) == "approval_policy"

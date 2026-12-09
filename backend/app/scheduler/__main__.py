@@ -1,6 +1,6 @@
 """Scheduler: one active instance (Redis lock with TTL), runs periodic jobs.
 
-Jobs: queue due connectors (every 5 s), queue automatic AI analyses (30 s), close runs abandoned by a dead
+Jobs: queue due connectors and due source updates (every 5 s), queue automatic AI analyses (30 s), close runs abandoned by a dead
 worker (5 min), purge expired sessions, one-time links and idempotency keys (hourly), verify every audit chain (daily).
 """
 
@@ -25,6 +25,7 @@ from app.core.redis import close_redis, get_redis
 from app.ingestion.schedule import close_abandoned_runs, enqueue_due
 from app.models import IdempotencyKey, UserToken
 from app.services import auth
+from app.sync import outbox
 
 LOCK_KEY = "scheduler:leader"
 LOCK_TTL = 30
@@ -62,6 +63,7 @@ async def automatic_analyses() -> dict:
 
 JOBS = [
     Job("enqueue_connectors", 5, enqueue_due),
+    Job("relay_outbox", 5, outbox.relay),
     Job("automatic_analyses", 30, automatic_analyses),
     Job("close_abandoned_runs", 300, close_abandoned_runs),
     Job("purge_expired", 3600, purge_expired),

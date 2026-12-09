@@ -19,6 +19,7 @@ from app.core.logging import bind_context, clear_context, configure_logging, emi
 from app.core.redis import blocking_redis, close_redis, get_redis
 from app.ingestion import queue
 from app.ingestion.runner import run_fetch
+from app.sync import outbox
 
 CONCURRENCY = int(os.environ.get("NEXUM_WORKER_CONCURRENCY", "4"))
 READ_BLOCK_MS = 5000
@@ -39,6 +40,12 @@ class Worker:
         try:
             if fields.get("kind") == "analysis":
                 await run_analysis(uuid.UUID(fields["run_id"]))
+                return
+            if fields.get("kind") == "sync":
+                try:
+                    await outbox.deliver(uuid.UUID(fields["outbox_id"]))
+                finally:
+                    await r.delete(outbox.queued_key(fields["outbox_id"]))
                 return
             cid = uuid.UUID(connector_id)
             if await r.set(queue.lock_key(cid), self.name, nx=True, ex=queue.LOCK_TTL):

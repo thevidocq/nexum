@@ -268,6 +268,10 @@ For the investigation (DESIGN.md, *Direction*), the Sentinel emulation answers t
 - **KQL subset** (`simulator/kql.py`): a table, then `where` (`==`, `!=`, `=~`, `!~`, `has`, `contains`, `startswith`, `in`, comparisons, `ago()`, `now()`, `datetime()`, `and`/`or`), `project`, `summarize count() [by …]`, `distinct`, `sort by`/`order by`, `take`/`limit`. Anything else answers 400 `BadArgumentError`; control commands are refused.
 - Same authentication and fault windows as the incident API.
 
+## Writes (approved updates)
+
+The Sentinel emulation accepts the updates Nexum sends: `PUT …/incidents/{name}/comments/{id}` (created or replaced under the client's id), `GET`/`PUT …/incidents/{name}` (labels; the etag must match, 412 otherwise; title, severity and status required), `GET …/incidents/{name}/comments`. Writes are kept apart from the generated incidents (`simulator/writes.py`, `writes.json` next to the state file), applied on read (labels, `lastModifiedTimeUtc`, etag), kept across restarts and cleared when the scenario stops.
+
 ## For developers
 
 - Code: `simulator/` (engine, templates, vendor emulations, control API on `/_sim/*`), Nexum side in

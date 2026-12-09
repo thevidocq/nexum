@@ -13,6 +13,7 @@ from app.api.schemas import Out
 from app.core.errors import Forbidden
 from app.core.permissions import Perm
 from app.investigation import review, service
+from app.sync import outbox
 
 router = APIRouter(prefix="/api/v1", tags=["investigations"])
 HANDLE = require(Perm.ALARM_HANDLE)
@@ -49,6 +50,9 @@ class InvestigationOut(Out):
     approved_update: dict[str, Any] | None
     version: int
     steps: list[StepOut] = []
+    source_update: dict[str, Any] | None = None  # the outbox item: status, attempts, sent_at, last_error_code
+    source_update_policy: str | None = None  # approval | automatic | never
+    source_accepts_updates: bool | None = None
 
 
 def _ai(s: Signed) -> None:
@@ -60,8 +64,11 @@ def _ai(s: Signed) -> None:
 async def list_investigations(alarm_id: uuid.UUID, s: Signed = Depends(require(Perm.ALARM_READ))) -> list[InvestigationOut]:
     if not s.actor.can(Perm.AI_USE):
         return []
-    return [InvestigationOut.model_validate(run).model_copy(update={"steps": [StepOut.model_validate(x) for x in steps]})
-            for run, steps in await service.list_with_steps(s.db, s.actor, alarm_id)]
+    found = await service.list_with_steps(s.db, s.actor, alarm_id)
+    return [InvestigationOut.model_validate(run).model_copy(update={
+        "steps": [StepOut.model_validate(x) for x in steps], "source_update": outbox.view(found.updates.get(run.id)),
+        "source_update_policy": found.policy, "source_accepts_updates": found.source_accepts_updates})
+        for run, steps in found.runs]
 
 
 class StartIn(BaseModel):
@@ -131,6 +138,15 @@ async def dismiss_held(alarm_id: uuid.UUID, run_id: uuid.UUID, seq: int, body: V
                        s: Signed = Depends(HANDLE)) -> Response:
     _ai(s)
     await review.dismiss_held(s.db, s.actor, alarm_id, run_id, seq, body.version)
+    await s.db.commit()
+    return Response(status_code=204)
+
+
+@router.post("/alarms/{alarm_id}/source-updates/{item_id}/resend", status_code=204)
+async def resend_update(alarm_id: uuid.UUID, item_id: uuid.UUID, body: VersionIn,
+                        s: Signed = Depends(HANDLE)) -> Response:
+    _ai(s)
+    await outbox.resend(s.db, s.actor, alarm_id, item_id, body.version)
     await s.db.commit()
     return Response(status_code=204)
 

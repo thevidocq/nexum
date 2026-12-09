@@ -1,13 +1,15 @@
 """The analyst's side of an investigation: approve or reject the proposed verdict, run or dismiss a held query,
 request a follow-up, and the review queue (docs/DESIGN.md, *Review*).
 
-Approval records the verdict and the source update as approved (the proposal or the analyst's edit). Sending it
-to the source goes through the outbox (0.5); the incident's closure is always the analyst's own action.
+Approval records the verdict and the source update as approved (the proposal or the analyst's edit) and, unless the
+organization's approval policy says the analyst updates the source, queues the update in the outbox in the same
+transaction (app.sync.outbox). The policy may also approve benign verdicts on its own (`auto_approve`). The
+incident's closure is always the analyst's own action.
 Every decision is a conditional update on the run's or the step's `version`, with its audit record.
 """
 
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from typing import Any
 
@@ -16,16 +18,21 @@ from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai import runs
+from app.ai import settings as ai_settings
+from app.connectors import registry
 from app.core.errors import Conflict, Invalid, NotFound
 from app.investigation.source_query import run_query
-from app.models import AiRun, Alarm, InvestigationStep, Organization
+from app.models import AiRun, Alarm, Connector, InvestigationStep, Organization
 from app.services import audit
 from app.services.alarm_queries import get_alarm, scoped
-from app.services.context import Actor
+from app.services.context import Actor, system_actor
+from app.sync import outbox
 
 SAMPLE_ROWS = 20
 CELL_CHARS = 300
 VIEWS = ("awaiting", "needs_analyst", "running", "approved_today", "all")
+AUTO_OUTCOMES = ("benign", "false_positive")  # the only verdicts the approval policy may approve on its own
+POLICY_LABEL = "Approval policy"
 OPEN_REVIEW = ("awaiting", "needs_analyst")
 
 
@@ -85,11 +92,61 @@ async def approve(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, run_id: u
     await _decide(db, run, version, {"review_state": "approved", "reviewed_by": actor.user_id,
                                      "reviewed_label": actor.name or actor.label, "reviewed_at": now(),
                                      "approved_update": final})
+    queued = await _queue_update(db, alarm, run.id, final, actor.name or actor.label)
     await audit.record(db, actor, "investigation.verdict.approved", tenant_id=alarm.tenant_id, target_type="alarm",
                        target_id=alarm.id, target_label=_label(alarm),
                        changes={"run_id": str(run.id), "outcome": verdict.get("outcome"),
                                 "confidence": verdict.get("confidence"), "edited": final["edited"],
-                                "comment": final["comment"], "tags": final["tags"]})
+                                "comment": final["comment"], "tags": final["tags"], "sent_to_source": queued})
+
+
+async def approval_policy(db: AsyncSession, alarm: Alarm) -> dict[str, Any]:
+    conf = await ai_settings.resolve(db, alarm.tenant_id, alarm.organization_id)
+    return conf.values["approval"]
+
+
+async def source_accepts_updates(db: AsyncSession, alarm: Alarm) -> bool:
+    connector = await db.get(Connector, alarm.connector_id)
+    plugin = registry.get(connector.type) if connector else None
+    return bool(plugin and (plugin.capabilities.push_comment or plugin.capabilities.push_labels))
+
+
+async def _queue_update(db: AsyncSession, alarm: Alarm, run_id: uuid.UUID, final: dict[str, Any], label: str) -> bool:
+    """Queue the approved update for the source, unless the policy leaves it to the analyst."""
+    if (await approval_policy(db, alarm))["source_updates"] == "never" or not await source_accepts_updates(db, alarm):
+        return False
+    await outbox.add(db, alarm, comment=final["comment"], labels=final["tags"], created_label=label, run_id=run_id)
+    return True
+
+
+async def auto_approve(db: AsyncSession, run_id: uuid.UUID, alarm_id: uuid.UUID, verdict: dict[str, Any]) -> bool:
+    """At the end of an investigation: approve it on the organization's behalf when its approval policy allows it
+    (automatic updates, a benign or false-positive verdict, confidence at the threshold or above). In the caller's
+    transaction, which has just stored the run as awaiting approval."""
+    alarm = await db.get(Alarm, alarm_id)
+    if alarm is None or verdict.get("needs_analyst") or verdict.get("outcome") not in AUTO_OUTCOMES:
+        return False
+    policy = await approval_policy(db, alarm)
+    if policy["source_updates"] != "automatic" or verdict["confidence"] * 100 < policy["auto_min_confidence"]:
+        return False
+    proposed = verdict.get("source_update") or {}
+    final = {"comment": (proposed.get("comment") or "").strip(), "tags": sorted(proposed.get("tags") or []),
+             "edited": False, "automatic": True}
+    if not final["comment"]:
+        return False
+    res = await db.execute(update(AiRun).where(AiRun.id == run_id, AiRun.review_state == "awaiting").values(
+        review_state="approved", reviewed_label=POLICY_LABEL, reviewed_at=now(), approved_update=final,
+        version=AiRun.version + 1))
+    if res.rowcount != 1:
+        return False
+    queued = await _queue_update(db, alarm, run_id, final, POLICY_LABEL)
+    await audit.record(db, replace(system_actor(), label=POLICY_LABEL), "investigation.verdict.approved",
+                       tenant_id=alarm.tenant_id, target_type="alarm", target_id=alarm.id, target_label=_label(alarm),
+                       changes={"run_id": str(run_id), "outcome": verdict["outcome"],
+                                "confidence": verdict["confidence"], "automatic": True,
+                                "threshold": policy["auto_min_confidence"], "comment": final["comment"],
+                                "tags": final["tags"], "sent_to_source": queued})
+    return True
 
 
 async def reject(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, run_id: uuid.UUID, version: int,

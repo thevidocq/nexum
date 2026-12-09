@@ -134,7 +134,7 @@ Every connector run (fetch or outbound sync) and every Mentis call is recorded.
 
 ### `connector_errors`
 
-One row per failed exchange: `run_id`, time, operation, endpoint path (no query string with secrets), HTTP status, vendor error code, normalised `error_code` (`auth_failed`, `permission_denied`, `rate_limited`, `timeout`, `server_error`, `invalid_response`, `network`), attempt number, will-retry flag.
+One row per failed exchange: `run_id`, time, operation, endpoint path (no query string with secrets), HTTP status, vendor error code, normalised `error_code` (`auth_failed`, `permission_denied`, `not_found`, `rate_limited`, `timeout`, `server_error`, `conflict`, `invalid_response`, `network`), attempt number, will-retry flag.
 
 - UI: connector panel → *Runs* tab (timeline, filters by status) and *Errors* tab; each run opens its errors and quarantined records.
 - Mentis calls use the same tables with `kind = mentis_chat | mentis_triage` and the Mentis integration as the connector.
@@ -285,6 +285,11 @@ The catalogue lives in `backend/app/core/events.py`; `backend/tests/test_event_c
 | `investigation.verdict.approved` | info | yes | An analyst approved the proposed verdict and source update |
 | `investigation.verdict.rejected` | info | yes | An analyst rejected the proposed verdict, with a reason |
 | `investigation.query.dismissed` | info | yes | An analyst dismissed a query held for approval |
+| `source.update.queued` | info | no | An approved update of a source incident was queued |
+| `source.update.sent` | info | yes | An update was written to the source incident |
+| `source.update.retry` | warning | no | Writing an update to the source failed; it will be retried |
+| `source.update.failed` | error | yes | An update could not be written to the source (dead letter) |
+| `source.update.resent` | info | yes | An analyst sent a failed update again |
 | `ws.connected` | debug | no | WebSocket connected |
 | `ws.disconnected` | debug | no | WebSocket disconnected |
 | `ws.resync` | info | no | Client caught up after reconnect |

@@ -769,3 +769,5 @@ pre.query { margin: 8px 0 0; padding: 10px 12px; border-radius: 6px; background:
 .sample .tbl td { font-size: 12px; white-space: nowrap; max-width: 360px; overflow: hidden; text-overflow: ellipsis; }
 .follow-up { display: flex; gap: 8px; padding: 10px 12px; }
 .follow-up .input { flex: 1; }
+.send-state.sent { color: var(--ok-text); }
+.send-state.dead { color: var(--danger-text, var(--danger)); }

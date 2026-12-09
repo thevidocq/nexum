@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../api/client";
-import type { Investigation, InvestigationStep } from "../../api/types";
+import type { Investigation, InvestigationStep, SourceUpdate } from "../../api/types";
 
 /** The alarm's investigations (newest first) with their steps; polled while one is going on. */
 export function useInvestigations(alarmId: string, enabled = true) {
@@ -10,7 +10,8 @@ export function useInvestigations(alarmId: string, enabled = true) {
     queryKey: key,
     enabled,
     queryFn: () => api.get<Investigation[]>(`/api/v1/alarms/${alarmId}/investigations`),
-    refetchInterval: (q) => (q.state.data?.some((r) => r.status === "queued" || r.status === "running") ? 2500 : false),
+    refetchInterval: (q) => (q.state.data?.some((r) => r.status === "queued" || r.status === "running"
+      || r.source_update?.status === "pending" || r.source_update?.status === "sending") ? 2500 : false),
   });
   const done = () => {
     void qc.invalidateQueries({ queryKey: key });
@@ -43,7 +44,11 @@ export function useInvestigations(alarmId: string, enabled = true) {
       api.post(`${base}/${v.run.id}/steps/${v.step.seq}/dismiss`, { version: v.step.version }),
     onSuccess: done,
   });
-  return { list, start, approve, reject, runHeld, dismissHeld };
+  const resend = useMutation({
+    mutationFn: (u: SourceUpdate) => api.post(`/api/v1/alarms/${alarmId}/source-updates/${u.id}/resend`, { version: u.version }),
+    onSuccess: done,
+  });
+  return { list, start, approve, reject, runHeld, dismissHeld, resend };
 }
 
 export type InvestigationApi = ReturnType<typeof useInvestigations>;

@@ -83,7 +83,7 @@ def now() -> datetime:
 
 
 def _prompt(language: str, organization: str, source: str | None, query_language: str | None,
-            limits: dict[str, Any], tools: list[str]) -> str:
+            limits: dict[str, Any], tools: list[str], every_query_approved: bool = False) -> str:
     lines = [
         "You are a senior SOC analyst at a managed security service provider. You investigate one alarm of the "
         f"organization '{organization}' and propose a verdict to a colleague, who approves, edits or rejects it.",
@@ -97,6 +97,9 @@ def _prompt(language: str, organization: str, source: str | None, query_language
             f"{limits['max_queries']} queries per investigation. A query beyond them is held for an analyst's "
             "approval: do not repeat it, continue with what you can verify. Prefer small, aggregated queries "
             "(summarize, count by) over raw rows.")
+        if every_query_approved:
+            lines.append("This organization's policy holds every query for an analyst's approval: propose only the "
+                         "queries that matter most, then conclude with what you can verify without them.")
     else:
         lines.append("The source cannot be queried: work with the alarm, related alarms and the organization's "
                      "knowledge, and say what an analyst must verify.")
@@ -226,8 +229,8 @@ class InvestigationRunner(Runner):
         names = [t["name"] for t in tools]
         context = _alarm_context(alarm, entities, data["raw_logs"])
         messages: list[dict[str, Any]] = [
-            {"role": "system", "content": _prompt(language, org.name, source_label, query_language,
-                                                  limits, names)},
+            {"role": "system", "content": _prompt(language, org.name, source_label, query_language, limits, names,
+                                                  conf.values["approval"]["queries"] == "approval")},
             {"role": "user", "content": "Alarm to investigate:\n" + json.dumps(context, ensure_ascii=False, indent=1)},
         ]
         if run.question:  # a follow-up: the analyst's request, with the investigation so far
