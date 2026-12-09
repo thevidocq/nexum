@@ -261,9 +261,12 @@ async def queue(db: AsyncSession, actor: Actor, view: str, limit: int = 200) -> 
     rows = (await db.execute(_view(q, latest, view).order_by(latest.c.created_at.desc()).limit(limit))).all()
     ids = [x[2] for x in rows]
     by_id = {r.id: r for r in (await db.scalars(select(AiRun).where(AiRun.id.in_(ids)))).all()}
-    triage = {t.run_id: t.data for t in (await db.scalars(select(InvestigationStep).where(
-        InvestigationStep.run_id.in_(ids), InvestigationStep.kind == "triage"))).all()}
-    return [QueueItem(alarm=a, organization=org, run=by_id[rid], triage=triage.get(rid)) for a, org, rid in rows]
+    triage: dict[uuid.UUID, dict[str, Any]] = {}  # the latest classification of each alarm (follow-ups have none)
+    for t in (await db.scalars(select(InvestigationStep).where(
+            InvestigationStep.alarm_id.in_([a.id for a, _, _ in rows]), InvestigationStep.kind == "triage")
+            .order_by(InvestigationStep.created_at))).all():
+        triage[t.alarm_id] = t.data
+    return [QueueItem(alarm=a, organization=org, run=by_id[rid], triage=triage.get(a.id)) for a, org, rid in rows]
 
 
 async def counts(db: AsyncSession, actor: Actor) -> dict[str, int]:

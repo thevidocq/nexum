@@ -46,6 +46,12 @@ export function VerdictCard({ run, inv, source, canDecide, onStep }: {
             <span className="bar"><span style={{ width: `${pct}%` }} /></span>
             {t("investigation.confidence", { n: pct })}
           </div>
+          {v.reclassification_reason && v.category && (
+            <div className="reclassified">
+              {t("investigation.reclassified", { from: t(`category.${v.initial_category}`), to: t(`category.${v.category}`) })}
+              <span className="muted"> · {v.reclassification_reason}</span>
+            </div>
+          )}
           <p>{v.summary}</p>
           {v.analysis && (
             <details className="verdict-analysis">
@@ -64,6 +70,21 @@ export function VerdictCard({ run, inv, source, canDecide, onStep }: {
                 </li>
               ))}
             </ol>
+          )}
+          {(v.questions?.length ?? 0) > 0 && (
+            <div className="verdict-questions">
+              <div className="label">{t("investigation.questions_title", { done: answered(v), total: v.questions!.length })}</div>
+              <ul>
+                {v.questions!.map((q, i) => (
+                  <li key={i}>
+                    <span className={`q-state ${q.status}`}>{t(`investigation.q_${q.status}`)}</span>
+                    <span>{q.question}{q.answer && <span className="muted"> — {q.answer}</span>}
+                      {q.steps.length > 0 && <> <button type="button" className="link-btn" onClick={() => onStep(q.steps[0])}>{t("investigation.step_n", { n: q.steps[0] })}</button></>}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
           )}
           {v.recommendations && <p className="muted recommend">{v.recommendations}</p>}
         </div>
@@ -136,4 +157,9 @@ function SendState({ run, source }: { run: Investigation; source: string }) {
     return <span className="ph-right send-state dead">{t("investigation.not_sent", { source, code: t(`errors.${u.last_error_code}`, { defaultValue: u.last_error_code ?? "" }) })}</span>;
   }
   return <span className="ph-right muted">{t(u.attempts > 0 ? "investigation.retrying" : "investigation.sending", { source, n: u.attempts })}</span>;
+}
+
+/** Questions of the classification the investigation answered (confirmed or refuted). */
+export function answered(v: { questions?: { status: string }[] }): number {
+  return (v.questions ?? []).filter((q) => q.status === "confirmed" || q.status === "refuted").length;
 }

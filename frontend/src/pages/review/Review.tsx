@@ -7,6 +7,7 @@ import { SeverityLabel } from "../../components/AlarmBits";
 import { ErrorAlert } from "../../components/Feedback";
 import { formatDateTime, formatRelative } from "../../i18n";
 import { PageHead } from "../../layouts/Shell";
+import { answered } from "../alarms/VerdictCard";
 
 const VIEWS: ReviewView[] = ["awaiting", "needs_analyst", "running", "approved_today", "all"];
 const REFRESH_MS = 15_000;
@@ -62,13 +63,16 @@ export function Review() {
                       <a className="alarm-title" href={`/alarms/${r.alarm_id}`} onClick={(e) => e.preventDefault()}>{r.title}</a>
                       <div className="alarm-sub">{r.organization}{r.external_ref && <><span className="sep">·</span><span className="mono">{r.external_ref}</span></>}</div>
                     </td>
-                    <td>{r.triage ? <>{t(`category.${r.triage.category}`)}
-                      {r.triage.severity && <div className="alarm-sub">{t("investigation.triage_severity", { severity: t(`severity.${r.triage.severity}`) })}</div>}</>
+                    <td>{v?.category && r.triage && v.category !== r.triage.category
+                      ? <>{t(`category.${v.category}`)}<div className="alarm-sub"><s>{t(`category.${r.triage.category}`)}</s> · {t("review.reclassified")}</div></>
+                      : r.triage ? <>{t(`category.${r.triage.category}`)}
+                        {r.triage.severity && <div className="alarm-sub">{t("investigation.triage_severity", { severity: t(`severity.${r.triage.severity}`) })}</div>}</>
                       : <span className="muted">—</span>}</td>
                     <td>
                       {running ? <span className="muted">{t("review.in_progress")}</span>
                         : v ? <>{v.outcome ? t(`outcome.${v.outcome}`) : t("investigation.undetermined")}
-                          <div className="alarm-sub">{Math.round(v.confidence * 100)}%<span className="sep">·</span>{t("review.evidence", { count: v.evidence.length })}</div></>
+                          <div className="alarm-sub">{Math.round(v.confidence * 100)}%<span className="sep">·</span>
+                            {(v.questions?.length ?? 0) > 0 ? t("review.verified", { done: answered(v), total: v.questions!.length }) : t("review.evidence", { count: v.evidence.length })}</div></>
                         : <span className="tag danger">{t("review.no_verdict")}</span>}
                     </td>
                     <td><span className={`tag ${inv.review_state === "needs_analyst" ? "warn" : ""}`}>

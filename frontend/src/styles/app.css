@@ -782,3 +782,12 @@ pre.query { margin: 8px 0 0; padding: 10px 12px; border-radius: 6px; background:
 .verdict-analysis { margin-top: 10px; font-size: 13px; }
 .verdict-analysis summary { cursor: pointer; color: var(--accent-text); }
 .verdict-analysis div { margin-top: 6px; white-space: pre-wrap; line-height: 1.55; color: var(--text-body); }
+.reclassified { margin-top: 8px; font-size: 13px; color: var(--warn); }
+.verdict-questions { margin-top: 12px; }
+.verdict-questions .label { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+.verdict-questions ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 13px; line-height: 1.5; }
+.verdict-questions li { display: grid; grid-template-columns: 118px 1fr; gap: 10px; align-items: baseline; }
+.q-state { font-size: 11px; font-weight: 500; padding: 1px 8px; border-radius: 10px; border: 1px solid var(--border-strong); color: var(--text-2); text-align: center; }
+.q-state.confirmed { border-color: var(--accent); color: var(--accent-text); }
+.q-state.refuted { border-color: var(--accent); color: var(--accent-text); }
+.q-state.unverifiable, .q-state.unverified { border-color: var(--warn); color: var(--warn); }

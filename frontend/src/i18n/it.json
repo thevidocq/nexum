@@ -998,7 +998,9 @@
     "state_running": "In corso",
     "state_approved": "Approvato",
     "state_rejected": "Rifiutato",
-    "col_classification": "Classificazione"
+    "col_classification": "Classificazione",
+    "reclassified": "rivista",
+    "verified": "{{done}}/{{total}} verificate"
   },
   "investigation": {
     "none": "L'agente non ha ancora indagato questo allarme.",
@@ -1085,7 +1087,14 @@
     "triage_questions": "Da verificare:",
     "triage_default": "Il modello non ha classificato l'allarme: classificazione predefinita.",
     "detailed_analysis": "Analisi di dettaglio",
-    "phase_enrichment": "3 · Arricchimento"
+    "phase_enrichment": "3 · Arricchimento",
+    "reclassified": "Classificazione rivista: da {{from}} a {{to}}",
+    "questions_title": "Domande della classificazione · {{done}}/{{total}} con risposta",
+    "q_confirmed": "Confermato",
+    "q_refuted": "Smentito",
+    "q_unverifiable": "Non verificabile",
+    "q_unverified": "Non verificato",
+    "step_n": "passo {{n}}"
   },
   "schema": {
     "title": "Schema della sorgente",
