@@ -11,7 +11,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 - Model and Mentis text in the trace and the detailed analysis is rendered as markdown (headings, lists, tables).
 
 ### Changed
-- Investigation stages: the classification is the model's, from the alarm alone; with Mentis, the organization's knowledge of the alarm and its entities is then added to it (asked in plain words, no alarm payload). The enrichment through Mentis belongs to the classification and to the screening: no separate *Enrichment* stage (three stages: classification, screening, verdict).
+- Investigation stages: one classification with the organization's knowledge in it. The model reads the alarm first; with Mentis, it asks Mentis about the alarm and its entities (in plain words, no alarm payload) and gives the final classification with that answer in it; the Mentis answer and sources show inside the classification. The enrichment through Mentis belongs to the classification and to the screening: no separate *Enrichment* stage (three stages: classification, screening, verdict).
 - AI runs have their own queue (`ai.runs`) and worker slots (`NEXUM_WORKER_AI_CONCURRENCY`, default 8): long investigations no longer hold up the ingestion, and ingestion jobs no longer delay the investigations.
 - Alarm page: *Overview* is the first tab; related alarms are no longer shown under the overview.
 - AI models: the endpoint starts with the provider's default address and the model is chosen from the list the provider gives for the key (Azure: the deployments), as in Mentis; a text field remains when the provider lists none. *Test connection* names a model the key does not offer (`llm_model_not_found`) instead of a generic rejection.

@@ -1112,7 +1112,9 @@
     "activity_query": "Query on the source: {{detail}}",
     "stop": "Stop",
     "stopped": "stopped the investigation",
-    "start_again": "Start again"
+    "start_again": "Start again",
+    "triage_context": "Organization knowledge (Mentis) used in the classification · {{n}} sources",
+    "triage_context_failed": "Mentis did not answer: {{reason}}. Classification without the organization's knowledge."
   },
   "schema": {
     "title": "Source schema",

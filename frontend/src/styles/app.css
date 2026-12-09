@@ -825,3 +825,8 @@ pre.query { margin: 8px 0 0; padding: 10px 12px; border-radius: 6px; background:
 /* The investigation in progress: what it does now, for how long, and Stop. */
 .run-activity { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .run-activity .btn { margin-left: auto; }
+
+/* The organization's knowledge (Mentis) inside the classification. */
+.triage-context { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--row-border); font-size: 13px; }
+.triage-context summary { cursor: pointer; color: var(--accent-text); }
+.triage-context .md { margin-top: 8px; }

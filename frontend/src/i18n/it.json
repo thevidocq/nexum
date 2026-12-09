@@ -1112,7 +1112,9 @@
     "activity_query": "Query sulla sorgente: {{detail}}",
     "stop": "Interrompi",
     "stopped": "ha interrotto l'indagine",
-    "start_again": "Avvia di nuovo"
+    "start_again": "Avvia di nuovo",
+    "triage_context": "Conoscenza dell'organizzazione (Mentis) usata nella classificazione · {{n}} fonti",
+    "triage_context_failed": "Mentis non ha risposto: {{reason}}. Classificazione senza la conoscenza dell'organizzazione."
   },
   "schema": {
     "title": "Schema della sorgente",

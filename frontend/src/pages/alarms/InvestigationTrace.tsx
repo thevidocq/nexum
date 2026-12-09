@@ -20,7 +20,7 @@ export function InvestigationTrace({ runs, inv, source, canAct }: {
   const latest = runs[runs.length - 1];
   const steps = runs.flatMap((r) => r.steps.map((s) => ({ run: r, step: s })));
   const queries = steps.filter((x) => x.step.kind === "query" && x.step.status === "ok").length;
-  const context = steps.filter((x) => x.step.kind === "context").length;
+  const context = steps.filter((x) => x.step.kind === "context" || (x.step.kind === "triage" && x.step.data.context)).length;
   const busy = latest && (latest.status === "queued" || latest.status === "running");
   const cited = new Map<string, number>();
   for (const r of runs) for (const e of r.result?.verdict.evidence ?? []) for (const s of e.steps) cited.set(`${r.id}:${s}`, e.n);
@@ -114,6 +114,15 @@ function Step({ run, step, inv, source, canAct, evidence, latest }: {
               </>
             )}
             {!d.classified && <div className="hint">{t("investigation.triage_default")}</div>}
+            {d.context && (
+              <details className="triage-context">
+                <summary>{d.context.answer ? t("investigation.triage_context", { n: d.context.sources?.length ?? 0 })
+                  : t("investigation.triage_context_failed", { reason: t(`errors.${d.context.error_code}`, { defaultValue: d.context.error_code ?? "" }) })}</summary>
+                {d.context.answer && <Markdown text={d.context.answer} />}
+                {d.context.question && <div className="hint">{t("investigation.asked", { q: d.context.question })}</div>}
+                {d.context.sources?.length > 0 && <div className="hint">{t("investigation.sources", { list: d.context.sources.join(" · ") })}</div>}
+              </details>
+            )}
           </div>
         )}
         {step.kind === "query" && <QueryStep run={run} step={step} inv={inv} source={source} canAct={canAct} />}
