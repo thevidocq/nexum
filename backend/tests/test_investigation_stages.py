@@ -120,8 +120,8 @@ async def test_questions_answered_and_reclassification(client, simulated):  # no
     inv = (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[0]
     v = inv["result"]["verdict"]
     # The question the model left out is marked unverified: an analyst takes over.
-    assert v["questions"] == [{"question": "Did the sign-in succeed?", "status": "unverified", "answer": None,
-                               "steps": []}]
+    assert v["questions"] == [{"question": "Did the sign-in succeed?", "source": "classification", "by": None,
+                               "status": "unverified", "answer": None, "steps": []}]
     assert v["needs_analyst"] and inv["review_state"] == "needs_analyst"
     assert v["category"] == "phishing_email" and v["initial_category"] == "identity_access"
     assert v["reclassification_reason"].startswith("The sign-in came from a link")

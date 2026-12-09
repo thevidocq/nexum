@@ -1083,13 +1083,15 @@
     "detailed_analysis": "Analisi di dettaglio",
     "phase_enrichment": "3 · Arricchimento",
     "reclassified": "Classificazione rivista: da {{from}} a {{to}}",
-    "questions_title": "Domande della classificazione · {{done}}/{{total}} con risposta",
+    "questions_title": "Domande",
     "q_confirmed": "Confermato",
     "q_unverified": "Non verificato",
     "step_n": "passo {{n}}",
     "tags_label": "Tag aggiunti all'incidente {{source}}",
     "q_ruled_out": "Escluso",
-    "q_inconclusive": "Non concludente"
+    "q_inconclusive": "Non concludente",
+    "questions_done": "{{done}} di {{total}} con risposta",
+    "q_by_analyst": "Analista · {{who}}"
   },
   "schema": {
     "title": "Schema della sorgente",

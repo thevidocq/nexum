@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Investigation } from "../../api/types";
 import { ErrorAlert } from "../../components/Feedback";
+import { Icon } from "../../components/Icon";
 import { formatDateTime } from "../../i18n";
 import type { InvestigationApi } from "./useInvestigation";
 
@@ -72,19 +73,21 @@ export function VerdictCard({ run, inv, source, canDecide, onStep }: {
           )}
           {(v.questions?.length ?? 0) > 0 && (
             <div className="verdict-questions">
-              <div className="label">{t("investigation.questions_title", { done: answered(v), total: v.questions!.length })}</div>
-              <ul>
+              <div className="label">{t("investigation.questions_title")} <span>{t("investigation.questions_done", { done: answered(v), total: v.questions!.length })}</span></div>
+              <div className="qa-check">
                 {v.questions!.map((q, i) => (
-                  <li key={i}>
-                    <div>{q.question}</div>
-                    <div className="q-answer">
-                      <span className={`q-status ${q.status}`}>{t(`investigation.q_${q.status}`)}</span>
-                      {q.answer && <> · {q.answer}</>}
-                      {q.steps.length > 0 && <> · <button type="button" className="link-btn" onClick={() => onStep(q.steps[0])}>{t("investigation.step_n", { n: q.steps[0] })}</button></>}
+                  <div key={i} className={`qa-row ${q.status}`}>
+                    <span className="qa-icon"><Icon name={STATUS_ICON[q.status]} size={16} /></span>
+                    <div className="qa-body">
+                      <div className="qa-q">{q.source === "analyst" && <span className="qa-src">{t("investigation.q_by_analyst", { who: q.by ?? "" })}</span>}{q.question}</div>
+                      <div className="qa-a"><span className="q-status">{t(`investigation.q_${q.status}`)}</span>{q.answer && <><span className="sep">·</span>{q.answer}</>}</div>
                     </div>
-                  </li>
+                    <span className="qa-step">{q.steps.length > 0
+                      ? <button type="button" className="link-btn" onClick={() => onStep(q.steps[0])}>{t("investigation.step_n", { n: q.steps[0] })}</button>
+                      : <span className="muted">—</span>}</span>
+                  </div>
                 ))}
-              </ul>
+              </div>
             </div>
           )}
           {v.recommendations && <p className="muted recommend">{v.recommendations}</p>}
@@ -160,6 +163,8 @@ function SendState({ run, source }: { run: Investigation; source: string }) {
   }
   return <span className="ph-right muted">{t(u.attempts > 0 ? "investigation.retrying" : "investigation.sending", { source, n: u.attempts })}</span>;
 }
+
+const STATUS_ICON = { confirmed: "check-circle", ruled_out: "minus-circle", inconclusive: "alert-circle", unverified: "alert-circle" } as const;
 
 /** Questions of the classification the investigation answered (confirmed or ruled out). */
 export function answered(v: { questions?: { status: string }[] }): number {

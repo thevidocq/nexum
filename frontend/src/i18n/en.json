@@ -1083,13 +1083,15 @@
     "detailed_analysis": "Detailed analysis",
     "phase_enrichment": "3 · Enrichment",
     "reclassified": "Classification revised: from {{from}} to {{to}}",
-    "questions_title": "Questions of the classification · {{done}}/{{total}} answered",
+    "questions_title": "Questions",
     "q_confirmed": "Confirmed",
     "q_unverified": "Not verified",
     "step_n": "step {{n}}",
     "tags_label": "Tags added to the {{source}} incident",
     "q_ruled_out": "Ruled out",
-    "q_inconclusive": "Inconclusive"
+    "q_inconclusive": "Inconclusive",
+    "questions_done": "{{done}} of {{total}} answered",
+    "q_by_analyst": "Analyst · {{who}}"
   },
   "schema": {
     "title": "Source schema",

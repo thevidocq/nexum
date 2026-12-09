@@ -412,7 +412,7 @@ export interface Verdict {
   recommendations: string | null;
   source_update: { comment: string; tags: string[] };
   needs_analyst: boolean;
-  questions?: { question: string; status: "confirmed" | "ruled_out" | "inconclusive" | "unverified"; answer: string | null; steps: number[] }[];
+  questions?: { question: string; source?: "classification" | "analyst"; by?: string | null; status: "confirmed" | "ruled_out" | "inconclusive" | "unverified"; answer: string | null; steps: number[] }[];
   category?: string | null;
   initial_category?: string | null;
   reclassification_reason?: string | null;
