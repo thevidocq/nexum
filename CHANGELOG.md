@@ -14,6 +14,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ### Documentation
 - DESIGN.md: integration ownership (Nexum: live access to SIEM, EDR, ticketing; Mentis: knowledge), ticketing connectors in the roadmap (0.7), query limits as implemented. INSTALL.md: *Log Analytics Reader* role, workspace ID, `api.loganalytics.io`. SIMULATOR.md: query emulation.
 
+## [0.3.0-alpha.13] – 2026-12-08
+
 ### Documentation
 - **New direction: investigation gateway.** DESIGN.md: overview, glossary (investigation, agent, query tool, evidence, review, source update, approval policy), *Direction* section (flow, investigation agent, query limits, approval policy, review UI, security, what stays and changes, measures), roadmap from 0.4, open points, planned tables. README updated. Mockups in `docs/mockups/investigation/` (review queue, investigation page, follow-up request, approval policy).
 
