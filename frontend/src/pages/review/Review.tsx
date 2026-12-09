@@ -69,7 +69,7 @@ export function Review() {
                         {r.triage.severity && <div className="alarm-sub">{t("investigation.triage_severity", { severity: t(`severity.${r.triage.severity}`) })}</div>}</>
                       : <span className="muted">—</span>}</td>
                     <td>
-                      {running ? <span className="muted">{t("review.in_progress")}</span>
+                      {running ? <span className="muted with-spinner"><span className="spinner" aria-hidden="true" />{t("review.in_progress")}</span>
                         : v ? <>{v.outcome ? t(`outcome.${v.outcome}`) : t("investigation.undetermined")}
                           <div className="alarm-sub">{Math.round(v.confidence * 100)}%<span className="sep">·</span>
                             {(v.questions?.length ?? 0) > 0 ? t("review.verified", { done: answered(v), total: v.questions!.length }) : t("review.evidence", { count: v.evidence.length })}</div></>

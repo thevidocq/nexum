@@ -120,8 +120,8 @@ async def test_questions_answered_and_reclassification(client, simulated):  # no
     inv = (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[0]
     v = inv["result"]["verdict"]
     # The question the model left out is marked unverified: an analyst takes over.
-    assert v["questions"] == [{"question": "Did the sign-in succeed?", "status": "unverified", "answer": None,
-                               "steps": []}]
+    assert v["questions"] == [{"question": "Did the sign-in succeed?", "source": "classification", "by": None,
+                               "status": "unverified", "answer": None, "steps": []}]
     assert v["needs_analyst"] and inv["review_state"] == "needs_analyst"
     assert v["category"] == "phishing_email" and v["initial_category"] == "identity_access"
     assert v["reclassification_reason"].startswith("The sign-in came from a link")
@@ -154,3 +154,12 @@ async def test_automatic_investigation_for_new_alarms(client, simulated):  # noq
     with owner_conn() as c:
         kinds = c.execute("SELECT kind, trigger FROM ai_runs WHERE alarm_id = %s", (w["alarm"],)).fetchall()
     assert kinds == [("investigation", "automatic")]
+
+
+def test_recommendations_are_a_list():
+    from app.investigation.agent import journal_text, recommendation_list
+    assert recommendation_list(["Revoke sessions", " ", "Reset the password"]) == ["Revoke sessions", "Reset the password"]
+    assert recommendation_list("Revoke sessions and reset the password.") == ["Revoke sessions and reset the password."]
+    assert recommendation_list(None) == []
+    text = journal_text({"verdict": {"summary": "S", "recommendations": ["A", "B"]}})
+    assert text.endswith("- A\n- B")

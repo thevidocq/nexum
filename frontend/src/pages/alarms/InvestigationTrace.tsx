@@ -42,7 +42,7 @@ export function InvestigationTrace({ runs, inv, source, canAct }: {
           </Fragment>
         ))}
         {busy && (
-          <li data-kind="running"><div className="entry"><span className="muted">{t("investigation.running")}</span></div></li>
+          <li data-kind="running"><div className="entry"><span className="muted with-spinner"><span className="spinner" aria-hidden="true" />{t("investigation.running")}</span></div></li>
         )}
         {latest?.status === "failed" && (
           <li data-kind="failed"><div className="entry">

@@ -10,8 +10,10 @@ export function useInvestigations(alarmId: string, enabled = true) {
     queryKey: key,
     enabled,
     queryFn: () => api.get<Investigation[]>(`/api/v1/alarms/${alarmId}/investigations`),
+    // Every 2.5 s while a run or a source update is going on; every 15 s otherwise, so that an investigation started
+    // elsewhere (automatically, by a colleague) shows up without a reload.
     refetchInterval: (q) => (q.state.data?.some((r) => r.status === "queued" || r.status === "running"
-      || r.source_update?.status === "pending" || r.source_update?.status === "sending") ? 2500 : false),
+      || r.source_update?.status === "pending" || r.source_update?.status === "sending") ? 2500 : 15_000),
   });
   const done = () => {
     void qc.invalidateQueries({ queryKey: key });

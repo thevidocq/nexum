@@ -200,6 +200,11 @@ async def test_review_held_query_follow_up_and_decision(client, simulated):
     assert await engine.run_analysis(uuid.UUID(r.json()["id"]), transport=fakes2) == "succeeded"
     latest = (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[0]
     assert latest["question"] == "Other hosts of a.ferri?" and latest["steps"][0]["kind"] == "request"
+    # The analyst's request joins the questions to answer; left unanswered, it sends the alarm to an analyst.
+    qs = latest["result"]["verdict"]["questions"]
+    assert [(q["source"], q["status"]) for q in qs] == [("classification", "confirmed"), ("analyst", "unverified")]
+    assert qs[1]["question"] == "Other hosts of a.ferri?" and qs[1]["by"] == "admin"
+    assert latest["review_state"] == "needs_analyst"
     first_user = [m for m in fakes2.sent[0]["messages"] if m["role"] == "user"][-1]["content"]
     assert "Other hosts of a.ferri?" in first_user and "SigninLogs | take 2" in first_user
     stale = await client.post(f"/api/v1/alarms/{w['alarm']}/investigations/{run_id}/reject",

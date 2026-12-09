@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import type { Investigation } from "../../api/types";
+import type { Investigation, Verdict } from "../../api/types";
 import { ErrorAlert } from "../../components/Feedback";
+import { Icon } from "../../components/Icon";
 import { formatDateTime } from "../../i18n";
 import type { InvestigationApi } from "./useInvestigation";
 
@@ -25,22 +26,23 @@ export function VerdictCard({ run, inv, source, canDecide, onStep }: {
   const open = run.review_state === "awaiting" || run.review_state === "needs_analyst";
   const update = run.approved_update ?? v.source_update;
   const error = inv.approve.error ?? inv.reject.error ?? inv.resend.error;
-  const sends = run.source_update_policy !== "never" && !!run.source_accepts_updates;
   const note = !run.source_accepts_updates ? "investigation.note_no_updates"
     : run.source_update_policy === "never" ? "investigation.note_manual" : "investigation.approve_note";
   const pct = Math.round(v.confidence * 100);
   const submitEdit = () => inv.approve.mutate({ run, comment, tags: tags.split(",").map((x) => x.trim()).filter(Boolean) },
     { onSuccess: () => setMode("view") });
 
+  const actions = recommendationList(v.recommendations);
+
   return (
     <section className="panel verdict-card">
       <div className="panel-head">
         {t("investigation.verdict_title")}
-        <span className={`review-badge ${run.review_state ?? ""}`}>{t(`investigation.review_${run.review_state}`)}</span>
+        <span className={`review-state ${run.review_state ?? ""}`}>{t(`investigation.review_${run.review_state}`)}</span>
         <SendState run={run} source={source} />
       </div>
       <div className="verdict-body">
-        <div className="verdict-main">
+        <div className="verdict-sec verdict-main">
           <h3>{v.outcome ? t(`outcome.${v.outcome}`) : t("investigation.undetermined")}</h3>
           <div className="confidence">
             <span className="bar"><span style={{ width: `${pct}%` }} /></span>
@@ -59,47 +61,57 @@ export function VerdictCard({ run, inv, source, canDecide, onStep }: {
               <div>{v.analysis}</div>
             </details>
           )}
-          {v.evidence.length > 0 && (
+        </div>
+        {v.evidence.length > 0 && (
+          <Section title={t("investigation.evidence_title")} count={String(v.evidence.length)}>
             <ol className="evidence">
               {v.evidence.map((e) => (
-                <li key={e.n}>
-                  {e.steps.length > 0
-                    ? <button type="button" className="link-btn" onClick={() => onStep(e.steps[0])}>{t("investigation.evidence_n", { n: e.n })}</button>
-                    : <span className="muted">{t("investigation.evidence_n", { n: e.n })}</span>}
-                  <span className="sep">·</span>{e.finding}
+                <li key={e.n}>{e.finding}
+                  {e.steps.length > 0 && <><span className="sep">·</span>
+                    <button type="button" className="link-btn" onClick={() => onStep(e.steps[0])}>{t("investigation.step_n", { n: e.steps[0] })}</button></>}
                 </li>
               ))}
             </ol>
-          )}
-          {(v.questions?.length ?? 0) > 0 && (
-            <div className="verdict-questions">
-              <div className="label">{t("investigation.questions_title", { done: answered(v), total: v.questions!.length })}</div>
-              <ul>
-                {v.questions!.map((q, i) => (
-                  <li key={i}>
-                    <span className={`q-state ${q.status}`}>{t(`investigation.q_${q.status}`)}</span>
-                    <span>{q.question}{q.answer && <span className="muted"> — {q.answer}</span>}
-                      {q.steps.length > 0 && <> <button type="button" className="link-btn" onClick={() => onStep(q.steps[0])}>{t("investigation.step_n", { n: q.steps[0] })}</button></>}
-                    </span>
-                  </li>
-                ))}
-              </ul>
+          </Section>
+        )}
+        {(v.questions?.length ?? 0) > 0 && (
+          <Section title={t("investigation.questions_title")}
+            count={t("investigation.questions_done", { done: answered(v), total: v.questions!.length })}>
+            <div className="qa-check">
+              {v.questions!.map((q, i) => (
+                <div key={i} className={`qa-row ${q.status}`}>
+                  <span className="qa-icon"><Icon name={STATUS_ICON[q.status]} size={16} /></span>
+                  <div className="qa-body">
+                    <div className="qa-q">{q.source === "analyst" && <span className="qa-src">{t("investigation.q_by_analyst", { who: q.by ?? "" })}</span>}{q.question}</div>
+                    <div className="qa-a"><span className="q-status">{t(`investigation.q_${q.status}`)}</span>{q.answer && <><span className="sep">·</span>{q.answer}</>}</div>
+                  </div>
+                  <span className="qa-step">{q.steps.length > 0
+                    ? <button type="button" className="link-btn" onClick={() => onStep(q.steps[0])}>{t("investigation.step_n", { n: q.steps[0] })}</button>
+                    : <span className="muted">—</span>}</span>
+                </div>
+              ))}
             </div>
-          )}
-          {v.recommendations && <p className="muted recommend">{v.recommendations}</p>}
-        </div>
-        <div className="verdict-update">
-          <div className="label">{t(run.review_state === "approved" ? "investigation.approved_comment" : "investigation.proposed_comment", { source })}</div>
+          </Section>
+        )}
+        {actions.length > 0 && (
+          <Section title={t("investigation.recommendations_title")} count={String(actions.length)}>
+            <ul className="recommend">{actions.map((a, i) => <li key={i}>{a}</li>)}</ul>
+          </Section>
+        )}
+        <Section title={t(run.review_state === "approved" ? "investigation.approved_update_title" : "investigation.update_title", { source })}
+          count={t("investigation.update_hint")} className="verdict-update">
           {mode === "edit"
-            ? <textarea className="input" rows={7} value={comment} onChange={(e) => setComment(e.target.value)} />
+            ? <label className="field"><span>{t("investigation.comment_label")}</span>
+                <textarea className="input" rows={7} value={comment} onChange={(e) => setComment(e.target.value)} /></label>
             : <div className="comment-box">{update.comment}</div>}
-          <div className="label">{t("investigation.tags")}</div>
           {mode === "edit"
-            ? <input className="input mono" value={tags} onChange={(e) => setTags(e.target.value)} placeholder={t("investigation.tags_hint")} />
-            : <div className="mono">{update.tags.length ? update.tags.join(" · ") : "—"}</div>}
-          <div className="label">{t("investigation.excluded")}</div>
-          <div>{t("investigation.closure_excluded")}</div>
-        </div>
+            ? <label className="field"><span>{t("investigation.tags_label")}</span>
+                <input className="input mono" value={tags} onChange={(e) => setTags(e.target.value)} placeholder={t("investigation.tags_hint")} /></label>
+            : update.tags.length > 0 && (
+              <div className="update-tags"><span className="muted">{t("investigation.tags_label")}</span>
+                {update.tags.map((x) => <span key={x} className="tag-chip mono">{x}</span>)}</div>
+            )}
+        </Section>
       </div>
       {mode === "reject" && (
         <div className="verdict-reject">
@@ -119,14 +131,14 @@ export function VerdictCard({ run, inv, source, canDecide, onStep }: {
             <button className="btn" type="button" onClick={() => setMode("reject")}>{t("investigation.reject")}</button>
             <button className="btn" type="button" onClick={() => setMode("edit")}>{t("investigation.edit")}</button>
             <button className="btn primary" type="button" disabled={inv.approve.isPending}
-              onClick={() => inv.approve.mutate({ run })}>{sends ? t("investigation.approve_send", { source }) : t("investigation.approve")}</button>
+              onClick={() => inv.approve.mutate({ run })}>{t("investigation.approve")}</button>
           </div>
         )}
         {open && canDecide && mode === "edit" && (
           <div className="actions">
             <button className="btn" type="button" onClick={() => setMode("view")}>{t("common.cancel")}</button>
             <button className="btn primary" type="button" disabled={inv.approve.isPending || !comment.trim()} onClick={submitEdit}>
-              {sends ? t("investigation.approve_edited_send", { source }) : t("investigation.approve_edited")}</button>
+              {t("investigation.approve")}</button>
           </div>
         )}
         {run.source_update?.status === "dead" && canDecide && (
@@ -159,7 +171,24 @@ function SendState({ run, source }: { run: Investigation; source: string }) {
   return <span className="ph-right muted">{t(u.attempts > 0 ? "investigation.retrying" : "investigation.sending", { source, n: u.attempts })}</span>;
 }
 
-/** Questions of the classification the investigation answered (confirmed or refuted). */
+const STATUS_ICON = { confirmed: "check-circle", ruled_out: "minus-circle", inconclusive: "alert-circle", unverified: "alert-circle" } as const;
+
+/** Questions of the classification the investigation answered (confirmed or ruled out). */
 export function answered(v: { questions?: { status: string }[] }): number {
-  return (v.questions ?? []).filter((q) => q.status === "confirmed" || q.status === "refuted").length;
+  return (v.questions ?? []).filter((q) => q.status === "confirmed" || q.status === "ruled_out").length;
+}
+
+/** A titled section of the verdict card. */
+function Section({ title, count, className, children }: { title: string; count?: string; className?: string; children: ReactNode }) {
+  return (
+    <section className={`verdict-sec ${className ?? ""}`}>
+      <div className="verdict-sec-head">{title}{count && <span className="count">{count}</span>}</div>
+      <div className="verdict-sec-body">{children}</div>
+    </section>
+  );
+}
+
+/** Recommended actions as a list; verdicts stored before 0.5 hold them as one text. */
+function recommendationList(value: Verdict["recommendations"]): string[] {
+  return (Array.isArray(value) ? value : value ? [value] : []).filter((x) => x.trim());
 }

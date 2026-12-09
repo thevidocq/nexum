@@ -409,10 +409,11 @@ export interface Verdict {
   summary: string;
   analysis: string | null;
   evidence: { n: number; finding: string; steps: number[] }[];
-  recommendations: string | null;
+  /** A list since 0.5; earlier verdicts hold one text. */
+  recommendations: string[] | string | null;
   source_update: { comment: string; tags: string[] };
   needs_analyst: boolean;
-  questions?: { question: string; status: "confirmed" | "refuted" | "unverifiable" | "unverified"; answer: string | null; steps: number[] }[];
+  questions?: { question: string; source?: "classification" | "analyst"; by?: string | null; status: "confirmed" | "ruled_out" | "inconclusive" | "unverified"; answer: string | null; steps: number[] }[];
   category?: string | null;
   initial_category?: string | null;
   reclassification_reason?: string | null;
