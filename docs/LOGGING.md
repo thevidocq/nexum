@@ -285,6 +285,8 @@ The catalogue lives in `backend/app/core/events.py`; `backend/tests/test_event_c
 | `investigation.verdict.approved` | info | yes | An analyst approved the proposed verdict and source update |
 | `investigation.verdict.rejected` | info | yes | An analyst rejected the proposed verdict, with a reason |
 | `investigation.query.dismissed` | info | yes | An analyst dismissed a query held for approval |
+| `source.schema.refreshed` | info | no | The schema of a source was read |
+| `source.schema.failed` | warning | no | The schema of a source could not be read |
 | `source.update.queued` | info | no | An approved update of a source incident was queued |
 | `source.update.sent` | info | yes | An update was written to the source incident |
 | `source.update.retry` | warning | no | Writing an update to the source failed; it will be retried |

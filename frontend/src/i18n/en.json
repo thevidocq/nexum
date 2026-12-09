@@ -588,7 +588,8 @@
     "test": "Test connection",
     "testing": "Testing…",
     "test_ok": "Connection and permissions verified.",
-    "delete_warning": "A connector with alarms cannot be deleted: disable it instead."
+    "delete_warning": "A connector with alarms cannot be deleted: disable it instead.",
+    "tab_schema": "Schema"
   },
   "connector_types": {
     "sentinel": "Microsoft Sentinel",
@@ -854,7 +855,12 @@
     "retry": "Retry",
     "mode_short_hybrid": "Hybrid",
     "mode_short_llm": "Language model",
-    "mode_short_mentis": "Mentis"
+    "mode_short_mentis": "Mentis",
+    "automatic_kind": "What starts on its own",
+    "automatic_kind_investigation": "Investigation by the agent (screening on the source)",
+    "automatic_kind_analysis": "Analysis of the alarm only",
+    "screening": "Screening before the agent",
+    "screening_hint": "Runs the source's standard first queries on the alarm's accounts, hosts and addresses before the agent reasons. They count towards the query limits."
   },
   "assistant": {
     "open": "Ask AI",
@@ -1062,6 +1068,37 @@
     "sending": "Sending to {{source}}…",
     "retrying": "Sending to {{source}}: attempt {{n}} failed, retrying",
     "send_again": "Send again",
-    "reason_approval_policy": "the organization's policy holds every query for approval"
+    "reason_approval_policy": "the organization's policy holds every query for approval",
+    "kind_screening": "screening on {{source}}",
+    "reason_table_not_in_source": "the table does not exist in this source",
+    "run_started": "Investigation started by {{who}} · {{when}}",
+    "run_automatic": "Automatic investigation · {{when}}",
+    "run_follow_up": "Follow-up requested by {{who}} · {{when}}"
+  },
+  "schema": {
+    "title": "Source schema",
+    "never": "Not read yet",
+    "summary": "{{with}} tables with data of {{total}} · read {{when}}",
+    "failed": "Last read failed: {{code}}",
+    "refresh": "Read again",
+    "refresh_queued": "Schema read requested.",
+    "not_queryable": "This source cannot be queried: it has no schema for the investigation.",
+    "hint": "The tables the investigation may query on this source, read once a day. The agent is given the tables with data and their columns; a query on a table not listed is refused without reaching the source.",
+    "show_empty": "Show tables without data",
+    "table": "Table",
+    "data": "Data (30 days)",
+    "columns": "Columns",
+    "has_data": "Receives data",
+    "no_data": "No data"
+  },
+  "screening": {
+    "account_signins": "Sign-ins of {{subject}} by result, address and country",
+    "account_mailbox": "Mailbox operations of {{subject}}",
+    "account_logons": "Logons of {{subject}} by host and result",
+    "host_processes": "Processes started on {{subject}}",
+    "host_logons": "Logons on {{subject}} by account and result",
+    "ip_signins": "Sign-ins from {{subject}}",
+    "ip_logons": "Logons on devices from {{subject}}",
+    "file_devices": "Devices that ran the file {{subject}}"
   }
 }

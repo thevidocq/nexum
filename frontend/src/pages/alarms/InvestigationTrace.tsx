@@ -1,9 +1,9 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Investigation, InvestigationStep } from "../../api/types";
 import { ErrorAlert } from "../../components/Feedback";
 import { Icon } from "../../components/Icon";
-import { formatTime } from "../../i18n";
+import { formatDateTime, formatTime } from "../../i18n";
 import type { InvestigationApi } from "./useInvestigation";
 
 /** Every step of the alarm's investigations, oldest first, on one timeline: the analyst's requests, the agent's
@@ -29,8 +29,14 @@ export function InvestigationTrace({ runs, inv, source, canAct }: {
         <span className="ph-right muted">{t("investigation.trace_counts", { queries, context })}</span></div>
       <ol className="journal timeline trace">
         {steps.map(({ run, step }) => (
-          <Step key={`${run.id}:${step.seq}`} run={run} step={step} inv={inv} source={source} canAct={canAct && run.id === latest.id}
-            evidence={cited.get(`${run.id}:${step.seq}`)} latest={run.id === latest.id} />
+          <Fragment key={`${run.id}:${step.seq}`}>
+            {runs.length > 1 && step.seq === 1 && (
+              <li className="run-sep"><span>{t(run.question ? "investigation.run_follow_up" : run.trigger === "automatic" ? "investigation.run_automatic" : "investigation.run_started",
+                { who: run.requested_label, when: formatDateTime(run.created_at) })}</span></li>
+            )}
+            <Step run={run} step={step} inv={inv} source={source} canAct={canAct && run.id === latest.id}
+              evidence={cited.get(`${run.id}:${step.seq}`)} latest={run.id === latest.id} />
+          </Fragment>
         ))}
         {busy && (
           <li data-kind="running"><div className="entry"><span className="muted">{t("investigation.running")}</span></div></li>
@@ -54,7 +60,7 @@ function Step({ run, step, inv, source, canAct, evidence, latest }: {
   const d = step.data;
   const who = step.kind === "request" ? d.by : t("investigation.agent");
   const kindLabel = step.kind === "query"
-    ? t(step.status === "held" ? "investigation.kind_query_held" : "investigation.kind_query", { source })
+    ? t(d.screening ? "investigation.kind_screening" : step.status === "held" ? "investigation.kind_query_held" : "investigation.kind_query", { source })
     : t(`investigation.kind_${step.kind}`);
   const dataKind = step.kind === "verdict" ? "closed" : step.status === "held" ? "held"
     : step.status === "failed" || step.status === "refused" ? "failed" : step.kind === "request" ? "change" : "ai";
@@ -99,7 +105,9 @@ function QueryStep({ run, step, inv, source, canAct }: {
   const pending = inv.runHeld.isPending || inv.dismissHeld.isPending;
   return (
     <>
-      {d.purpose && <div className="body">{d.purpose}</div>}
+      {(d.screening?.key || d.purpose) && (
+        <div className="body">{d.screening?.key ? t(`screening.${d.screening.key}`, { subject: d.screening.subject, defaultValue: d.purpose }) : d.purpose}</div>
+      )}
       {step.status === "held" && (
         <div className="held-reason">{t("investigation.held_reason", { reason: t(`investigation.reason_${d.reason}`, { defaultValue: d.reason }) })}</div>
       )}
@@ -110,7 +118,8 @@ function QueryStep({ run, step, inv, source, canAct }: {
         {d.tables?.length > 0 && <span className="mono">{d.tables.join(", ")}</span>}
         {d.approved_by && <span>{t("investigation.run_by", { who: d.approved_by })}{d.edited && <> · {t("investigation.edited")}</>}</span>}
         {step.status === "dismissed" && <span>{t("investigation.dismissed_by", { who: d.dismissed_by })}</span>}
-        {(step.status === "failed" || step.status === "refused") && <span className="tag danger">{d.message ?? d.reason}</span>}
+        {(step.status === "failed" || step.status === "refused") && (
+          <span className="tag danger">{t(`investigation.reason_${d.reason}`, { defaultValue: d.message ?? d.reason })}</span>)}
         {step.status === "ok" && d.sample?.length > 0 && (
           <button type="button" className="link-btn" onClick={() => setRows((o) => !o)}>{t(rows ? "investigation.hide_rows" : "investigation.show_rows")}</button>
         )}

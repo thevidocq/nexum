@@ -137,6 +137,11 @@ export function LevelEditor({ view, endpoint, onSaved, providers, testMentis }: 
                 onChange={(e) => set("automatic", { max_iterations: Number(e.target.value) })} />
               <span className="hint">{t("ai.max_iterations_hint")}</span>
             </label>
+            <label className="field"><span>{t("ai.automatic_kind")}</span>
+              <select className="input" disabled={ro("automatic")} value={value("automatic").kind}
+                onChange={(e) => set("automatic", { kind: e.target.value as AiValues["automatic"]["kind"] })}>
+                {(["investigation", "analysis"] as const).map((x) => <option key={x} value={x}>{t(`ai.automatic_kind_${x}`)}</option>)}
+              </select></label>
           </Section>
         )}
         {has("data") && (
@@ -181,6 +186,8 @@ export function LevelEditor({ view, endpoint, onSaved, providers, testMentis }: 
                 <input className="input mono" type="number" min={1} disabled={ro("queries")} value={value("queries").max_queries}
                   onChange={(e) => set("queries", { max_queries: Number(e.target.value) })} /></label>
             </div>
+            <Check label={t("ai.screening")} hint={t("ai.screening_hint")} disabled={ro("queries")}
+              checked={value("queries").screening} onChange={(v) => set("queries", { screening: v })} />
             <label className="field"><span>{t("ai.allowed_tables")}</span>
               <textarea className="input mono" rows={3} disabled={ro("queries")} value={value("queries").allowed_tables.join("\n")}
                 onChange={(e) => set("queries", { allowed_tables: e.target.value.split("\n") })} />

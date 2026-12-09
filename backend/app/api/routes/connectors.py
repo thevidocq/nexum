@@ -5,6 +5,7 @@ from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Depends, Header, Query, Request, Response
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel
 from sqlalchemy import func, select
 
 from app.api.deps import Signed, require, tenant_of
@@ -21,7 +22,9 @@ from app.api.schemas import (
     RunOut,
 )
 from app.connectors import registry
+from app.core.errors import Invalid
 from app.core.permissions import Perm
+from app.investigation import schema as source_schema
 from app.models import Alarm, Connector, ConnectorError, ConnectorRun, ConnectorState, IngestQuarantine, Organization
 from app.services import connectors, idempotency
 
@@ -143,3 +146,32 @@ async def quarantined(connector_id: uuid.UUID, limit: int = Query(100, ge=1, le=
     c = await connectors.get_connector(s.db, tenant_of(s), connector_id, s.actor.organization_scope())
     return list((await s.db.scalars(select(IngestQuarantine).where(IngestQuarantine.connector_id == c.id)
                                     .order_by(IngestQuarantine.id.desc()).limit(limit))).all())
+
+
+class SchemaOut(BaseModel):
+    queryable: bool
+    status: str | None  # ok | failed; None: not read yet
+    refreshed_at: datetime | None
+    attempted_at: datetime | None
+    error_code: str | None
+    tables: list[dict]  # [{"name", "columns": [[name, type]], "has_data"}]
+
+
+@router.get("/connectors/{connector_id}/schema", response_model=SchemaOut)
+async def schema(connector_id: uuid.UUID, s: Signed = Depends(READ)) -> SchemaOut:
+    """The source's schema as last read (tables, columns, which receive data), used by the investigation."""
+    c = await connectors.get_connector(s.db, tenant_of(s), connector_id, s.actor.organization_scope())
+    stored = await source_schema.stored(s.db, c.id)
+    return SchemaOut(queryable=source_schema.queryable(c), status=stored.status if stored else None,
+                     refreshed_at=stored.refreshed_at if stored else None,
+                     attempted_at=stored.attempted_at if stored else None,
+                     error_code=stored.error_code if stored else None, tables=stored.tables if stored else [])
+
+
+@router.post("/connectors/{connector_id}/schema/refresh", status_code=202)
+async def refresh_schema(connector_id: uuid.UUID, s: Signed = Depends(MANAGE)) -> Response:
+    c = await connectors.get_connector(s.db, tenant_of(s), connector_id, s.actor.organization_scope())
+    if not source_schema.queryable(c):
+        raise Invalid("query_unsupported", "This source cannot be queried.")
+    await source_schema.request_refresh(c)
+    return Response(status_code=202)

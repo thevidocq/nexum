@@ -230,7 +230,7 @@ async def test_automatic_analysis_is_queued_from_the_threshold(client):
         assert (await runs.queue_automatic(db))["queued"] == 0  # the alarm is high, below critical
     t = (await client.get("/api/v1/ai/settings")).json()
     await client.patch("/api/v1/ai/settings", json={"version": t["version"], "sections": {
-        "automatic": {"enabled": True, "min_severity": "high", "max_iterations": 4}}})
+        "automatic": {"enabled": True, "min_severity": "high", "max_iterations": 4, "kind": "analysis"}}})
     async with session_scope("platform") as db:
         assert (await runs.queue_automatic(db))["queued"] == 1
     async with session_scope("platform") as db:
@@ -373,6 +373,7 @@ async def test_queue_trend_counts_received_and_open(client):
     r = await client.get("/api/v1/alarms/trend")
     assert r.status_code == 200, r.text
     d = r.json()
-    assert len(d["received_by_hour"]) == 24 and d["received_by_hour"][-1] >= 1 and d["received_24h"] >= 1
+    assert len(d["received_by_hour"]) == 24 and sum(d["received_by_hour"][-2:]) >= 1 and d["received_24h"] >= 1
+    # (the last two hours: the alarm is 2 minutes old, so in the first minutes of an hour it is in the previous one)
     assert sum(d["open_by_severity"].values()) >= 1 and d["closed_24h"] == 0
     assert w["alarm"]

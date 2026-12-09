@@ -18,7 +18,7 @@ organization's query limits first) and `query_tables(text)`, the tables a query 
 """
 
 from abc import ABC, abstractmethod
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Literal
@@ -58,6 +58,26 @@ class QueryResult:
     rows: list[list[Any]]
     truncated: bool          # the source had more rows than `max_rows`
     open_url: str | None     # the same query in the source's own console, when it can be linked
+
+
+@dataclass
+class TableSchema:
+    """One table (or index) of a source, as the source describes it."""
+
+    name: str
+    columns: list[tuple[str, str]]  # (name, type)
+    has_data: bool  # rows received recently: a table that exists but is empty is not worth querying
+
+
+@dataclass
+class ScreeningQuery:
+    """One of the source's standard first queries for an alarm's entity."""
+
+    key: str          # what it checks, e.g. "account_signins": the user interface names it in its language
+    subject: str      # the entity it checks (account, host, address, hash)
+    purpose: str      # the same in English, for the model and the logs
+    query: str
+    tables: list[str]
 
 
 class InvalidQuery(Exception):
@@ -147,6 +167,10 @@ class Connector(ABC):
         """Run one read-only query over [start, end]. Raises ConnectorError."""
         raise InvalidQuery("This source does not answer queries.")
 
+    async def schema(self) -> list[TableSchema]:
+        """The tables a query can read, with their columns and whether they receive data. Raises ConnectorError."""
+        raise ConnectorError("not_supported", "This source does not describe its schema.")
+
     async def update_incident(self, external_id: str, *, comment: str | None, comment_id: str,
                               labels: list[str]) -> None:
         """Write an approved update to the source incident: a comment (created under `comment_id`, so that a
@@ -166,6 +190,9 @@ class ConnectorType:
     # Names of the base URLs the plugin calls (e.g. "login", "management"). The source simulator serves
     # each of them under /<type_id>/<name>; a plugin without names cannot run against the simulator.
     endpoints: tuple[str, ...] = ()
+    # The source's standard first queries for an alarm's entities ((type, value) pairs). Run before the
+    # investigation agent reasons, only on tables that receive data.
+    screening: Callable[[list[tuple[str, str]]], list[ScreeningQuery]] | None = None
 
     def secret_fields(self) -> set[str]:
         return {f.name for f in self.fields if f.kind == "secret"}

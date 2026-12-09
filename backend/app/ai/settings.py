@@ -32,13 +32,17 @@ DEFAULTS: dict[str, dict[str, Any]] = {
     "provider": {"provider_id": None},
     "mentis": {"url": None, "answer_minutes": 10},
     "knowledge_base": {"customer_id": None, "name": None},
-    "automatic": {"enabled": False, "min_severity": "high", "max_iterations": 6},
+    # kind: what starts on its own for a new alarm: "investigation" (the agent, with the source's screening) or
+    # "analysis" (an analysis of the alarm alone).
+    "automatic": {"enabled": False, "min_severity": "high", "max_iterations": 6, "kind": "investigation"},
     "data": {"raw_logs": False, "exclude_llm": False},
     "limits": {"analyses_per_hour": 30, "tokens_per_day": 2_000_000},
     # Queries the investigation may run on the organization's source (app.investigation.source_query).
     # Inside these limits a query runs on its own; outside them it waits for an analyst's approval.
     # `allowed_tables` empty: any table of the source.
-    "queries": {"allowed_tables": [], "max_window_hours": 168, "max_rows": 5000, "max_queries": 20},
+    # screening: run the source's standard first queries on the alarm's entities before the agent reasons.
+    "queries": {"allowed_tables": [], "max_window_hours": 168, "max_rows": 5000, "max_queries": 20,
+                "screening": True},
     # Approval policy (docs/DESIGN.md, *Approval policy*). source_updates: "approval" (sent after an analyst's
     # approval), "automatic" (also sent without one for benign or false-positive verdicts with confidence at least
     # `auto_min_confidence` %), "never" (the analyst updates the source; approval only records the verdict).
@@ -105,6 +109,8 @@ def _check(section: str, value: dict[str, Any]) -> dict[str, Any]:
     if section == "automatic":
         if out["min_severity"] not in SEVERITIES:
             raise Invalid("invalid_ai_setting", "Value not valid.", section=section, field="min_severity")
+        if out["kind"] not in ("investigation", "analysis"):
+            raise Invalid("invalid_ai_setting", "Value not valid.", section=section, field="kind")
         if not 1 <= out["max_iterations"] <= 20:
             raise Invalid("invalid_ai_setting", "Value not valid.", section=section, field="max_iterations")
     if section == "provider" and out["provider_id"] is not None:

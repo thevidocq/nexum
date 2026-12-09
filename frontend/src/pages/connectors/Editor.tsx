@@ -12,8 +12,9 @@ import { PageHead } from "../../layouts/Shell";
 import { health } from "./health";
 import { SecretInput } from "../../components/SecretInput";
 import { ErrorsTab, QuarantineTab, RunsTab } from "./Runs";
+import { SchemaTab } from "./SchemaTab";
 
-type Tab = "config" | "runs" | "errors" | "quarantine";
+type Tab = "config" | "runs" | "errors" | "quarantine" | "schema";
 
 interface FormState {
   name: string;
@@ -52,7 +53,7 @@ export function ConnectorEditor() {
       )}
       {!isNew && (
         <div className="tabs" role="tablist">
-          {(["config", "runs", "errors", "quarantine"] as Tab[]).map((x) => (
+          {(["config", "runs", "errors", "quarantine", "schema"] as Tab[]).map((x) => (
             <button key={x} role="tab" type="button" aria-selected={tab === x} onClick={() => setTab(x)}>{t(`connectors.tab_${x}`)}</button>
           ))}
         </div>
@@ -62,6 +63,7 @@ export function ConnectorEditor() {
       {c && tab === "runs" && <RunsTab connectorId={c.id} />}
       {c && tab === "errors" && <ErrorsTab connectorId={c.id} />}
       {c && tab === "quarantine" && <QuarantineTab connectorId={c.id} />}
+      {c && tab === "schema" && <SchemaTab connectorId={c.id} canManage={can("connector.manage")} />}
     </>
   );
 }
