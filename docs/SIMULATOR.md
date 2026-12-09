@@ -260,9 +260,13 @@ A scenario with an error (unknown template, fault on an unknown source, missing 
 | Connector *Failing* with *simulated connector, the source simulator is off* | The setting was turned off with simulated connectors still present: `sim reset` (with the setting on), or leave them, they never run |
 | Connector *Degraded* for a few minutes | Expected in `mssp-demo`: a fault window, or a record in quarantine |
 
-## Planned: query emulation (0.4)
+## Query emulation
 
-For the investigation agent (DESIGN.md, *Direction*), each emulated source will also answer read-only queries (Sentinel: the Log Analytics query API with a subset of KQL over the simulated tables `SigninLogs`, `DeviceProcessEvents`, `DeviceFileEvents`, `DeviceLogonEvents`, `OfficeActivity`), with data consistent with the incidents it emits, so that investigations can be developed and demonstrated without a real SIEM.
+For the investigation (DESIGN.md, *Direction*), the Sentinel emulation answers the Log Analytics query API: `POST /sentinel/loganalytics/v1/workspaces/{workspace}/query` with `{"query", "timespan"}` (the workspace is the source key, e.g. `bo-sentinel`).
+
+- **Tables** (`simulator/logs.py`), the last 14 days, consistent with the incidents: `SigninLogs`, `DeviceProcessEvents`, `DeviceFileEvents`, `DeviceLogonEvents`, `OfficeActivity`, `SecurityAlert`. Normal background activity, plus the traces of each incident's template (unusual sign-ins, failed logons, suspicious command lines, renamed files, mailbox rules).
+- **KQL subset** (`simulator/kql.py`): a table, then `where` (`==`, `!=`, `=~`, `!~`, `has`, `contains`, `startswith`, `in`, comparisons, `ago()`, `now()`, `datetime()`, `and`/`or`), `project`, `summarize count() [by …]`, `distinct`, `sort by`/`order by`, `take`/`limit`. Anything else answers 400 `BadArgumentError`; control commands are refused.
+- Same authentication and fault windows as the incident API.
 
 ## For developers
 

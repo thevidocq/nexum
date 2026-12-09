@@ -11,6 +11,10 @@ Flow of a fetch run (driven by `app.ingestion.runner`):
    a second call on some sources).
 3. `normalize(record)` turns it into a `NormalizedAlarm`, or raises `InvalidRecord`: the record goes
    to quarantine and the run continues.
+
+Sources that can be queried (capability `query_language`) also implement `query(...)`: one read-only query on
+the organization's source, used by the investigation (`app.investigation.source_query`, which applies the
+organization's query limits first) and `query_tables(text)`, the tables a query reads (or `InvalidQuery`).
 """
 
 from abc import ABC, abstractmethod
@@ -42,6 +46,21 @@ class FieldSpec:
 class Capabilities:
     push_state: bool = False
     push_comment: bool = False
+    query_language: str | None = None  # e.g. "kql": the source answers read-only queries in this language
+
+
+@dataclass
+class QueryResult:
+    """The answer to one query, as the source returned it, cut to the rows asked for."""
+
+    columns: list[str]
+    rows: list[list[Any]]
+    truncated: bool          # the source had more rows than `max_rows`
+    open_url: str | None     # the same query in the source's own console, when it can be linked
+
+
+class InvalidQuery(Exception):
+    """The text is not a read-only query this source can run (e.g. a control command)."""
 
 
 class Entity(BaseModel):
@@ -118,6 +137,14 @@ class Connector(ABC):
     @abstractmethod
     def normalize(self, record: dict[str, Any]) -> NormalizedAlarm:
         """Map a raw record to the Nexum alarm. Raises InvalidRecord."""
+
+    def query_tables(self, text: str) -> list[str]:
+        """The tables (or indexes) a query reads. Raises InvalidQuery for anything but a read-only query."""
+        raise InvalidQuery("This source does not answer queries.")
+
+    async def query(self, text: str, start: datetime, end: datetime, max_rows: int) -> QueryResult:
+        """Run one read-only query over [start, end]. Raises ConnectorError."""
+        raise InvalidQuery("This source does not answer queries.")
 
 
 @dataclass(frozen=True)

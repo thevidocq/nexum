@@ -278,6 +278,10 @@ The catalogue lives in `backend/app/core/events.py`; `backend/tests/test_event_c
 | `ai.provider.created` | info | yes | Language model provider added |
 | `ai.provider.updated` | info | yes | Language model provider changed |
 | `ai.provider.deleted` | info | yes | Language model provider removed |
+| `source.query.run` | info | yes | A read-only query ran on an alarm's source |
+| `source.query.held` | info | no | A query outside the organization's limits waits for an analyst's approval |
+| `source.query.refused` | warning | no | A query was refused: the source cannot run it or it is not a plain read |
+| `source.query.failed` | warning | no | A query on the source failed |
 | `ws.connected` | debug | no | WebSocket connected |
 | `ws.disconnected` | debug | no | WebSocket disconnected |
 | `ws.resync` | info | no | Client caught up after reconnect |

@@ -93,6 +93,11 @@ _DEFS: list[tuple[str, str, bool, str]] = [
     ("ai.provider.created", "info", True, "Language model provider added"),
     ("ai.provider.updated", "info", True, "Language model provider changed"),
     ("ai.provider.deleted", "info", True, "Language model provider removed"),
+    # Investigation: queries on the organization's source
+    ("source.query.run", "info", True, "A read-only query ran on an alarm's source"),
+    ("source.query.held", "info", False, "A query outside the organization's limits waits for an analyst's approval"),
+    ("source.query.refused", "warning", False, "A query was refused: the source cannot run it or it is not a plain read"),
+    ("source.query.failed", "warning", False, "A query on the source failed"),
     # Real time and UI
     ("ws.connected", "debug", False, "WebSocket connected"),
     ("ws.disconnected", "debug", False, "WebSocket disconnected"),

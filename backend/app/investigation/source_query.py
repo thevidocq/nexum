@@ -1,0 +1,101 @@
+"""Read-only queries on an alarm's source, inside the organization's query limits (docs/DESIGN.md, *Direction*).
+
+A query inside the limits runs at once. A query outside them (a table not allowed, a window too long, the
+investigation's query budget spent) is held: it runs only once an analyst approves it (`approved=True`).
+A query the source cannot run (no query capability, not a read of its own tables) is refused and never runs.
+The query text is never logged; the audit record keeps the tables, the window and the row count.
+"""
+
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta
+
+import httpx
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.ai import settings as ai_settings
+from app.connectors.base import InvalidQuery, QueryResult
+from app.connectors.factory import build_connector
+from app.connectors.http import ConnectorError, SourceHttp, new_client
+from app.core.logging import emit
+from app.models import Alarm, Connector
+from app.services import audit
+from app.services.context import Actor
+
+
+@dataclass
+class QueryOutcome:
+    status: str  # ok | held | refused | failed
+    reason: str | None = None  # why it was held, refused or failed (an error code)
+    tables: list[str] = field(default_factory=list)
+    result: QueryResult | None = None
+    message: str | None = None
+
+
+def check_limits(tables: list[str], start: datetime, end: datetime, used: int,
+                 limits: dict) -> str | None:
+    """The first limit the query goes beyond, or None."""
+    allowed = set(limits["allowed_tables"])
+    if allowed and not set(tables) <= allowed:
+        return "table_not_allowed"
+    if end - start > timedelta(hours=limits["max_window_hours"]):
+        return "window_too_long"
+    if used >= limits["max_queries"]:
+        return "query_budget_spent"
+    return None
+
+
+async def run_query(db: AsyncSession, actor: Actor, alarm: Alarm, text: str, start: datetime, end: datetime, *,
+                    used: int = 0, approved: bool = False,
+                    transport: httpx.AsyncBaseTransport | None = None) -> QueryOutcome:
+    """Run one query on the alarm's source. `used`: queries the investigation has already run."""
+    connector = await db.get(Connector, alarm.connector_id)
+    if connector is None or connector.tenant_id != alarm.tenant_id:
+        return _refused("source_not_found", [])
+    if end <= start:
+        return _refused("invalid_window", [])
+    conf = await ai_settings.resolve(db, alarm.tenant_id, alarm.organization_id)
+    limits = conf.values["queries"]
+    client = new_client(transport)
+    try:
+        try:
+            plugin, source = build_connector(connector, SourceHttp(client=client))
+        except ConnectorError as exc:
+            return _failed(exc, [])
+        if not plugin.capabilities.query_language:
+            return _refused("query_unsupported", [])
+        try:
+            tables = source.query_tables(text)
+        except InvalidQuery as exc:
+            return _refused("query_invalid", [], str(exc))
+        held = check_limits(tables, start, end, used, limits)
+        if held and not approved:
+            emit("source.query.held", reason=held, tables=tables, connector_id=connector.id)
+            return QueryOutcome("held", held, tables)
+        try:
+            result = await source.query(text, start, end, limits["max_rows"])
+        except InvalidQuery as exc:
+            return _refused("query_invalid", tables, str(exc))
+        except ConnectorError as exc:
+            return _failed(exc, tables)
+    finally:
+        await client.aclose()
+    await audit.record(db, actor, "source.query.run", tenant_id=alarm.tenant_id, target_type="alarm",
+                       target_id=alarm.id, target_label=connector.name,
+                       changes={"tables": tables, "start": start.isoformat(), "end": end.isoformat(),
+                                "rows": len(result.rows), "truncated": result.truncated,
+                                "approved": bool(held and approved)},
+                       log_fields={"connector_id": str(connector.id), "rows": len(result.rows)})
+    return QueryOutcome("ok", None, tables, result)
+
+
+def _refused(reason: str, tables: list[str], message: str | None = None) -> QueryOutcome:
+    emit("source.query.refused", reason=reason, tables=tables)
+    return QueryOutcome("refused", reason, tables, message=message)
+
+
+def _failed(exc: ConnectorError, tables: list[str]) -> QueryOutcome:
+    emit("source.query.failed", error_code=exc.code, http_status=getattr(exc, "http_status", None), tables=tables)
+    return QueryOutcome("failed", exc.code, tables, message=str(exc)[:300])
+
+
+__all__ = ["QueryOutcome", "check_limits", "run_query"]
