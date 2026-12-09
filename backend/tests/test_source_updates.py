@@ -21,6 +21,7 @@ def _verdict_model(outcome: str, confidence: float):
         msg = {"role": "assistant", "content": None, "tool_calls": [{"id": "c0", "type": "function", "function": {
             "name": "propose_verdict", "arguments": json.dumps({
                 "outcome": outcome, "confidence": confidence, "summary": "Checked.", "evidence": [],
+                "questions": [{"question": "Did the sign-in succeed?", "status": "refuted", "answer": "No."}],
                 "source_update": {"comment": f"Nexum: {outcome}.", "tags": ["nexum"]}})}}]}
         return {"choices": [{"message": msg}], "usage": {"prompt_tokens": 10, "completion_tokens": 5}}
     return model

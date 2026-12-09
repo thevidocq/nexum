@@ -20,9 +20,12 @@ from tests.test_investigation import Fakes, _triage, simulated  # noqa: F401  (f
 class Model(Fakes):
     """The simulator, Mentis, and a model that classifies, queries, then proposes a verdict twice (draft, final)."""
 
-    def __init__(self):
+    def __init__(self, category: str = "identity_access", answers: list | None = None):
         super().__init__()
         self.mentis = MentisFakes()
+        self.category = category
+        self.answers = answers if answers is not None else [
+            {"question": "Did the sign-in succeed?", "status": "confirmed", "answer": "Yes.", "steps": [3]}]
 
     async def handle_async_request(self, request):
         if request.url.host == "mentis.test":
@@ -36,7 +39,9 @@ class Model(Fakes):
         self.sent.append(body)
         n = sum(len(m.get("tool_calls") or []) for m in body["messages"] if m.get("role") == "assistant")
         verdict = {"outcome": "true_positive_malicious", "confidence": 0.8, "summary": "s", "analysis": "a",
-                   "evidence": [], "source_update": {"comment": "c"}}
+                   "evidence": [], "source_update": {"comment": "c"}, "category": self.category,
+                   "reclassification_reason": "The sign-in came from a link in a mail (step 3).",
+                   "questions": self.answers}
         name, args = [
             ("describe_table", {"table": "SigninLogs"}),
             ("query_source", {"query": "SigninLogs\n| project IPAddress, UserPrincipalName, Location\n| take 20",
@@ -108,6 +113,22 @@ async def test_stages_with_mentis_schema_and_guidance(client, simulated):  # noq
     assert {"name": "IPAddress", "type": "string"} in described["columns"]
 
 
+async def test_questions_answered_and_reclassification(client, simulated):  # noqa: F811
+    w = await _setup(client)
+    run_id = (await client.post(f"/api/v1/alarms/{w['alarm']}/investigations")).json()["id"]
+    assert await engine.run_analysis(uuid.UUID(run_id), transport=Model("phishing_email", [])) == "succeeded"
+    inv = (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[0]
+    v = inv["result"]["verdict"]
+    # The question the model left out is marked unverified: an analyst takes over.
+    assert v["questions"] == [{"question": "Did the sign-in succeed?", "status": "unverified", "answer": None,
+                               "steps": []}]
+    assert v["needs_analyst"] and inv["review_state"] == "needs_analyst"
+    assert v["category"] == "phishing_email" and v["initial_category"] == "identity_access"
+    assert v["reclassification_reason"].startswith("The sign-in came from a link")
+    item = (await client.get("/api/v1/review?view=needs_analyst")).json()[0]
+    assert item["triage"]["category"] == "identity_access"
+
+
 async def test_without_mentis_no_enrichment(client, simulated):  # noqa: F811
     w = await _setup(client)
     run_id = (await client.post(f"/api/v1/alarms/{w['alarm']}/investigations")).json()["id"]
@@ -115,7 +136,10 @@ async def test_without_mentis_no_enrichment(client, simulated):  # noqa: F811
     inv = (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[0]
     assert [s["kind"] for s in inv["steps"]][0] == "triage"
     assert all(s["data"]["stage"] != "enrichment" for s in inv["steps"])
-    assert inv["result"]["verdict"]["confidence"] == 0.8  # the first proposal is final
+    v = inv["result"]["verdict"]
+    assert v["confidence"] == 0.8  # the first proposal is final
+    assert v["questions"][0]["status"] == "confirmed" and v["questions"][0]["steps"] == [3]
+    assert v["category"] == "identity_access" and v["reclassification_reason"] is None and not v["needs_analyst"]
 
 
 async def test_automatic_investigation_for_new_alarms(client, simulated):  # noqa: F811

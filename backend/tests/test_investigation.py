@@ -36,6 +36,8 @@ def _fake_agent(body: dict) -> dict:
         name, args = "propose_verdict", {
             "outcome": "true_positive_malicious", "confidence": 0.82, "summary": "Account compromise.",
             "evidence": [{"finding": "Failed sign-ins before a success.", "steps": [3, 99]}],
+            "questions": [{"question": "Did the sign-in succeed?", "status": "confirmed", "answer": "Yes.", "steps": [3]}],
+            "category": "identity_access",
             "source_update": {"comment": "Nexum: compromise confirmed by sign-in logs.", "tags": ["nexum"]}}
     msg = {"role": "assistant", "content": content, "tool_calls": [
         {"id": f"call_{n}", "type": "function", "function": {"name": name, "arguments": json.dumps(args)}}]}

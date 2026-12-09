@@ -998,7 +998,9 @@
     "state_running": "In progress",
     "state_approved": "Approved",
     "state_rejected": "Rejected",
-    "col_classification": "Classification"
+    "col_classification": "Classification",
+    "reclassified": "revised",
+    "verified": "{{done}}/{{total}} verified"
   },
   "investigation": {
     "none": "The agent has not investigated this alarm yet.",
@@ -1085,7 +1087,14 @@
     "triage_questions": "To verify:",
     "triage_default": "The model did not classify the alarm: default classification.",
     "detailed_analysis": "Detailed analysis",
-    "phase_enrichment": "3 · Enrichment"
+    "phase_enrichment": "3 · Enrichment",
+    "reclassified": "Classification revised: from {{from}} to {{to}}",
+    "questions_title": "Questions of the classification · {{done}}/{{total}} answered",
+    "q_confirmed": "Confirmed",
+    "q_refuted": "Refuted",
+    "q_unverifiable": "Not verifiable",
+    "q_unverified": "Not verified",
+    "step_n": "step {{n}}"
   },
   "schema": {
     "title": "Source schema",
