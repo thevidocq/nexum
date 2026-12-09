@@ -7,6 +7,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ## [Unreleased]
 
 ### Changed
+- The investigation tab also refreshes every 15 s when nothing is running, so an investigation started elsewhere (automatically, by a colleague) appears without a reload.
 - Verdict card in one column: the verdict, then the proposed comment for the source with the tags to add, then the actions; *Approve* (the note says what it sends); the *Excluded* block is gone (the note says closure stays with the analyst).
 
 ### Added
