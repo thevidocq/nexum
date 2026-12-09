@@ -93,7 +93,7 @@ class AiRun(Base):
         CheckConstraint("status IN ('queued', 'running', 'succeeded', 'failed')", name="status"),
         CheckConstraint("mode IN ('mentis', 'llm', 'hybrid')", name="mode"),
         CheckConstraint("trigger IN ('manual', 'automatic')", name="trigger"),
-        CheckConstraint("kind IN ('analysis', 'question')", name="kind"),
+        CheckConstraint("kind IN ('analysis', 'question', 'investigation')", name="kind"),
         CheckConstraint("(kind = 'question') = (question IS NOT NULL)", name="question"),
         Index("ix_ai_runs_alarm", "alarm_id", "created_at"),
     )
@@ -108,7 +108,8 @@ class AiRun(Base):
     mode: Mapped[str] = mapped_column(String(16), nullable=False)
     trigger: Mapped[str] = mapped_column(String(16), nullable=False)
     # "analysis": the triage of the alarm (result: the analysis fields); "question": an analyst's question in the
-    # alarm's AI assistant (result: {"answer", "mode", "steps"}).
+    # alarm's AI assistant (result: {"answer", "mode", "steps"}); "investigation": the investigation agent (result:
+    # {"verdict", "mode", "notes", "queries"}; its steps in investigation_steps).
     kind: Mapped[str] = mapped_column(String(16), nullable=False, default="analysis", server_default="analysis")
     question: Mapped[str | None] = mapped_column(Text)
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="queued")
