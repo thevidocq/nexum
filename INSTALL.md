@@ -84,10 +84,12 @@ production installation.
 **Microsoft Sentinel**
 
 1. In Entra ID, register an application and create a client secret.
-2. On the Log Analytics workspace (or its resource group), assign the application the role **Microsoft Sentinel Reader**.
-3. In Nexum: **Organizations → the organization → Sources → Add source**, type *Microsoft Sentinel*, and: cloud, tenant ID, application (client) ID, client secret, subscription ID, resource group, workspace name. Save, then **Test connessione**.
+2. On the Log Analytics workspace (or its resource group), assign the application the roles **Microsoft Sentinel Reader** (incidents) and **Log Analytics Reader** (queries of the investigation).
+3. In Nexum: **Organizations → the organization → Sources → Add source**, type *Microsoft Sentinel*, and: cloud, tenant ID, application (client) ID, client secret, subscription ID, resource group, workspace name, and **workspace ID** (the workspace's GUID, *Overview › Workspace ID* in the Azure portal; needed for queries). Save, then **Test connection**.
 
-The worker container must reach `login.microsoftonline.com` and `management.azure.com` (or the US Government / China equivalents) over HTTPS.
+The worker container must reach `login.microsoftonline.com`, `management.azure.com` and `api.loganalytics.io` (or the US Government / China equivalents) over HTTPS.
+
+Query limits per organization: *Settings › AI analysis › Source queries* (tables, time window, rows, queries per investigation).
 
 ## AI analysis
 

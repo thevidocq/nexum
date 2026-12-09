@@ -575,7 +575,7 @@
   },
   "connector_types": {
     "sentinel": "Microsoft Sentinel",
-    "sentinel_permissions": "Permesso minimo: ruolo Microsoft Sentinel Reader sul workspace, assegnato a una app registration Entra ID con client secret."
+    "sentinel_permissions": "Permessi minimi: Microsoft Sentinel Reader (incidenti) e Log Analytics Reader (query dell'indagine) sul workspace, per una registrazione app Entra ID con client secret."
   },
   "connector_fields": {
     "sentinel": {
@@ -585,7 +585,8 @@
       "client_secret": "Client secret",
       "subscription_id": "ID sottoscrizione",
       "resource_group": "Gruppo di risorse",
-      "workspace_name": "Workspace Log Analytics"
+      "workspace_name": "Workspace Log Analytics",
+      "workspace_id": "ID workspace (per le query)"
     }
   },
   "connector_options": {
@@ -751,6 +752,13 @@
     "tokens_per_day": "Token giornalieri",
     "platform_max": "Massimo della piattaforma: {{n}}",
     "audit_note": "Ogni richiesta a un modello o a Mentis è registrata con fornitore, modello, token e durata.",
+    "queries_title": "Query sulle sorgenti",
+    "queries_hint": "Query in sola lettura che l'indagine esegue sul SIEM dell'organizzazione. Entro questi limiti una query parte da sola; oltre, attende l'approvazione di un analista.",
+    "max_window_hours": "Intervallo massimo (ore)",
+    "max_rows": "Righe massime per query",
+    "max_queries": "Query per indagine",
+    "allowed_tables": "Tabelle consentite",
+    "allowed_tables_hint": "Una tabella per riga. Vuoto: qualsiasi tabella della sorgente.",
     "enforced_title": "Regole imposte",
     "enforced_hint": "Tenant e organizzazioni possono solo rendere queste regole più severe.",
     "forbid_raw_logs": "Log grezzi mai inviati",

@@ -4,6 +4,7 @@ A level stores only the sections it customizes; a missing section is inherited f
 The platform's enforced rules apply after resolution: a lower level can only make them stricter.
 """
 
+import re
 import uuid
 from dataclasses import dataclass, field
 from typing import Any
@@ -23,6 +24,8 @@ MODES = ("mentis", "llm", "hybrid")
 # How long an analysis waits for one Mentis answer, in minutes. Mentis itself gives up on an answer
 # still being written after 15 minutes (an interrupted one), so waiting longer is pointless.
 MENTIS_MINUTES = (1, 15)
+QUERY_BOUNDS = {"max_window_hours": (1, 24 * 90), "max_rows": (1, 50_000), "max_queries": (1, 200)}
+TABLE_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,99}")
 
 DEFAULTS: dict[str, dict[str, Any]] = {
     "mode": {"mode": "hybrid"},
@@ -32,15 +35,19 @@ DEFAULTS: dict[str, dict[str, Any]] = {
     "automatic": {"enabled": False, "min_severity": "high", "max_iterations": 6},
     "data": {"raw_logs": False, "exclude_llm": False},
     "limits": {"analyses_per_hour": 30, "tokens_per_day": 2_000_000},
+    # Queries the investigation may run on the organization's source (app.investigation.source_query).
+    # Inside these limits a query runs on its own; outside them it waits for an analyst's approval.
+    # `allowed_tables` empty: any table of the source.
+    "queries": {"allowed_tables": [], "max_window_hours": 168, "max_rows": 5000, "max_queries": 20},
     "enforced": {"no_raw_logs": False, "max_analyses_per_hour": 120,
                  "max_tokens_per_day": 10_000_000},
 }
 
 # Which sections each level may customize.
 LEVEL_SECTIONS: dict[str, tuple[str, ...]] = {
-    "platform": ("mode", "provider", "mentis", "automatic", "data", "limits", "enforced"),
-    "tenant": ("mode", "provider", "mentis", "automatic", "data", "limits"),
-    "organization": ("mode", "provider", "knowledge_base", "automatic", "data", "limits"),
+    "platform": ("mode", "provider", "mentis", "automatic", "data", "limits", "queries", "enforced"),
+    "tenant": ("mode", "provider", "mentis", "automatic", "data", "limits", "queries"),
+    "organization": ("mode", "provider", "knowledge_base", "automatic", "data", "limits", "queries"),
 }
 
 
@@ -66,10 +73,20 @@ def _check(section: str, value: dict[str, Any]) -> dict[str, Any]:
         v = value.get(key, default)
         if isinstance(default, bool) and not isinstance(v, bool):
             raise Invalid("invalid_ai_setting", "Value not valid.", section=section, field=key)
+        if isinstance(default, list):
+            if not isinstance(v, list) or len(v) > 100 or not all(isinstance(x, str) for x in v):
+                raise Invalid("invalid_ai_setting", "Value not valid.", section=section, field=key)
+            v = sorted({x.strip() for x in v if x.strip()})
+            if any(not TABLE_NAME.fullmatch(x) for x in v):
+                raise Invalid("invalid_ai_setting", "Use table names only.", section=section, field=key)
         is_int = isinstance(default, int) and not isinstance(default, bool)
         if is_int and (not isinstance(v, int) or isinstance(v, bool) or v < 0):
             raise Invalid("invalid_ai_setting", "Value not valid.", section=section, field=key)
         out[key] = v
+    if section == "queries":
+        for key, (low, high) in QUERY_BOUNDS.items():
+            if not low <= out[key] <= high:
+                raise Invalid("invalid_ai_setting", "Value not valid.", section=section, field=key)
     if section == "mode" and out["mode"] not in MODES:
         raise Invalid("invalid_ai_setting", "Value not valid.", section=section, field="mode")
     if section == "automatic":

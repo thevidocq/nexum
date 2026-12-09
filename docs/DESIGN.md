@@ -67,9 +67,11 @@ alarm (source) ─▶ investigation agent ─▶ plan
 
 ### Query limits (per organization)
 
-- Allowed tables or indexes, maximum time window, maximum rows per query, maximum queries per investigation, maximum query cost per day.
-- A query outside the limits is not run: it is shown to the analyst as *Approval required* with the reason, and runs only after *Run*.
-- Queries are read only by construction: Nexum uses read-only credentials and rejects statements that are not queries.
+- Allowed tables or indexes, maximum time window, maximum rows per query, maximum queries per investigation (maximum query cost per day: 0.6).
+- Stored as the section `queries` of the AI settings (`backend/app/ai/settings.py`), on the three levels platform → tenant → organization; defaults: any table, 168 hours, 5,000 rows, 20 queries. Edited in *Settings › AI analysis › Source queries*.
+- A query outside the limits is not run: it is *held* with the reason (`table_not_allowed`, `window_too_long`, `query_budget_spent`), shown to the analyst as *Approval required*, and runs only after *Run*.
+- Queries are read only by construction: Nexum uses read-only credentials and refuses text that is not a plain read of the source's own tables (KQL: control commands, `evaluate` plugins, `externaldata`, other workspaces or clusters).
+- Implemented in `backend/app/investigation/source_query.py` (`run_query`: outcome *ok*, *held*, *refused* or *failed*) on the connector capability `query` (`backend/app/connectors/base.py`). Each query that runs has an audit record (`source.query.run`: tables, window, rows, whether approved); the query text and the rows are never logged.
 
 ### Approval policy (per organization)
 
@@ -96,6 +98,17 @@ alarm (source) ─▶ investigation agent ─▶ plan
 - **Prompt injection:** log content is data written by attackers. The agent's instructions forbid following text found in results; tools are limited to reading and proposing; every write needs the approval policy; results are bounded and marked as untrusted in the prompt.
 - **Data protection:** the per-organization rules of *AI analysis › Data protection* apply to query results too (raw rows to the model only if allowed; exclusion from the language model).
 - **Audit:** every query, step, approval, rejection and source update has its audit record and log event.
+
+### Integrations: Nexum and Mentis
+
+| | Nexum | Mentis |
+| --- | --- | --- |
+| Owns | Live access to the organization's systems: SIEM, EDR, ticketing — read and, after approval, write | Knowledge: procedures, documentation, assets, ticket history |
+| Used for | The investigation's queries and the approved source updates, with limits, approval and audit | Context for the investigation (`organization_context`) and the Mentis chat |
+
+- A system the investigation must query or update is a Nexum connector (`connectors/<name>/`), never reached through Mentis: limits, approval and audit apply only in Nexum.
+- Mentis keeps its own integrations for its chat. Connectors that both need are written once, in a shared connector library, and loaded by each product as a plugin.
+- Mentis alone (no Nexum): knowledge only, no investigation.
 
 ### What stays, what changes
 
@@ -299,7 +312,7 @@ deterministic (seed, source, day).
 - Read **on demand** when the tab opens, cached for the alarm, with a row limit and a time window; Nexum does not bulk-import logs.
 - A plugin capability (`Capabilities.source_query`): the plugin declares its query dialect (KQL, UDM search, SPL, Falcon event search) and a description of what can be queried (tables and fields). Connectors without it do not show the tab.
 - The same executor serves Mentis (below): read-only, scoped to the alarm's organization, with time window, row limit and timeout enforced by Nexum.
-- Sentinel: alerts from the incident API, rows from Log Analytics through the alerts' queries. Whether *Microsoft Sentinel Reader* is enough to read the rows or *Log Analytics Reader* is also needed is to be verified, then documented in INSTALL.
+- Sentinel: alerts from the incident API, rows from Log Analytics through the alerts' queries. Queries need *Log Analytics Reader* on the workspace (INSTALL.md).
 - The simulator emulates the **sources only**. The alarms of a simulated tenant are analysed by the real AI analysis configured (the simulated tenant inherits *Platform › AI analysis*, or gets its own settings like any tenant).
 
 ## AI analysis
@@ -547,6 +560,7 @@ docs/         DESIGN.md, LOGGING.md, RELIABILITY.md, release notes, manuals
 | 0.5 | **Source updates:** transactional outbox, approved comment/state/owner/tags to Sentinel, retries and dead letter; follow-up requests; query templates per alarm type |
 | 0.6 | Splunk ES (SPL) and Google SecOps (UDM search) as query sources and connectors; per-organization query cost limits |
 | 0.7 | Defender XDR and CrowdStrike Falcon (advanced hunting); cross-source investigations |
+| 0.7 | Ticketing connectors (ServiceNow, Jira Service Management): read the organization's tickets for the investigation, approved ticket updates through the outbox |
 | 0.8 | Measures and reports (approval rate, time to verdict, rejections by reason), notifications, organization reports |
 | 1.0 | Hardening, load and fault-injection tests, backup/restore verified, manuals complete |
 

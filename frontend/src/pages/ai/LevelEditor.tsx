@@ -167,6 +167,26 @@ export function LevelEditor({ view, endpoint, onSaved, providers, testMentis }: 
             <span className="muted" style={{ fontSize: 11 }}>{t("ai.audit_note")}</span>
           </Section>
         )}
+        {has("queries") && (
+          <Section title={t("ai.queries_title")} head={head("queries")}>
+            <p className="muted" style={{ margin: 0, fontSize: 12 }}>{t("ai.queries_hint")}</p>
+            <div className="grid-2">
+              <label className="field"><span>{t("ai.max_window_hours")}</span>
+                <input className="input mono" type="number" min={1} disabled={ro("queries")} value={value("queries").max_window_hours}
+                  onChange={(e) => set("queries", { max_window_hours: Number(e.target.value) })} /></label>
+              <label className="field"><span>{t("ai.max_rows")}</span>
+                <input className="input mono" type="number" min={1} step={100} disabled={ro("queries")} value={value("queries").max_rows}
+                  onChange={(e) => set("queries", { max_rows: Number(e.target.value) })} /></label>
+              <label className="field"><span>{t("ai.max_queries")}</span>
+                <input className="input mono" type="number" min={1} disabled={ro("queries")} value={value("queries").max_queries}
+                  onChange={(e) => set("queries", { max_queries: Number(e.target.value) })} /></label>
+            </div>
+            <label className="field"><span>{t("ai.allowed_tables")}</span>
+              <textarea className="input mono" rows={3} disabled={ro("queries")} value={value("queries").allowed_tables.join("\n")}
+                onChange={(e) => set("queries", { allowed_tables: e.target.value.split("\n") })} />
+              <span className="hint">{t("ai.allowed_tables_hint")}</span></label>
+          </Section>
+        )}
         {has("enforced") && (
           <Section title={t("ai.enforced_title")} head={null}>
             <p className="muted" style={{ margin: 0, fontSize: 12 }}>{t("ai.enforced_hint")}</p>

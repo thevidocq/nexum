@@ -6,6 +6,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Added
+- **Source queries (0.4, step 1).** Connector capability `query` (`QueryResult`, `InvalidQuery` in `app/connectors/base.py`). Sentinel: KQL through the Log Analytics query API (new optional setting *Workspace ID*; token per resource; `take` cap with truncation flag; *Open in Azure portal* link), read-only guard (no control commands, `evaluate`, `externaldata`, other workspaces). Service `app/investigation/source_query.py`: runs a query inside the organization's limits, holds it for approval outside them, refuses what is not a plain read; audit record `source.query.run`, events `source.query.held/refused/failed`.
+- **AI settings › Source queries:** allowed tables, maximum window, rows per query, queries per investigation, on platform, tenant and organization levels.
+- **Simulator:** Log Analytics query API with a KQL subset over simulated tables (`SigninLogs`, `DeviceProcessEvents`, `DeviceFileEvents`, `DeviceLogonEvents`, `OfficeActivity`, `SecurityAlert`) consistent with the incidents.
+
+### Documentation
+- DESIGN.md: integration ownership (Nexum: live access to SIEM, EDR, ticketing; Mentis: knowledge), ticketing connectors in the roadmap (0.7), query limits as implemented. INSTALL.md: *Log Analytics Reader* role, workspace ID, `api.loganalytics.io`. SIMULATOR.md: query emulation.
+
 ### Documentation
 - **New direction: investigation gateway.** DESIGN.md: overview, glossary (investigation, agent, query tool, evidence, review, source update, approval policy), *Direction* section (flow, investigation agent, query limits, approval policy, review UI, security, what stays and changes, measures), roadmap from 0.4, open points, planned tables. README updated. Mockups in `docs/mockups/investigation/` (review queue, investigation page, follow-up request, approval policy).
 

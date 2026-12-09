@@ -7,10 +7,12 @@ connector uses as its login and management endpoints:
     GET  /sentinel/management/subscriptions/{sub}/resourceGroups/{rg}/providers/Microsoft.OperationalInsights/
          workspaces/{workspace}/providers/Microsoft.SecurityInsights/incidents
     POST .../incidents/{name}/entities
+    POST /sentinel/loganalytics/v1/workspaces/{workspace}/query      (Log Analytics query API, a subset of KQL)
 
-The workspace name selects the scenario source (its key).
+The workspace name (management API) and the workspace id (query API) are the scenario source's key.
 """
 
+import re
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from urllib.parse import parse_qs, urlencode
@@ -18,7 +20,7 @@ from urllib.parse import parse_qs, urlencode
 from fastapi import APIRouter, Header, Request
 from fastapi.responses import JSONResponse
 
-from simulator import engine
+from simulator import engine, kql, logs
 from simulator.state import running
 
 router = APIRouter()
@@ -149,3 +151,55 @@ async def entities(sub: str, rg: str, workspace: str, name: str,
     if inc is None:
         return _error(404, "NotFound", f"Incident '{name}' not found")
     return JSONResponse({"entities": inc.entities, "metaData": []})
+
+
+def _timespan(value: str | None, now: datetime) -> tuple[datetime, datetime] | None:
+    """ISO 8601 `start/end` or a duration back from now (`P7D`, `PT12H`)."""
+    if not value:
+        return None
+    if "/" in value:
+        a, b = value.split("/", 1)
+        return (datetime.fromisoformat(a.replace("Z", "+00:00")), datetime.fromisoformat(b.replace("Z", "+00:00")))
+    m = re.fullmatch(r"P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?)?", value)
+    if not m:
+        raise ValueError(value)
+    d, h, mi = (int(x or 0) for x in m.groups())
+    return now - timedelta(days=d, hours=h, minutes=mi), now
+
+
+def _cell(v: object) -> object:
+    return _iso(v) if isinstance(v, datetime) else v
+
+
+def _type(v: object) -> str:
+    return "datetime" if isinstance(v, datetime) else "long" if isinstance(v, int) else \
+        "real" if isinstance(v, float) else "string"
+
+
+@router.post("/sentinel/loganalytics/v1/workspaces/{workspace}/query")
+async def query(workspace: str, request: Request, authorization: str | None = Header(None)) -> JSONResponse:
+    problem = _check(workspace, authorization)
+    if problem:
+        return problem
+    tl = running()
+    assert tl is not None
+    body = await request.json()
+    text = body.get("query") if isinstance(body, dict) else None
+    if not isinstance(text, str) or not text.strip():
+        return _error(400, "BadArgumentError", "The request had some invalid properties: query")
+    now = engine.now()
+    try:
+        span = _timespan(body.get("timespan"), now)
+    except ValueError:
+        return _error(400, "BadArgumentError", "Invalid timespan")
+    data = logs.tables(tl, workspace, now)
+    if span:
+        data = {k: [r for r in rows if span[0] <= r["TimeGenerated"] <= span[1]] for k, rows in data.items()}
+    try:
+        columns, rows = kql.run(text, data, now)
+    except kql.KqlError as exc:
+        return _error(400, "BadArgumentError", f"Simulated KQL subset: {exc}")
+    sample = rows[0] if rows else {}
+    return JSONResponse({"tables": [{"name": "PrimaryResult",
+                                     "columns": [{"name": c, "type": _type(sample.get(c))} for c in columns],
+                                     "rows": [[_cell(r.get(c)) for c in columns] for r in rows]}]})

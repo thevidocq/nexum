@@ -575,7 +575,7 @@
   },
   "connector_types": {
     "sentinel": "Microsoft Sentinel",
-    "sentinel_permissions": "Minimum permission: Microsoft Sentinel Reader role on the workspace, for an Entra ID app registration with a client secret."
+    "sentinel_permissions": "Minimum permissions: Microsoft Sentinel Reader (incidents) and Log Analytics Reader (investigation queries) on the workspace, for an Entra ID app registration with a client secret."
   },
   "connector_fields": {
     "sentinel": {
@@ -585,7 +585,8 @@
       "client_secret": "Client secret",
       "subscription_id": "Subscription ID",
       "resource_group": "Resource group",
-      "workspace_name": "Log Analytics workspace"
+      "workspace_name": "Log Analytics workspace",
+      "workspace_id": "Workspace ID (for queries)"
     }
   },
   "connector_options": {
@@ -751,6 +752,13 @@
     "tokens_per_day": "Tokens per day",
     "platform_max": "Platform maximum: {{n}}",
     "audit_note": "Every request to a model or to Mentis is recorded with provider, model, tokens and duration.",
+    "queries_title": "Source queries",
+    "queries_hint": "Read-only queries the investigation runs on the organization's SIEM. Inside these limits a query runs on its own; outside them it waits for an analyst's approval.",
+    "max_window_hours": "Maximum time window (hours)",
+    "max_rows": "Maximum rows per query",
+    "max_queries": "Queries per investigation",
+    "allowed_tables": "Allowed tables",
+    "allowed_tables_hint": "One table per line. Empty: any table of the source.",
     "enforced_title": "Enforced rules",
     "enforced_hint": "Tenants and organizations can only make these rules stricter.",
     "forbid_raw_logs": "Raw logs never sent",
