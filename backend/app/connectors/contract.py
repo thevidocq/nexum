@@ -16,8 +16,8 @@ from typing import Any, Protocol
 
 CORE_API = "1"
 
-TICKETING, EDR, SIEM, IDENTITY = "ticketing", "edr", "siem", "identity"
-TYPES = (TICKETING, EDR, SIEM, IDENTITY)
+TICKETING, EDR, SIEM, IDENTITY, THREAT_INTEL = "ticketing", "edr", "siem", "identity", "threat_intel"
+TYPES = (TICKETING, EDR, SIEM, IDENTITY, THREAT_INTEL)
 
 TICKET, DEVICE, ALERT, INDICATOR, USER = "ticket", "device", "alert", "indicator", "user"
 # indicator: an IP, domain or file hash and what the product knows of it; user: an account (identity)
@@ -29,7 +29,7 @@ class Manifest:
     name: str            # entry point name, e.g. "servicenow"
     label: str           # shown in the UI, e.g. "ServiceNow"
     version: str
-    type: str            # ticketing | edr | siem | identity
+    type: str            # ticketing | edr | siem | identity | threat_intel
     vendor: str
     description: str
     vertical: str = "soc"

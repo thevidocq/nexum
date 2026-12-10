@@ -92,9 +92,9 @@ The worker container must reach `login.microsoftonline.com`, `management.azure.c
 
 Query limits and approval policy per organization: *Settings › AI analysis › Source queries* and *Approval policy* (tenant), or the organization's *AI analysis* tab.
 
-## Integrations (ticketing, EDR, identity)
+## Integrations (ticketing, EDR, identity, threat intelligence)
 
-The investigation reads the organization's ticketing, EDR and identity systems through the same plugins as Mentis (ServiceNow, Jira, CrowdStrike, Microsoft Defender for Endpoint, Trend Vision One, Microsoft Entra ID), read only.
+The investigation reads the organization's ticketing, EDR and identity systems through the same plugins as Mentis (ServiceNow, Jira, CrowdStrike, Microsoft Defender for Endpoint, Trend Vision One, Microsoft Entra ID), and threat intelligence through Nexum's own plugins (VirusTotal, OpenCTI), read only. VirusTotal needs an API key (the public API allows 4 lookups a minute and 500 a day); OpenCTI the address and the API token of a user with read access to the knowledge.
 
 1. As Super Admin, *Platform › Integrations*: enable the types Tenant Admins may configure. Turn on *private network addresses* only for on-premise systems reached through a VPN.
 2. As Tenant Admin, *Organizations › <organization> › Integrations › Add integration*: type, name, address and credentials (an account with read permissions only; the permissions each product needs are in the plugin's form and in `plugins/README.md`). **Test**, then **Try a lookup** (for example a host name) to check the permissions and the fields.

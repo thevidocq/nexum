@@ -1220,7 +1220,7 @@
     "type_siem": "SIEM",
     "type_off": "Tipo non abilitato",
     "type_disabled": "Questo tipo di integrazione non è più abilitato. Chiedi a un Super Admin.",
-    "intro": "I sistemi di ticketing, EDR e identità dell'organizzazione. L'indagine ne legge ticket, dispositivi, alert e utenti, con il link a ogni record. Sola lettura: in questi sistemi non viene mai cambiato niente.",
+    "intro": "I sistemi di ticketing, EDR, identità e threat intelligence dell'organizzazione. L'indagine ne legge ticket, dispositivi, alert, utenti e indicatori, con il link a ogni record. Sola lettura: in questi sistemi non viene mai cambiato niente.",
     "none_enabled": "Nessun tipo di integrazione è ancora abilitato. Lo abilita un Super Admin in Piattaforma › Integrazioni.",
     "none": "Nessuna integrazione. Aggiungi ServiceNow, Jira, l'EDR o Entra ID dell'organizzazione.",
     "test": "Verifica",
@@ -1246,6 +1246,7 @@
     "none_installed": "Nessun plugin di integrazione è installato in questa immagine.",
     "private_title": "Indirizzi di rete privati",
     "private_label": "Consenti indirizzi di rete privati e HTTP in chiaro",
-    "private_hint": "Disattivato: le integrazioni raggiungono solo indirizzi HTTPS pubblici. Attivato: anche reti private (10.x, 172.16–31.x, 192.168.x) e HTTP in chiaro, per sistemi on-premise raggiunti via VPN. I servizi interni di Nexum, il loopback e gli indirizzi dei metadati cloud restano sempre rifiutati."
+    "private_hint": "Disattivato: le integrazioni raggiungono solo indirizzi HTTPS pubblici. Attivato: anche reti private (10.x, 172.16–31.x, 192.168.x) e HTTP in chiaro, per sistemi on-premise raggiunti via VPN. I servizi interni di Nexum, il loopback e gli indirizzi dei metadati cloud restano sempre rifiutati.",
+    "type_threat_intel": "Threat intelligence"
   }
 }

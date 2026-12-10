@@ -1220,7 +1220,7 @@
     "type_siem": "SIEM",
     "type_off": "Type not enabled",
     "type_disabled": "This integration type is no longer enabled. Ask a Super Admin.",
-    "intro": "The organization's ticketing, EDR and identity systems. The investigation reads tickets, devices, alerts and users from them, with the link to each record. Read only: nothing is ever changed in these systems.",
+    "intro": "The organization's ticketing, EDR, identity and threat intelligence systems. The investigation reads tickets, devices, alerts, users and indicators from them, with the link to each record. Read only: nothing is ever changed in these systems.",
     "none_enabled": "No integration type is enabled yet. A Super Admin enables them in Platform › Integrations.",
     "none": "No integration yet. Add the organization's ServiceNow, Jira, EDR or Entra ID.",
     "test": "Test",
@@ -1246,6 +1246,7 @@
     "none_installed": "No integration plugin is installed in this image.",
     "private_title": "Private network addresses",
     "private_label": "Allow private network addresses and plain HTTP",
-    "private_hint": "Off: integrations reach only public HTTPS addresses. On: also private networks (10.x, 172.16–31.x, 192.168.x) and plain HTTP, for on-premise systems reached through a VPN. Nexum's own services, loopback and cloud metadata addresses stay refused either way."
+    "private_hint": "Off: integrations reach only public HTTPS addresses. On: also private networks (10.x, 172.16–31.x, 192.168.x) and plain HTTP, for on-premise systems reached through a VPN. Nexum's own services, loopback and cloud metadata addresses stay refused either way.",
+    "type_threat_intel": "Threat intelligence"
   }
 }
