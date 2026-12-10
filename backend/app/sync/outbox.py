@@ -57,10 +57,14 @@ def _label(alarm: Alarm) -> str:
 
 
 async def add(db: AsyncSession, alarm: Alarm, *, comment: str | None, labels: list[str], created_label: str,
-              run_id: uuid.UUID | None = None) -> OutboxItem:
-    """An update of the alarm's source incident, in the caller's transaction."""
+              run_id: uuid.UUID | None = None, close: str | None = None) -> OutboxItem:
+    """An update of the alarm's source incident, in the caller's transaction. `close`: the reason the incident is
+    closed (a duplicate), for sources that accept it."""
+    payload: dict = {"comment": comment or None, "labels": labels}
+    if close:
+        payload["close"] = close[:1000]
     item = OutboxItem(tenant_id=alarm.tenant_id, alarm_id=alarm.id, connector_id=alarm.connector_id, run_id=run_id,
-                      kind="source_update", payload={"comment": comment or None, "labels": labels},
+                      kind="source_update", payload=payload,
                       status="pending", next_attempt_at=now(), created_label=created_label)
     db.add(item)
     await db.flush()
@@ -120,9 +124,14 @@ async def deliver(item_id: uuid.UUID, transport: httpx.AsyncBaseTransport | None
         plugin, source = build_connector(connector, SourceHttp(client=client))
         labels = item.payload.get("labels") or [] if plugin.capabilities.push_labels else []
         comment = item.payload.get("comment") if plugin.capabilities.push_comment else None
-        if not labels and not comment:
+        close = item.payload.get("close") if plugin.capabilities.push_close else None
+        if not labels and not comment and not close:
             raise ConnectorError("not_supported", "This source does not accept these updates.")
-        await source.update_incident(alarm.external_id, comment=comment, comment_id=str(item.id), labels=labels)
+        if close:
+            await source.update_incident(alarm.external_id, comment=comment, comment_id=str(item.id), labels=labels,
+                                         close=close)
+        else:
+            await source.update_incident(alarm.external_id, comment=comment, comment_id=str(item.id), labels=labels)
     except ConnectorError as exc:
         error = exc
     finally:
@@ -149,7 +158,8 @@ async def deliver(item_id: uuid.UUID, transport: httpx.AsyncBaseTransport | None
 async def _sent(db: AsyncSession, item: OutboxItem, alarm: Alarm, connector: Connector) -> None:
     await db.execute(update(OutboxItem).where(OutboxItem.id == item.id).values(
         status="sent", sent_at=now(), last_error_code=None, last_error=None, version=OutboxItem.version + 1))
-    parts = [*(["comment"] if item.payload.get("comment") else []), *(["labels"] if item.payload.get("labels") else [])]
+    parts = [*(["comment"] if item.payload.get("comment") else []), *(["labels"] if item.payload.get("labels") else []),
+             *(["closed"] if item.payload.get("close") else [])]
     db.add(JournalEntry(tenant_id=item.tenant_id, alarm_id=item.alarm_id, author_label="Nexum", type="sync",
                         body=f"Update sent to {connector.name}: {', '.join(parts)}.",
                         details={"event": "source_update_sent", "outbox_id": str(item.id), "parts": parts,

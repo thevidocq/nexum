@@ -3,6 +3,7 @@
     python -m app.cli create-admin --email admin@example.com --name "Platform Admin"
     python -m app.cli audit-verify
     python -m app.cli sim list | load <scenario> [--language it] | status | reset   (docs/SIMULATOR.md)
+    python -m app.cli find-duplicates [--hours 48]   (duplicates among open alarms imported before 0.6)
 """
 
 import argparse
@@ -63,6 +64,29 @@ async def audit_verify() -> int:
     return 0 if ok_all else 2
 
 
+async def find_duplicates(hours: int) -> int:
+    """Run the duplicate rule (app.cases.duplicates) on the open alarms of the last `hours`, oldest first."""
+    from datetime import UTC, datetime, timedelta
+
+    from app.cases import duplicates
+    from app.domain.alarm_states import OPEN_STATES
+    from app.models import Alarm, Connector
+
+    since = datetime.now(UTC) - timedelta(hours=hours)
+    async with session_scope("platform") as pdb:
+        connectors = list((await pdb.scalars(select(Connector))).all())
+    found = 0
+    for connector in connectors:
+        async with session_scope("tenant", connector.tenant_id) as db:
+            ids = list((await db.scalars(select(Alarm.id).where(
+                Alarm.connector_id == connector.id, Alarm.created_at >= since, Alarm.state.in_(OPEN_STATES),
+                Alarm.duplicate_of.is_(None)).order_by(Alarm.created_at))).all())
+            found += await duplicates.detect(db, connector, ids)
+            await db.commit()
+    sys.stdout.write(f"{found} duplicates found among the open alarms of the last {hours} hours.\n")
+    return 0
+
+
 async def sim_command(args: argparse.Namespace) -> int:
     from app.sim import service as sim
 
@@ -113,6 +137,8 @@ def main() -> None:
     p.add_argument("--email", required=True)
     p.add_argument("--name", required=True)
     sub.add_parser("audit-verify", help="Verify every audit hash chain")
+    p = sub.add_parser("find-duplicates", help="Mark duplicates among recent open alarms")
+    p.add_argument("--hours", type=int, default=48)
     p = sub.add_parser("sim", help="Source simulator (docs/SIMULATOR.md)")
     simsub = p.add_subparsers(dest="sim_command", required=True)
     simsub.add_parser("list", help="Scenarios available in the simulator")
@@ -129,6 +155,8 @@ def main() -> None:
                 return await create_admin(args.email, args.name)
             if args.command == "sim":
                 return await sim_command(args)
+            if args.command == "find-duplicates":
+                return await find_duplicates(args.hours)
             return await audit_verify()
         finally:
             await dispose_engine()

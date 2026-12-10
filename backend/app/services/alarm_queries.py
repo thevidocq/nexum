@@ -13,11 +13,15 @@ from sqlalchemy.orm import aliased
 
 from app.core.errors import Invalid, NotFound
 from app.domain.alarm_states import OPEN_STATES
-from app.models import Alarm, AlarmEntity, Connector, Organization, User
+from app.models import AiRun, Alarm, AlarmEntity, Connector, Organization, User
 from app.services.context import Actor
 
-View = Literal["open", "unassigned", "mine", "waiting_organization", "escalated", "closed_recent", "all"]
-VIEWS: tuple[str, ...] = ("open", "unassigned", "mine", "waiting_organization", "escalated", "closed_recent")
+View = Literal["awaiting", "needs_analyst", "running", "open", "unassigned", "mine", "waiting_organization", "escalated",
+               "closed_recent", "all"]
+# awaiting, needs_analyst, running: by the alarm's latest investigation (a verdict to approve, work for an analyst,
+# an investigation in progress); the others by the alarm's state and owner.
+VIEWS: tuple[str, ...] = ("awaiting", "needs_analyst", "running", "open", "unassigned", "mine", "waiting_organization",
+                          "escalated", "closed_recent")
 Sort = Literal["priority", "newest"]
 CLOSED_RECENT = timedelta(hours=24)
 
@@ -47,7 +51,16 @@ def _like(value: str) -> str:
     return "%" + value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
 
 
+def _latest_run(column):
+    return (select(column).where(AiRun.alarm_id == Alarm.id, AiRun.kind == "investigation")
+            .order_by(AiRun.created_at.desc()).limit(1).correlate(Alarm).scalar_subquery())
+
+
 def apply_view(q: Select, view: View, actor: Actor) -> Select:
+    if view in ("awaiting", "needs_analyst"):
+        return q.where(Alarm.state.in_(OPEN_STATES), _latest_run(AiRun.review_state) == view)
+    if view == "running":
+        return q.where(_latest_run(AiRun.status).in_(("queued", "running")))
     if view == "open":
         return q.where(Alarm.state.in_(OPEN_STATES))
     if view == "unassigned":

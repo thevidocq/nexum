@@ -295,6 +295,11 @@ class CaseRef(BaseModel):
     ref: str
 
 
+class AlarmRef(BaseModel):
+    id: uuid.UUID
+    ref: str | None
+
+
 class AlarmListItem(BaseModel):
     id: uuid.UUID
     severity: Severity
@@ -310,6 +315,8 @@ class AlarmListItem(BaseModel):
     version: int
     investigation: InvestigationSummary | None = None
     case: CaseRef | None = None
+    duplicate: AlarmRef | None = None  # the alarm this one repeats
+    case_role: str | None = None  # the alarm's role in its case's chain (detail only)
 
 
 class AlarmPage(BaseModel):

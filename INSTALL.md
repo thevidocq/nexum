@@ -111,7 +111,7 @@ The worker and the API must reach each system's address over HTTPS.
    - **Default model:** the model just added. **Mentis:** its address (e.g. `https://mentis.example.com`) and the key; **Test connection**. **Wait for an answer** (default 10 minutes, up to 15): Mentis on a small server can take several minutes on a long triage question.
    - **Analysis mode:** *Hybrid* (recommended). **Automatic analysis** and **Data protection** as needed.
 3. For each organization: *Organizations → the organization → AI analysis → Mentis knowledge base*: its Mentis customer.
-4. Open an alarm, tab **Analysis**, **Start AI analysis**.
+4. Open an alarm, tab **Verdict**, **Start investigation** (or select several in the queue). Verdicts to approve are in *Alarms › View › To approve* and *Cases › View › To approve*.
 
 The worker must reach the model's endpoint and Mentis over HTTPS. Models and rules can also be set for every tenant by the Super Admin in *Platform › AI analysis* (shared models, enforced rules).
 
@@ -161,6 +161,12 @@ docker compose --profile sim up -d simulator
 ```
 
 A restart of the worker interrupts the AI runs in progress: they end as *interrupted* within two minutes, and the analyst starts them again.
+
+**Upgrading to 0.6 (two zones):** migration 0018 removes the cases formed at import by 0.5; new cases are built by the investigations. To mark the duplicates among the alarms already imported:
+
+```sh
+docker compose exec api python -m app.cli find-duplicates --hours 72
+```
 
 ## Backup
 

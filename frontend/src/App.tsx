@@ -1,7 +1,5 @@
-import { Review } from "./pages/review/Review";
 import { CaseDetail } from "./pages/cases/CaseDetail";
 import { Cases } from "./pages/cases/Cases";
-import { Tuning } from "./pages/tuning/Tuning";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { AuthProvider, useAuth } from "./auth/AuthContext";
@@ -28,7 +26,7 @@ import { Users } from "./pages/Users";
 function Home() {
   const { can } = useAuth();
   if (can("platform.manage")) return <Navigate to="/platform/tenants" replace />;
-  if (can("alarm.read") && can("ai.use")) return <Navigate to="/review" replace />;
+  if (can("alarm.read") && can("ai.use")) return <Navigate to="/alarms?view=awaiting" replace />;
   if (can("alarm.read")) return <Navigate to="/alarms" replace />;
   if (can("organization.read")) return <Navigate to="/organizations" replace />;
   return <Navigate to="/account" replace />;
@@ -59,12 +57,13 @@ function Routed() {
           <Route path="/platform/ai" element={<Guard perm="platform.manage"><PlatformAi /></Guard>} />
           <Route path="/platform/integrations" element={<Guard perm="platform.manage"><PlatformIntegrations /></Guard>} />
           <Route path="/platform/status" element={<Guard perm="platform.manage"><PlatformStatus /></Guard>} />
-          <Route path="/review" element={<Guard perm="ai.use"><Review /></Guard>} />
+          {/* Before 0.6: the review queues are views of the alarm queue; detection tuning will be a report. */}
+          <Route path="/review" element={<Navigate to="/alarms?view=awaiting" replace />} />
           <Route path="/alarms" element={<Guard perm="alarm.read"><AlarmQueue /></Guard>} />
           <Route path="/alarms/:id" element={<Guard perm="alarm.read"><AlarmDetail /></Guard>} />
           <Route path="/cases" element={<Guard perm="alarm.read"><Cases /></Guard>} />
           <Route path="/cases/:id" element={<Guard perm="alarm.read"><CaseDetail /></Guard>} />
-          <Route path="/tuning" element={<Guard perm="alarm.read"><Tuning /></Guard>} />
+          <Route path="/tuning" element={<Navigate to="/alarms" replace />} />
           <Route path="/status" element={<Guard perm="connector.read"><SystemStatus /></Guard>} />
           <Route path="/connectors" element={<Navigate to="/status" replace />} />
           <Route path="/connectors/:id" element={<Guard perm="connector.read"><ConnectorRedirect /></Guard>} />

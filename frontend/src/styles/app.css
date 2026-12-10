@@ -413,7 +413,7 @@ h1.sev-mark.low { border-left-color: var(--sev-low); }
 .filter-btn svg { color: var(--muted); }
 .filter-count { font-family: var(--mono); font-size: 12px; color: var(--muted); margin-left: auto; padding-left: 12px; }
 .filter-btn .filter-count { margin-left: 0; padding-left: 0; font-weight: 400; }
-.filter-list { position: absolute; top: calc(100% + 4px); z-index: 20; min-width: 220px; max-height: 360px; overflow: auto; padding: 4px;
+.filter-list { position: absolute; top: calc(100% + 4px); z-index: 20; min-width: 220px; max-height: 480px; overflow: auto; padding: 4px;
   background: var(--bg-nav); border: 1px solid var(--border-strong); border-radius: 6px; box-shadow: 0 8px 24px var(--shadow); }
 .filter-list.left { left: 0; }
 .filter-list.right { right: 0; }
@@ -421,6 +421,8 @@ h1.sev-mark.low { border-left-color: var(--sev-low); }
   background: transparent; color: var(--text); font: 13px var(--sans); text-align: left; cursor: pointer; }
 .filter-list > button:hover, .filter-list > button:focus-visible { background: var(--hover); outline: none; }
 .filter-list > button.selected { box-shadow: inset 2px 0 0 var(--accent); color: var(--text-strong); }
+.filter-group { padding: 8px 10px 4px; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.filter-sep { height: 1px; background: var(--divider); margin: 4px 0; }
 .filter-check { display: flex; align-items: center; border-radius: 4px; }
 .filter-check:hover { background: var(--hover); }
 .filter-check label { flex: 1; display: flex; align-items: center; gap: 9px; height: 32px; padding: 0 4px 0 10px; font-size: 13px; cursor: pointer; }
@@ -526,6 +528,18 @@ h1.sev-mark + .page-sub { padding-left: 15px; }
 /* Groups inside a panel: a small heading, then rows of label and value on one grid. */
 .pgroup { padding: 14px 16px 6px; }
 .pgroup + .pgroup { border-top: 1px solid var(--divider); }
+/* Tables inside an overview section (a case's chain and entities). */
+.case-tbl { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 13px; margin: 2px 0 8px; }
+.case-tbl th { text-align: left; font-weight: 500; font-size: 12px; color: var(--muted); padding: 7px 10px 7px 0; border-bottom: 1px solid var(--row-border); }
+.case-tbl td { padding: 9px 10px 9px 0; border-bottom: 1px solid var(--row-border); vertical-align: top; color: var(--text); line-height: 1.45; overflow-wrap: anywhere; }
+.case-tbl tr:last-child td { border-bottom: 0; }
+.case-tbl .m { font-family: var(--mono); font-size: 12.5px; color: var(--text-2); }
+.case-tbl a { color: inherit; text-decoration: none; }
+.case-tbl a:hover { text-decoration: underline; }
+.case-tbl .strong { color: var(--text-strong); }
+.case-tbl .why { color: var(--text-2); font-size: 12.5px; margin-top: 2px; }
+.case-tbl tr.dup td { color: var(--muted); padding-top: 5px; padding-bottom: 5px; }
+.case-tbl tr.dup td.t { padding-left: 16px; }
 .pgroup-h { margin: 0 0 4px; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 11px;
   font-weight: 600; letter-spacing: 1px; text-transform: uppercase; color: var(--muted); }
 .pgroup-h span { text-transform: none; letter-spacing: 0; font-weight: 400; }
@@ -701,6 +715,9 @@ a.related-row:hover .related-title { color: var(--text-strong); text-decoration:
 .alarm-title:hover { color: var(--text-strong); }
 .alarm-sub { margin-top: 1px; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .alarm-sub .sep { margin: 0 6px; }
+.alarm-sub.wrap { white-space: normal; }
+.alarm-sub .mark-link { color: var(--accent-text); text-decoration: none; }
+.alarm-sub .mark-link:hover { text-decoration: underline; }
 @media (max-width: 900px) {
   .trend { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .trend-cell:nth-child(3) { border-left: 0; }

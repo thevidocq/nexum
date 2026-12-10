@@ -12,6 +12,7 @@ from app.api.schemas import (
     AlarmListItem,
     AlarmOut,
     AlarmPage,
+    AlarmRef,
     AlarmState,
     AnalysisIn,
     AnalysisOut,
@@ -39,6 +40,7 @@ from app.services import alarms, idempotency
 from app.services.alarm_queries import (
     RELATED_DAYS,
     Filters,
+    View,
     get_alarm,
     list_alarms,
     related,
@@ -58,7 +60,16 @@ async def case_refs(s: Signed, alarms: list[Alarm]) -> dict[uuid.UUID, CaseRef]:
     if not ids:
         return {}
     rows = (await s.db.execute(select(Case.id, Case.number).where(Case.id.in_(ids)))).all()
-    return {r.id: CaseRef(id=r.id, ref=f"C-{r.number}") for r in rows}
+    return {r.id: CaseRef(id=r.id, ref=f"CASE-{r.number}") for r in rows}
+
+
+async def duplicate_refs(s: Signed, alarms: list[Alarm]) -> dict[uuid.UUID, AlarmRef]:
+    """The alarms the given ones repeat (open duplicates and closed ones alike)."""
+    ids = {a.duplicate_of for a in alarms if a.duplicate_of}
+    if not ids:
+        return {}
+    rows = (await s.db.execute(select(Alarm.id, Alarm.external_ref).where(Alarm.id.in_(ids)))).all()
+    return {r.id: AlarmRef(id=r.id, ref=r.external_ref) for r in rows}
 
 
 def item(a: Alarm, organization_name: str, organization_code: str, connector_name: str, owner_name: str | None) -> AlarmListItem:
@@ -79,6 +90,8 @@ async def detail(s: Signed, a: Alarm) -> AlarmOut:
                                    .order_by(AlarmEntity.type, AlarmEntity.value))).all()
     base = item(a, organization.name, organization.code, connector.name, owner)
     base.case = (await case_refs(s, [a])).get(a.case_id) if a.case_id else None
+    base.duplicate = (await duplicate_refs(s, [a])).get(a.duplicate_of) if a.duplicate_of else None
+    base.case_role = a.case_role
     return AlarmOut(
         **base.model_dump(), description=a.description, source_type=a.source_type, source_severity=a.source_severity,
         source_status=a.source_status, rule_name=a.rule_name, external_url=a.external_url,
@@ -90,7 +103,7 @@ async def detail(s: Signed, a: Alarm) -> AlarmOut:
 
 
 def queue_filters(
-    view: Literal["open", "unassigned", "mine", "waiting_organization", "escalated", "closed_recent", "all"] = "open",
+    view: View = "open",
     severity: list[Literal["critical", "high", "medium", "low"]] | None = Query(None),
     state: list[AlarmState] | None = Query(None),
     organization_id: list[uuid.UUID] | None = Query(None),
@@ -117,9 +130,11 @@ async def queue(
     rows, next_cursor, total = await list_alarms(s.db, s.actor, f, sort, cursor, limit)
     found = await investigations.summaries(s.db, [r.alarm.id for r in rows]) if s.actor.can(Perm.AI_USE) else {}
     cases = await case_refs(s, [r.alarm for r in rows])
+    dups = await duplicate_refs(s, [r.alarm for r in rows])
     return AlarmPage(items=[item(r.alarm, r.organization_name, r.organization_code, r.connector_name, r.owner_name)
                             .model_copy(update={"investigation": InvestigationSummary(**found[r.alarm.id]) if r.alarm.id in found
-                                                 else None, "case": cases.get(r.alarm.case_id)}) for r in rows],
+                                                 else None, "case": cases.get(r.alarm.case_id),
+                                                "duplicate": dups.get(r.alarm.duplicate_of)}) for r in rows],
                      next_cursor=next_cursor, total=total)
 
 

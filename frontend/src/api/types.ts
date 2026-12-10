@@ -112,7 +112,8 @@ export interface SessionInfo {
 export type Severity = "critical" | "high" | "medium" | "low";
 export type AlarmState = "new" | "acknowledged" | "in_progress" | "waiting_organization" | "escalated" | "closed";
 export type Outcome = "true_positive_malicious" | "true_positive_authorized" | "benign" | "false_positive" | "duplicate";
-export type AlarmView = "open" | "unassigned" | "mine" | "waiting_organization" | "escalated" | "closed_recent" | "all";
+export type AlarmView = "awaiting" | "needs_analyst" | "running" | "open" | "unassigned" | "mine" | "waiting_organization"
+  | "escalated" | "closed_recent" | "all";
 
 export interface Ref {
   id: string;
@@ -135,6 +136,10 @@ export interface AlarmListItem {
   /** The latest investigation (with AI use), for the queue's *AI verdict* column. */
   investigation?: InvestigationSummary | null;
   case?: { id: string; ref: string } | null;
+  /** The alarm this one repeats (an open duplicate is closed when that alarm's verdict is approved). */
+  duplicate?: { id: string; ref: string | null } | null;
+  /** Its role in its case's chain (alarm page only). */
+  case_role?: string | null;
 }
 
 export interface InvestigationSummary {

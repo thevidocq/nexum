@@ -103,7 +103,7 @@ async def queue_automatic(db: AsyncSession) -> dict:
     platform = by_owner.get(("platform", None, None))
     candidates = (await db.execute(
         select(Alarm.id, Alarm.tenant_id, Alarm.organization_id, Alarm.severity)
-        .where(Alarm.created_at >= since, Alarm.state == "new",
+        .where(Alarm.created_at >= since, Alarm.state == "new", Alarm.duplicate_of.is_(None),  # duplicates follow
                ~exists().where(AiRun.alarm_id == Alarm.id))
         .order_by(Alarm.created_at).limit(AUTO_BATCH * 4))).all()
     created: list[uuid.UUID] = []

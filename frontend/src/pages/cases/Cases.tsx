@@ -4,39 +4,53 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../../api/client";
 import { SeverityLabel } from "../../components/AlarmBits";
 import { ErrorAlert } from "../../components/Feedback";
+import { SelectFilter } from "../../components/FilterMenu";
+import { useAuth } from "../../auth/AuthContext";
 import { formatDateTime, formatRelative } from "../../i18n";
 import { PageHead } from "../../layouts/Shell";
-import type { CaseItem } from "./api";
+import { AiVerdictCell } from "../alarms/AiVerdictCell";
+import { type CaseItem, type CaseView, tacticLabel } from "./api";
+import { useCaseName } from "./name";
 
-/** Cases: alarms of one organization correlated at import (duplicates of one detection, or one attack chain on an
- *  account or a host), with at least one open alarm; or all of them. */
+const DECIDE: CaseView[] = ["awaiting", "needs_analyst", "running"];
+const WORK: CaseView[] = ["open", "mine", "all"];
+const REFRESH_MS = 30_000;
+
+/** Cases: the alarms of one threat linked by the investigation, by view (what waits for a decision, by the lead
+ *  alarm's investigation; the open ones; mine; all). Each row: the case's name from its entities, its organization,
+ *  alarms and tactics in time order, then the lead alarm's verdict, state and owner. */
 export function Cases() {
   const { t } = useTranslation();
+  const { can } = useAuth();
   const navigate = useNavigate();
+  const caseName = useCaseName();
   const [params, setParams] = useSearchParams();
-  const all = params.get("view") === "all";
-  const list = useQuery({ queryKey: ["cases", all], refetchInterval: 30_000,
-    queryFn: () => api.get<CaseItem[]>(`/api/v1/cases${all ? "?all=true" : ""}`) });
+  const view = (params.get("view") as CaseView) || "open";
+  const withAi = can("ai.use");
+  const list = useQuery({ queryKey: ["cases", view], refetchInterval: REFRESH_MS,
+    queryFn: () => api.get<CaseItem[]>(`/api/v1/cases?view=${view}`) });
+  const counts = useQuery({ queryKey: ["case-counts"], refetchInterval: REFRESH_MS,
+    queryFn: () => api.get<Record<string, number>>("/api/v1/cases/counts") });
   const rows = list.data ?? [];
+  const groups: [string, CaseView[]][] = [...(withAi ? [["decide", DECIDE] as [string, CaseView[]]] : []), ["work", WORK]];
   return (
     <>
       <PageHead crumb={t("nav.operations")} title={t("cases.title")} />
-      <div className="view-chips" role="tablist">
-        {(["open", "all"] as const).map((v) => (
-          <button key={v} type="button" role="tab" aria-selected={(v === "all") === all} onClick={() => setParams(v === "all" ? { view: "all" } : {})}>
-            {t(`cases.view_${v}`)}
-          </button>
-        ))}
-      </div>
-      <section className="panel">
+      <section className="panel" style={{ overflow: "visible" }}>
+        <div className="toolbar">
+          <SelectFilter<CaseView> label={t("alarms.view")} strong value={view} onChange={(v) => setParams(v === "open" ? {} : { view: v })}
+            options={groups.flatMap(([g, views]) => views.map((v) => ({ value: v, label: t(`alarms.view_${v}`),
+              count: v === "all" ? undefined : counts.data?.[v], group: t(`alarms.view_group_${g}`) })))} />
+        </div>
         <ErrorAlert error={list.error} />
         <div className="table-wrap">
           <table className="tbl queue">
-            <colgroup><col className="c-sev" /><col className="c-id" /><col /><col style={{ width: 90 }} /><col style={{ width: 150 }} /><col className="c-age" /></colgroup>
+            <colgroup><col className="c-sev" /><col className="c-id" /><col />{withAi && <col className="c-ai" />}
+              <col className="c-state" /><col className="c-owner" /><col className="c-age" /></colgroup>
             <thead><tr>
-              <th>{t("alarm.severity")}</th><th>{t("cases.col_case")}</th><th>{t("cases.col_title")}</th>
-              <th style={{ textAlign: "right" }}>{t("cases.col_alarms")}</th><th>{t("cases.col_reason")}</th>
-              <th style={{ textAlign: "right" }}>{t("cases.col_updated")}</th>
+              <th>{t("alarm.severity")}</th><th>{t("alarms.col_id")}</th><th>{t("cases.col_case")}</th>
+              {withAi && <th>{t("alarms.col_ai_verdict")}</th>}<th>{t("alarm.state")}</th><th>{t("alarm.owner")}</th>
+              <th style={{ textAlign: "right" }}>{t("alarm.age")}</th>
             </tr></thead>
             <tbody>
               {rows.map((c) => (
@@ -44,17 +58,23 @@ export function Cases() {
                   <td><SeverityLabel severity={c.severity} /></td>
                   <td className="mono">{c.ref}</td>
                   <td className="alarm-cell">
-                    <a className="alarm-title" href={`/cases/${c.id}`} onClick={(e) => e.preventDefault()}>{c.title}</a>
-                    <div className="alarm-sub">{c.organization}{c.shared && <><span className="sep">·</span><span className="mono">{c.shared}</span></>}</div>
+                    <a className="alarm-title" href={`/cases/${c.id}`} onClick={(e) => e.preventDefault()}>{caseName(c.subjects)}</a>
+                    <div className="alarm-sub wrap">
+                      {c.organization}<span className="sep">·</span>
+                      {c.duplicate_count ? t("cases.alarms_and_duplicates", { count: c.alarm_count, duplicates: c.duplicate_count })
+                        : t("cases.alarms_n", { count: c.alarm_count })}
+                      {c.tactics.length > 0 && <><span className="sep">·</span>{c.tactics.map(tacticLabel).join(" → ")}</>}
+                    </div>
                   </td>
-                  <td className="mono" style={{ textAlign: "right" }}>{c.alarm_count}</td>
-                  <td>{t(`cases.reason_${c.reason}`)}</td>
-                  <td className="mono muted" style={{ textAlign: "right" }} title={formatDateTime(c.updated_at)}>{formatRelative(c.updated_at)}</td>
+                  {withAi && <AiVerdictCell inv={c.lead?.investigation ?? null} />}
+                  <td>{c.lead ? t(`state.${c.lead.state}`) : "—"}</td>
+                  <td className={c.lead?.owner ? "" : "unassigned"}>{c.lead?.owner?.name ?? t("alarm.unassigned")}</td>
+                  <td className="mono muted" style={{ textAlign: "right" }} title={formatDateTime(c.created_at)}>{formatRelative(c.created_at)}</td>
                 </tr>
               ))}
             </tbody>
           </table>
-          {!list.isLoading && rows.length === 0 && <div className="empty">{t(all ? "cases.empty_all" : "cases.empty")}</div>}
+          {!list.isLoading && rows.length === 0 && <div className="empty">{t(view === "all" ? "cases.empty_all" : "cases.empty")}</div>}
         </div>
       </section>
     </>

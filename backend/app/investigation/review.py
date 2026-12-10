@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai import run_control, runs
 from app.ai import settings as ai_settings
+from app.cases import duplicates
 from app.connectors import registry
 from app.core.errors import Conflict, Invalid, NotFound
 from app.domain.alarm_states import OPEN_STATES
@@ -113,8 +114,13 @@ async def source_accepts_updates(db: AsyncSession, alarm: Alarm) -> bool:
 
 
 async def _queue_update(db: AsyncSession, alarm: Alarm, run_id: uuid.UUID, final: dict[str, Any], label: str) -> bool:
-    """Queue the approved update for the source, unless the policy leaves it to the analyst."""
-    if (await approval_policy(db, alarm))["source_updates"] == "never" or not await source_accepts_updates(db, alarm):
+    """Queue the approved update for the source, unless the policy leaves it to the analyst; close the alarms that
+    repeat this one (and the other alarms of its case) as duplicates."""
+    policy = await approval_policy(db, alarm)
+    conf = await ai_settings.resolve(db, alarm.tenant_id, alarm.organization_id)
+    await duplicates.close_for(db, alarm, label, with_case=conf.values["correlation"]["apply_verdict_to_case"],
+                               send=policy["source_updates"] != "never")
+    if policy["source_updates"] == "never" or not await source_accepts_updates(db, alarm):
         return False
     await outbox.add(db, alarm, comment=final["comment"], labels=final["tags"], created_label=label, run_id=run_id)
     await _propagate_to_case(db, alarm, final, label)
@@ -130,7 +136,7 @@ async def _propagate_to_case(db: AsyncSession, alarm: Alarm, final: dict[str, An
     if not conf.values["correlation"]["apply_verdict_to_case"]:
         return
     others = (await db.scalars(select(Alarm).where(Alarm.case_id == alarm.case_id, Alarm.id != alarm.id,
-                                                   Alarm.state.in_(OPEN_STATES)))).all()
+                                                   Alarm.duplicate_of.is_(None), Alarm.state.in_(OPEN_STATES)))).all()
     queued = []
     for other in others:
         if not await source_accepts_updates(db, other):

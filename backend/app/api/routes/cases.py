@@ -5,12 +5,15 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
+from sqlalchemy import select
 
 from app.api.deps import Signed, require
 from app.cases import service
+from app.core.errors import Invalid
 from app.core.permissions import Perm
+from app.domain.alarm_states import OPEN_STATES
 from app.investigation.service import summaries
-from app.models import Organization
+from app.models import Alarm, AlarmEntity, Case, Organization, User
 
 router = APIRouter(prefix="/api/v1", tags=["cases"])
 READ = require(Perm.ALARM_READ)
@@ -32,23 +35,85 @@ class AddIn(BaseModel):
     alarm_id: uuid.UUID
 
 
-def _alarm(a, inv: dict | None) -> dict[str, Any]:
+CASE_VIEWS = ("awaiting", "needs_analyst", "running", "open", "mine", "all")
+
+
+def _alarm(a: Alarm, inv: dict | None, refs: dict[uuid.UUID, str | None]) -> dict[str, Any]:
     return {"id": str(a.id), "ref": a.external_ref, "title": a.title, "severity": a.severity, "state": a.state,
-            "outcome": a.outcome, "rule_name": a.rule_name, "created_at": a.created_at, "investigation": inv}
+            "outcome": a.outcome, "rule_name": a.rule_name, "role": a.case_role, "mitre_tactics": a.mitre_tactics,
+            "products": a.products, "first_event_at": a.first_event_at or a.created_at,
+            "created_at": a.created_at, "investigation": inv,
+            "duplicate_of": {"id": str(a.duplicate_of), "ref": refs.get(a.duplicate_of)} if a.duplicate_of else None}
 
 
-async def _detail(s: Signed, case) -> dict[str, Any]:
-    org = await s.db.get(Organization, case.organization_id)
-    alarms = await service.case_alarms(s.db, case.id)
-    found = await summaries(s.db, [a.id for a in alarms]) if s.actor.can(Perm.AI_USE) else {}
-    return {**service.view(case, org.name if org else None),
-            "alarms": [_alarm(a, found.get(a.id)) for a in alarms]}
+async def _lead(s: Signed, case: Case, alarms: list[Alarm], found: dict) -> dict[str, Any] | None:
+    lead = next((a for a in alarms if a.id == case.lead_alarm_id), None)
+    if lead is None:
+        return None
+    owner = await s.db.scalar(select(User.display_name).where(User.id == lead.owner_id)) if lead.owner_id else None
+    return {"id": str(lead.id), "ref": lead.external_ref, "state": lead.state, "outcome": lead.outcome,
+            "owner": {"id": str(lead.owner_id), "name": owner} if lead.owner_id and owner else None,
+            "version": lead.version, "investigation": found.get(lead.id)}
+
+
+def _in_view(view: str, item: dict[str, Any], user_id: uuid.UUID | None) -> bool:
+    lead = item["lead"] or {}
+    inv = lead.get("investigation") or {}
+    is_open = lead.get("state") in OPEN_STATES
+    if view in ("awaiting", "needs_analyst"):
+        return is_open and inv.get("review_state") == view
+    if view == "running":
+        return inv.get("status") in ("queued", "running")
+    if view == "mine":
+        return is_open and (lead.get("owner") or {}).get("id") == str(user_id)
+    return True
 
 
 @router.get("/cases")
-async def list_cases(all: bool = Query(False), s: Signed = Depends(READ)) -> list[dict[str, Any]]:
-    """Cases with at least one open alarm (all=true: every case), most recently changed first."""
-    return await service.list_cases(s.db, s.actor, open_only=not all)
+async def list_cases(view: str = Query("open"), s: Signed = Depends(READ)) -> list[dict[str, Any]]:
+    """Cases by view (awaiting | needs_analyst | running: by the lead alarm's investigation; mine: the lead alarm
+    is mine; open: at least one open alarm; all), most recently changed first."""
+    if view not in CASE_VIEWS:
+        raise Invalid("invalid_view", "Unknown view.", field="view")
+    rows = await service.list_cases(s.db, s.actor, open_only=view != "all")
+    leads = [c.lead_alarm_id for c, _, _ in rows if c.lead_alarm_id]
+    found = await summaries(s.db, leads) if s.actor.can(Perm.AI_USE) else {}
+    out = []
+    for case, org, alarms in rows:
+        item = {**service.view(case, org, alarms), "lead": await _lead(s, case, alarms, found)}
+        if _in_view(view, item, s.actor.user_id):
+            out.append(item)
+    return out
+
+
+@router.get("/cases/counts")
+async def counts(s: Signed = Depends(READ)) -> dict[str, int]:
+    rows = await service.list_cases(s.db, s.actor, open_only=True)
+    leads = [c.lead_alarm_id for c, _, _ in rows if c.lead_alarm_id]
+    found = await summaries(s.db, leads) if s.actor.can(Perm.AI_USE) else {}
+    items = [{"lead": await _lead(s, c, alarms, found)} for c, _, alarms in rows]
+    return {v: sum(_in_view(v, i, s.actor.user_id) for i in items) for v in CASE_VIEWS if v != "all"}
+
+
+async def _detail(s: Signed, case: Case) -> dict[str, Any]:
+    org = await s.db.get(Organization, case.organization_id)
+    alarms = await service.case_alarms(s.db, case.id)
+    found = await summaries(s.db, [a.id for a in alarms]) if s.actor.can(Perm.AI_USE) else {}
+    refs = {a.id: a.external_ref for a in alarms}
+    ents: dict[tuple[str, str], dict[str, Any]] = {}
+    for e in (await s.db.scalars(select(AlarmEntity).where(AlarmEntity.alarm_id.in_([a.id for a in alarms]))
+                                 .order_by(AlarmEntity.type, AlarmEntity.value))).all():
+        entry = ents.setdefault((e.type, e.value.lower()), {"type": e.type, "value": e.value, "alarms": [],
+                                                            "duplicates": []})
+        a = next(x for x in alarms if x.id == e.alarm_id)
+        (entry["duplicates"] if a.duplicate_of else entry["alarms"]).append(a.external_ref or str(a.id))
+    order = {"account": 0, "user": 0, "mailbox": 0, "host": 1, "device": 1, "ip": 2}
+    entities = sorted(ents.values(), key=lambda x: (order.get(x["type"], 3), -len(x["alarms"]), x["value"].lower()))
+    products = list(dict.fromkeys(p for a in alarms if not a.duplicate_of for p in a.products or []))
+    return {**service.view(case, org.name if org else None, alarms), "lead": await _lead(s, case, alarms, found),
+            "products": products, "entities": entities,
+            "alarms": [_alarm(a, found.get(a.id), refs) for a in sorted(
+                alarms, key=lambda x: x.first_event_at or x.created_at)]}
 
 
 @router.get("/cases/{case_id}")
