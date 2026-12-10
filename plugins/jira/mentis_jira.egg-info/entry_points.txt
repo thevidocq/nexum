@@ -1,2 +1,0 @@
-[mentis.connectors]
-jira = mentis_jira:connector

@@ -5,6 +5,10 @@ touches the database or the network on its own: the core passes in the configura
 decrypted secrets and an HTTP client that only allows read requests to the plugin's own origins
 (see `app.connectors.http`). Every operation is read-only and returns normalized `Record`s.
 
+Nexum only: a SOAR plugin also declares `actions` (start a playbook). An action runs only after an
+analyst approved it, through the outbox, with a client that also allows POST to the URL prefixes
+of `write_posts()`.
+
 Standard library only: plugins and their tests must not need the rest of the core.
 """
 
@@ -16,12 +20,13 @@ from typing import Any, Protocol
 
 CORE_API = "1"
 
-TICKETING, EDR, SIEM, IDENTITY, THREAT_INTEL = "ticketing", "edr", "siem", "identity", "threat_intel"
-TYPES = (TICKETING, EDR, SIEM, IDENTITY, THREAT_INTEL)
+TICKETING, EDR, SIEM, IDENTITY, THREAT_INTEL, SOAR = "ticketing", "edr", "siem", "identity", "threat_intel", "soar"
+TYPES = (TICKETING, EDR, SIEM, IDENTITY, THREAT_INTEL, SOAR)
 
-TICKET, DEVICE, ALERT, INDICATOR, USER = "ticket", "device", "alert", "indicator", "user"
-# indicator: an IP, domain or file hash and what the product knows of it; user: an account (identity)
-KINDS = (TICKET, DEVICE, ALERT, INDICATOR, USER)
+TICKET, DEVICE, ALERT, INDICATOR, USER, PLAYBOOK, RUN = "ticket", "device", "alert", "indicator", "user", "playbook", "run"
+# indicator: an IP, domain or file hash and what the product knows of it; user: an account (identity);
+# playbook: a SOAR playbook that can be started; run: a started playbook (the answer of an action)
+KINDS = (TICKET, DEVICE, ALERT, INDICATOR, USER, PLAYBOOK, RUN)
 
 
 @dataclass(frozen=True)
@@ -29,7 +34,7 @@ class Manifest:
     name: str            # entry point name, e.g. "servicenow"
     label: str           # shown in the UI, e.g. "ServiceNow"
     version: str
-    type: str            # ticketing | edr | siem | identity | threat_intel
+    type: str            # ticketing | edr | siem | identity | threat_intel | soar
     vendor: str
     description: str
     vertical: str = "soc"
@@ -58,6 +63,21 @@ class Operation:
     # Run without asking a model when the question contains a match: {param: regex}. The whole
     # match becomes the parameter value. Only for identifiers with an unmistakable shape.
     match: dict[str, str] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class Action:
+    """A change in a customer system (Nexum only: start a SOAR playbook). Never run by a model: an analyst
+    approves it. The core passes the declared parameters and the alarm's context (see `ACTION_CONTEXT`)."""
+
+    name: str
+    label: str
+    description: str
+    params: dict[str, Param] = field(default_factory=dict)
+
+
+# What the core passes to every action besides its parameters (as text; empty when unknown).
+ACTION_CONTEXT = ("alarm_ref", "alarm_title", "alarm_severity", "alarm_url", "source_incident_id", "entities", "requested_by")
 
 
 @dataclass
@@ -132,6 +152,7 @@ class Connector:
     # region): changing one requires the secrets again, like changing the address.
     config_schema: dict = {"type": "object", "properties": {}}
     operations: tuple[Operation, ...] = ()
+    actions: tuple[Action, ...] = ()
 
     def origins(self, config: dict) -> list[str]:
         """Origins (scheme://host[:port]) this instance may call. Secrets are sent only there."""
@@ -148,10 +169,22 @@ class Connector:
     def run(self, ctx: Context, operation: str, args: dict) -> list[Record]:
         raise NotImplementedError
 
+    def write_posts(self, config: dict) -> list[str]:
+        """URL prefixes where an action may POST (Nexum only). Used only while an approved action runs."""
+        return []
+
+    def act(self, ctx: Context, action: str, args: dict) -> Record:
+        """Runs an approved action; returns one `run` record (id, link, state). Raise ConnectorError with
+        retryable=False when the product refused it: an action is never repeated automatically."""
+        raise NotImplementedError
+
     # Helpers ---------------------------------------------------------------------------
 
     def operation(self, name: str) -> Operation | None:
         return next((o for o in self.operations if o.name == name), None)
+
+    def action(self, name: str) -> Action | None:
+        return next((a for a in self.actions if a.name == name), None)
 
 
 # --- Small helpers shared by plugins ------------------------------------------------------

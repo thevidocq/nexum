@@ -150,7 +150,7 @@ function AlarmPage({ id }: { id: string }) {
             onOpenVerdict={() => setTab("verdict")} />
         )}
         {tab === "verdict" && (
-          <VerdictTab runs={runs} inv={inv} source={source} canDecide={can("alarm.handle") && open}
+          <VerdictTab alarmId={a.id} canRunPlaybooks={can("playbook.run") && open} runs={runs} inv={inv} source={source} canDecide={can("alarm.handle") && open}
             onStep={(seq) => { setFocus({ seq, at: Date.now() }); setTab("screening"); }}
             onOpenScreening={() => setTab("screening")} />
         )}

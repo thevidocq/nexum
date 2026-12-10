@@ -20,7 +20,7 @@ from typing import Any
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.connectors.contract import Connector, ConnectorError, Context, Operation, Record
+from app.connectors.contract import ACTION_CONTEXT, Action, Connector, ConnectorError, Context, Operation, Record
 from app.core import crypto
 from app.core.logging import emit
 from app.integrations import registry
@@ -132,7 +132,7 @@ async def usable(db: AsyncSession, organization_id: uuid.UUID) -> list[tuple[Int
 
 # --- Running operations ---------------------------------------------------------------------
 
-def check_args(op: Operation, args: dict) -> dict:
+def check_args(op: Operation | Action, args: dict) -> dict:
     """Only declared parameters, as text, matching their pattern. Raises ValueError."""
     if not isinstance(args, dict):
         raise ValueError("arguments must be an object")
@@ -159,13 +159,15 @@ def _fingerprint(inst: Integration) -> str:
                                      default=str).encode()).hexdigest()
 
 
-def _context(inst: Integration, c: Connector, secrets: dict, timeout: float, private: bool) -> tuple[Context, SafeHttp]:
+def _context(inst: Integration, c: Connector, secrets: dict, timeout: float, private: bool,
+             writes: bool = False) -> tuple[Context, SafeHttp]:
     fp = _fingerprint(inst)
     saved = _state.get(inst.id)
     state = saved[1] if saved and saved[0] == fp else {}
     _state[inst.id] = (fp, state)
-    http = SafeHttp(c.manifest.label, c.origins(inst.config or {}), c.read_posts(inst.config or {}), timeout=timeout,
-                    deadline=2 * timeout, allow_private=private)
+    config = inst.config or {}
+    http = SafeHttp(c.manifest.label, c.origins(config), c.read_posts(config), timeout=timeout,
+                    deadline=2 * timeout, allow_private=private, write_posts=c.write_posts(config) if writes else None)
     return Context(config=dict(inst.config or {}), secrets=secrets, http=http, state=state), http
 
 
@@ -269,3 +271,51 @@ def _test_sync(inst: Integration, c: Connector, secrets: dict, private: bool, ti
 async def test(db: AsyncSession, inst: Integration, c: Connector, seconds: float = 15) -> tuple[bool, str]:
     """(ok, detail) for the admin: a public message on failure, never secrets or reply bodies."""
     return await asyncio.to_thread(_test_sync, inst, c, secrets_of(inst), await allow_private(db), seconds)
+
+
+# --- Approved actions (Nexum: SOAR playbooks) ------------------------------------------------
+
+def _act_sync(inst: Integration, c: Connector, action: str, args: dict, secrets: dict, private: bool,
+              timeout: float) -> Record:
+    if not _slots.acquire(timeout=SLOT_WAIT):
+        raise ConnectorError(f"{c.manifest.label}: too many calls running, try again in a moment", public=True)
+    try:
+        ctx, _ = _context(inst, c, secrets, timeout, private, writes=True)
+        result = c.act(ctx, action, args)
+        if not isinstance(result, Record):
+            raise ConnectorError(f"{c.manifest.label}: the plugin returned no run", retryable=False)
+        [clean] = _clean([result]) or [Record(kind="run", id="", title="")]
+        return clean
+    finally:
+        _slots.release()
+
+
+async def act(db: AsyncSession, inst: Integration, c: Connector, action: str, args: dict, context: dict,
+              *, seconds: float = 30) -> Record:
+    """Runs one approved action (the caller is the outbox: once, never retried on its own). `args` are the
+    action's declared parameters, `context` the alarm's (ACTION_CONTEXT). Raises IntegrationFailed with
+    `retryable` set only when the request surely did not reach the product."""
+    spec = c.action(action)
+    label = f"{c.manifest.label} ({inst.name})"
+    if spec is None:
+        raise IntegrationFailed(f"{label}: unknown action", f"unknown action {action}")
+    try:
+        clean = check_args(spec, args)
+    except ValueError as e:
+        raise IntegrationFailed(f"{label}: {e}", f"invalid arguments: {e}") from None
+    clean.update({k: str(context.get(k) or "")[:2000] for k in ACTION_CONTEXT})
+    secrets = secrets_of(inst)
+    private = await allow_private(db)
+    t0 = time.perf_counter()
+    fields = {"integration_id": str(inst.id), "plugin": inst.plugin, "action": action,
+              "object": {k: v for k, v in clean.items() if k in spec.params and spec.params[k].identifier}}
+    try:
+        result = await asyncio.to_thread(_act_sync, inst, c, action, clean, secrets, private, seconds)
+    except Exception as e:  # noqa: BLE001 - reported to the analyst, never raised further
+        cause = _redact(str(e), secrets)[:300]
+        emit("integration.action", outcome="failed", cause=cause, latency_ms=round((time.perf_counter() - t0) * 1000),
+             **fields)
+        raise IntegrationFailed(_public(e, label, c.manifest.label), cause) from None
+    emit("integration.action", outcome="succeeded", run_id=result.id[:80],
+         latency_ms=round((time.perf_counter() - t0) * 1000), **fields)
+    return result

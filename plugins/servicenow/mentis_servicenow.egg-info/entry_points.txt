@@ -1,2 +1,0 @@
-[mentis.connectors]
-servicenow = mentis_servicenow:connector

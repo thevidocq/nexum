@@ -1,5 +1,0 @@
-Metadata-Version: 2.4
-Name: mentis-defender
-Version: 1.0.0
-Summary: Mentis connector: Microsoft Defender for Endpoint (read-only)
-Requires-Python: >=3.12

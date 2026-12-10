@@ -5,13 +5,15 @@ import { Icon } from "../../../components/Icon";
 import type { InvestigationApi } from "../useInvestigation";
 import { VerdictCard } from "../VerdictCard";
 import { FollowUp } from "./FollowUp";
+import { PlaybooksPanel } from "./PlaybooksPanel";
 import { FailedCard, RunCard } from "./RunCard";
 import { isBusy } from "./steps";
 
 /** Verdict: what to decide on. The latest investigation's proposed verdict (with its questions and the steps that
  *  answer them); while one goes on, what it is doing; after a failure, why and Start again; without any, the
  *  action that starts one. */
-export function VerdictTab({ runs, inv, source, canDecide, onStep, onOpenScreening }: {
+export function VerdictTab({ alarmId, canRunPlaybooks, runs, inv, source, canDecide, onStep, onOpenScreening }: {
+  alarmId: string; canRunPlaybooks: boolean;
   runs: Investigation[]; // newest first
   inv: InvestigationApi; source: string; canDecide: boolean; onStep: (seq: number) => void; onOpenScreening: () => void;
 }) {
@@ -40,6 +42,7 @@ export function VerdictTab({ runs, inv, source, canDecide, onStep, onOpenScreeni
       {latest.status === "succeeded" && latest.result?.verdict && (
         <VerdictCard key={`${latest.id}:${latest.version}`} run={latest} inv={inv} source={source} canDecide={canDecide} onStep={onStep} />
       )}
+      <PlaybooksPanel alarmId={alarmId} canRun={canRunPlaybooks} />
       <FollowUp inv={inv} busy={isBusy(latest)} />
     </div>
   );

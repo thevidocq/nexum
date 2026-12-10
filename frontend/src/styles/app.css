@@ -895,3 +895,11 @@ pre.query { margin: 8px 0 0; padding: 10px 12px; border-radius: 6px; background:
 .failed-body .btn { margin-left: auto; }
 .qa-id { color: var(--muted); margin-right: 8px; font-size: 12px; }
 .journal-filter { margin: 12px 0; }
+
+/* SOAR playbooks in the verdict tab */
+.playbooks .playbook-start { padding: 12px 16px; border-bottom: 1px solid var(--divider); }
+.playbooks .playbook-row { display: flex; gap: 8px; align-items: center; }
+.playbooks .playbook-row select { flex: 1; min-width: 0; }
+.playbooks .playbook-row.confirm span { flex: 1; font-size: 13px; color: var(--text); }
+.playbooks .playbook-start .hint { margin-bottom: 6px; }
+.playbook-runs td { font-size: 13px; vertical-align: top; }
