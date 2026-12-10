@@ -290,6 +290,11 @@ class InvestigationSummary(BaseModel):
     open_questions: int
 
 
+class CaseRef(BaseModel):
+    id: uuid.UUID
+    ref: str
+
+
 class AlarmListItem(BaseModel):
     id: uuid.UUID
     severity: Severity
@@ -304,6 +309,7 @@ class AlarmListItem(BaseModel):
     source_created_at: datetime | None
     version: int
     investigation: InvestigationSummary | None = None
+    case: CaseRef | None = None
 
 
 class AlarmPage(BaseModel):

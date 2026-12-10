@@ -16,6 +16,7 @@ from datetime import UTC, datetime, timedelta
 import httpx
 from sqlalchemy import select, update
 
+from app.cases import correlation
 from app.connectors.base import InvalidRecord
 from app.connectors.factory import build_connector
 from app.connectors.http import ConnectorError, ErrorReport, SourceHttp, new_client
@@ -122,7 +123,9 @@ async def run_fetch(connector_id: uuid.UUID, job_id: str | None = None,
                     except InvalidRecord as exc:
                         result.quarantined += 1
                         await quarantine(db, connector, run_id, ext_id, str(exc), rec)
+                created_before = len(result.created_ids)
                 await store_page(db, connector, plugin.default_severity_map, normalized, existing, page.cursor, result)
+                await _correlate(db, connector, result.created_ids[created_before:])
                 await db.execute(update(ConnectorRun).where(ConnectorRun.id == run_id).values(
                     fetched=total_fetched, created=result.created, updated=result.updated, unchanged=result.unchanged,
                     filtered=result.filtered, quarantined=result.quarantined, cursor_after=page.cursor or cursor_after))
@@ -155,6 +158,17 @@ async def run_fetch(connector_id: uuid.UUID, job_id: str | None = None,
                  vendor_code=failure.vendor_code, message=failure.message[:300])
     bind_context(connector_id=None, run_id=None)
     return RunOutcome(run_id, status, result)
+
+
+async def _correlate(db, connector: Connector, alarm_ids: list[uuid.UUID]) -> None:
+    """Cases for the page's new alarms, in a savepoint: a failure is logged and never stops the import."""
+    if not alarm_ids:
+        return
+    try:
+        async with db.begin_nested():
+            await correlation.correlate(db, connector, alarm_ids)
+    except Exception as exc:  # noqa: BLE001 - the alarms are imported anyway; correlation is best effort
+        emit_error("case.correlation.failed", exc, alarms=len(alarm_ids))
 
 
 async def _finish(connector: Connector, run_id: uuid.UUID, status: str, duration: int, stats, result: PageResult,

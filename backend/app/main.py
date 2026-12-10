@@ -16,12 +16,14 @@ from app.api.routes import (
     alarms,
     audit,
     auth,
+    cases,
     connectors,
     integrations,
     investigations,
     platform,
     playbooks,
     system,
+    tuning,
 )
 from app.core.config import get_settings
 from app.core.db import dispose_engine
@@ -83,7 +85,7 @@ def create_app() -> FastAPI:
         return _error(request, 500, "internal_error", "Something went wrong. Quote the error code to support.")
 
     for module in (system, auth, account, admin, platform, audit, alarms, connectors, ai, investigations, integrations,
-                   playbooks):
+                   playbooks, cases, tuning):
         app.include_router(module.router)
     app.add_middleware(RequestContextMiddleware)
     return app

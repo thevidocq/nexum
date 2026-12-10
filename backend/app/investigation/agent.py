@@ -27,6 +27,7 @@ from app.ai import run_control
 from app.ai import settings as ai_settings
 from app.ai.engine import LANG, OUTCOMES, RELATED_TOOL, AnalysisFailed, Runner, _alarm_context
 from app.ai.providers import access
+from app.cases import service as case_service
 from app.connectors import registry
 from app.connectors.contract import SOAR
 from app.core.db import session_scope
@@ -48,6 +49,7 @@ from app.models import (
     Tenant,
 )
 from app.services.context import Actor, system_actor
+from app.tuning import service as tuning_service
 
 MODEL_ROWS = 50  # rows given to the model when raw logs are allowed
 CELL_CHARS = 300
@@ -329,6 +331,8 @@ class InvestigationRunner(Runner):
             # SOAR integrations start playbooks: an analyst's decision, never a tool of the model.
             self.integrations = [(i, c) for i, c in self.integrations if c.manifest.type != SOAR]
             provider = await access(db, run.tenant_id, conf.values["provider"]["provider_id"])
+            case_context = await case_service.context_for(db, alarm) if alarm else None
+            known_fp = await tuning_service.known_false_positives(db, alarm) if alarm else []
         async with session_scope("platform") as pdb:
             tenant = await pdb.get(Tenant, run.tenant_id)
         if alarm is None or org is None:
@@ -364,6 +368,13 @@ class InvestigationRunner(Runner):
                  *([lookup_tool(self.integrations)] if self.integrations else []), RELATED_TOOL, VERDICT_TOOL]
         names = [t["name"] for t in tools]
         context = _alarm_context(alarm, entities, data["raw_logs"])
+        if case_context:
+            context["case"] = case_context
+        if known_fp:
+            context["known_false_positives"] = {
+                "note": "Recent alarms of the same rule in this organization that analysts closed as false positive. If "
+                        "this alarm matches one of them, say so and check what differs before concluding.",
+                "alarms": known_fp}
         messages: list[dict[str, Any]] = [
             {"role": "system", "content": _prompt(language, org.name, source_label, query_language, limits, names,
                                                   conf.values["approval"]["queries"] == "approval",

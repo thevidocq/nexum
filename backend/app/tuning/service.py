@@ -1,0 +1,246 @@
+"""Detection tuning proposals (docs/DESIGN.md, *Detection tuning*).
+
+`scan` (scheduler, hourly): for each organization, the rules (or the alarm title when the source gives no rule
+name) whose alarms were closed as false positive at least
+`min_false_positives` times in `window_days` days (organization settings, section `tuning`) get one open proposal:
+what those alarms have in common (entity values present in most of them) and the exclusion to add to the rule's
+query, drafted by the organization's language model when one is configured, by rules otherwise. A rule is not
+proposed again while a proposal is open, nor within the window after one was decided.
+
+An analyst accepts it (and applies it in the SIEM: Nexum does not change detection rules) or dismisses it. Confirmed
+false positives also reach the investigation: `known_false_positives` gives the agent the recent ones of the rule.
+"""
+
+import json
+import re
+import uuid
+from collections import Counter
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+from sqlalchemy import func, select, update
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.ai import llm
+from app.ai import settings as ai_settings
+from app.ai.providers import access
+from app.connectors import registry
+from app.core.db import session_scope
+from app.core.errors import Conflict, Invalid, NotFound
+from app.core.logging import emit, emit_error
+from app.models import AiRequest, Alarm, AlarmEntity, Connector, JournalEntry, Organization, TuningProposal
+from app.services import audit
+from app.services.context import Actor, system_actor
+
+# The detection of an alarm: its rule, or its title when the source gives no rule name.
+DETECTION = func.coalesce(Alarm.rule_name, Alarm.title)
+MIN_SHARE = 0.6        # an entity value is "in common" when at least 60 % of the alarms have it
+MAX_ALARMS = 50
+COLUMNS = {  # field names suggested by type, per query language (the analyst adapts them to the rule's tables)
+    "kql": {"account": "UserPrincipalName", "user": "UserPrincipalName", "host": "DeviceName", "device": "DeviceName",
+            "ip": "IPAddress", "process": "ProcessCommandLine", "file": "FileName", "domain": "DomainName",
+            "url": "Url", "mailbox": "RecipientEmailAddress"},
+    "spl": {"account": "user", "user": "user", "host": "host", "device": "host", "ip": "src_ip", "process": "process",
+            "file": "file_name", "domain": "domain", "url": "url", "mailbox": "recipient"},
+}
+
+
+def _quote(value: str) -> str:
+    return '"' + value.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def rules_draft(language: str | None, common: list[dict[str, Any]]) -> str:
+    """A deterministic exclusion from the common values, in the rule's query language (KQL by default)."""
+    lang = language if language in COLUMNS else "kql"
+    by_type: dict[str, list[str]] = {}
+    for c in common:
+        by_type.setdefault(c["type"], []).append(c["value"])
+    parts = []
+    for type_, values in by_type.items():
+        field = COLUMNS[lang].get(type_, type_)
+        listed = ", ".join(_quote(v) for v in values[:10])
+        parts.append(f"| where not({field} in~ ({listed}))" if lang == "kql" else f"NOT {field} IN ({listed})")
+    return "\n".join(parts) if lang == "kql" else "| search " + " ".join(parts)
+
+
+async def _common(db: AsyncSession, alarm_ids: list[uuid.UUID]) -> list[dict[str, Any]]:
+    rows = (await db.execute(select(AlarmEntity.alarm_id, AlarmEntity.type, AlarmEntity.value)
+                             .where(AlarmEntity.alarm_id.in_(alarm_ids)))).all()
+    seen: Counter[tuple[str, str]] = Counter()
+    for key in {(r.alarm_id, r.type, r.value.lower()) for r in rows}:
+        seen[(key[1], key[2])] += 1
+    out = [{"type": t, "value": v, "share": round(n / len(alarm_ids), 2)}
+           for (t, v), n in seen.most_common() if n / len(alarm_ids) >= MIN_SHARE]
+    return out[:8]
+
+
+async def _model_draft(db: AsyncSession, tenant_id: uuid.UUID, org_id: uuid.UUID, conf, rule: str, language: str | None,
+                       common: list[dict[str, Any]], samples: list[Alarm]) -> tuple[str, str] | None:
+    """The model's exclusion and rationale, or None (no provider, excluded organization, failure)."""
+    if conf.values["data"]["exclude_llm"] or not common:
+        return None
+    provider = await access(db, tenant_id, conf.values["provider"]["provider_id"])
+    if provider is None:
+        return None
+    prompt = (
+        f"You tune a SIEM detection rule that produces false positives. Rule: {rule!r}. Query language: "
+        f"{(language or 'kql').upper()}. These {len(samples)} recent alarms of the rule were all closed by analysts as "
+        "false positives. Values present in most of them (type, value, share of alarms):\n"
+        + json.dumps(common, ensure_ascii=False) + "\nSample alarm titles:\n"
+        + "\n".join(f"- {a.title[:200]}" for a in samples[:8])
+        + "\nWrite the narrowest exclusion clause to append to the rule's query so that these false positives stop "
+        "and real attacks are still detected (never exclude a whole host or account if a narrower condition works). "
+        'Answer with JSON only: {"exclusion": "<clause>", "rationale": "<two sentences: what is excluded and the '
+        'residual risk>"}')
+    try:
+        reply = await llm.chat(provider, [{"role": "user", "content": prompt}], [], max_tokens=600)
+    except llm.LlmError as exc:
+        db.add(AiRequest(tenant_id=tenant_id, organization_id=org_id, service="llm", provider_id=provider.id,
+                         model=provider.model, purpose="tuning", outcome="failed", error_code=exc.code))
+        return None
+    db.add(AiRequest(tenant_id=tenant_id, organization_id=org_id, service="llm", provider_id=provider.id,
+                     model=provider.model, purpose="tuning", input_tokens=reply.input_tokens,
+                     output_tokens=reply.output_tokens, duration_ms=reply.duration_ms, outcome="succeeded"))
+    m = re.search(r"\{.*\}", reply.text or "", re.DOTALL)
+    try:
+        data = json.loads(m.group(0)) if m else {}
+    except ValueError:
+        data = {}
+    exclusion, rationale = str(data.get("exclusion") or "").strip(), str(data.get("rationale") or "").strip()
+    return (exclusion[:2000], rationale[:1000]) if exclusion else None
+
+
+async def scan() -> dict[str, int]:
+    """Create the due proposals of every tenant (scheduler job)."""
+    since = datetime.now(UTC) - timedelta(days=180)
+    async with session_scope("platform") as pdb:
+        groups = (await pdb.execute(
+            select(Alarm.tenant_id, Alarm.organization_id, Alarm.connector_id, DETECTION.label("rule_name"))
+            .where(Alarm.outcome == "false_positive", Alarm.closed_at >= since)
+            .group_by(Alarm.tenant_id, Alarm.organization_id, Alarm.connector_id, DETECTION)
+            .having(func.count(Alarm.id) >= 2))).all()
+    created = failed = 0
+    for g in groups:
+        try:
+            async with session_scope("tenant", g.tenant_id) as db:
+                if await _propose(db, g.tenant_id, g.organization_id, g.connector_id, g.rule_name):
+                    created += 1
+                await db.commit()
+        except Exception as exc:  # noqa: BLE001 - one rule's failure never stops the others
+            failed += 1
+            emit_error("tuning.run.failed", exc, organization_id=str(g.organization_id))
+    return {"rules": len(groups), "created": created, "failed": failed}
+
+
+async def _propose(db: AsyncSession, tenant_id: uuid.UUID, org_id: uuid.UUID, connector_id: uuid.UUID,
+                   rule: str) -> bool:
+    conf = await ai_settings.resolve(db, tenant_id, org_id)
+    t = conf.values["tuning"]
+    if not t["enabled"]:
+        return False
+    window = datetime.now(UTC) - timedelta(days=t["window_days"])
+    recent = await db.scalar(select(func.count(TuningProposal.id)).where(
+        TuningProposal.organization_id == org_id, TuningProposal.connector_id == connector_id,
+        TuningProposal.rule_name == rule,
+        (TuningProposal.status == "open") | (TuningProposal.decided_at >= window)))
+    if recent:
+        return False
+    alarms = list((await db.scalars(select(Alarm).where(
+        Alarm.organization_id == org_id, Alarm.connector_id == connector_id, DETECTION == rule,
+        Alarm.outcome == "false_positive", Alarm.closed_at >= window).order_by(Alarm.closed_at.desc())
+        .limit(MAX_ALARMS))).all())
+    if len(alarms) < t["min_false_positives"]:
+        return False
+    connector = await db.get(Connector, connector_id)
+    plugin = registry.get(connector.type) if connector else None
+    language = plugin.capabilities.query_language if plugin else None
+    common = await _common(db, [a.id for a in alarms])
+    drafted = await _model_draft(db, tenant_id, org_id, conf, rule, language, common, alarms)
+    if drafted:
+        exclusion, rationale, by = *drafted, "model"
+    else:
+        exclusion = rules_draft(language, common) if common else ""
+        rationale = (f"{len(alarms)} alarms of this rule were closed as false positive in {t['window_days']} days. "
+                     + ("Most of them share the values excluded here; adapt the field names to the rule's tables."
+                        if common else "They share no entity value: review the rule's logic or thresholds."))
+        by = "rules"
+    p = TuningProposal(tenant_id=tenant_id, organization_id=org_id, connector_id=connector_id, rule_name=rule[:300],
+                       status="open", false_positives=len(alarms), window_days=t["window_days"],
+                       alarm_ids=[a.id for a in alarms], common=common, query_language=language,
+                       exclusion=exclusion, rationale=rationale, drafted_by=by)
+    db.add(p)
+    await db.flush()
+    await audit.record(db, system_actor(), "tuning.proposal.created", tenant_id=tenant_id, target_type="tuning",
+                       target_id=p.id, target_label=rule[:200],
+                       changes={"false_positives": len(alarms), "window_days": t["window_days"], "drafted_by": by})
+    emit("tuning.proposal.created", proposal_id=str(p.id), false_positives=len(alarms))
+    return True
+
+
+def _scoped(actor: Actor, q):
+    q = q.where(TuningProposal.tenant_id == actor.tenant_id)
+    scope = actor.organization_scope()
+    return q if scope is None else q.where(TuningProposal.organization_id.in_(scope))
+
+
+def view(p: TuningProposal, organization: str | None, connector: str | None) -> dict[str, Any]:
+    return {"id": str(p.id), "organization": organization, "organization_id": str(p.organization_id),
+            "connector": connector, "rule_name": p.rule_name, "status": p.status, "false_positives": p.false_positives,
+            "window_days": p.window_days, "alarm_ids": [str(a) for a in p.alarm_ids], "common": p.common,
+            "query_language": p.query_language, "exclusion": p.exclusion, "rationale": p.rationale,
+            "drafted_by": p.drafted_by, "decided_label": p.decided_label, "decided_at": p.decided_at, "note": p.note,
+            "version": p.version, "created_at": p.created_at}
+
+
+async def list_proposals(db: AsyncSession, actor: Actor, status: str = "open") -> list[dict[str, Any]]:
+    q = _scoped(actor, select(TuningProposal, Organization.name, Connector.name)
+                .join(Organization, Organization.id == TuningProposal.organization_id)
+                .join(Connector, Connector.id == TuningProposal.connector_id))
+    if status != "all":
+        q = q.where(TuningProposal.status == status)
+    rows = (await db.execute(q.order_by(TuningProposal.created_at.desc()).limit(200))).all()
+    return [view(p, o, c) for p, o, c in rows]
+
+
+async def decide(db: AsyncSession, actor: Actor, proposal_id: uuid.UUID, decision: str, version: int,
+                 note: str | None, exclusion: str | None) -> TuningProposal:
+    if decision not in ("accepted", "dismissed"):
+        raise Invalid("invalid_decision", "Accept or dismiss.")
+    p = await db.scalar(_scoped(actor, select(TuningProposal).where(TuningProposal.id == proposal_id)))
+    if p is None:
+        raise NotFound("tuning_not_found", "Proposal not found.")
+    values: dict[str, Any] = {"status": decision, "decided_label": actor.label, "decided_at": datetime.now(UTC),
+                              "note": (note or "").strip()[:2000] or None, "version": TuningProposal.version + 1}
+    if decision == "accepted" and exclusion and exclusion.strip() != p.exclusion:
+        values["exclusion"] = exclusion.strip()[:4000]
+    res = await db.execute(update(TuningProposal).where(TuningProposal.id == p.id, TuningProposal.status == "open",
+                                                        TuningProposal.version == version).values(**values))
+    if res.rowcount != 1:
+        raise Conflict("version_conflict", "This proposal was decided or changed meanwhile. Reload.")
+    await audit.record(db, actor, f"tuning.proposal.{decision}", tenant_id=p.tenant_id, target_type="tuning",
+                       target_id=p.id, target_label=p.rule_name[:200],
+                       changes={"edited": "exclusion" in values, "note": bool(values["note"])})
+    await db.refresh(p)
+    return p
+
+
+async def known_false_positives(db: AsyncSession, alarm: Alarm, limit: int = 5) -> list[dict[str, Any]]:
+    """For the investigation: recent alarms of the same detection in the organization that analysts closed as false
+    positive, with their entities and the closing note, newest first."""
+    since = datetime.now(UTC) - timedelta(days=90)
+    rows = list((await db.scalars(select(Alarm).where(
+        Alarm.organization_id == alarm.organization_id, DETECTION == (alarm.rule_name or alarm.title), Alarm.id != alarm.id,
+        Alarm.outcome == "false_positive", Alarm.closed_at >= since).order_by(Alarm.closed_at.desc()).limit(limit))).all())
+    if not rows:
+        return []
+    ents: dict[uuid.UUID, list[str]] = {}
+    for e in (await db.scalars(select(AlarmEntity).where(AlarmEntity.alarm_id.in_([a.id for a in rows])))).all():
+        ents.setdefault(e.alarm_id, []).append(f"{e.type}: {e.value[:200]}")
+    notes: dict[uuid.UUID, str] = {}
+    for j in (await db.scalars(select(JournalEntry).where(JournalEntry.alarm_id.in_([a.id for a in rows]),
+                                                          JournalEntry.type == "state_change"))).all():
+        note = (j.details or {}).get("note") if isinstance(j.details, dict) else None
+        if note and (j.details or {}).get("event") == "closed":
+            notes[j.alarm_id] = str(note)[:500]
+    return [{"ref": a.external_ref, "closed_at": a.closed_at.isoformat() if a.closed_at else None,
+             "entities": ents.get(a.id, [])[:12], "closing_note": notes.get(a.id)} for a in rows]

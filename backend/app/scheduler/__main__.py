@@ -29,6 +29,7 @@ from app.investigation import schema as source_schema
 from app.models import IdempotencyKey, UserToken
 from app.services import auth
 from app.sync import outbox
+from app.tuning import service as tuning
 
 LOCK_KEY = "scheduler:leader"
 LOCK_TTL = 30
@@ -77,6 +78,7 @@ JOBS = [
     Job("recover_runs", 60, recover_runs),
     Job("close_abandoned_runs", 300, close_abandoned_runs),
     Job("purge_expired", 3600, purge_expired),
+    Job("detection_tuning", 3600, tuning.scan),
     Job("audit_verify", 86400, verify_audit),
 ]
 

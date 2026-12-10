@@ -134,6 +134,7 @@ export interface AlarmListItem {
   version: number;
   /** The latest investigation (with AI use), for the queue's *AI verdict* column. */
   investigation?: InvestigationSummary | null;
+  case?: { id: string; ref: string } | null;
 }
 
 export interface InvestigationSummary {
@@ -319,7 +320,7 @@ export interface PlatformStatus {
 
 export type AiMode = "mentis" | "llm" | "hybrid";
 export type AiLevel = "platform" | "tenant" | "organization";
-export type AiSection = "mode" | "provider" | "mentis" | "knowledge_base" | "automatic" | "data" | "limits" | "queries" | "approval" | "investigation" | "playbooks" | "enforced";
+export type AiSection = "mode" | "provider" | "mentis" | "knowledge_base" | "automatic" | "data" | "limits" | "queries" | "approval" | "investigation" | "correlation" | "tuning" | "playbooks" | "enforced";
 export type AiValues = {
   mode: { mode: AiMode };
   provider: { provider_id: string | null };
@@ -331,6 +332,8 @@ export type AiValues = {
   queries: { allowed_tables: string[]; max_window_hours: number; max_rows: number; max_queries: number };
   investigation: { instructions: string };
   approval: { source_updates: "approval" | "automatic" | "never"; auto_min_confidence: number; queries: "within_limits" | "approval" };
+  correlation: { enabled: boolean; window_hours: number; chains: boolean; apply_verdict_to_case: boolean };
+  tuning: { enabled: boolean; min_false_positives: number; window_days: number };
   playbooks: { enabled: boolean };
   enforced: { no_raw_logs: boolean; max_analyses_per_hour: number; max_tokens_per_day: number };
 };
