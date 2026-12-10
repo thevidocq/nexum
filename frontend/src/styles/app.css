@@ -807,3 +807,6 @@ pre.query { margin: 8px 0 0; padding: 10px 12px; border-radius: 6px; background:
 /* A field with an action beside it (model picker and its reload). */
 .field-row { display: flex; gap: 6px; align-items: center; }
 .field-row .input { flex: 1; min-width: 0; }
+
+/* The provider's own error text under a connection test. */
+.test-detail { flex-basis: 100%; margin: 0; word-break: break-word; }
