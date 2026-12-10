@@ -1,6 +1,6 @@
 # Plugins
 
-Each integration (ticketing, EDR, SIEM, identity) is a plugin in its own folder, implementing the core connector contract (`backend/app/connectors/contract.py`, described in `docs/DESIGN.md`, Integrations → Plugin model). The core never imports a specific plugin.
+Each integration (ticketing, EDR, SIEM, identity, threat intelligence) is a plugin in its own folder, implementing the core connector contract (`backend/app/connectors/contract.py`, described in `docs/DESIGN.md`, Integrations → Plugin model). The core never imports a specific plugin.
 
 | Folder | Product | Type | Operations |
 | --- | --- | --- | --- |
@@ -10,6 +10,8 @@ Each integration (ticketing, EDR, SIEM, identity) is a plugin in its own folder,
 | `defender/` | Microsoft Defender for Endpoint | edr | device, alerts of a device, alert by id, open alerts, IP statistics |
 | `entraid/` | Microsoft Entra ID | identity | user (state, MFA, risk, last sign-in), recent sign-ins of a user, users at risk |
 | `trendmicro_visionone/` | Trend Vision One | edr | endpoint, Workbench alerts of an endpoint, alert by id, open alerts |
+| `virustotal/` | VirusTotal (Nexum only) | threat_intel | reputation of an IP, domain, file hash, URL |
+| `opencti/` | OpenCTI (Nexum only) | threat_intel | observable (score, labels, source, indicators, reports), indicators matching a value |
 
 ## Writing a plugin
 

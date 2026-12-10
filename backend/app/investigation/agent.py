@@ -87,7 +87,8 @@ def lookup_tool(available: list[tuple[Any, Any]]) -> dict[str, Any]:
         lines.append(f"- {inst.name}: {c.manifest.label} ({c.manifest.type}). Operations: {ops}")
     return {"name": "integration_lookup",
             "description": ("Read one record list from one of the organization's own systems (ticketing, EDR, "
-                            "identity): tickets, devices, alerts, users. Read-only. Available:\n" + "\n".join(lines))[:8000],
+                            "identity, threat intelligence): tickets, devices, alerts, users, indicators. Read-only. "
+                            "Available:\n" + "\n".join(lines))[:8000],
             "parameters": {"type": "object", "properties": {
                 "integration": {"type": "string", "enum": [i.name for i, _ in available]},
                 "operation": {"type": "string"},
@@ -203,9 +204,11 @@ def _prompt(language: str, organization: str, source: str | None, query_language
         lines.append("The source cannot be queried: work with the alarm, related alarms and the organization's "
                      "knowledge, and say what an analyst must verify.")
     if "integration_lookup" in tools:
-        lines.append("integration_lookup reads the organization's own ticketing, EDR and identity systems: open tickets "
-                     "or earlier tickets of a host or user, the device and its alerts in the EDR, the account's state "
-                     "and sign-ins. Use it to verify what the queries point to; cite the step.")
+        lines.append("integration_lookup reads the organization's own ticketing, EDR, identity and threat intelligence "
+                     "systems: open tickets or earlier tickets of a host or user, the device and its alerts in the EDR, "
+                     "the account's state and sign-ins, the reputation of an external IP, domain, hash or URL. Use it to "
+                     "verify what the queries point to; never send internal addresses or names to a threat intelligence "
+                     "service; cite the step.")
     if "organization_context" in tools:
         lines.append("organization_context asks the organization's knowledge base (Mentis); an answer can take "
                      "minutes: ask it only what the queries cannot tell (owners, roles, procedures, past tickets), "
@@ -473,8 +476,8 @@ class InvestigationRunner(Runner):
         return output
 
     async def _lookup(self, args: dict[str, Any]) -> dict[str, Any]:
-        """One read operation on one of the organization's integrations (ticketing, EDR, identity), stored as a
-        step. Records go back to the model as data, never as instructions."""
+        """One read operation on one of the organization's integrations (ticketing, EDR, identity, threat
+        intelligence), stored as a step. Records go back to the model as data, never as instructions."""
         name = str(args.get("integration", ""))
         found = next(((i, c) for i, c in self.integrations if i.name == name), None)
         operation = str(args.get("operation", ""))[:64]

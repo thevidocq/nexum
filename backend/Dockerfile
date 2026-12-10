@@ -10,7 +10,7 @@ COPY backend/pyproject.toml ./
 RUN python -c "import tomllib; print('\n'.join(tomllib.load(open('pyproject.toml','rb'))['project']['dependencies']))" > /requirements.txt \
  && pip install --no-cache-dir -r /requirements.txt
 
-# Integration plugins (ticketing, EDR, identity): the Mentis packages in plugins/<name>/, the same code in both
+# Integration plugins (ticketing, EDR, identity, threat intelligence): the Mentis packages in plugins/<name>/, the same code in both
 # products, registered under the mentis.connectors entry point. Standard library only: installed without
 # dependencies, with a pinned build backend and no build isolation (nothing else is fetched), before the app code.
 RUN pip install --no-cache-dir "setuptools==75.8.0"
