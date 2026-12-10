@@ -55,7 +55,8 @@ async def test_queue_scope_order_filters_and_pagination(client):
     assert (await client.get("/api/v1/alarms?severity=high")).json()["total"] == 1
     assert (await client.get("/api/v1/alarms?q=powershell")).json()["total"] == 1
     counts = (await client.get("/api/v1/alarms/counts")).json()
-    assert counts == {"open": 2, "unassigned": 2, "mine": 0, "waiting_organization": 0, "escalated": 0, "closed_recent": 0}
+    assert counts == {"awaiting": 0, "needs_analyst": 0, "running": 0, "open": 2, "unassigned": 2, "mine": 0,
+                      "waiting_organization": 0, "escalated": 0, "closed_recent": 0}
     # Severity menu: the other filters apply, the severity filter itself does not.
     sev = (await client.get("/api/v1/alarms/severity-counts?severity=high")).json()
     assert sev == {"critical": 1, "high": 1, "medium": 0, "low": 0}

@@ -1,5 +1,6 @@
-"""Cases for analysts: list, read, take an alarm out of its case, merge two cases of one organization. Every change
-is a conditional update on the case's `version`, with its audit record and journal entries, in one transaction."""
+"""Cases for analysts: list, read, take an alarm out of its case, add one, merge two cases of one organization.
+Every change is a conditional update on the case's `version`, with its audit record and journal entries, in one
+transaction. A case's verdict, state and owner are those of its lead alarm (the one whose investigation built it)."""
 
 import uuid
 from typing import Any
@@ -7,7 +8,7 @@ from typing import Any
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.cases.correlation import case_label, refresh
+from app.cases.chains import case_label, refresh, tactics
 from app.core.errors import Conflict, Invalid, NotFound
 from app.core.logging import emit
 from app.domain.alarm_states import OPEN_STATES
@@ -22,20 +23,34 @@ def _scoped(actor: Actor, q):
     return q if scope is None else q.where(Case.organization_id.in_(scope))
 
 
-def view(case: Case, organization: str | None = None) -> dict[str, Any]:
+def view(case: Case, organization: str | None, alarms: list[Alarm]) -> dict[str, Any]:
+    """The case with what its alarms say: tactics in time order, the event window, the duplicates count."""
+    chain = [a for a in alarms if a.duplicate_of is None]
+    times = [t for a in chain for t in (a.first_event_at or a.created_at, a.last_event_at or a.first_event_at
+                                         or a.created_at)]
     return {"id": str(case.id), "number": case.number, "ref": case_label(case), "title": case.title,
-            "reason": case.reason, "shared": case.shared, "severity": case.severity, "alarm_count": case.alarm_count,
+            "subjects": case.subjects or [], "reason": case.reason, "severity": case.severity,
+            "alarm_count": len(chain), "duplicate_count": len(alarms) - len(chain),
+            "tactics": tactics(chain), "first_event_at": min(times) if times else None,
+            "last_event_at": max(times) if times else None,
+            "lead_alarm_id": str(case.lead_alarm_id) if case.lead_alarm_id else None,
             "organization_id": str(case.organization_id), "organization": organization, "version": case.version,
             "created_at": case.created_at, "updated_at": case.updated_at}
 
 
-async def list_cases(db: AsyncSession, actor: Actor, *, open_only: bool = True, limit: int = 200) -> list[dict[str, Any]]:
+async def list_cases(db: AsyncSession, actor: Actor, *, open_only: bool = True,
+                     limit: int = 200) -> list[tuple[Case, str, list[Alarm]]]:
     q = _scoped(actor, select(Case, Organization.name).join(Organization, Organization.id == Case.organization_id))
     if open_only:
         q = q.where(select(func.count(Alarm.id)).where(Alarm.case_id == Case.id, Alarm.state.in_(OPEN_STATES))
                     .scalar_subquery() > 0)
     rows = (await db.execute(q.order_by(Case.updated_at.desc()).limit(limit))).all()
-    return [view(c, name) for c, name in rows]
+    members: dict[uuid.UUID, list[Alarm]] = {c.id: [] for c, _ in rows}
+    if rows:
+        for a in (await db.scalars(select(Alarm).where(Alarm.case_id.in_(list(members)))
+                                   .order_by(Alarm.created_at))).all():
+            members[a.case_id].append(a)
+    return [(c, name, members[c.id]) for c, name in rows]
 
 
 async def get_case(db: AsyncSession, actor: Actor, case_id: uuid.UUID, *, for_update: bool = False) -> Case:
@@ -70,12 +85,13 @@ async def detach(db: AsyncSession, actor: Actor, case_id: uuid.UUID, alarm_id: u
     alarm = await db.scalar(select(Alarm).where(Alarm.id == alarm_id, Alarm.case_id == case.id))
     if alarm is None:
         raise NotFound("alarm_not_in_case", "This alarm is not in the case.")
-    await db.execute(update(Alarm).where(Alarm.id == alarm.id).values(case_id=None))
+    await db.execute(update(Alarm).where(Alarm.id == alarm.id).values(case_id=None, case_role=None))
+    await db.execute(update(Alarm).where(Alarm.duplicate_of == alarm.id, Alarm.case_id == case.id).values(case_id=None))
     db.add(_entry(alarm, actor, f"Removed from case {case_label(case)}.", {"event": "case_left", "case": case_label(case)}))
     await audit.record(db, actor, "case.alarm.removed", tenant_id=case.tenant_id, target_type="case",
                        target_id=case.id, target_label=case_label(case), changes={"alarm_id": str(alarm.id)})
     rest = await case_alarms(db, case.id)
-    if len(rest) <= 1:
+    if sum(a.duplicate_of is None for a in rest) <= 1:
         await dissolve(db, actor, case, rest)
         return None
     case.reason = "manual"
@@ -84,7 +100,7 @@ async def detach(db: AsyncSession, actor: Actor, case_id: uuid.UUID, alarm_id: u
 
 
 async def dissolve(db: AsyncSession, actor: Actor, case: Case, rest: list[Alarm]) -> None:
-    await db.execute(update(Alarm).where(Alarm.case_id == case.id).values(case_id=None))
+    await db.execute(update(Alarm).where(Alarm.case_id == case.id).values(case_id=None, case_role=None))
     for a in rest:
         db.add(_entry(a, actor, f"Case {case_label(case)} dissolved.", {"event": "case_left", "case": case_label(case)}))
     await audit.record(db, actor, "case.dissolved", tenant_id=case.tenant_id, target_type="case", target_id=case.id,
@@ -125,8 +141,12 @@ async def add_alarm(db: AsyncSession, actor: Actor, case_id: uuid.UUID, alarm_id
         raise NotFound("alarm_not_found", "Alarm not found in this organization.")
     if alarm.case_id is not None:
         raise Conflict("alarm_in_case", "The alarm is already in a case: take it out first.")
+    if alarm.duplicate_of is not None:
+        raise Invalid("alarm_is_duplicate", "A duplicate follows the alarm it repeats: add that one.")
     await _bump(db, case, version)
     await db.execute(update(Alarm).where(Alarm.id == alarm.id).values(case_id=case.id))
+    await db.execute(update(Alarm).where(Alarm.duplicate_of == alarm.id, Alarm.case_id.is_(None),
+                                         Alarm.state.in_(OPEN_STATES)).values(case_id=case.id))
     db.add(_entry(alarm, actor, f"Added to case {case_label(case)}.", {"event": "case_joined", "case": case_label(case),
                                                                      "case_id": str(case.id), "reason": "manual"}))
     await audit.record(db, actor, "case.alarm.added", tenant_id=case.tenant_id, target_type="case", target_id=case.id,
@@ -144,14 +164,15 @@ async def context_for(db: AsyncSession, alarm: Alarm, limit: int = 15) -> dict[s
     if case is None:
         return None
     from app.models import AlarmEntity
-    others = [a for a in await case_alarms(db, case.id) if a.id != alarm.id][:limit]
+    others = [a for a in await case_alarms(db, case.id) if a.id != alarm.id and a.duplicate_of is None][:limit]
     ents: dict[uuid.UUID, list[str]] = {}
     if others:
         for e in (await db.scalars(select(AlarmEntity).where(AlarmEntity.alarm_id.in_([a.id for a in others])))).all():
             ents.setdefault(e.alarm_id, []).append(f"{e.type}: {e.value[:200]}")
-    return {"case": case_label(case), "reason": case.reason, "shared": case.shared,
+    return {"case": case_label(case),
             "note": "The alarm is part of a case: investigate it with the other alarms as one story, in time order.",
             "other_alarms": [{"ref": a.external_ref, "title": a.title[:300], "rule": a.rule_name, "severity": a.severity,
-                              "state": a.state, "outcome": a.outcome, "created_at": a.created_at.isoformat(),
+                              "state": a.state, "outcome": a.outcome, "role": a.case_role,
+                              "created_at": a.created_at.isoformat(),
                               "first_event_at": a.first_event_at.isoformat() if a.first_event_at else None,
                               "entities": ents.get(a.id, [])[:15]} for a in others]}

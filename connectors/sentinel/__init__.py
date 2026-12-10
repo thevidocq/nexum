@@ -226,10 +226,10 @@ class SentinelConnector(Connector):
 
 
     async def update_incident(self, external_id: str, *, comment: str | None, comment_id: str,
-                              labels: list[str]) -> None:
+                              labels: list[str], close: str | None = None) -> None:
         url = f"{self._workspace}/incidents/{quote(external_id)}"
         params = {"api-version": API_VERSION}
-        if labels:
+        if labels or close:
             current = await self.http.get_json(url, operation="get_incident", params=params, headers=await self._auth())
             props = current.get("properties") if isinstance(current, dict) else None
             if not isinstance(props, dict):
@@ -237,11 +237,17 @@ class SentinelConnector(Connector):
             have = [x for x in props.get("labels") or [] if isinstance(x, dict) and x.get("labelName")]
             names = {x["labelName"] for x in have}
             new = [{"labelName": x, "labelType": "User"} for x in labels if x not in names]
-            if new:
+            closing = bool(close) and props.get("status") != "Closed"
+            if new or closing:
                 body = {"etag": current.get("etag"), "properties": {
                     k: props[k] for k in ("title", "severity", "status", "classification", "classificationReason",
                                           "classificationComment", "owner", "description") if props.get(k) is not None}
                     | {"labels": [{"labelName": x["labelName"], "labelType": x.get("labelType", "User")} for x in have] + new}}
+                if closing:
+                    # A duplicate: Sentinel has no such classification; Undetermined, with the reason in the comment.
+                    body["properties"] |= {"status": "Closed", "classification": "Undetermined",
+                                           "classificationComment": close[:1000]}
+                    body["properties"].pop("classificationReason", None)
                 await self.http.put_json(url, operation="update_incident", params=params, json=body,
                                          headers=await self._auth())
         if comment:
@@ -351,5 +357,5 @@ PLUGIN = ConnectorType(
     endpoints=("login", "management", "loganalytics"),
     default_severity_map={"High": "high", "Medium": "medium", "Low": "low", "Informational": "low"},
     factory=SentinelConnector,
-    capabilities=Capabilities(query_language="kql", push_comment=True, push_labels=True),
+    capabilities=Capabilities(query_language="kql", push_comment=True, push_labels=True, push_close=True),
 )

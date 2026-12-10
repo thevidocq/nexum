@@ -27,6 +27,7 @@ from app.ai import run_control
 from app.ai import settings as ai_settings
 from app.ai.engine import LANG, OUTCOMES, RELATED_TOOL, AnalysisFailed, Runner, _alarm_context
 from app.ai.providers import access
+from app.cases import chains
 from app.cases import service as case_service
 from app.connectors import registry
 from app.connectors.contract import SOAR
@@ -175,6 +176,28 @@ VERDICT_TOOL = {
 }
 
 
+CHAIN_PROPERTY = {"type": "object", "description": (
+    "The alarms among `chain_candidates` that belong to the same threat as this one (steps of one attack chain: "
+    "same actor, consistent order in time and MITRE tactics), with the role of each. Leave `alarms` empty when "
+    "none does; never link an alarm only because it shares an entity."),
+    "properties": {
+        "role": {"type": "string", "description": "The role of this alarm in the chain, in one sentence."},
+        "alarms": {"type": "array", "items": {"type": "object", "properties": {
+            "key": {"type": "string", "description": "The candidate's key (C1, C2, ...)."},
+            "role": {"type": "string", "description": "Its role in the chain, in one sentence, with what links it."}},
+            "required": ["key", "role"]}}},
+    "required": ["alarms"]}
+
+
+def verdict_tool(chain: bool) -> dict[str, Any]:
+    """The verdict tool; with chain candidates, the verdict also says which belong to the same threat."""
+    if not chain:
+        return VERDICT_TOOL
+    params = VERDICT_TOOL["parameters"]
+    return {**VERDICT_TOOL, "parameters": {**params, "properties": {**params["properties"], "chain": CHAIN_PROPERTY},
+                                           "required": [*params["required"], "chain"]}}
+
+
 def now() -> datetime:
     return datetime.now(UTC)
 
@@ -275,6 +298,7 @@ class InvestigationRunner(Runner):
         self.analyst_questions: list[dict[str, Any]] = []  # the analysts' follow-up requests, oldest first
         self.enriched = False
         self.integrations: list[tuple[Integration, Any]] = []  # the organization's usable integrations
+        self.candidates: list[dict[str, Any]] = []  # alarms the verdict may link into a case (app.cases.chains)
 
     async def add_step(self, kind: str, data: dict[str, Any], status: str = "ok") -> int:
         """Store a step at once (committed): the trace is visible while the run goes on."""
@@ -332,6 +356,7 @@ class InvestigationRunner(Runner):
             self.integrations = [(i, c) for i, c in self.integrations if c.manifest.type != SOAR]
             provider = await access(db, run.tenant_id, conf.values["provider"]["provider_id"])
             case_context = await case_service.context_for(db, alarm) if alarm else None
+            self.candidates = await chains.candidates(db, alarm) if alarm and alarm.duplicate_of is None else []
             known_fp = await tuning_service.known_false_positives(db, alarm) if alarm else []
         async with session_scope("platform") as pdb:
             tenant = await pdb.get(Tenant, run.tenant_id)
@@ -365,11 +390,17 @@ class InvestigationRunner(Runner):
                                                   f"organization's source {source_label}."}] if query_language else []),
                  *([DESCRIBE_TOOL] if self.schema_tables else []),
                  *([CONTEXT_TOOL] if with_context else []),
-                 *([lookup_tool(self.integrations)] if self.integrations else []), RELATED_TOOL, VERDICT_TOOL]
+                 *([lookup_tool(self.integrations)] if self.integrations else []), RELATED_TOOL,
+                 verdict_tool(bool(self.candidates))]
         names = [t["name"] for t in tools]
         context = _alarm_context(alarm, entities, data["raw_logs"])
         if case_context:
             context["case"] = case_context
+        if self.candidates:
+            context["chain_candidates"] = {
+                "note": "Open alarms of the same organization near in time that share an account, a host or a public "
+                        "address with this one. In the verdict, `chain` says which belong to the same threat.",
+                "alarms": [{k: v for k, v in c.items() if k != "alarm_id"} for c in self.candidates]}
         if known_fp:
             context["known_false_positives"] = {
                 "note": "Recent alarms of the same rule in this organization that analysts closed as false positive. If "
@@ -420,7 +451,7 @@ class InvestigationRunner(Runner):
         iterations = min(limits["max_queries"] + 6, 40)
         for i in range(iterations):
             last = i == iterations - 1
-            reply = await self._chat(provider, messages, [VERDICT_TOOL] if last else tools)
+            reply = await self._chat(provider, messages, [verdict_tool(bool(self.candidates))] if last else tools)
             if not reply.tool_calls:
                 messages += [{"role": "assistant", "content": reply.text or ""},
                              {"role": "user", "content": "Continue with the tools, or call propose_verdict."}]
@@ -659,7 +690,23 @@ class InvestigationRunner(Runner):
             else None,
             # An analyst takes over below 0.5, without an outcome, or with a question left unanswered.
             "needs_analyst": confidence < 0.5 or outcome not in OUTCOMES or open_questions > 0,
+            "chain": self._chain(r.get("chain")),
         }
+
+    def _chain(self, given: Any) -> dict[str, Any] | None:
+        """The candidates the model linked, by their keys (unknown keys are dropped)."""
+        if not self.candidates or not isinstance(given, dict):
+            return None
+        by_key = {c["key"]: c for c in self.candidates}
+        alarms, seen = [], set()
+        for x in given.get("alarms") or []:
+            c = by_key.get(str(x.get("key", "")).strip().upper()) if isinstance(x, dict) else None
+            if c is None or c["key"] in seen:
+                continue
+            seen.add(c["key"])
+            alarms.append({"alarm_id": c["alarm_id"], "ref": c["ref"], "title": c["title"],
+                           "role": str(x.get("role") or "")[:500]})
+        return {"role": str(given.get("role") or "")[:500] or None, "alarms": alarms}
 
     def _answers(self, given: Any) -> list[dict[str, Any]]:
         """The classification's questions and the analysts' requests with the model's answers, in their order

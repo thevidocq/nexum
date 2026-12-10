@@ -7,7 +7,7 @@ connector uses as its login and management endpoints:
     GET  /sentinel/management/subscriptions/{sub}/resourceGroups/{rg}/providers/Microsoft.OperationalInsights/
          workspaces/{workspace}/providers/Microsoft.SecurityInsights/incidents
     POST .../incidents/{name}/entities
-    GET  .../incidents/{name}            PUT .../incidents/{name}  (labels; etag checked)
+    GET  .../incidents/{name}            PUT .../incidents/{name}  (labels, closing; etag checked)
     GET  .../incidents/{name}/comments   PUT .../incidents/{name}/comments/{id}
     POST /sentinel/loganalytics/v1/workspaces/{workspace}/query      (Log Analytics query API, a subset of KQL)
     GET  /sentinel/loganalytics/v1/workspaces/{workspace}/metadata   (the workspace schema: tables and columns)
@@ -102,6 +102,12 @@ def _incident(base: str, inc: engine.Incident, state: dict[str, Any]) -> dict[st
     }
     if state["classification"]:
         props["classification"] = state["classification"]
+    closed = writes.of(inc.source, inc.name).get("closed")
+    if closed:  # closed by a client (Nexum): it wins over the scenario
+        props["status"] = "Closed"
+        props["classification"] = closed["classification"]
+        if closed.get("comment"):
+            props["classificationComment"] = closed["comment"]
     if inc.malformed:
         # A record the connector cannot normalise: it must go to quarantine, not stop the run.
         props.pop("title")
@@ -169,7 +175,8 @@ async def get_incident(request: Request, sub: str, rg: str, workspace: str, name
 @router.put(PREFIX + "/incidents/{name}")
 async def put_incident(request: Request, sub: str, rg: str, workspace: str, name: str,
                        authorization: str | None = Header(None)) -> JSONResponse:
-    """Only the labels are applied; the etag must match the current one (412 otherwise), as in Sentinel."""
+    """Labels and closing (status Closed with a classification) are applied; the etag must match the current one
+    (412 otherwise), as in Sentinel."""
     found = _check(workspace, authorization) or _one(workspace, name)
     if isinstance(found, JSONResponse):
         return found
@@ -181,6 +188,11 @@ async def put_incident(request: Request, sub: str, rg: str, workspace: str, name
     props = body.get("properties") or {}
     if not props.get("title") or not props.get("severity") or not props.get("status"):
         return _error(400, "BadRequest", "title, severity and status are required")
+    if props["status"] == "Closed" and current["properties"].get("status") != "Closed":
+        if props.get("classification") not in ("TruePositive", "BenignPositive", "FalsePositive", "Undetermined"):
+            return _error(400, "BadRequest", "classification is required to close an incident")
+        writes.set_closed(found[0].source, name, props["classification"], props.get("classificationComment"),
+                          engine.now())
     labels = [x.get("labelName", "") for x in props.get("labels") or [] if x.get("labelName")]
     writes.set_labels(found[0].source, name, labels, engine.now())
     return JSONResponse(_incident(base, *found))

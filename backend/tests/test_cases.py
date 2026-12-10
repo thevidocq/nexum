@@ -1,0 +1,181 @@
+"""Duplicates (detected at import, closed with the approval, also on the source) and cases (the investigation links
+the alarms of one threat among the candidates Nexum prepares; list by views, detail, detach)."""
+
+import json
+import uuid
+
+import httpx
+from simulator import engine as sim_engine
+from simulator import state
+
+from app.ai import engine
+from app.cases import duplicates
+from app.core.db import session_scope
+from app.models import Connector
+from app.sync import outbox
+from tests.conftest import make_alarm, owner_conn, sign_in
+from tests.test_ai import _provider, world
+from tests.test_investigation import Fakes, _triage, simulated  # noqa: F401  (fixture)
+
+
+def _entity(tid, alarm, typ, value):
+    with owner_conn() as c:
+        c.execute("INSERT INTO alarm_entities (tenant_id, alarm_id, type, value) VALUES (%s,%s,%s,%s)", (tid, alarm, typ, value))
+
+
+def _set(alarm, **values):
+    with owner_conn() as c:
+        for k, v in values.items():
+            c.execute(f"UPDATE alarms SET {k} = %s WHERE id = %s", (v, alarm))  # noqa: S608 - test helper, fixed keys
+
+
+def _row(alarm, column):
+    with owner_conn() as c:
+        return c.execute(f"SELECT {column} FROM alarms WHERE id = %s", (alarm,)).fetchone()[0]  # noqa: S608
+
+
+async def _detect(w, ids):
+    async with session_scope("tenant", w["tid"]) as db:
+        n = await duplicates.detect(db, await db.get(Connector, w["k"]), ids)
+        await db.commit()
+    return n
+
+
+async def test_duplicates_at_import(client):
+    w = world()  # alarm with account a.ferri, host BO-WS-0114, a private and a public IP
+    _set(w["alarm"], rule_name="Impossible travel")
+    dup = make_alarm(w["tid"], w["bo"], w["k"], "Impossible travel again", minutes_ago=1)
+    _set(dup, rule_name="Impossible travel")
+    _entity(w["tid"], dup, "account", "A.Ferri@bancaorizzonte.it")
+    other_rule = make_alarm(w["tid"], w["bo"], w["k"], "Inbox rule")
+    _entity(w["tid"], other_rule, "account", "a.ferri@bancaorizzonte.it")  # a different detection: not a duplicate
+    private = make_alarm(w["tid"], w["bo"], w["k"], "Impossible travel 3")
+    _set(private, rule_name="Impossible travel")
+    _entity(w["tid"], private, "ip", "10.10.4.7")  # private: never joins
+    assert await _detect(w, [dup, other_rule, private]) == 1
+    assert _row(dup, "duplicate_of") == w["alarm"] and _row(dup, "state") == "new"
+    assert _row(other_rule, "duplicate_of") is None and _row(private, "duplicate_of") is None
+
+    third = make_alarm(w["tid"], w["bo"], w["k"], "Impossible travel 4")
+    _set(third, rule_name="Impossible travel")
+    _entity(w["tid"], third, "account", "a.ferri@bancaorizzonte.it")
+    assert await _detect(w, [third]) == 1 and _row(third, "duplicate_of") == w["alarm"]  # the first of the series
+
+    await sign_in(client, "admin@acme.test")
+    queue = (await client.get("/api/v1/alarms")).json()["items"]
+    marked = {i["id"]: i["duplicate"] for i in queue}
+    assert marked[str(dup)]["id"] == str(w["alarm"]) and marked[str(w["alarm"])] is None
+
+    t = (await client.get("/api/v1/ai/settings")).json()
+    r = await client.patch("/api/v1/ai/settings", json={"version": t["version"], "sections": {
+        "correlation": {"enabled": False, "window_hours": 24, "chains": True, "apply_verdict_to_case": True}}})
+    assert r.status_code == 200, r.text
+    off = make_alarm(w["tid"], w["bo"], w["k"], "Impossible travel 5")
+    _set(off, rule_name="Impossible travel")
+    _entity(w["tid"], off, "account", "a.ferri@bancaorizzonte.it")
+    assert await _detect(w, [off]) == 0
+
+
+class Agent(Fakes):
+    """The simulator and a model that links the first chain candidate, after checking it was offered."""
+
+    def __init__(self):
+        super().__init__()
+        self.offered: list[dict] = []
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        if request.url.host != "llm.local":
+            return await super().handle_async_request(request)
+        body = json.loads(request.content)
+        if triage := _triage(body):
+            return triage
+        verdict = next(t for t in body["tools"] if t["function"]["name"] == "propose_verdict")
+        assert "chain" in verdict["function"]["parameters"]["required"]
+        context = json.loads(body["messages"][1]["content"].split("\n", 1)[1])
+        self.offered = context["chain_candidates"]["alarms"]
+        args = {"outcome": "true_positive_malicious", "confidence": 0.85, "summary": "Account takeover.",
+                "analysis": "In order.", "evidence": [], "category": "identity_access",
+                "questions": [{"question": "Did the sign-in succeed?", "status": "confirmed", "answer": "Yes."}],
+                "source_update": {"comment": "Nexum: true positive.", "tags": ["nexum"]},
+                "chain": {"role": "Initial access to the account.",
+                          "alarms": [{"key": "C1", "role": "Persistence on the user's workstation."},
+                                     {"key": "C9", "role": "Unknown key: dropped."}]}}
+        msg = {"role": "assistant", "content": None, "tool_calls": [{"id": "v", "type": "function", "function": {
+            "name": "propose_verdict", "arguments": json.dumps(args)}}]}
+        return httpx.Response(200, json={"choices": [{"message": msg}], "usage": {"prompt_tokens": 10,
+                                                                                    "completion_tokens": 5}})
+
+
+async def test_investigation_builds_the_case_and_approval_closes_duplicates(client, simulated):  # noqa: F811
+    w = world()
+    names = sorted(state.running().incidents("bo-sentinel", sim_engine.now()), key=lambda x: x[0].number)
+    with owner_conn() as c:
+        c.execute("UPDATE connectors SET simulated = true, config = config || '{\"workspace_name\": \"bo-sentinel\"}' "
+                  "WHERE id = %s", (w["k"],))
+    _set(w["alarm"], external_id=names[0][0].name, rule_name="Impossible travel", mitre_tactics=["InitialAccess"])
+    step = make_alarm(w["tid"], w["bo"], w["k"], "Local admin account created on BO-WS-0114", external_id=names[1][0].name)
+    _set(step, rule_name="Local admin", mitre_tactics=["Persistence"])
+    _entity(w["tid"], step, "host", "BO-WS-0114.corp.local")
+    _entity(w["tid"], step, "host", "BO-WS-0114")
+    dup = make_alarm(w["tid"], w["bo"], w["k"], "Local admin again", external_id=names[2][0].name)
+    _set(dup, rule_name="Local admin", duplicate_of=step)
+    _entity(w["tid"], dup, "host", "BO-WS-0114")
+    unrelated = make_alarm(w["tid"], w["bo"], w["k"], "Port scan")
+    _entity(w["tid"], unrelated, "ip", "10.10.9.9")
+
+    await sign_in(client, "admin@acme.test")
+    pid = await _provider(client)
+    t = (await client.get("/api/v1/ai/settings")).json()
+    r = await client.patch("/api/v1/ai/settings", json={"version": t["version"], "sections": {
+        "provider": {"provider_id": pid}, "mode": {"mode": "llm"}}})
+    assert r.status_code == 200, r.text
+
+    run_id = (await client.post(f"/api/v1/alarms/{w['alarm']}/investigations")).json()["id"]
+    agent = Agent()
+    assert await engine.run_analysis(uuid.UUID(run_id), transport=agent) == "succeeded"
+    assert [c["title"] for c in agent.offered] == ["Local admin account created on BO-WS-0114"]  # no dup, no private IP
+    assert "alarm_id" not in agent.offered[0]
+
+    case_id = _row(w["alarm"], "case_id")
+    assert case_id and _row(step, "case_id") == case_id and _row(dup, "case_id") == case_id
+    assert _row(unrelated, "case_id") is None
+    assert _row(step, "case_role") == "Persistence on the user's workstation."
+
+    listed = (await client.get("/api/v1/cases", params={"view": "awaiting"})).json()
+    [case] = listed
+    assert case["ref"].startswith("CASE-") and case["alarm_count"] == 2 and case["duplicate_count"] == 1
+    assert case["subjects"] == ["a.ferri@bancaorizzonte.it", "BO-WS-0114"]
+    assert case["title"] == "Alarms correlated on a.ferri@bancaorizzonte.it and BO-WS-0114"
+    assert case["tactics"] == ["InitialAccess", "Persistence"] and case["lead"]["id"] == str(w["alarm"])
+    assert (await client.get("/api/v1/cases", params={"view": "mine"})).json() == []
+    assert (await client.get("/api/v1/cases/counts")).json()["awaiting"] == 1
+    detail = (await client.get(f"/api/v1/cases/{case_id}")).json()
+    assert [a["ref"] for a in detail["alarms"] if a["duplicate_of"]] == [_row(dup, "external_ref")]
+    host = next(e for e in detail["entities"] if e["value"] == "BO-WS-0114")
+    assert sorted(host["alarms"]) == sorted([_row(w["alarm"], "external_ref"), _row(step, "external_ref")])
+    assert host["duplicates"] == [_row(dup, "external_ref")]
+    queue = {i["id"]: i for i in (await client.get("/api/v1/alarms", params={"view": "awaiting"})).json()["items"]}
+    assert list(queue) == [str(w["alarm"])] and queue[str(w["alarm"])]["case"]["ref"] == case["ref"]
+
+    inv = (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[0]
+    r = await client.post(f"/api/v1/alarms/{w['alarm']}/investigations/{inv['id']}/approve",
+                          json={"version": inv["version"]})
+    assert r.status_code == 204, r.text
+    assert _row(dup, "state") == "closed" and _row(dup, "outcome") == "duplicate"
+    assert _row(step, "state") == "new"  # the verdict goes to the source; closing it stays the analyst's
+    with owner_conn() as c:
+        items = {a: (i, p) for i, a, p in c.execute("SELECT id, alarm_id, payload FROM outbox").fetchall()}
+        assert c.execute("SELECT count(*) FROM audit_log WHERE action = 'alarm.duplicate.closed'").fetchone()[0] == 1
+    assert set(items) == {w["alarm"], step, dup}
+    item_id, payload = items[dup]
+    assert payload["close"].startswith("Duplicate of") and payload["labels"] == ["Duplicate"]
+    assert await outbox.deliver(item_id, transport=Fakes()) == "sent"
+    async with httpx.AsyncClient(transport=Fakes().sim, base_url="http://sim") as c:
+        inc = (await c.get("/sentinel/management/subscriptions/s/resourceGroups/r/providers/Microsoft."
+                           "OperationalInsights/workspaces/bo-sentinel/providers/Microsoft.SecurityInsights/incidents/"
+                           f"{names[2][0].name}", params={"api-version": "2024-03-01"},
+                           headers={"Authorization": "Bearer sim-token"})).json()
+    assert inc["properties"]["status"] == "Closed" and inc["properties"]["classification"] == "Undetermined"
+
+    out = (await client.post(f"/api/v1/cases/{case_id}/alarms/{step}/detach", json={"version": detail["version"]})).json()
+    assert out == {"dissolved": True} and _row(w["alarm"], "case_id") is None and _row(dup, "case_id") is None

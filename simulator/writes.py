@@ -55,6 +55,15 @@ def set_labels(source: str, name: str, labels: list[str], now: datetime) -> None
         _save()
 
 
+def set_closed(source: str, name: str, classification: str, comment: str | None, now: datetime) -> None:
+    """A client closed the incident (status Closed, with a classification)."""
+    with _lock:
+        rec = _load().setdefault(f"{source}/{name}", {"labels": [], "comments": {}, "modified": None})
+        rec["closed"] = {"classification": classification, "comment": comment}
+        rec["modified"] = now.isoformat()
+        _save()
+
+
 def put_comment(source: str, name: str, comment_id: str, message: str, author: str, now: datetime) -> tuple[dict, bool]:
     """Create or replace a comment (the id is the client's: repeating the call is harmless). (comment, created)."""
     with _lock:

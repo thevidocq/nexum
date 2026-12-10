@@ -73,10 +73,15 @@ class Alarm(Base):
     state: Mapped[str] = mapped_column(String(24), nullable=False, default="new")
     owner_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"))
     outcome: Mapped[str | None] = mapped_column(String(32))
-    duplicate_of: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("alarms.id", ondelete="SET NULL"))
-    # The case the alarm was correlated into (app.cases), if any.
+    # The alarm this one repeats. Set at ingestion on an open alarm (app.cases.duplicates: same detection, same
+    # entity, within 24 hours), it is a proposal: the alarm is closed as a duplicate when the verdict of the alarm it
+    # repeats is approved. On a closed alarm it is the analyst's or the approval's decision.
+    duplicate_of: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("alarms.id", ondelete="SET NULL"),
+                                                           index=True)
+    # The case the alarm belongs to (app.cases), if any, and its role in the case's chain (from the investigation).
     case_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("cases.id", ondelete="SET NULL"),
                                                       index=True)
+    case_role: Mapped[str | None] = mapped_column(String(500))
     acknowledged_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 

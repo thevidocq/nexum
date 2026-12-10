@@ -24,7 +24,7 @@ from app.ai import language, llm, mentis, run_control
 from app.ai import settings as ai_settings
 from app.ai.providers import ProviderAccess, access
 from app.core.db import session_scope
-from app.core.logging import bind_context, emit
+from app.core.logging import bind_context, emit, emit_error
 from app.models import AiRequest, AiRun, Alarm, AlarmEntity, JournalEntry, Organization, Tenant, User
 
 OUTCOMES = ["true_positive_malicious", "true_positive_authorized", "benign", "false_positive", "duplicate"]
@@ -461,6 +461,8 @@ async def run_analysis(run_id: uuid.UUID, transport: httpx.AsyncBaseTransport | 
     async with session_scope("tenant", run.tenant_id) as db:
         await db.execute(update(AiRun).where(AiRun.id == run.id).values(
             **values, finished_at=now(), input_tokens=runner.input_tokens, output_tokens=runner.output_tokens))
+        if values["status"] == "succeeded" and run.kind == "investigation":
+            await _chain(db, run.alarm_id, values["result"]["verdict"])
         if values.get("review_state") == "awaiting":
             from app.investigation.review import auto_approve  # the investigation builds on this module
             await auto_approve(db, run.id, run.alarm_id, values["result"]["verdict"])
@@ -485,6 +487,18 @@ async def run_analysis(run_id: uuid.UUID, transport: httpx.AsyncBaseTransport | 
                             body=body, details=details, organization_visible=False))
         await db.commit()
     return values["status"]
+
+
+async def _chain(db, alarm_id: uuid.UUID, verdict: dict[str, Any]) -> None:
+    """The verdict's chain into a case, in a savepoint: a failure is logged and never loses the verdict."""
+    if not (verdict.get("chain") or {}).get("alarms"):
+        return
+    from app.cases import chains  # cases build on the investigation's results
+    try:
+        async with db.begin_nested():
+            await chains.apply(db, alarm_id, verdict)
+    except Exception as exc:  # noqa: BLE001 - the verdict is stored anyway; the case can be formed by an analyst
+        emit_error("case.chain.failed", exc)
 
 
 STOP_POLL_S = 2.0

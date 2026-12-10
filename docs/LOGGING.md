@@ -292,12 +292,15 @@ The catalogue lives in `backend/app/core/events.py`; `backend/tests/test_event_c
 | `integration.deleted` | info | yes | An integration of an organization was deleted |
 | `integration.tested` | info | yes | An integration's connection was tested |
 | `integration.called` | info | no | A read operation ran on an organization's integration |
-| `case.created` | info | yes | Alarms of an organization were correlated into a new case |
-| `case.alarm.added` | info | yes | An alarm joined a case (correlation or analyst) |
+| `alarm.duplicate.detected` | info | yes | A new alarm repeats an open one (same detection, same entity, 24 hours) |
+| `alarm.duplicate.failed` | error | no | Detecting duplicates among new alarms failed; the alarms were imported |
+| `alarm.duplicate.closed` | info | yes | Duplicates were closed when the verdict of the alarm they repeat was approved |
+| `case.created` | info | yes | An investigation linked alarms of one threat into a new case |
+| `case.alarm.added` | info | yes | An alarm joined a case (investigation or analyst) |
 | `case.alarm.removed` | info | yes | An analyst took an alarm out of its case |
 | `case.merged` | info | yes | An analyst merged two cases |
 | `case.dissolved` | info | yes | A case left with one alarm was dissolved |
-| `case.correlation.failed` | error | no | Correlating new alarms into cases failed; the alarms were imported |
+| `case.chain.failed` | error | no | Turning an investigation's chain into a case failed; the verdict was stored |
 | `case.verdict.propagated` | info | yes | An approved verdict's source update was queued for the other alarms of the case |
 | `tuning.proposal.created` | info | yes | Nexum proposed a tuning of a detection rule after repeated false positives |
 | `tuning.proposal.accepted` | info | yes | An analyst accepted a detection tuning proposal |

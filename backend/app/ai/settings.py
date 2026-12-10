@@ -50,8 +50,9 @@ DEFAULTS: dict[str, dict[str, Any]] = {
     # queries: "within_limits" (run on their own inside the limits) or "approval" (every query waits).
     # Closing the incident is always the analyst's: not a setting.
     "approval": {"source_updates": "approval", "auto_min_confidence": 90, "queries": "within_limits"},
-    # Cases (app.cases): new alarms of an organization that share an entity with an open one within `window_hours`
-    # join its case: same detection = duplicate, different detections on an account or host = chain (if `chains`).
+    # Cases (app.cases). `enabled`: duplicates are detected at ingestion (same detection, same entity, 24 hours) and
+    # closed when the verdict of the alarm they repeat is approved. `chains`: the investigation links the open alarms
+    # of the same threat within `window_hours` (candidates prepared by Nexum) into a case.
     # `apply_verdict_to_case`: an approved verdict's source update goes to every open alarm of the case.
     "correlation": {"enabled": True, "window_hours": 24, "chains": True, "apply_verdict_to_case": True},
     # Detection tuning (app.tuning): at least `min_false_positives` alarms of one rule closed as false positive in
