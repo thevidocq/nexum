@@ -24,6 +24,8 @@ OPENAI_URL = "https://api.openai.com/v1"
 DEFAULT_ENDPOINTS: dict[str, str | None] = {"anthropic": ANTHROPIC_URL, "openai": OPENAI_URL,
                                             "azure_openai": None, "openai_compatible": None}
 MODEL_ERROR = re.compile(r"\bmodel\b|deployment", re.IGNORECASE)
+# The account has no credit or quota left (Anthropic "credit balance", OpenAI "insufficient_quota").
+BILLING_ERROR = re.compile(r"credit balance|insufficient_quota|billing", re.IGNORECASE)
 # OpenAI lists every model of the account: keep the ones that answer chat completions.
 NOT_CHAT = re.compile(r"embedding|tts|whisper|dall-e|davinci|babbage|moderation|image|audio|realtime|transcribe|"
                       r"search|computer-use", re.IGNORECASE)
@@ -52,7 +54,9 @@ def _error(resp: httpx.Response) -> LlmError:
         detail = json.dumps(resp.json())[:300]
     except ValueError:
         detail = resp.text[:300]
-    if resp.status_code in (400, 404) and MODEL_ERROR.search(detail):
+    if BILLING_ERROR.search(detail):
+        code = "llm_no_credit"
+    elif resp.status_code in (400, 404) and MODEL_ERROR.search(detail):
         code = "llm_model_not_found"
     return LlmError(code, f"HTTP {resp.status_code}: {detail}", resp.status_code)
 

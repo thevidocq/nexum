@@ -350,7 +350,8 @@
     "llm_model_not_found": "The model does not exist for this key: choose one from the list.",
     "endpoint_required": "The endpoint is required for this provider.",
     "stopped": "The investigation was stopped.",
-    "interrupted": "The investigation was interrupted: the worker stopped during the run (for example a restart). Start it again."
+    "interrupted": "The investigation was interrupted: the worker stopped during the run (for example a restart). Start it again.",
+    "llm_no_credit": "The provider account has no credit or quota left: top it up on the provider's billing page."
   },
   "severity": {
     "critical": "Critical",

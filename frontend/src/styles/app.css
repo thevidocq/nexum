@@ -833,3 +833,6 @@ pre.query { margin: 8px 0 0; padding: 10px 12px; border-radius: 6px; background:
 .mentis-block summary > span:first-child { color: var(--accent-text); }
 .mentis-block summary time { margin-left: auto; font-family: var(--mono); font-size: 12px; }
 .mentis-block .md { margin-top: 8px; }
+
+/* The provider's own error text under a connection test. */
+.test-detail { flex-basis: 100%; margin: 0; word-break: break-word; }
