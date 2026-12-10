@@ -359,7 +359,8 @@
     "integration_not_found": "Integration not found.",
     "integration_unknown_operation": "Unknown lookup.",
     "integration_not_installed": "Integration type not installed.",
-    "llm_no_credit": "The provider account has no credit or quota left: top it up on the provider's billing page."
+    "llm_no_credit": "The provider account has no credit or quota left: top it up on the provider's billing page.",
+    "playbooks_disabled": "Starting playbooks is turned off for this organization."
   },
   "severity": {
     "critical": "Critical",
@@ -570,7 +571,9 @@
     "filter": "Show",
     "filter_all": "All",
     "filter_analysts": "Analysts",
-    "filter_system": "System"
+    "filter_system": "System",
+    "ev_playbook_started": "Playbook {{playbook}} started on {{product}}",
+    "ev_playbook_failed": "Playbook {{playbook}} not started on {{product}}"
   },
   "analysis": {
     "none": "No analysis yet.",
@@ -909,7 +912,10 @@
     "models_loading": "Reading the models…",
     "models_need_key": "Enter the API key to read the models",
     "model_pick": "Choose a model ({{n}} available)",
-    "model_unavailable": "{{id}} (not offered by this key)"
+    "model_unavailable": "{{id}} (not offered by this key)",
+    "playbooks_title": "SOAR playbooks",
+    "playbooks_enabled": "Analysts may start the organization's SOAR playbooks",
+    "playbooks_hint": "Off: the Verdict tab offers no playbooks, and a start already queued is not sent."
   },
   "assistant": {
     "open": "Ask AI",
@@ -1220,7 +1226,7 @@
     "type_siem": "SIEM",
     "type_off": "Type not enabled",
     "type_disabled": "This integration type is no longer enabled. Ask a Super Admin.",
-    "intro": "The organization's ticketing, EDR, identity and threat intelligence systems. The investigation reads tickets, devices, alerts, users and indicators from them, with the link to each record. Read only: nothing is ever changed in these systems.",
+    "intro": "The organization's ticketing, EDR, identity, threat intelligence and SOAR systems. The investigation reads tickets, devices, alerts, users and indicators from them, with the link to each record; from a SOAR the analyst starts remediation playbooks, only after confirming.",
     "none_enabled": "No integration type is enabled yet. A Super Admin enables them in Platform › Integrations.",
     "none": "No integration yet. Add the organization's ServiceNow, Jira, EDR or Entra ID.",
     "test": "Test",
@@ -1247,6 +1253,24 @@
     "private_title": "Private network addresses",
     "private_label": "Allow private network addresses and plain HTTP",
     "private_hint": "Off: integrations reach only public HTTPS addresses. On: also private networks (10.x, 172.16–31.x, 192.168.x) and plain HTTP, for on-premise systems reached through a VPN. Nexum's own services, loopback and cloud metadata addresses stay refused either way.",
-    "type_threat_intel": "Threat intelligence"
+    "type_threat_intel": "Threat intelligence",
+    "type_soar": "SOAR"
+  },
+  "playbooks": {
+    "title": "SOAR playbooks",
+    "hint": "Remediation through the organization's SOAR, started after your confirmation",
+    "choose": "Choose a playbook",
+    "start": "Start",
+    "confirm": "Start {{playbook}} on {{product}}?",
+    "col_playbook": "Playbook",
+    "col_soar": "SOAR",
+    "col_state": "State",
+    "col_by": "Requested by",
+    "col_time": "Time",
+    "state_started": "Started",
+    "state_failed": "Not started",
+    "state_pending": "Starting",
+    "open": "Open",
+    "send_again": "Start again"
   }
 }

@@ -108,6 +108,8 @@ async def deliver(item_id: uuid.UUID, transport: httpx.AsyncBaseTransport | None
         if item is None:
             return "skipped"
         alarm = await db.get(Alarm, item.alarm_id)
+        if item.kind == "playbook_run":
+            return await _deliver_playbook(db, item, alarm)
         connector = await db.get(Connector, item.connector_id)
     bind_context(tenant_id=item.tenant_id, alarm_id=item.alarm_id, connector_id=item.connector_id)
     error: ConnectorError | None = None
@@ -183,6 +185,13 @@ async def _dead(db: AsyncSession, item: OutboxItem, alarm: Alarm | None, connect
         details={"error_code": error.code, "connector_id": str(connector.id)})
 
 
+async def _deliver_playbook(db: AsyncSession, item: OutboxItem, alarm: Alarm | None) -> str:
+    """Start an approved playbook. Once: a failure goes to the dead letter, never retried on its own (the request
+    may have reached the SOAR, and a playbook started twice runs its actions twice). The analyst decides."""
+    from app.soar import playbooks
+    return await playbooks.deliver(db, item, alarm)
+
+
 async def resend(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, item_id: uuid.UUID, version: int) -> OutboxItem:
     """Send a dead item again (after the cause is fixed: permissions, connector settings)."""
     alarm = await get_alarm(db, actor, alarm_id)
@@ -194,7 +203,8 @@ async def resend(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, item_id: u
         .values(status="pending", attempts=0, next_attempt_at=now(), version=OutboxItem.version + 1))
     if res.rowcount != 1:
         raise Conflict("version_conflict", "This update was changed meanwhile. Reload and try again.")
-    await audit.record(db, actor, "source.update.resent", tenant_id=alarm.tenant_id, target_type="alarm",
+    event = "playbook.run.resent" if item.kind == "playbook_run" else "source.update.resent"
+    await audit.record(db, actor, event, tenant_id=alarm.tenant_id, target_type="alarm",
                        target_id=alarm.id, target_label=_label(alarm),
                        changes={"outbox_id": str(item.id), "previous_error": item.last_error_code})
     await db.refresh(item)

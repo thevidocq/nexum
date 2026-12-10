@@ -45,6 +45,7 @@ Implemented for the investigation's approved updates (comment and tags on the so
 - **Retries:** exponential backoff with jitter (30 s doubling up to 1 h, ±20 %), 10 attempts; HTTP-level retries and `Retry-After` inside each attempt as for every connector call.
 - **Dead letter:** after the last attempt, or at once for a permanent error (`permission_denied`, `not_found`, `invalid_response`, `not_supported`, `configuration`), the item becomes `dead`: the alarm's journal gets a `sync` entry ("Update not sent to …: permission_denied"), a platform event opens for the connector (resolved by the next successful update), and the investigation offers *Send again* (permission `alarm.handle`).
 - **Records:** `source.update.sent`, `source.update.failed` and `source.update.resent` have their audit records; `source.update.queued` and `source.update.retry` are logged.
+- **SOAR playbooks** (kind `playbook_run`) use the same table, relay, claim and ordering, with one difference: **no automatic retry**. Starting a playbook is not idempotent and a timeout does not tell whether the SOAR received it, so any failure goes to the dead letter at once (journal entry, platform event for the integration, `playbook.run.failed`); the analyst checks the SOAR and uses *Start again* (`playbook.run.resent`).
 
 ## Connector resilience
 

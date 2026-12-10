@@ -58,6 +58,15 @@ export function ConfigForm({ plugin, values, secrets, stored, onChange, onSecret
             </label>
           );
         }
+        if (p.multiline) {
+          return (
+            <label key={key} className="field"><span>{title}</span>
+              <textarea className="input mono" rows={5} maxLength={p.maxLength} value={String(values[key] ?? "")}
+                onChange={(e) => onChange(key, e.target.value)} />
+              {hint}
+            </label>
+          );
+        }
         return (
           <label key={key} className="field"><span>{title}</span>
             <input className={`input${p.format === "uri" ? " mono" : ""}`} type={p.format === "uri" ? "url" : p.type === "integer" ? "number" : "text"}

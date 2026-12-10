@@ -29,6 +29,7 @@ class Perm(StrEnum):
     INCIDENT_MANAGE = "incident.manage"
     REPORT_READ = "report.read"
     AI_USE = "ai.use"
+    PLAYBOOK_RUN = "playbook.run"              # start a SOAR playbook of the organization on an alarm (approved action)
 
 
 class Role(StrEnum):
@@ -41,7 +42,7 @@ class Role(StrEnum):
 
 _OPERATIONS_FULL = {
     Perm.ALARM_READ, Perm.ALARM_HANDLE, Perm.ALARM_ASSIGN_ANY, Perm.ALARM_CLOSE, Perm.ALARM_REOPEN,
-    Perm.INCIDENT_MANAGE, Perm.REPORT_READ, Perm.AI_USE,
+    Perm.INCIDENT_MANAGE, Perm.REPORT_READ, Perm.AI_USE, Perm.PLAYBOOK_RUN,
 }
 
 ROLE_PERMISSIONS: dict[Role, frozenset[Perm]] = {
@@ -54,7 +55,7 @@ ROLE_PERMISSIONS: dict[Role, frozenset[Perm]] = {
     Role.SOC_LEAD: frozenset({Perm.ORGANIZATION_READ, Perm.USER_READ, Perm.CONNECTOR_READ, *_OPERATIONS_FULL}),
     Role.ANALYST: frozenset({
         Perm.ORGANIZATION_READ, Perm.CONNECTOR_READ, Perm.ALARM_READ, Perm.ALARM_HANDLE, Perm.ALARM_CLOSE,
-        Perm.AI_USE,
+        Perm.AI_USE, Perm.PLAYBOOK_RUN,
     }),
     Role.VIEWER: frozenset({Perm.ORGANIZATION_READ, Perm.ALARM_READ, Perm.REPORT_READ}),
 }

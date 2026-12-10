@@ -1,5 +1,5 @@
-"""Transactional outbox: updates to send to a source, written in the same transaction as the decision that
-causes them (docs/RELIABILITY.md, *Outbound sync*)."""
+"""Transactional outbox: updates to send to a source, and SOAR playbooks to start, written in the same transaction
+as the decision that causes them (docs/RELIABILITY.md, *Outbound sync*)."""
 
 import uuid
 from datetime import datetime
@@ -22,7 +22,9 @@ class OutboxItem(Base):
     __tablename__ = "outbox"
     __table_args__ = (
         CheckConstraint("status IN ('pending', 'sending', 'sent', 'dead')", name="status"),
-        CheckConstraint("kind IN ('source_update')", name="kind"),
+        CheckConstraint("kind IN ('source_update', 'playbook_run')", name="kind"),
+        CheckConstraint("(kind = 'source_update' AND connector_id IS NOT NULL) OR "
+                        "(kind = 'playbook_run' AND integration_id IS NOT NULL)", name="target"),
         Index("ix_outbox_due", "status", "next_attempt_at"),
         Index("ix_outbox_alarm", "alarm_id", "created_at"),
     )
@@ -32,11 +34,15 @@ class OutboxItem(Base):
                                                  nullable=False, index=True)
     alarm_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("alarms.id", ondelete="CASCADE"),
                                                 nullable=False)
-    connector_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("connectors.id", ondelete="CASCADE"),
-                                                    nullable=False)
+    connector_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True),
+                                                           ForeignKey("connectors.id", ondelete="CASCADE"))
+    # playbook_run: the organization's SOAR integration that starts the playbook.
+    integration_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True),
+                                                             ForeignKey("integrations.id", ondelete="CASCADE"))
     run_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("ai_runs.id", ondelete="SET NULL"))
     kind: Mapped[str] = mapped_column(String(24), nullable=False, default="source_update")
     # source_update: {"comment": str | None, "labels": [str]}
+    # playbook_run: {"action": str, "args": {...}, "playbook_name": str, "context": {...}, "result": {...}}
     payload: Mapped[dict] = mapped_column(JSONB, nullable=False)
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="pending")
     attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)

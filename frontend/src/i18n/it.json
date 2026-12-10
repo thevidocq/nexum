@@ -359,7 +359,8 @@
     "integration_not_found": "Integrazione non trovata.",
     "integration_unknown_operation": "Ricerca sconosciuta.",
     "integration_not_installed": "Tipo di integrazione non installato.",
-    "llm_no_credit": "L'account del fornitore non ha credito o quota: ricaricalo nella pagina di fatturazione del fornitore."
+    "llm_no_credit": "L'account del fornitore non ha credito o quota: ricaricalo nella pagina di fatturazione del fornitore.",
+    "playbooks_disabled": "L'avvio dei playbook è disattivato per questa organizzazione."
   },
   "severity": {
     "critical": "Critica",
@@ -570,7 +571,9 @@
     "filter": "Mostra",
     "filter_all": "Tutto",
     "filter_analysts": "Analisti",
-    "filter_system": "Sistema"
+    "filter_system": "Sistema",
+    "ev_playbook_started": "Playbook {{playbook}} avviato su {{product}}",
+    "ev_playbook_failed": "Playbook {{playbook}} non avviato su {{product}}"
   },
   "analysis": {
     "none": "Nessuna analisi.",
@@ -909,7 +912,10 @@
     "models_loading": "Lettura dei modelli…",
     "models_need_key": "Inserisci la chiave API per leggere i modelli",
     "model_pick": "Scegli un modello ({{n}} disponibili)",
-    "model_unavailable": "{{id}} (non offerto da questa chiave)"
+    "model_unavailable": "{{id}} (non offerto da questa chiave)",
+    "playbooks_title": "Playbook SOAR",
+    "playbooks_enabled": "Gli analisti possono avviare i playbook SOAR dell'organizzazione",
+    "playbooks_hint": "Spento: il Verdetto non propone playbook e un avvio già in coda non viene inviato."
   },
   "assistant": {
     "open": "Chiedi all'AI",
@@ -1220,7 +1226,7 @@
     "type_siem": "SIEM",
     "type_off": "Tipo non abilitato",
     "type_disabled": "Questo tipo di integrazione non è più abilitato. Chiedi a un Super Admin.",
-    "intro": "I sistemi di ticketing, EDR, identità e threat intelligence dell'organizzazione. L'indagine ne legge ticket, dispositivi, alert, utenti e indicatori, con il link a ogni record. Sola lettura: in questi sistemi non viene mai cambiato niente.",
+    "intro": "I sistemi di ticketing, EDR, identità, threat intelligence e SOAR dell'organizzazione. L'indagine ne legge ticket, dispositivi, alert, utenti e indicatori, con il link a ogni record; dai SOAR l'analista avvia i playbook di rimedio, solo dopo la sua conferma.",
     "none_enabled": "Nessun tipo di integrazione è ancora abilitato. Lo abilita un Super Admin in Piattaforma › Integrazioni.",
     "none": "Nessuna integrazione. Aggiungi ServiceNow, Jira, l'EDR o Entra ID dell'organizzazione.",
     "test": "Verifica",
@@ -1247,6 +1253,24 @@
     "private_title": "Indirizzi di rete privati",
     "private_label": "Consenti indirizzi di rete privati e HTTP in chiaro",
     "private_hint": "Disattivato: le integrazioni raggiungono solo indirizzi HTTPS pubblici. Attivato: anche reti private (10.x, 172.16–31.x, 192.168.x) e HTTP in chiaro, per sistemi on-premise raggiunti via VPN. I servizi interni di Nexum, il loopback e gli indirizzi dei metadati cloud restano sempre rifiutati.",
-    "type_threat_intel": "Threat intelligence"
+    "type_threat_intel": "Threat intelligence",
+    "type_soar": "SOAR"
+  },
+  "playbooks": {
+    "title": "Playbook SOAR",
+    "hint": "Rimedio tramite il SOAR dell'organizzazione, avviato dopo la tua conferma",
+    "choose": "Scegli un playbook",
+    "start": "Avvia",
+    "confirm": "Avviare {{playbook}} su {{product}}?",
+    "col_playbook": "Playbook",
+    "col_soar": "SOAR",
+    "col_state": "Stato",
+    "col_by": "Richiesto da",
+    "col_time": "Ora",
+    "state_started": "Avviato",
+    "state_failed": "Non avviato",
+    "state_pending": "In avvio",
+    "open": "Apri",
+    "send_again": "Avvia di nuovo"
   }
 }

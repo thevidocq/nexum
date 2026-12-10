@@ -92,12 +92,14 @@ The worker container must reach `login.microsoftonline.com`, `management.azure.c
 
 Query limits and approval policy per organization: *Settings › AI analysis › Source queries* and *Approval policy* (tenant), or the organization's *AI analysis* tab.
 
-## Integrations (ticketing, EDR, identity, threat intelligence)
+## Integrations (ticketing, EDR, identity, threat intelligence, SOAR)
 
 The investigation reads the organization's ticketing, EDR and identity systems through the same plugins as Mentis (ServiceNow, Jira, CrowdStrike, Microsoft Defender for Endpoint, Trend Vision One, Microsoft Entra ID), and threat intelligence through Nexum's own plugins (VirusTotal, OpenCTI), read only. VirusTotal needs an API key (the public API allows 4 lookups a minute and 500 a day); OpenCTI the address and the API token of a user with read access to the knowledge.
 
 1. As Super Admin, *Platform › Integrations*: enable the types Tenant Admins may configure. Turn on *private network addresses* only for on-premise systems reached through a VPN.
 2. As Tenant Admin, *Organizations › <organization> › Integrations › Add integration*: type, name, address and credentials (an account with read permissions only; the permissions each product needs are in the plugin's form and in `plugins/README.md`). **Test**, then **Try a lookup** (for example a host name) to check the permissions and the fields.
+
+SOAR integrations (Microsoft Sentinel playbooks, Splunk SOAR, Cortex XSOAR, Google SecOps SOAR, generic webhook) are the only ones that change something: they start a playbook when an analyst confirms it in the *Verdict* tab. Give them an account that can start playbooks and nothing more; the permissions of each product are in the plugin's description (`plugins/<name>/`).
 
 The worker and the API must reach each system's address over HTTPS.
 

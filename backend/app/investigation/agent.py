@@ -28,6 +28,7 @@ from app.ai import settings as ai_settings
 from app.ai.engine import LANG, OUTCOMES, RELATED_TOOL, AnalysisFailed, Runner, _alarm_context
 from app.ai.providers import access
 from app.connectors import registry
+from app.connectors.contract import SOAR
 from app.core.db import session_scope
 from app.integrations import instances as integration_instances
 from app.investigation import mentis_questions
@@ -325,6 +326,8 @@ class InvestigationRunner(Runner):
             stored_schema = await db.get(SourceSchema, connector.id) if connector else None
             conf = await ai_settings.resolve(db, run.tenant_id, run.organization_id)
             self.integrations = await integration_instances.usable(db, run.organization_id)
+            # SOAR integrations start playbooks: an analyst's decision, never a tool of the model.
+            self.integrations = [(i, c) for i, c in self.integrations if c.manifest.type != SOAR]
             provider = await access(db, run.tenant_id, conf.values["provider"]["provider_id"])
         async with session_scope("platform") as pdb:
             tenant = await pdb.get(Tenant, run.tenant_id)

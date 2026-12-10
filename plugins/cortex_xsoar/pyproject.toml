@@ -1,0 +1,16 @@
+[project]
+name = "mentis-cortex-xsoar"
+version = "1.0.0"
+description = "Nexum connector: Cortex XSOAR"
+requires-python = ">=3.12"
+dependencies = []
+
+[project.entry-points."mentis.connectors"]
+cortex_xsoar = "mentis_cortex_xsoar:connector"
+
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["mentis_cortex_xsoar*"]
