@@ -1,0 +1,16 @@
+[project]
+name = "mentis-sentinel-playbooks"
+version = "1.0.0"
+description = "Nexum connector: Microsoft Sentinel playbooks (SOAR)"
+requires-python = ">=3.12"
+dependencies = []
+
+[project.entry-points."mentis.connectors"]
+sentinel_playbooks = "mentis_sentinel_playbooks:connector"
+
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["mentis_sentinel_playbooks*"]

@@ -1,0 +1,55 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { api } from "../../../api/client";
+
+export interface PlaybookSource {
+  integration_id: string;
+  integration: string;
+  product: string;
+  playbooks: { id: string; name: string; description?: string | null; url?: string | null }[];
+  error: string | null;
+}
+
+export interface PlaybookRun {
+  id: string;
+  status: "pending" | "sending" | "sent" | "dead";
+  playbook: string;
+  product: string;
+  integration: string;
+  requested_by: string;
+  created_at: string;
+  sent_at: string | null;
+  last_error: string | null;
+  run_id: string | null;
+  run_url: string | null;
+  run_state: string | null;
+  version: number;
+}
+
+/** The organization's SOAR playbooks (read when the panel opens) and the starts on this alarm. */
+export function usePlaybooks(alarmId: string, canRun: boolean) {
+  const qc = useQueryClient();
+  const runsKey = ["playbook-runs", alarmId];
+  const sources = useQuery({
+    queryKey: ["playbooks", alarmId], enabled: canRun, staleTime: 60_000,
+    queryFn: () => api.get<PlaybookSource[]>(`/api/v1/alarms/${alarmId}/playbooks`),
+  });
+  const runs = useQuery({
+    queryKey: runsKey,
+    queryFn: () => api.get<PlaybookRun[]>(`/api/v1/alarms/${alarmId}/playbook-runs`),
+    refetchInterval: (q) => (q.state.data?.some((r) => r.status === "pending" || r.status === "sending") ? 2500 : false),
+  });
+  const done = () => {
+    void qc.invalidateQueries({ queryKey: runsKey });
+    void qc.invalidateQueries({ queryKey: ["journal", alarmId] });
+  };
+  const start = useMutation({
+    mutationFn: (b: { integration_id: string; playbook_id: string; playbook_name: string }) =>
+      api.post<PlaybookRun>(`/api/v1/alarms/${alarmId}/playbook-runs`, b),
+    onSuccess: done,
+  });
+  const resend = useMutation({
+    mutationFn: (r: PlaybookRun) => api.post<void>(`/api/v1/alarms/${alarmId}/playbook-runs/${r.id}/resend`, { version: r.version }),
+    onSuccess: done,
+  });
+  return { sources, runs, start, resend };
+}

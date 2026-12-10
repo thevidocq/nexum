@@ -201,6 +201,36 @@ export function LevelEditor({ view, endpoint, onSaved, providers, testMentis }: 
               <span className="hint">{t("ai.investigation_hint")}</span></label>
           </Section>
         )}
+        {has("correlation") && (
+          <Section title={t("ai.correlation_title")} head={head("correlation")}>
+            <Check label={t("ai.correlation_enabled")} checked={value("correlation").enabled} disabled={ro("correlation")}
+              onChange={(v) => set("correlation", { enabled: v })} />
+            <div className="grid-2">
+              <label className="field"><span>{t("ai.correlation_window")}</span>
+                <input className="input mono" type="number" min={1} max={168} disabled={ro("correlation") || !value("correlation").enabled}
+                  value={value("correlation").window_hours} onChange={(e) => set("correlation", { window_hours: Number(e.target.value) })} /></label>
+            </div>
+            <Check label={t("ai.correlation_chains")} hint={t("ai.correlation_chains_hint")} checked={value("correlation").chains}
+              disabled={ro("correlation") || !value("correlation").enabled} onChange={(v) => set("correlation", { chains: v })} />
+            <Check label={t("ai.correlation_apply")} hint={t("ai.correlation_apply_hint")} checked={value("correlation").apply_verdict_to_case}
+              disabled={ro("correlation")} onChange={(v) => set("correlation", { apply_verdict_to_case: v })} />
+          </Section>
+        )}
+        {has("tuning") && (
+          <Section title={t("ai.tuning_title")} head={head("tuning")}>
+            <Check label={t("ai.tuning_enabled")} checked={value("tuning").enabled} disabled={ro("tuning")}
+              onChange={(v) => set("tuning", { enabled: v })} />
+            <div className="grid-2">
+              <label className="field"><span>{t("ai.tuning_min")}</span>
+                <input className="input mono" type="number" min={2} max={100} disabled={ro("tuning") || !value("tuning").enabled}
+                  value={value("tuning").min_false_positives} onChange={(e) => set("tuning", { min_false_positives: Number(e.target.value) })} /></label>
+              <label className="field"><span>{t("ai.tuning_days")}</span>
+                <input className="input mono" type="number" min={1} max={180} disabled={ro("tuning") || !value("tuning").enabled}
+                  value={value("tuning").window_days} onChange={(e) => set("tuning", { window_days: Number(e.target.value) })} /></label>
+            </div>
+            <p className="muted" style={{ margin: 0, fontSize: 12 }}>{t("ai.tuning_hint")}</p>
+          </Section>
+        )}
         {has("approval") && (
           <Section title={t("ai.approval_title")} head={head("approval")}>
             <div className="grid-2">
@@ -222,6 +252,12 @@ export function LevelEditor({ view, endpoint, onSaved, providers, testMentis }: 
                 <input className="input" disabled value={t("ai.approval_closure_value")} /></label>
             </div>
             <p className="muted" style={{ margin: 0, fontSize: 12 }}>{t("ai.approval_hint")}</p>
+          </Section>
+        )}
+        {has("playbooks") && (
+          <Section title={t("ai.playbooks_title")} head={head("playbooks")}>
+            <Check label={t("ai.playbooks_enabled")} hint={t("ai.playbooks_hint")} checked={value("playbooks").enabled}
+              disabled={ro("playbooks")} onChange={(v) => set("playbooks", { enabled: v })} />
           </Section>
         )}
         {has("enforced") && (

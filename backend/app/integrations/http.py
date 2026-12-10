@@ -122,10 +122,11 @@ class Response:
 class SafeHttp:
     def __init__(self, product: str, origins: list[str], read_posts: list[str], *, timeout: float = 15,
                  max_requests: int = MAX_REQUESTS, max_bytes: int = MAX_BYTES, deadline: float = DEADLINE,
-                 allow_private: bool = False):
+                 allow_private: bool = False, write_posts: list[str] | None = None):
         self.product = product
         self._origins = {_origin(o) for o in origins}
-        self._posts = [p.rstrip("/") for p in read_posts]
+        # write_posts: only for an approved action of a SOAR plugin (Nexum); otherwise this client only reads.
+        self._posts = [p.rstrip("/") for p in [*read_posts, *(write_posts or [])]]
         self._timeout = timeout
         self._left = max_requests
         self._max_bytes = max_bytes

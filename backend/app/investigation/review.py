@@ -21,8 +21,9 @@ from app.ai import run_control, runs
 from app.ai import settings as ai_settings
 from app.connectors import registry
 from app.core.errors import Conflict, Invalid, NotFound
+from app.domain.alarm_states import OPEN_STATES
 from app.investigation.source_query import run_query
-from app.models import AiRun, Alarm, Connector, InvestigationStep, Organization
+from app.models import AiRun, Alarm, Connector, InvestigationStep, JournalEntry, Organization
 from app.services import audit
 from app.services.alarm_queries import get_alarm, scoped
 from app.services.context import Actor, system_actor
@@ -116,7 +117,33 @@ async def _queue_update(db: AsyncSession, alarm: Alarm, run_id: uuid.UUID, final
     if (await approval_policy(db, alarm))["source_updates"] == "never" or not await source_accepts_updates(db, alarm):
         return False
     await outbox.add(db, alarm, comment=final["comment"], labels=final["tags"], created_label=label, run_id=run_id)
+    await _propagate_to_case(db, alarm, final, label)
     return True
+
+
+async def _propagate_to_case(db: AsyncSession, alarm: Alarm, final: dict[str, Any], label: str) -> None:
+    """The verdict is the case's: with the setting `apply_verdict_to_case`, the same update is queued for every other
+    open alarm of the case (each with its own outbox item and journal entry)."""
+    if alarm.case_id is None:
+        return
+    conf = await ai_settings.resolve(db, alarm.tenant_id, alarm.organization_id)
+    if not conf.values["correlation"]["apply_verdict_to_case"]:
+        return
+    others = (await db.scalars(select(Alarm).where(Alarm.case_id == alarm.case_id, Alarm.id != alarm.id,
+                                                   Alarm.state.in_(OPEN_STATES)))).all()
+    queued = []
+    for other in others:
+        if not await source_accepts_updates(db, other):
+            continue
+        await outbox.add(db, other, comment=final["comment"], labels=final["tags"], created_label=label)
+        db.add(JournalEntry(tenant_id=other.tenant_id, alarm_id=other.id, author_label="Nexum", type="sync",
+                            body=f"Update queued from the verdict approved on {alarm.external_ref or alarm.id} (same case).",
+                            details={"event": "case_verdict", "from": alarm.external_ref or str(alarm.id)}))
+        queued.append(str(other.id))
+    if queued:
+        await audit.record(db, system_actor(), "case.verdict.propagated", tenant_id=alarm.tenant_id, target_type="alarm",
+                           target_id=alarm.id, target_label=(alarm.external_ref or "") + " " + alarm.title[:200],
+                           changes={"case_id": str(alarm.case_id), "alarms": queued})
 
 
 async def auto_approve(db: AsyncSession, run_id: uuid.UUID, alarm_id: uuid.UUID, verdict: dict[str, Any]) -> bool:

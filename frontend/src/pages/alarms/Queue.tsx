@@ -150,7 +150,7 @@ export function AlarmQueue() {
                         checked={selected.has(a.id)} onChange={() => toggle(a.id)} /></td>
                   )}
                   <td><SeverityLabel severity={a.severity} /></td>
-                  <td className="mono">{a.external_ref ?? "—"}</td>
+                  <td className="mono">{a.external_ref ?? "—"}{a.case && <div className="alarm-sub" title={t("cases.case_ref", { ref: a.case.ref })}>{a.case.ref}</div>}</td>
                   <td className="alarm-cell">
                     <a className="alarm-title" href={`/alarms/${a.id}`} onClick={(e) => e.preventDefault()}>{a.title}</a>
                     <div className="alarm-sub">

@@ -292,6 +292,22 @@ The catalogue lives in `backend/app/core/events.py`; `backend/tests/test_event_c
 | `integration.deleted` | info | yes | An integration of an organization was deleted |
 | `integration.tested` | info | yes | An integration's connection was tested |
 | `integration.called` | info | no | A read operation ran on an organization's integration |
+| `case.created` | info | yes | Alarms of an organization were correlated into a new case |
+| `case.alarm.added` | info | yes | An alarm joined a case (correlation or analyst) |
+| `case.alarm.removed` | info | yes | An analyst took an alarm out of its case |
+| `case.merged` | info | yes | An analyst merged two cases |
+| `case.dissolved` | info | yes | A case left with one alarm was dissolved |
+| `case.correlation.failed` | error | no | Correlating new alarms into cases failed; the alarms were imported |
+| `case.verdict.propagated` | info | yes | An approved verdict's source update was queued for the other alarms of the case |
+| `tuning.proposal.created` | info | yes | Nexum proposed a tuning of a detection rule after repeated false positives |
+| `tuning.proposal.accepted` | info | yes | An analyst accepted a detection tuning proposal |
+| `tuning.proposal.dismissed` | info | yes | An analyst dismissed a detection tuning proposal |
+| `tuning.run.failed` | error | no | The search for detection tuning proposals failed |
+| `integration.action` | info | no | An approved action ran on an organization's integration (SOAR playbook) |
+| `playbook.run.requested` | info | yes | An analyst approved starting a SOAR playbook on an alarm |
+| `playbook.run.started` | info | yes | A SOAR playbook was started on an alarm |
+| `playbook.run.failed` | error | yes | A SOAR playbook could not be started (dead letter) |
+| `playbook.run.resent` | info | yes | An analyst asked again to start a playbook that failed |
 | `platform.integrations.changed` | warning | yes | The Super Admin changed the enabled integration types |
 | `source.schema.refreshed` | info | no | The schema of a source was read |
 | `source.schema.failed` | warning | no | The schema of a source could not be read |

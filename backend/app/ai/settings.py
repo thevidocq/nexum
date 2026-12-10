@@ -50,16 +50,27 @@ DEFAULTS: dict[str, dict[str, Any]] = {
     # queries: "within_limits" (run on their own inside the limits) or "approval" (every query waits).
     # Closing the incident is always the analyst's: not a setting.
     "approval": {"source_updates": "approval", "auto_min_confidence": 90, "queries": "within_limits"},
+    # Cases (app.cases): new alarms of an organization that share an entity with an open one within `window_hours`
+    # join its case: same detection = duplicate, different detections on an account or host = chain (if `chains`).
+    # `apply_verdict_to_case`: an approved verdict's source update goes to every open alarm of the case.
+    "correlation": {"enabled": True, "window_hours": 24, "chains": True, "apply_verdict_to_case": True},
+    # Detection tuning (app.tuning): at least `min_false_positives` alarms of one rule closed as false positive in
+    # `window_days` days give a proposal to exclude what they have in common.
+    "tuning": {"enabled": True, "min_false_positives": 5, "window_days": 30},
+    # SOAR playbooks (app.soar): analysts may start the organization's playbooks on an alarm.
+    "playbooks": {"enabled": True},
     "enforced": {"no_raw_logs": False, "max_analyses_per_hour": 120,
                  "max_tokens_per_day": 10_000_000},
 }
 
 # Which sections each level may customize.
 LEVEL_SECTIONS: dict[str, tuple[str, ...]] = {
-    "platform": ("mode", "provider", "mentis", "automatic", "data", "limits", "queries", "approval", "investigation", "enforced"),
-    "tenant": ("mode", "provider", "mentis", "automatic", "data", "limits", "queries", "approval", "investigation"),
+    "platform": ("mode", "provider", "mentis", "automatic", "data", "limits", "queries", "approval", "investigation",
+                 "correlation", "tuning", "playbooks", "enforced"),
+    "tenant": ("mode", "provider", "mentis", "automatic", "data", "limits", "queries", "approval", "investigation",
+               "correlation", "tuning", "playbooks"),
     "organization": ("mode", "provider", "knowledge_base", "automatic", "data", "limits", "queries", "approval",
-                     "investigation"),
+                     "investigation", "correlation", "tuning", "playbooks"),
 }
 
 
@@ -110,6 +121,13 @@ def _check(section: str, value: dict[str, Any]) -> dict[str, Any]:
             raise Invalid("invalid_ai_setting", "Value not valid.", section=section, field="queries")
         if not 50 <= out["auto_min_confidence"] <= 100:
             raise Invalid("invalid_ai_setting", "Value not valid.", section=section, field="auto_min_confidence")
+    if section == "correlation" and not 1 <= out["window_hours"] <= 168:
+        raise Invalid("invalid_ai_setting", "From 1 to 168 hours.", section=section, field="window_hours")
+    if section == "tuning":
+        if not 2 <= out["min_false_positives"] <= 100:
+            raise Invalid("invalid_ai_setting", "From 2 to 100.", section=section, field="min_false_positives")
+        if not 1 <= out["window_days"] <= 180:
+            raise Invalid("invalid_ai_setting", "From 1 to 180 days.", section=section, field="window_days")
     if section == "mode" and out["mode"] not in MODES:
         raise Invalid("invalid_ai_setting", "Value not valid.", section=section, field="mode")
     if section == "automatic":

@@ -56,6 +56,13 @@ function SystemText({ e }: { e: JournalEntry }) {
       confidence: d.confidence == null ? "—" : `${Math.round(Number(d.confidence) * 100)}%` })}</>;
     case "ai_analysis_failed": return <>{t("journal.ev_ai_analysis_failed", {
       reason: t(`errors.${String(d.error_code)}`, { defaultValue: String(d.error_code) }) })}</>;
+    case "case_joined": return <>{t("journal.ev_case_joined", { case: d.case, reason: t(`cases.reason_${String(d.reason)}`) })}
+      {d.shared ? <> · <span className="mono">{String(d.shared)}</span></> : null}</>;
+    case "case_left": return <>{t("journal.ev_case_left", { case: d.case })}</>;
+    case "case_verdict": return <>{t("journal.ev_case_verdict", { from: d.from })}</>;
+    case "playbook_started": return <>{t("journal.ev_playbook_started", { playbook: d.playbook, product: d.product })}
+      {typeof d.run_url === "string" && d.run_url.startsWith("https://") && <>{" · "}<a href={d.run_url} target="_blank" rel="noreferrer">{String(d.run_id || d.run_url)}</a></>}</>;
+    case "playbook_failed": return <>{t("journal.ev_playbook_failed", { playbook: d.playbook, product: d.product })}</>;
     default: return null;
   }
 }
@@ -65,6 +72,7 @@ function kindOf(e: JournalEntry): string {
   if (e.type === "mentis") return e.details?.event === "ai_analysis_failed" ? "failed" : "ai";
   if (e.type === "ingestion" || e.type === "sync" || e.type === "enrichment") return "source";
   if (e.type === "state_change" && e.details?.event === "closed") return "closed";
+  if (e.details?.event === "playbook_failed") return "failed";
   return "change";
 }
 

@@ -9,6 +9,7 @@ export interface SchemaProp {
   default?: string | boolean | number;
   enum?: string[];
   enumLabels?: string[];
+  multiline?: boolean;
   format?: string;
   maxLength?: number;
   secret?: boolean;
