@@ -20,7 +20,7 @@ from typing import Any
 import httpx
 from sqlalchemy import func, select, update
 
-from app.ai import llm, mentis, run_control
+from app.ai import language, llm, mentis, run_control
 from app.ai import settings as ai_settings
 from app.ai.providers import ProviderAccess, access
 from app.core.db import session_scope
@@ -314,14 +314,28 @@ class Runner:
         raise AnalysisFailed("no_result", "The model did not answer within the iteration limit.")
 
     async def language(self, tenant: Tenant | None) -> str:
-        """The language the run writes in (and asks Mentis in): the requesting analyst's own language, else the
-        tenant's default (automatic runs, or a user who keeps the tenant's language). The prompts stay in English;
-        the model is told which language to write in."""
-        if self.run.requested_by:
-            async with session_scope("tenant", self.run.tenant_id) as db:
+        """The language the run writes in (and asks Mentis in), as in Mentis: what the analyst wrote decides (a
+        question, a follow-up request: Italian text gets an Italian answer whatever the profile); a text too short
+        to tell is read with the analyst's earlier requests on the alarm. Without text (an investigation started
+        with the button, an automatic run): the analyst's own language, else the tenant's default. The prompts stay
+        in English; the model is told which language to write in."""
+        own = None
+        async with session_scope("tenant", self.run.tenant_id) as db:
+            if self.run.requested_by:
                 own = await db.scalar(select(User.language).where(User.id == self.run.requested_by))
-            if own in LANG:
-                return own
+            earlier: list[str] = []
+            if self.run.question and self.run.requested_by:
+                earlier = [q for q in (await db.scalars(
+                    select(AiRun.question).where(AiRun.alarm_id == self.run.alarm_id,
+                                                 AiRun.requested_by == self.run.requested_by,
+                                                 AiRun.id != self.run.id, AiRun.question.is_not(None))
+                    .order_by(AiRun.created_at.desc()).limit(4))).all() if q]
+        if self.run.question:
+            written = await asyncio.to_thread(language.of_question, self.run.question, earlier[::-1])
+            if written in LANG:
+                return written
+        if own in LANG:
+            return own
         return tenant.default_language if tenant else "en"
 
     async def _chat(self, provider: ProviderAccess, messages, tools) -> llm.Reply:
