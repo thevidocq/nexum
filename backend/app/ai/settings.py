@@ -57,6 +57,8 @@ DEFAULTS: dict[str, dict[str, Any]] = {
     # Detection tuning (app.tuning): at least `min_false_positives` alarms of one rule closed as false positive in
     # `window_days` days give a proposal to exclude what they have in common.
     "tuning": {"enabled": True, "min_false_positives": 5, "window_days": 30},
+    # SOAR playbooks (app.soar): analysts may start the organization's playbooks on an alarm.
+    "playbooks": {"enabled": True},
     "enforced": {"no_raw_logs": False, "max_analyses_per_hour": 120,
                  "max_tokens_per_day": 10_000_000},
 }
@@ -64,11 +66,11 @@ DEFAULTS: dict[str, dict[str, Any]] = {
 # Which sections each level may customize.
 LEVEL_SECTIONS: dict[str, tuple[str, ...]] = {
     "platform": ("mode", "provider", "mentis", "automatic", "data", "limits", "queries", "approval", "investigation",
-                 "correlation", "tuning", "enforced"),
+                 "correlation", "tuning", "playbooks", "enforced"),
     "tenant": ("mode", "provider", "mentis", "automatic", "data", "limits", "queries", "approval", "investigation",
-               "correlation", "tuning"),
+               "correlation", "tuning", "playbooks"),
     "organization": ("mode", "provider", "knowledge_base", "automatic", "data", "limits", "queries", "approval",
-                     "investigation", "correlation", "tuning"),
+                     "investigation", "correlation", "tuning", "playbooks"),
 }
 
 

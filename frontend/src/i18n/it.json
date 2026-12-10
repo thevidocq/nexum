@@ -361,7 +361,8 @@
     "integration_not_found": "Integrazione non trovata.",
     "integration_unknown_operation": "Ricerca sconosciuta.",
     "integration_not_installed": "Tipo di integrazione non installato.",
-    "llm_no_credit": "L'account del fornitore non ha credito o quota: ricaricalo nella pagina di fatturazione del fornitore."
+    "llm_no_credit": "L'account del fornitore non ha credito o quota: ricaricalo nella pagina di fatturazione del fornitore.",
+    "playbooks_disabled": "L'avvio dei playbook è disattivato per questa organizzazione."
   },
   "severity": {
     "critical": "Critica",
@@ -928,7 +929,10 @@
     "tuning_enabled": "Proponi il tuning delle regole dopo falsi positivi ripetuti",
     "tuning_min": "Falsi positivi (almeno)",
     "tuning_days": "Finestra (giorni)",
-    "tuning_hint": "Le proposte compaiono in Tuning detection; la regola la modifica l'analista nel SIEM."
+    "tuning_hint": "Le proposte compaiono in Tuning detection; la regola la modifica l'analista nel SIEM.",
+    "playbooks_title": "Playbook SOAR",
+    "playbooks_enabled": "Gli analisti possono avviare i playbook SOAR dell'organizzazione",
+    "playbooks_hint": "Spento: il Verdetto non propone playbook e un avvio già in coda non viene inviato."
   },
   "assistant": {
     "open": "Chiedi all'AI",

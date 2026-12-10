@@ -320,7 +320,7 @@ export interface PlatformStatus {
 
 export type AiMode = "mentis" | "llm" | "hybrid";
 export type AiLevel = "platform" | "tenant" | "organization";
-export type AiSection = "mode" | "provider" | "mentis" | "knowledge_base" | "automatic" | "data" | "limits" | "queries" | "approval" | "investigation" | "correlation" | "tuning" | "enforced";
+export type AiSection = "mode" | "provider" | "mentis" | "knowledge_base" | "automatic" | "data" | "limits" | "queries" | "approval" | "investigation" | "correlation" | "tuning" | "playbooks" | "enforced";
 export type AiValues = {
   mode: { mode: AiMode };
   provider: { provider_id: string | null };
@@ -334,6 +334,7 @@ export type AiValues = {
   approval: { source_updates: "approval" | "automatic" | "never"; auto_min_confidence: number; queries: "within_limits" | "approval" };
   correlation: { enabled: boolean; window_hours: number; chains: boolean; apply_verdict_to_case: boolean };
   tuning: { enabled: boolean; min_false_positives: number; window_days: number };
+  playbooks: { enabled: boolean };
   enforced: { no_raw_logs: boolean; max_analyses_per_hour: number; max_tokens_per_day: number };
 };
 
