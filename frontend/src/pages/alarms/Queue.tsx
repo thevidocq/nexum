@@ -12,9 +12,14 @@ import { formatDateTime, formatRelative } from "../../i18n";
 import { PageHead } from "../../layouts/Shell";
 import { AiVerdictCell } from "./AiVerdictCell";
 import { BulkInvestigate } from "./BulkInvestigate";
+import { CaseMark } from "./CaseMark";
 import { QueueTrend } from "./QueueTrend";
 
-const VIEWS: AlarmView[] = ["open", "unassigned", "mine", "waiting_organization", "escalated", "closed_recent", "all"];
+// The views, in groups: what waits for a decision (by the latest investigation; with AI use only), the work by state
+// and owner, then the closed and everything.
+const DECIDE: AlarmView[] = ["awaiting", "needs_analyst", "running"];
+const WORK: AlarmView[] = ["open", "unassigned", "mine", "waiting_organization", "escalated"];
+const REST: AlarmView[] = ["closed_recent", "all"];
 // Until real-time updates arrive (0.3), the queue refreshes on its own.
 const REFRESH_MS = 30_000;
 
@@ -24,6 +29,8 @@ export function AlarmQueue() {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const view = (params.get("view") as AlarmView) || "open";
+  const groups: [string, AlarmView[]][] = [
+    ...(can("ai.use") ? [["decide", DECIDE] as [string, AlarmView[]]] : []), ["work", WORK], ["rest", REST]];
   const severity = params.getAll("severity") as Severity[];
   const organization = params.get("organization_id") ?? "";
   const connector = params.get("connector_id") ?? "";
@@ -88,7 +95,8 @@ export function AlarmQueue() {
       <section className="panel" style={{ overflow: "visible" }}>
         <div className="toolbar" style={{ flexWrap: "wrap", rowGap: 8 }}>
           <SelectFilter<AlarmView> label={t("alarms.view")} strong value={view} onChange={(v) => update({ view: v })}
-            options={VIEWS.map((v) => ({ value: v, label: t(`alarms.view_${v}`), count: counts.data?.[v] }))} />
+            options={groups.flatMap(([g, views]) => views.map((v) => ({ value: v, label: t(`alarms.view_${v}`), count: counts.data?.[v],
+              group: g === "rest" ? "" : t(`alarms.view_group_${g}`) })))} />
           <span className="divider" aria-hidden="true" />
           <form onSubmit={(e) => { e.preventDefault(); update({ q: search.trim() || null }); }} style={{ flex: "0 1 260px", display: "flex" }}>
             <input className="input" type="search" value={search} onChange={(e) => setSearch(e.target.value)}
@@ -150,11 +158,12 @@ export function AlarmQueue() {
                         checked={selected.has(a.id)} onChange={() => toggle(a.id)} /></td>
                   )}
                   <td><SeverityLabel severity={a.severity} /></td>
-                  <td className="mono">{a.external_ref ?? "—"}{a.case && <div className="alarm-sub" title={t("cases.case_ref", { ref: a.case.ref })}>{a.case.ref}</div>}</td>
+                  <td className="mono">{a.external_ref ?? "—"}</td>
                   <td className="alarm-cell">
                     <a className="alarm-title" href={`/alarms/${a.id}`} onClick={(e) => e.preventDefault()}>{a.title}</a>
                     <div className="alarm-sub">
                       {a.organization.name}<span className="sep">·</span>{a.connector.name}
+                      <CaseMark alarm={a} />
                     </div>
                   </td>
                   {canInvestigate && <AiVerdictCell inv={a.investigation} />}

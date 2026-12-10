@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next";
 import type { InvestigationSummary } from "../../api/types";
 
-/** The queue's *AI verdict* column: where the alarm's latest investigation stands, in the Review page's terms, with
+/** The queue's *AI verdict* column: where the alarm's latest investigation stands, in the terms of the review views, with
  *  the outcome (or the questions still open) under it. Text only. */
 export function AiVerdictCell({ inv }: { inv?: InvestigationSummary | null }) {
   const { t } = useTranslation();

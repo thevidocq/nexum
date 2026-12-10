@@ -8,9 +8,9 @@ import { answered } from "./VerdictCard";
 /** Where the assessment stands: the analyst's current analysis and the AI verdict (the latest investigation), then
  *  the analysis fields. The fields are the analyst's; while the analyst has written none, the proposal of an AI
  *  analysis (before 0.4) fills them, marked (AI). */
-export function AssessmentSection({ alarmId, canWrite, runs, onNew, onOpenAnalyses, onOpenVerdict }: {
+export function AssessmentSection({ alarmId, canWrite, runs, onNew, onOpenAnalyses, onOpenVerdict, extra }: {
   alarmId: string; canWrite: boolean; runs?: Investigation[]; onNew: () => void; onOpenAnalyses: () => void;
-  onOpenVerdict: () => void;
+  onOpenVerdict: () => void; extra?: ReactNode;
 }) {
   const { t } = useTranslation();
   const analyses = useAnalyses(alarmId);
@@ -40,6 +40,7 @@ export function AssessmentSection({ alarmId, canWrite, runs, onNew, onOpenAnalys
         {runs && (
           <Row label={t("alarm.assessment_ai_verdict")}><AiVerdict run={runs[0]} onOpen={onOpenVerdict} /></Row>
         )}
+        {extra}
         {fields.filter(([, v]) => v).map(([f, v]) => (
           <Row key={f} label={<>{t(`analysis.${f}`)}{fromAi && <span className="ai-mark"> ({t("analysis.ai_mark")})</span>}</>}>
             <span className="pre">{v}</span>

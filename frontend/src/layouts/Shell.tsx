@@ -27,10 +27,10 @@ export function Shell() {
   // Desktop: the sidebar folds into a rail of icons; the choice is kept in this browser.
   const [rail, setRail] = useState(() => readRail());
   const toggleRail = () => setRail((r) => { writeRail(!r); return !r; });
-  const review = useQuery({
-    queryKey: ["review-counts"],
-    queryFn: () => api.get<Record<string, number>>("/api/v1/review/counts"),
-    enabled: can("ai.use") && can("alarm.read"),
+  const cases = useQuery({
+    queryKey: ["case-counts"],
+    queryFn: () => api.get<Record<string, number>>("/api/v1/cases/counts"),
+    enabled: can("alarm.read"),
     refetchInterval: 30_000,
   });
   const counts = useQuery({
@@ -43,10 +43,11 @@ export function Shell() {
 
   const sections: { title: string; items: Item[] }[] = [
     { title: t("nav.operations"), items: [
-      { to: "/review", icon: "review", label: t("nav.review"), perm: "ai.use", badge: review.data?.awaiting },
-      { to: "/alarms", icon: "bell", label: t("nav.alarms"), perm: "alarm.read", badge: counts.data?.open },
-      { to: "/cases", icon: "layers", label: t("nav.cases"), perm: "alarm.read" },
-      { to: "/tuning", icon: "funnel", label: t("nav.tuning"), perm: "alarm.read" },
+      // Two zones: the badges count what waits for a decision (verdicts to approve), else the open alarms.
+      { to: "/alarms", icon: "bell", label: t("nav.alarms"), perm: "alarm.read",
+        badge: can("ai.use") ? counts.data?.awaiting : counts.data?.open },
+      { to: "/cases", icon: "layers", label: t("nav.cases"), perm: "alarm.read",
+        badge: can("ai.use") ? cases.data?.awaiting : cases.data?.open },
     ] },
     { title: t("nav.platform"), items: [
       { to: "/platform/tenants", icon: "building", label: t("nav.tenants"), perm: "platform.manage" },

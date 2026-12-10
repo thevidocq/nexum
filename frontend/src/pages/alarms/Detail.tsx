@@ -19,6 +19,9 @@ import { useInvestigations } from "./useInvestigation";
 import { AlarmProperties } from "./AlarmProperties";
 import { Overview } from "./Overview";
 import { AssistantPanel } from "./AssistantPanel";
+import { CaseOverview } from "../cases/CaseOverview";
+import { useCaseName } from "../cases/name";
+import type { CaseDetail } from "../cases/api";
 
 // Four tabs, each thing in one place: the overview (the alarm, the AI's classification, the assessment, the original
 // event); with AI use, the verdict to decide on and the screening that supports it; the timeline (the analyses,
@@ -47,7 +50,10 @@ export function AlarmDetail() {
   return <AlarmPage key={id} id={id} />;
 }
 
-function AlarmPage({ id }: { id: string }) {
+/** The alarm page; with `kase`, the page of that case, built on its lead alarm (the one whose investigation built
+ *  the case: its verdict, state and owner are the case's): the case's name and figures in the header, the chain and
+ *  the entities of all its alarms in the overview. */
+export function AlarmPage({ id, kase }: { id: string; kase?: CaseDetail }) {
   const { t } = useTranslation();
   const { me, can } = useAuth();
   const qc = useQueryClient();
@@ -65,6 +71,7 @@ function AlarmPage({ id }: { id: string }) {
   const [dialog, setDialog] = useState<"close" | "assign" | "reopen" | AlarmState | null>(null);
   const q = useQuery({ queryKey: ["alarm", id], queryFn: () => api.get<Alarm>(`/api/v1/alarms/${id}`), refetchInterval: 30_000 });
   const a = q.data;
+  const caseName = useCaseName();
 
   const refresh = (updated?: Alarm) => {
     if (updated) qc.setQueryData(["alarm", id], updated);
@@ -72,6 +79,7 @@ function AlarmPage({ id }: { id: string }) {
     void qc.invalidateQueries({ queryKey: ["journal", id] });
     void qc.invalidateQueries({ queryKey: ["alarms"] });
     void qc.invalidateQueries({ queryKey: ["alarm-counts"] });
+    if (kase) void qc.invalidateQueries({ queryKey: ["case", kase.id] });
   };
   const act = useMutation({
     mutationFn: ({ path, body }: { path: string; body?: unknown }) => api.post<Alarm>(`/api/v1/alarms/${id}/${path}`, body),
@@ -106,15 +114,19 @@ function AlarmPage({ id }: { id: string }) {
 
   return (
     <div className="alarm-page">
-      <PageHead crumb={<>{params.get("from") === "review" ? <Link to="/review">{t("review.title")}</Link> : <Link to="/alarms">{t("alarms.title")}</Link>}{a.external_ref && <> / <span className="mono">{a.external_ref}</span></>}</>} title={a.title} titleClass={`sev-mark ${a.severity}`}
+      <PageHead
+        crumb={kase ? <><Link to="/cases">{t("cases.title")}</Link> / <span className="mono">{kase.ref}</span></>
+          : <><Link to="/alarms">{t("alarms.title")}</Link>{a.external_ref && <> / <span className="mono">{a.external_ref}</span></>}</>}
+        title={kase ? caseName(kase.subjects) : a.title} titleClass={`sev-mark ${kase?.severity ?? a.severity}`}
         sub={<div className="meta-line">
         <span>{a.organization.name}</span>
-        <span title={a.connector.name}>{source}{a.external_ref && <> {a.external_url
+        {kase ? <span>{source}</span> : <span title={a.connector.name}>{source}{a.external_ref && <> {a.external_url
           ? <a className="mono src-ref" href={a.external_url} target="_blank" rel="noopener noreferrer"
               title={t("alarm.open_in_source_named", { source })}>{a.external_ref}</a>
-          : <span className="mono">{a.external_ref}</span>}</>}</span>
-        <span>{age}</span>
-        {a.case && <span><Link className="mono" to={`/cases/${a.case.id}`} title={t("cases.open_case")}>{t("cases.case_ref", { ref: a.case.ref })}</Link></span>}
+          : <span className="mono">{a.external_ref}</span>}</>}</span>}
+        <span>{kase ? t("alarm.opened_ago", { age: formatRelative(kase.created_at) }) : age}</span>
+        {!kase && a.case && <span>{t("alarms.in_case")} <Link className="mono" to={`/cases/${a.case.id}`} title={t("cases.open_case")}>{a.case.ref}</Link></span>}
+        {!kase && a.duplicate && <span>{t("alarms.duplicate_of")} <Link className="mono" to={`/alarms/${a.duplicate.id}`}>{a.duplicate.ref ?? "—"}</Link></span>}
         </div>}>
         <div className="head-actions">
           {transitions.length > 0 && (
@@ -134,7 +146,7 @@ function AlarmPage({ id }: { id: string }) {
         </div>
       </PageHead>
 
-      <AlarmProperties alarm={a} />
+      <AlarmProperties alarm={a} kase={kase} />
 
       <div className="tabs page-tabs" role="tablist">
         {TABS.filter((x) => withAi || !AI_TABS.includes(x)).map((x) => (
@@ -145,7 +157,12 @@ function AlarmPage({ id }: { id: string }) {
       </div>
 
       <div className="alarm-body">
-        {tab === "overview" && (
+        {tab === "overview" && kase && (
+          <CaseOverview kase={kase} lead={a} canWrite={can("alarm.handle")} runs={withAi ? runs : undefined}
+            onNewAnalysis={() => { setCompose(true); setTab("timeline"); }} onOpenAnalyses={() => setTab("timeline")}
+            onOpenVerdict={() => setTab("verdict")} />
+        )}
+        {tab === "overview" && !kase && (
           <Overview alarm={a} canWrite={can("alarm.handle")} runs={withAi ? runs : undefined}
             onNewAnalysis={() => { setCompose(true); setTab("timeline"); }} onOpenAnalyses={() => setTab("timeline")}
             onOpenVerdict={() => setTab("verdict")} />

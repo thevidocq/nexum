@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { Icon } from "./Icon";
 
 /** A toolbar control: "Label  value ▾" that opens a list. Closes on outside click and Escape. */
@@ -32,6 +32,8 @@ export interface Option<T extends string> {
   /** Shorter text for the button ("All" instead of "All organizations"); the list shows `label`. */
   short?: string;
   count?: number;
+  /** A heading shown above the first option of each group (options of a group are consecutive). */
+  group?: string;
 }
 
 /** One value out of a list (view, organization, source, order). */
@@ -41,11 +43,16 @@ export function SelectFilter<T extends string>({ label, value, options, onChange
   const current = options.find((o) => o.value === value);
   return (
     <Popover label={label} active={active} align={align} strong={strong} value={<>{current?.short ?? current?.label}{current?.count !== undefined && <span className="filter-count">{current.count}</span>}</>}>
-      {(close) => options.map((o) => (
-        <button key={o.value} type="button" role="menuitemradio" aria-checked={o.value === value}
-          className={o.value === value ? "selected" : ""} onClick={() => { onChange(o.value); close(); }}>
-          <span>{o.label}</span>{o.count !== undefined && <span className="filter-count">{o.count}</span>}
-        </button>
+      {(close) => options.map((o, i) => (
+        <Fragment key={o.value}>
+          {o.group !== options[i - 1]?.group && (
+            <>{i > 0 && <div className="filter-sep" role="separator" />}{o.group && <div className="filter-group">{o.group}</div>}</>
+          )}
+          <button type="button" role="menuitemradio" aria-checked={o.value === value}
+            className={o.value === value ? "selected" : ""} onClick={() => { onChange(o.value); close(); }}>
+            <span>{o.label}</span>{o.count !== undefined && <span className="filter-count">{o.count}</span>}
+          </button>
+        </Fragment>
       ))}
     </Popover>
   );
