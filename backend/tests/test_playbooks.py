@@ -110,3 +110,14 @@ async def test_viewer_cannot_start(client, soar):
     r = await client.post(f"/api/v1/alarms/{w['alarm']}/playbook-runs",
                           json={"integration_id": w["integration"], "playbook_id": "block-user"})
     assert r.status_code == 403
+
+
+async def test_turned_off_by_the_organization_setting(client, soar):
+    w = await _setup(client)
+    t = (await client.get("/api/v1/ai/settings")).json()
+    r = await client.patch("/api/v1/ai/settings", json={"version": t["version"], "sections": {"playbooks": {"enabled": False}}})
+    assert r.status_code == 200, r.text
+    assert (await client.get(f"/api/v1/alarms/{w['alarm']}/playbooks")).json() == []
+    r = await client.post(f"/api/v1/alarms/{w['alarm']}/playbook-runs",
+                          json={"integration_id": w["integration"], "playbook_id": "block-user"})
+    assert r.status_code == 403 and r.json()["error"]["code"] == "playbooks_disabled"

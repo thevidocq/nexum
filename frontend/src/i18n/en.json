@@ -359,7 +359,8 @@
     "integration_not_found": "Integration not found.",
     "integration_unknown_operation": "Unknown lookup.",
     "integration_not_installed": "Integration type not installed.",
-    "llm_no_credit": "The provider account has no credit or quota left: top it up on the provider's billing page."
+    "llm_no_credit": "The provider account has no credit or quota left: top it up on the provider's billing page.",
+    "playbooks_disabled": "Starting playbooks is turned off for this organization."
   },
   "severity": {
     "critical": "Critical",
@@ -911,7 +912,10 @@
     "models_loading": "Reading the models…",
     "models_need_key": "Enter the API key to read the models",
     "model_pick": "Choose a model ({{n}} available)",
-    "model_unavailable": "{{id}} (not offered by this key)"
+    "model_unavailable": "{{id}} (not offered by this key)",
+    "playbooks_title": "SOAR playbooks",
+    "playbooks_enabled": "Analysts may start the organization's SOAR playbooks",
+    "playbooks_hint": "Off: the Verdict tab offers no playbooks, and a start already queued is not sent."
   },
   "assistant": {
     "open": "Ask AI",

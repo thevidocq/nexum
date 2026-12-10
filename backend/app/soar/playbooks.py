@@ -15,9 +15,10 @@ from typing import Any
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.ai import settings as ai_settings
 from app.connectors.contract import SOAR
 from app.core.config import get_settings
-from app.core.errors import Invalid, NotFound
+from app.core.errors import Forbidden, Invalid, NotFound
 from app.core.logging import bind_context, emit
 from app.integrations import instances
 from app.models import Alarm, AlarmEntity, Integration, JournalEntry, OutboxItem
@@ -33,6 +34,11 @@ def _label(alarm: Alarm) -> str:
     return ((alarm.external_ref or "") + " " + alarm.title[:200]).strip()
 
 
+async def enabled(db: AsyncSession, tenant_id: uuid.UUID, organization_id: uuid.UUID) -> bool:
+    """The organization's setting `playbooks.enabled` (platform → tenant → organization)."""
+    return (await ai_settings.resolve(db, tenant_id, organization_id)).values["playbooks"]["enabled"]
+
+
 async def _soar(db: AsyncSession, organization_id: uuid.UUID) -> list[tuple[Integration, Any]]:
     return [(i, c) for i, c in await instances.usable(db, organization_id)
             if c.manifest.type == SOAR and c.action(ACTION) is not None]
@@ -41,6 +47,8 @@ async def _soar(db: AsyncSession, organization_id: uuid.UUID) -> list[tuple[Inte
 async def available(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID) -> list[dict[str, Any]]:
     """Per SOAR integration of the alarm's organization: its playbooks, or why they could not be read."""
     alarm = await get_alarm(db, actor, alarm_id)
+    if not await enabled(db, alarm.tenant_id, alarm.organization_id):
+        return []
     out = []
     for inst, c in await _soar(db, alarm.organization_id):
         entry: dict[str, Any] = {"integration_id": str(inst.id), "integration": inst.name, "product": c.manifest.label,
@@ -69,6 +77,8 @@ async def request(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, integrati
                   playbook_name: str) -> OutboxItem:
     """The analyst approved starting a playbook: queued in the outbox with its audit record."""
     alarm = await get_alarm(db, actor, alarm_id)
+    if not await enabled(db, alarm.tenant_id, alarm.organization_id):
+        raise Forbidden("playbooks_disabled", "Starting playbooks is turned off for this organization.")
     found = next(((i, c) for i, c in await _soar(db, alarm.organization_id) if i.id == integration_id), None)
     if found is None:
         raise NotFound("integration_not_found", "This SOAR integration is not available for the organization.")
@@ -120,6 +130,8 @@ async def deliver(db: AsyncSession, item: OutboxItem, alarm: Alarm | None) -> st
     result, error = None, None
     if alarm is None or inst is None or connector is None or not inst.enabled:
         error = "The alarm or the SOAR integration no longer exists or is turned off."
+    elif not await enabled(db, alarm.tenant_id, alarm.organization_id):
+        error = "Starting playbooks was turned off for this organization before the playbook started."
     else:
         try:
             p = item.payload or {}

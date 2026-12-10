@@ -224,6 +224,12 @@ export function LevelEditor({ view, endpoint, onSaved, providers, testMentis }: 
             <p className="muted" style={{ margin: 0, fontSize: 12 }}>{t("ai.approval_hint")}</p>
           </Section>
         )}
+        {has("playbooks") && (
+          <Section title={t("ai.playbooks_title")} head={head("playbooks")}>
+            <Check label={t("ai.playbooks_enabled")} hint={t("ai.playbooks_hint")} checked={value("playbooks").enabled}
+              disabled={ro("playbooks")} onChange={(v) => set("playbooks", { enabled: v })} />
+          </Section>
+        )}
         {has("enforced") && (
           <Section title={t("ai.enforced_title")} head={null}>
             <p className="muted" style={{ margin: 0, fontSize: 12 }}>{t("ai.enforced_hint")}</p>

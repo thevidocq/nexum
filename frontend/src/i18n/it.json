@@ -359,7 +359,8 @@
     "integration_not_found": "Integrazione non trovata.",
     "integration_unknown_operation": "Ricerca sconosciuta.",
     "integration_not_installed": "Tipo di integrazione non installato.",
-    "llm_no_credit": "L'account del fornitore non ha credito o quota: ricaricalo nella pagina di fatturazione del fornitore."
+    "llm_no_credit": "L'account del fornitore non ha credito o quota: ricaricalo nella pagina di fatturazione del fornitore.",
+    "playbooks_disabled": "L'avvio dei playbook è disattivato per questa organizzazione."
   },
   "severity": {
     "critical": "Critica",
@@ -911,7 +912,10 @@
     "models_loading": "Lettura dei modelli…",
     "models_need_key": "Inserisci la chiave API per leggere i modelli",
     "model_pick": "Scegli un modello ({{n}} disponibili)",
-    "model_unavailable": "{{id}} (non offerto da questa chiave)"
+    "model_unavailable": "{{id}} (non offerto da questa chiave)",
+    "playbooks_title": "Playbook SOAR",
+    "playbooks_enabled": "Gli analisti possono avviare i playbook SOAR dell'organizzazione",
+    "playbooks_hint": "Spento: il Verdetto non propone playbook e un avvio già in coda non viene inviato."
   },
   "assistant": {
     "open": "Chiedi all'AI",

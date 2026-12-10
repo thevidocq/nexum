@@ -50,16 +50,20 @@ DEFAULTS: dict[str, dict[str, Any]] = {
     # queries: "within_limits" (run on their own inside the limits) or "approval" (every query waits).
     # Closing the incident is always the analyst's: not a setting.
     "approval": {"source_updates": "approval", "auto_min_confidence": 90, "queries": "within_limits"},
+    # SOAR playbooks (app.soar): analysts may start the organization's playbooks on an alarm.
+    "playbooks": {"enabled": True},
     "enforced": {"no_raw_logs": False, "max_analyses_per_hour": 120,
                  "max_tokens_per_day": 10_000_000},
 }
 
 # Which sections each level may customize.
 LEVEL_SECTIONS: dict[str, tuple[str, ...]] = {
-    "platform": ("mode", "provider", "mentis", "automatic", "data", "limits", "queries", "approval", "investigation", "enforced"),
-    "tenant": ("mode", "provider", "mentis", "automatic", "data", "limits", "queries", "approval", "investigation"),
+    "platform": ("mode", "provider", "mentis", "automatic", "data", "limits", "queries", "approval", "investigation",
+                 "playbooks", "enforced"),
+    "tenant": ("mode", "provider", "mentis", "automatic", "data", "limits", "queries", "approval", "investigation",
+               "playbooks"),
     "organization": ("mode", "provider", "knowledge_base", "automatic", "data", "limits", "queries", "approval",
-                     "investigation"),
+                     "investigation", "playbooks"),
 }
 
 
