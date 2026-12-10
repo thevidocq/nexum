@@ -45,6 +45,8 @@ export function Shell() {
     { title: t("nav.operations"), items: [
       { to: "/review", icon: "review", label: t("nav.review"), perm: "ai.use", badge: review.data?.awaiting },
       { to: "/alarms", icon: "bell", label: t("nav.alarms"), perm: "alarm.read", badge: counts.data?.open },
+      { to: "/cases", icon: "layers", label: t("nav.cases"), perm: "alarm.read" },
+      { to: "/tuning", icon: "funnel", label: t("nav.tuning"), perm: "alarm.read" },
     ] },
     { title: t("nav.platform"), items: [
       { to: "/platform/tenants", icon: "building", label: t("nav.tenants"), perm: "platform.manage" },

@@ -114,6 +114,7 @@ function AlarmPage({ id }: { id: string }) {
               title={t("alarm.open_in_source_named", { source })}>{a.external_ref}</a>
           : <span className="mono">{a.external_ref}</span>}</>}</span>
         <span>{age}</span>
+        {a.case && <span><Link className="mono" to={`/cases/${a.case.id}`} title={t("cases.open_case")}>{t("cases.case_ref", { ref: a.case.ref })}</Link></span>}
         </div>}>
         <div className="head-actions">
           {transitions.length > 0 && (

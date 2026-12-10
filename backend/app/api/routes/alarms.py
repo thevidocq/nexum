@@ -17,6 +17,7 @@ from app.api.schemas import (
     AnalysisOut,
     AssigneeOut,
     AssignIn,
+    CaseRef,
     CloseIn,
     ConnectorRef,
     EntityOut,
@@ -33,7 +34,7 @@ from app.api.schemas import (
 )
 from app.core.permissions import Perm
 from app.investigation import service as investigations
-from app.models import Alarm, AlarmEntity, Connector, Organization, User
+from app.models import Alarm, AlarmEntity, Case, Connector, Organization, User
 from app.services import alarms, idempotency
 from app.services.alarm_queries import (
     RELATED_DAYS,
@@ -50,6 +51,14 @@ router = APIRouter(prefix="/api/v1/alarms", tags=["alarms"])
 
 READ = require(Perm.ALARM_READ)
 HANDLE = require(Perm.ALARM_HANDLE)
+
+
+async def case_refs(s: Signed, alarms: list[Alarm]) -> dict[uuid.UUID, CaseRef]:
+    ids = {a.case_id for a in alarms if a.case_id}
+    if not ids:
+        return {}
+    rows = (await s.db.execute(select(Case.id, Case.number).where(Case.id.in_(ids)))).all()
+    return {r.id: CaseRef(id=r.id, ref=f"C-{r.number}") for r in rows}
 
 
 def item(a: Alarm, organization_name: str, organization_code: str, connector_name: str, owner_name: str | None) -> AlarmListItem:
@@ -69,6 +78,7 @@ async def detail(s: Signed, a: Alarm) -> AlarmOut:
     entities = (await s.db.scalars(select(AlarmEntity).where(AlarmEntity.alarm_id == a.id)
                                    .order_by(AlarmEntity.type, AlarmEntity.value))).all()
     base = item(a, organization.name, organization.code, connector.name, owner)
+    base.case = (await case_refs(s, [a])).get(a.case_id) if a.case_id else None
     return AlarmOut(
         **base.model_dump(), description=a.description, source_type=a.source_type, source_severity=a.source_severity,
         source_status=a.source_status, rule_name=a.rule_name, external_url=a.external_url,
@@ -106,9 +116,10 @@ async def queue(
         await get_alarm(s.db, s.actor, f.related_to)  # the alarm the filter refers to must be visible
     rows, next_cursor, total = await list_alarms(s.db, s.actor, f, sort, cursor, limit)
     found = await investigations.summaries(s.db, [r.alarm.id for r in rows]) if s.actor.can(Perm.AI_USE) else {}
+    cases = await case_refs(s, [r.alarm for r in rows])
     return AlarmPage(items=[item(r.alarm, r.organization_name, r.organization_code, r.connector_name, r.owner_name)
                             .model_copy(update={"investigation": InvestigationSummary(**found[r.alarm.id]) if r.alarm.id in found
-                                                 else None}) for r in rows],
+                                                 else None, "case": cases.get(r.alarm.case_id)}) for r in rows],
                      next_cursor=next_cursor, total=total)
 
 
