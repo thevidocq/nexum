@@ -346,7 +346,7 @@ class InvestigationRunner(Runner):
             notes.append("source_not_queryable")
         limits = conf.values["queries"]
         source_label = f"{connector.name} ({plugin.type_id})" if connector and plugin else None
-        language = tenant.default_language if tenant else "en"
+        language = await self.language(tenant)
 
         self.schema_tables = stored_schema.tables if stored_schema and query_language else []
         if query_language and not self.schema_tables:

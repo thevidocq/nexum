@@ -25,7 +25,7 @@ from app.ai import settings as ai_settings
 from app.ai.providers import ProviderAccess, access
 from app.core.db import session_scope
 from app.core.logging import bind_context, emit
-from app.models import AiRequest, AiRun, Alarm, AlarmEntity, JournalEntry, Organization, Tenant
+from app.models import AiRequest, AiRun, Alarm, AlarmEntity, JournalEntry, Organization, Tenant, User
 
 OUTCOMES = ["true_positive_malicious", "true_positive_authorized", "benign", "false_positive", "duplicate"]
 RELATED_DAYS = 30
@@ -202,7 +202,7 @@ class Runner:
         if mode == "hybrid" and not (mentis_url and kb):
             mode, notes = "llm", [*notes, "mentis_not_configured" if not mentis_url else "no_knowledge_base"]
         context = _alarm_context(alarm, entities, data["raw_logs"])
-        language = tenant.default_language if tenant else "en"
+        language = await self.language(tenant)
 
         if run.kind == "question":
             return await self._answer(run.question or "", mode, context, language, org.name, earlier, provider,
@@ -312,6 +312,17 @@ class Runner:
                 messages.append({"role": "tool", "tool_call_id": call["id"], "name": call["name"],
                                  "content": json.dumps(output, ensure_ascii=False)[:12000]})
         raise AnalysisFailed("no_result", "The model did not answer within the iteration limit.")
+
+    async def language(self, tenant: Tenant | None) -> str:
+        """The language the run writes in (and asks Mentis in): the requesting analyst's own language, else the
+        tenant's default (automatic runs, or a user who keeps the tenant's language). The prompts stay in English;
+        the model is told which language to write in."""
+        if self.run.requested_by:
+            async with session_scope("tenant", self.run.tenant_id) as db:
+                own = await db.scalar(select(User.language).where(User.id == self.run.requested_by))
+            if own in LANG:
+                return own
+        return tenant.default_language if tenant else "en"
 
     async def _chat(self, provider: ProviderAccess, messages, tools) -> llm.Reply:
         await run_control.set_activity(self.run.id, "model", provider.name)
