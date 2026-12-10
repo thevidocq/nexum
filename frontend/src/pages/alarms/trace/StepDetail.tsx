@@ -1,0 +1,98 @@
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+import type { Investigation, InvestigationStep } from "../../../api/types";
+import { ErrorAlert } from "../../../components/Feedback";
+import { Icon } from "../../../components/Icon";
+import { Markdown } from "../../../components/Markdown";
+import { RecordList } from "../../integrations/RecordList";
+import type { InvestigationApi } from "../useInvestigation";
+import { MentisBlock } from "./MentisBlock";
+
+/** The full content of a screening step, opened under its row: the query with its rows and actions, the plan,
+ *  what Mentis said, the records a lookup found. */
+export function StepDetail({ run, step, inv, source, canAct, mentis }: {
+  run: Investigation; step: InvestigationStep; inv: InvestigationApi; source: string; canAct: boolean; mentis: InvestigationStep[];
+}) {
+  const { t } = useTranslation();
+  const d = step.data;
+  return (
+    <div className="step-detail">
+      {step.kind === "query" && <QueryStep run={run} step={step} inv={inv} source={source} canAct={canAct} />}
+      {step.kind === "plan" && <Markdown text={d.text ?? ""} />}
+      {step.kind === "context" && (
+        <>{d.answer ? <Markdown text={d.answer} /> : t(`errors.${d.error_code}`, { defaultValue: d.error_code ?? "" })}
+          {d.question && <div className="hint">{t("investigation.asked", { q: d.question })}</div>}
+          {d.sources?.length > 0 && <div className="hint">{t("investigation.sources", { list: d.sources.join(" · ") })}</div>}</>
+      )}
+      {step.kind === "lookup" && (
+        <>
+          {d.purpose && <div>{d.purpose}</div>}
+          <div className="hint">{t("investigation.lookup_args", { args: Object.entries(d.args ?? {}).map(([k, v]) => `${k} ${v}`).join(" · ") || d.operation })}
+            {" · "}{d.integration}</div>
+          {d.error ? <span className="tag danger">{d.error}</span> : <RecordList records={d.records ?? []} />}
+        </>
+      )}
+      {step.kind === "related" && d.items?.length > 0 && (
+        <div className="hint">{d.items.map((x: { reference: string | null; title: string }) => x.reference ?? x.title).join(" · ")}</div>
+      )}
+      {mentis.map((m) => (
+        <MentisBlock key={m.seq} context={m.data} label={t("investigation.mentis_in_screening", { n: m.seq })} />
+      ))}
+    </div>
+  );
+}
+
+export function QueryStep({ run, step, inv, source, canAct }: {
+  run: Investigation; step: InvestigationStep; inv: InvestigationApi; source: string; canAct: boolean;
+}) {
+  const { t } = useTranslation();
+  const d = step.data;
+  const [edit, setEdit] = useState(false);
+  const [text, setText] = useState<string>(d.query ?? "");
+  const [rows, setRows] = useState(false);
+  const pending = inv.runHeld.isPending || inv.dismissHeld.isPending;
+  return (
+    <>
+      {d.purpose && <div className="step-purpose">{d.purpose}</div>}
+      {step.status === "held" && (
+        <div className="held-reason">{t("investigation.held_reason", { reason: t(`investigation.reason_${d.reason}`, { defaultValue: d.reason }) })}</div>
+      )}
+      {edit ? <textarea className="input mono query-edit" rows={Math.min(12, text.split("\n").length + 1)} value={text} onChange={(e) => setText(e.target.value)} />
+        : <pre className="query">{d.query}</pre>}
+      <div className="query-meta">
+        {step.status === "ok" && <span>{t("investigation.rows", { count: d.row_count })}{d.truncated && <> · {t("investigation.truncated")}</>}</span>}
+        {d.tables?.length > 0 && <span className="mono">{d.tables.join(", ")}</span>}
+        {d.approved_by && <span>{t("investigation.run_by", { who: d.approved_by })}{d.edited && <> · {t("investigation.edited")}</>}</span>}
+        {step.status === "dismissed" && <span>{t("investigation.dismissed_by", { who: d.dismissed_by })}</span>}
+        {(step.status === "failed" || step.status === "refused") && (
+          <span className="tag danger">{t(`investigation.reason_${d.reason}`, { defaultValue: d.message ?? d.reason })}</span>)}
+        {step.status === "ok" && d.sample?.length > 0 && (
+          <button type="button" className="link-btn" onClick={() => setRows((o) => !o)}>{t(rows ? "investigation.hide_rows" : "investigation.show_rows")}</button>
+        )}
+        {d.open_url && <a href={d.open_url} target="_blank" rel="noopener noreferrer">{t("investigation.open_in", { source })} <Icon name="external" size={12} /></a>}
+      </div>
+      {rows && (
+        <div className="table-wrap sample">
+          <table className="tbl">
+            <thead><tr>{d.columns.map((c: string) => <th key={c}>{c}</th>)}</tr></thead>
+            <tbody>{d.sample.map((r: unknown[], i: number) => (
+              <tr key={i}>{r.map((c, j) => <td key={j} className="mono">{c === null ? "" : String(c)}</td>)}</tr>
+            ))}</tbody>
+          </table>
+        </div>
+      )}
+      {step.status === "held" && canAct && (
+        <>
+          <ErrorAlert error={inv.runHeld.error ?? inv.dismissHeld.error} />
+          <div className="actions">
+            <button className="btn small" type="button" disabled={pending} onClick={() => inv.dismissHeld.mutate({ run, step })}>{t("investigation.dismiss")}</button>
+            {!edit && <button className="btn small" type="button" onClick={() => setEdit(true)}>{t("investigation.edit")}</button>}
+            <button className="btn small primary" type="button" disabled={pending || !text.trim()}
+              onClick={() => inv.runHeld.mutate({ run, step, query: edit ? text : undefined }, { onSuccess: () => setEdit(false) })}>
+              {t("investigation.run")}</button>
+          </div>
+        </>
+      )}
+    </>
+  );
+}

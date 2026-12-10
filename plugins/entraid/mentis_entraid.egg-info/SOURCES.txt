@@ -1,0 +1,8 @@
+pyproject.toml
+mentis_entraid/__init__.py
+mentis_entraid.egg-info/PKG-INFO
+mentis_entraid.egg-info/SOURCES.txt
+mentis_entraid.egg-info/dependency_links.txt
+mentis_entraid.egg-info/entry_points.txt
+mentis_entraid.egg-info/top_level.txt
+tests/test_entraid.py

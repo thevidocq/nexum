@@ -20,7 +20,7 @@ from app.models import AiRun
 
 TTL_S = 3600
 ALIVE_TTL_S = 60  # a running run's lease, renewed every few seconds by the worker that holds it
-ACTIVITIES = ("model", "mentis", "query")
+ACTIVITIES = ("model", "mentis", "query", "lookup")
 
 
 def _stop_key(run_id: uuid.UUID) -> str:

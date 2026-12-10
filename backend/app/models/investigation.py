@@ -9,7 +9,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base, created_at, uuid_pk
 
-STEP_KINDS = ("request", "triage", "plan", "query", "context", "related", "verdict")
+STEP_KINDS = ("request", "triage", "plan", "query", "context", "lookup", "related", "verdict")
 STEP_STATES = ("ok", "held", "dismissed", "refused", "failed")
 
 

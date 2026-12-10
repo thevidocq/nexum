@@ -11,9 +11,10 @@ import { SourcesTable, sourceCounts } from "../../components/SourcesTable";
 import { formatDateTime } from "../../i18n";
 import { PageHead } from "../../layouts/Shell";
 import { OrganizationAi } from "../ai/OrganizationAi";
+import { OrganizationIntegrations } from "../integrations/OrganizationIntegrations";
 import { OrganizationForm } from "./Form";
 
-type Tab = "overview" | "sources" | "ai";
+type Tab = "overview" | "sources" | "integrations" | "ai";
 
 /** One organization: overview, its sources, its AI analysis settings. */
 export function OrganizationPage() {
@@ -29,13 +30,18 @@ export function OrganizationPage() {
     enabled: can("connector.read"), refetchInterval: 30_000 });
   const sources = (all.data ?? []).filter((c) => c.organization.id === id);
   const o = org.data;
-  const tabs: Tab[] = ["overview", ...(can("connector.read") ? ["sources" as Tab] : []), ...(can("settings.manage") ? ["ai" as Tab] : [])];
+  const tabs: Tab[] = ["overview", ...(can("connector.read") ? ["sources" as Tab, "integrations" as Tab] : []),
+    ...(can("settings.manage") ? ["ai" as Tab] : [])];
+  const [addingIntegration, setAddingIntegration] = useState(false);
 
   return (
     <>
       <PageHead crumb={<Link to="/organizations">{t("organizations.title")}</Link>} title={o?.name ?? "…"}>
         {o && tab === "overview" && can("organization.manage") && (
           <button className="btn" type="button" onClick={() => setEditing(true)}>{t("common.edit")}</button>
+        )}
+        {o && tab === "integrations" && can("connector.manage") && (
+          <button className="btn primary" type="button" onClick={() => setAddingIntegration(true)}><Icon name="plus" /> {t("integrations.add")}</button>
         )}
         {o && tab === "sources" && can("connector.manage") && (
           <Link className="btn primary" to={`/organizations/${id}/sources/new`}><Icon name="plus" /> {t("sources.add")}</Link>
@@ -64,6 +70,10 @@ export function OrganizationPage() {
           <ErrorAlert error={all.error} />
           <SourcesTable sources={sources} onOpen={(c) => navigate(`/organizations/${id}/sources/${c.id}`)} />
         </section>
+      )}
+      {o && tab === "integrations" && (
+        <OrganizationIntegrations orgId={o.id} canManage={can("connector.manage")} adding={addingIntegration}
+          onAdded={() => setAddingIntegration(false)} />
       )}
       {o && tab === "ai" && <OrganizationAi organization={o} />}
       {editing && o && <OrganizationForm organization={o} onClose={() => setEditing(false)} />}

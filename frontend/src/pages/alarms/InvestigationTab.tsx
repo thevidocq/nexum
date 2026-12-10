@@ -12,6 +12,7 @@ export function InvestigationTab({ alarmId, source, canDecide }: { alarmId: stri
   const { t } = useTranslation();
   const inv = useInvestigations(alarmId);
   const [request, setRequest] = useState("");
+  const [focus, setFocus] = useState<{ seq: number; at: number }>();
   const runs = inv.list.data ?? [];
   const latest = runs[0];
   const withVerdict = runs.find((r) => r.result?.verdict);
@@ -40,9 +41,12 @@ export function InvestigationTab({ alarmId, source, canDecide }: { alarmId: stri
       {withVerdict && (withVerdict.id === latest.id || busy) && (
         <VerdictCard key={`${withVerdict.id}:${withVerdict.version}`} run={withVerdict} inv={inv} source={source}
           canDecide={canDecide && withVerdict.id === latest.id}
-          onStep={(seq) => document.getElementById(`step-${seq}`)?.scrollIntoView({ behavior: "smooth", block: "center" })} />
+          onStep={(seq) => {
+            setFocus({ seq, at: Date.now() });
+            document.getElementById(`step-${seq}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+          }} />
       )}
-      <InvestigationTrace runs={[...runs].reverse()} inv={inv} source={source} canAct={canDecide} />
+      <InvestigationTrace runs={[...runs].reverse()} inv={inv} source={source} canAct={canDecide} focus={focus} />
       <form className="panel follow-up" onSubmit={send}>
         <input className="input" value={request} onChange={(e) => setRequest(e.target.value)} maxLength={4000} disabled={busy}
           placeholder={t("investigation.follow_up_placeholder")} aria-label={t("investigation.follow_up")} />

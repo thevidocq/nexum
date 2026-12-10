@@ -1,0 +1,2 @@
+[mentis.connectors]
+entraid = mentis_entraid:connector

@@ -10,6 +10,8 @@ import { ErrorAlert } from "../../components/Feedback";
 import { MultiFilter, SelectFilter } from "../../components/FilterMenu";
 import { formatDateTime, formatRelative } from "../../i18n";
 import { PageHead } from "../../layouts/Shell";
+import { AiVerdictCell } from "./AiVerdictCell";
+import { BulkInvestigate } from "./BulkInvestigate";
 import { QueueTrend } from "./QueueTrend";
 
 const VIEWS: AlarmView[] = ["open", "unassigned", "mine", "waiting_organization", "escalated", "closed_recent", "all"];
@@ -31,6 +33,10 @@ export function AlarmQueue() {
   const relatedTo = params.get("related_to") ?? "";
   const relatedRef = params.get("related_ref") ?? "";
   const [search, setSearch] = useState(q);
+  // The alarms selected for a bulk investigation (ids), kept while the list refreshes.
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const canInvestigate = can("ai.use");
+  const toggle = (id: string) => setSelected((x) => { const n = new Set(x); if (n.has(id)) n.delete(id); else n.add(id); return n; });
 
   const update = (changes: Record<string, string | string[] | null>) => {
     const next = new URLSearchParams(params);
@@ -111,14 +117,25 @@ export function AlarmQueue() {
           </div>
         )}
         <ErrorAlert error={list.error} />
+        {canInvestigate && (
+          <BulkInvestigate selected={[...selected]} onDone={() => setSelected(new Set())} onClear={() => setSelected(new Set())} />
+        )}
         <div className="table-wrap">
-          {/* One alarm per row: severity, then the title with its origin under it, then who and how old. */}
+          {/* One alarm per row: selection, severity, the alarm's id in its source, the title with its origin under it, the AI verdict, then who and how old. */}
           <table className="tbl queue">
-            <colgroup><col className="c-sev" /><col /><col className="c-state" /><col className="c-owner" /><col className="c-age" /></colgroup>
+            <colgroup>{canInvestigate && <col className="c-select" />}<col className="c-sev" /><col className="c-id" /><col />
+              {canInvestigate && <col className="c-ai" />}<col className="c-state" /><col className="c-owner" /><col className="c-age" /></colgroup>
             <thead>
               <tr>
+                {canInvestigate && (
+                  <th className="select-cell"><input type="checkbox" aria-label={t("alarms.select_all")}
+                    checked={rows.length > 0 && rows.every((a) => selected.has(a.id))}
+                    onChange={(e) => setSelected(e.target.checked ? new Set(rows.map((a) => a.id)) : new Set())} /></th>
+                )}
                 <th>{t("alarm.severity")}</th>
+                <th>{t("alarms.col_id")}</th>
                 <th>{t("alarms.col_alarm")}</th>
+                {canInvestigate && <th>{t("alarms.col_ai_verdict")}</th>}
                 <th>{t("alarm.state")}</th>
                 <th>{t("alarm.owner")}</th>
                 <th style={{ textAlign: "right" }}>{t("alarm.age")}</th>
@@ -127,14 +144,20 @@ export function AlarmQueue() {
             <tbody>
               {rows.map((a) => (
                 <tr key={a.id} className={`clickable sev-row ${a.severity}`} onClick={() => navigate(`/alarms/${a.id}`)}>
+                  {canInvestigate && (
+                    <td className="select-cell" onClick={(e) => e.stopPropagation()}>
+                      <input type="checkbox" aria-label={t("alarms.select_alarm", { ref: a.external_ref ?? a.title })}
+                        checked={selected.has(a.id)} onChange={() => toggle(a.id)} /></td>
+                  )}
                   <td><SeverityLabel severity={a.severity} /></td>
+                  <td className="mono">{a.external_ref ?? "—"}</td>
                   <td className="alarm-cell">
                     <a className="alarm-title" href={`/alarms/${a.id}`} onClick={(e) => e.preventDefault()}>{a.title}</a>
                     <div className="alarm-sub">
                       {a.organization.name}<span className="sep">·</span>{a.connector.name}
-                      {a.external_ref && <><span className="sep">·</span><span className="mono">{a.external_ref}</span></>}
                     </div>
                   </td>
+                  {canInvestigate && <AiVerdictCell inv={a.investigation} />}
                   <td title={t(`state.${a.state}`)}><StateTag state={a.state} /></td>
                   <td className={a.owner ? "" : "unassigned"} title={a.owner?.name}>{a.owner?.name ?? t("alarm.unassigned")}</td>
                   {/* Age of the detection in its source; the import time is in the tooltip. */}

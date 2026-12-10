@@ -90,6 +90,25 @@ async def start_investigation(alarm_id: uuid.UUID, body: StartIn | None = None,
     return InvestigationOut.model_validate(run)
 
 
+class BulkStartIn(BaseModel):
+    alarm_ids: list[uuid.UUID] = Field(min_length=1, max_length=service.MAX_BULK)
+
+
+class BulkStartOut(BaseModel):
+    started: int
+    skipped: dict[str, str]  # alarm id → error code (e.g. ai_analysis_running)
+
+
+@router.post("/investigations/bulk", response_model=BulkStartOut)
+async def start_investigations(body: BulkStartIn, s: Signed = Depends(require(Perm.AI_USE))) -> BulkStartOut:
+    """Investigations of the alarms selected in the queue (up to 100); an alarm that cannot start is skipped."""
+    started, skipped = await service.start_many(s.db, s.actor, body.alarm_ids)
+    await s.db.commit()
+    for run in started:
+        await runs.enqueue(run.id)
+    return BulkStartOut(started=len(started), skipped=skipped)
+
+
 class ApproveIn(BaseModel):
     version: int
     comment: str | None = Field(None, max_length=8000)  # none: as proposed

@@ -15,6 +15,7 @@ import { ConnectorRedirect } from "./pages/connectors/Redirect";
 import { SystemStatus } from "./pages/status/SystemStatus";
 import { PlatformStatus } from "./pages/status/PlatformStatus";
 import { PlatformAi } from "./pages/ai/PlatformAi";
+import { PlatformIntegrations } from "./pages/integrations/PlatformIntegrations";
 import { SuperAdmins, Tenants } from "./pages/Platform";
 import { TenantSettingsPage } from "./pages/Settings";
 import { SignIn } from "./pages/SignIn";
@@ -53,6 +54,7 @@ function Routed() {
           <Route path="/platform/tenants" element={<Guard perm="platform.manage"><Tenants /></Guard>} />
           <Route path="/platform/admins" element={<Guard perm="platform.manage"><SuperAdmins /></Guard>} />
           <Route path="/platform/ai" element={<Guard perm="platform.manage"><PlatformAi /></Guard>} />
+          <Route path="/platform/integrations" element={<Guard perm="platform.manage"><PlatformIntegrations /></Guard>} />
           <Route path="/platform/status" element={<Guard perm="platform.manage"><PlatformStatus /></Guard>} />
           <Route path="/review" element={<Guard perm="ai.use"><Review /></Guard>} />
           <Route path="/alarms" element={<Guard perm="alarm.read"><AlarmQueue /></Guard>} />

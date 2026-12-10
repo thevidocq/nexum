@@ -92,6 +92,15 @@ The worker container must reach `login.microsoftonline.com`, `management.azure.c
 
 Query limits and approval policy per organization: *Settings › AI analysis › Source queries* and *Approval policy* (tenant), or the organization's *AI analysis* tab.
 
+## Integrations (ticketing, EDR, identity)
+
+The investigation reads the organization's ticketing, EDR and identity systems through the same plugins as Mentis (ServiceNow, Jira, CrowdStrike, Microsoft Defender for Endpoint, Trend Vision One, Microsoft Entra ID), read only.
+
+1. As Super Admin, *Platform › Integrations*: enable the types Tenant Admins may configure. Turn on *private network addresses* only for on-premise systems reached through a VPN.
+2. As Tenant Admin, *Organizations › <organization> › Integrations › Add integration*: type, name, address and credentials (an account with read permissions only; the permissions each product needs are in the plugin's form and in `plugins/README.md`). **Test**, then **Try a lookup** (for example a host name) to check the permissions and the fields.
+
+The worker and the API must reach each system's address over HTTPS.
+
 ## AI analysis
 
 1. **Mentis (0.11 or later):** in Mentis, *Tenant Admin › API keys › New API key*: permission **Ask questions**, the Mentis customers Nexum serves, a duration. Copy the key.

@@ -103,6 +103,12 @@ _DEFS: list[tuple[str, str, bool, str]] = [
     ("investigation.verdict.rejected", "info", True, "An analyst rejected the proposed verdict, with a reason"),
     ("investigation.query.dismissed", "info", True, "An analyst dismissed a query held for approval"),
     ("investigation.stopped", "info", True, "An analyst stopped an investigation in progress"),
+    ("integration.created", "info", True, "An integration of an organization was added"),
+    ("integration.updated", "info", True, "An integration of an organization was changed"),
+    ("integration.deleted", "info", True, "An integration of an organization was deleted"),
+    ("integration.tested", "info", True, "An integration's connection was tested"),
+    ("integration.called", "info", False, "A read operation ran on an organization's integration"),
+    ("platform.integrations.changed", "warning", True, "The Super Admin changed the enabled integration types"),
     ("source.schema.refreshed", "info", False, "The schema of a source was read"),
     ("source.schema.failed", "warning", False, "The schema of a source could not be read"),
     # Updates to the sources (outbox)

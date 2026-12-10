@@ -287,6 +287,12 @@ The catalogue lives in `backend/app/core/events.py`; `backend/tests/test_event_c
 | `investigation.verdict.rejected` | info | yes | An analyst rejected the proposed verdict, with a reason |
 | `investigation.query.dismissed` | info | yes | An analyst dismissed a query held for approval |
 | `investigation.stopped` | info | yes | An analyst stopped an investigation in progress |
+| `integration.created` | info | yes | An integration of an organization was added |
+| `integration.updated` | info | yes | An integration of an organization was changed |
+| `integration.deleted` | info | yes | An integration of an organization was deleted |
+| `integration.tested` | info | yes | An integration's connection was tested |
+| `integration.called` | info | no | A read operation ran on an organization's integration |
+| `platform.integrations.changed` | warning | yes | The Super Admin changed the enabled integration types |
 | `source.schema.refreshed` | info | no | The schema of a source was read |
 | `source.schema.failed` | warning | no | The schema of a source could not be read |
 | `source.update.queued` | info | no | An approved update of a source incident was queued |

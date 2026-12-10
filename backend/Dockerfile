@@ -10,6 +10,15 @@ COPY backend/pyproject.toml ./
 RUN python -c "import tomllib; print('\n'.join(tomllib.load(open('pyproject.toml','rb'))['project']['dependencies']))" > /requirements.txt \
  && pip install --no-cache-dir -r /requirements.txt
 
+# Integration plugins (ticketing, EDR, identity): the Mentis packages in plugins/<name>/, the same code in both
+# products, registered under the mentis.connectors entry point. Standard library only: installed without
+# dependencies, with a pinned build backend and no build isolation (nothing else is fetched), before the app code.
+RUN pip install --no-cache-dir "setuptools==75.8.0"
+COPY plugins /tmp/plugins
+RUN set -e; for p in /tmp/plugins/*/; do \
+      if [ -f "$p/pyproject.toml" ]; then pip install --no-cache-dir --no-deps --no-build-isolation "$p"; fi; \
+    done; rm -rf /tmp/plugins
+
 FROM deps AS app
 COPY backend/pyproject.toml backend/alembic.ini backend/gunicorn.conf.py backend/docker-entrypoint.sh ./
 COPY backend/app ./app

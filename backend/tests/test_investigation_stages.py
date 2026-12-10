@@ -180,3 +180,34 @@ def test_mentis_is_asked_in_the_tenants_language():
     assert it.startswith("Allarme di Ospedale San Luca") and "esecuzione di malware" in it and "host OSL-EHR02" in it
     assert mentis_questions.classification(alarm, [], triage, "OSL", "en").startswith("Alarm of OSL")
     assert "sono emersi dai log" in mentis_questions.enrichment("OSL", {"ip": ["1.2.3.4"]}, "it")
+
+
+async def test_the_investigation_writes_in_the_analysts_language(client, simulated):  # noqa: F811
+    w = await _setup(client, mentis=True)
+    with owner_conn() as c:  # the tenant writes in English; this analyst chose Italian
+        c.execute("UPDATE users SET language = 'it' WHERE email = 'admin@acme.test'")
+    run_id = (await client.post(f"/api/v1/alarms/{w['alarm']}/investigations")).json()["id"]
+    fakes = Model()
+    assert await engine.run_analysis(uuid.UUID(run_id), transport=fakes) == "succeeded"
+    assert "Write in Italian" in fakes.sent[0]["messages"][0]["content"]
+    q1 = fakes.mentis.mentis_questions[0]
+    assert q1.startswith("Allarme di Banca Orizzonte")  # Mentis is asked in Italian too
+
+
+def test_what_the_analyst_writes_decides_the_language():
+    from app.ai import language
+    assert language.of_question("Ci sono altri accessi dell'account a.ferri nelle ultime 24 ore?") == "it"
+    assert language.of_question("Did a.ferri sign in from other hosts in the last 24 hours?") == "en"
+
+
+async def test_a_follow_up_is_answered_in_the_language_it_is_written_in(client, simulated):  # noqa: F811
+    w = await _setup(client, mentis=True)
+    with owner_conn() as c:  # an Italian profile who writes in English
+        c.execute("UPDATE users SET language = 'it' WHERE email = 'admin@acme.test'")
+    first = (await client.post(f"/api/v1/alarms/{w['alarm']}/investigations")).json()["id"]
+    assert await engine.run_analysis(uuid.UUID(first), transport=Model()) == "succeeded"
+    r = await client.post(f"/api/v1/alarms/{w['alarm']}/investigations",
+                          json={"request": "Did a.ferri sign in from other hosts in the last 24 hours?"})
+    fakes = Model()
+    await engine.run_analysis(uuid.UUID(r.json()["id"]), transport=fakes)
+    assert "Write in English" in json.dumps(fakes.sent[0]["messages"])

@@ -20,6 +20,7 @@ from app.api.schemas import (
     CloseIn,
     ConnectorRef,
     EntityOut,
+    InvestigationSummary,
     JournalIn,
     JournalOut,
     OrganizationRef,
@@ -31,6 +32,7 @@ from app.api.schemas import (
     VersionIn,
 )
 from app.core.permissions import Perm
+from app.investigation import service as investigations
 from app.models import Alarm, AlarmEntity, Connector, Organization, User
 from app.services import alarms, idempotency
 from app.services.alarm_queries import (
@@ -103,8 +105,11 @@ async def queue(
     if f.related_to:
         await get_alarm(s.db, s.actor, f.related_to)  # the alarm the filter refers to must be visible
     rows, next_cursor, total = await list_alarms(s.db, s.actor, f, sort, cursor, limit)
+    found = await investigations.summaries(s.db, [r.alarm.id for r in rows]) if s.actor.can(Perm.AI_USE) else {}
     return AlarmPage(items=[item(r.alarm, r.organization_name, r.organization_code, r.connector_name, r.owner_name)
-                            for r in rows], next_cursor=next_cursor, total=total)
+                            .model_copy(update={"investigation": InvestigationSummary(**found[r.alarm.id]) if r.alarm.id in found
+                                                 else None}) for r in rows],
+                     next_cursor=next_cursor, total=total)
 
 
 @router.get("/counts", response_model=dict[str, int])

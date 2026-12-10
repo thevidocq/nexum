@@ -23,6 +23,7 @@ dependencies = [
     "cryptography>=43.0.0",
     "prometheus-client>=0.21.0",
     "httpx>=0.27",
+    "py3langid>=0.4.0",      # the language of what an analyst writes, so the answer is written in it (ai/language, as in Mentis)
     "pyyaml>=6.0",
 ]
 
@@ -58,3 +59,8 @@ ignore = ["S101", "B008"]
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["S105", "S106"]
 "migrations/*" = ["E501", "S608"]
+# Shared with Mentis byte for byte (or nearly): its line length and style.
+"app/connectors/contract.py" = ["E501", "UP037"]
+"app/integrations/http.py" = ["E501"]
+"app/integrations/registry.py" = ["E501"]
+"app/integrations/schema.py" = ["E501"]
