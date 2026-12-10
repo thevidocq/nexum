@@ -4,6 +4,7 @@ import uuid
 from dataclasses import dataclass
 
 from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai import runs
@@ -60,3 +61,23 @@ async def list_with_steps(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID) -
                           updates=await outbox.for_runs(db, [r.id for r in items]),
                           policy=(await review.approval_policy(db, alarm))["source_updates"],
                           source_accepts_updates=await review.source_accepts_updates(db, alarm))
+
+
+async def summaries(db: AsyncSession, alarm_ids: list[uuid.UUID]) -> dict[uuid.UUID, dict]:
+    """The latest investigation of each alarm, in a few words for the queue's *AI verdict* column: its status, its
+    review state, and from the verdict the outcome, the confidence and the questions still open."""
+    if not alarm_ids:
+        return {}
+    rows = (await db.scalars(select(AiRun).where(AiRun.kind == "investigation", AiRun.alarm_id.in_(alarm_ids))
+                             .ext(distinct_on(AiRun.alarm_id)).order_by(AiRun.alarm_id, AiRun.created_at.desc()))).all()
+    out: dict[uuid.UUID, dict] = {}
+    for run in rows:
+        verdict = (run.result or {}).get("verdict") or {} if run.status == "succeeded" else {}
+        questions = verdict.get("questions") or []
+        out[run.alarm_id] = {
+            "status": run.status, "review_state": run.review_state, "error_code": run.error_code,
+            "outcome": verdict.get("outcome"), "confidence": verdict.get("confidence"),
+            "open_questions": sum(1 for q in questions if q.get("status") in ("inconclusive", "unverified")),
+        }
+    return out
+

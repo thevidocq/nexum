@@ -447,7 +447,12 @@
     "bulk_busy_one": "{{count}} already running",
     "bulk_busy_other": "{{count}} already running",
     "bulk_skipped_one": "{{count}} skipped",
-    "bulk_skipped_other": "{{count}} skipped"
+    "bulk_skipped_other": "{{count}} skipped",
+    "col_ai_verdict": "AI verdict",
+    "ai_stopped": "Stopped",
+    "ai_failed": "Failed",
+    "ai_open_questions_one": "{{count}} open question",
+    "ai_open_questions_other": "{{count}} open questions"
   },
   "alarm": {
     "severity": "Severity",

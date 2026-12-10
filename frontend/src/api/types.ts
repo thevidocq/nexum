@@ -132,6 +132,17 @@ export interface AlarmListItem {
   created_at: string;
   source_created_at: string | null;
   version: number;
+  /** The latest investigation (with AI use), for the queue's *AI verdict* column. */
+  investigation?: InvestigationSummary | null;
+}
+
+export interface InvestigationSummary {
+  status: "queued" | "running" | "succeeded" | "failed";
+  review_state: "awaiting" | "needs_analyst" | "approved" | "rejected" | null;
+  error_code: string | null;
+  outcome: Outcome | null;
+  confidence: number | null;
+  open_questions: number;
 }
 
 export interface AlarmPage {

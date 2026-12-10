@@ -713,10 +713,12 @@ a.related-row:hover .related-title { color: var(--text-strong); text-decoration:
 .tbl.queue col.c-sev { width: 96px; }
 .tbl.queue col.c-select { width: 36px; }
 .tbl.queue col.c-id { width: 84px; }
+.tbl.queue col.c-ai { width: 14%; }
+.ai-verdict-cell { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tbl .select-cell { padding-right: 0; }
 .tbl .select-cell input { display: block; margin: 0; cursor: pointer; }
-.tbl.queue col.c-state { width: 19%; }
-.tbl.queue col.c-owner { width: 16%; }
+.tbl.queue col.c-state { width: 11%; }
+.tbl.queue col.c-owner { width: 13%; }
 .tbl.queue col.c-age { width: 112px; }
 /* A fixed-layout cell never draws past its column: a long value is cut with an ellipsis (full value in the tooltip)
    instead of overlapping the next column or widening the table, which opened a horizontal scroll bar. */

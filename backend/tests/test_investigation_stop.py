@@ -76,3 +76,13 @@ async def test_start_investigations_from_the_queue_selection(client, simulated):
     assert again == {"started": 0, "skipped": {alarm: "ai_analysis_running"}}
     with owner_conn() as c:
         assert c.execute("SELECT count(*) FROM ai_runs WHERE kind = 'investigation'").fetchone()[0] == 1
+
+
+async def test_the_queue_shows_each_alarms_latest_investigation(client, simulated):  # noqa: F811
+    w = await _setup(client)
+    alarm = str(w["alarm"])
+    before = (await client.get("/api/v1/alarms?view=all")).json()["items"]
+    assert next(a for a in before if a["id"] == alarm)["investigation"] is None
+    await client.post("/api/v1/investigations/bulk", json={"alarm_ids": [alarm]})
+    after = next(a for a in (await client.get("/api/v1/alarms?view=all")).json()["items"] if a["id"] == alarm)
+    assert after["investigation"]["status"] == "queued" and after["investigation"]["open_questions"] == 0

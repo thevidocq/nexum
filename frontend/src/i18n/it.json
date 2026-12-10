@@ -447,7 +447,12 @@
     "bulk_busy_one": "{{count}} già in corso",
     "bulk_busy_other": "{{count}} già in corso",
     "bulk_skipped_one": "{{count}} saltato",
-    "bulk_skipped_other": "{{count}} saltati"
+    "bulk_skipped_other": "{{count}} saltati",
+    "col_ai_verdict": "Verdetto AI",
+    "ai_stopped": "Interrotta",
+    "ai_failed": "Non riuscita",
+    "ai_open_questions_one": "{{count}} domanda aperta",
+    "ai_open_questions_other": "{{count}} domande aperte"
   },
   "alarm": {
     "severity": "Severità",

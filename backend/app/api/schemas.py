@@ -280,6 +280,16 @@ class ConnectorRef(Ref):
     type: str
 
 
+class InvestigationSummary(BaseModel):
+    """The alarm's latest investigation, for the queue (with AI use)."""
+    status: str  # queued | running | succeeded | failed
+    review_state: str | None  # awaiting | needs_analyst | approved | rejected
+    error_code: str | None
+    outcome: str | None
+    confidence: float | None
+    open_questions: int
+
+
 class AlarmListItem(BaseModel):
     id: uuid.UUID
     severity: Severity
@@ -293,6 +303,7 @@ class AlarmListItem(BaseModel):
     created_at: datetime
     source_created_at: datetime | None
     version: int
+    investigation: InvestigationSummary | None = None
 
 
 class AlarmPage(BaseModel):
