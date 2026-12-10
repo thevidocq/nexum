@@ -847,3 +847,6 @@ pre.query { margin: 8px 0 0; padding: 10px 12px; border-radius: 6px; background:
 .panel-note { margin: 0; padding: 10px 16px; border-bottom: 1px solid var(--row-border); }
 .row-actions { display: flex; gap: 6px; justify-content: flex-end; white-space: nowrap; }
 .warn-text { color: var(--warn); }
+
+/* The provider's own error text under a connection test. */
+.test-detail { flex-basis: 100%; margin: 0; word-break: break-word; }

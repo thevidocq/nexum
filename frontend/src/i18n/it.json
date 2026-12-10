@@ -358,7 +358,8 @@
     "integration_name_taken": "L'organizzazione ha già un'integrazione con questo nome.",
     "integration_not_found": "Integrazione non trovata.",
     "integration_unknown_operation": "Ricerca sconosciuta.",
-    "integration_not_installed": "Tipo di integrazione non installato."
+    "integration_not_installed": "Tipo di integrazione non installato.",
+    "llm_no_credit": "L'account del fornitore non ha credito o quota: ricaricalo nella pagina di fatturazione del fornitore."
   },
   "severity": {
     "critical": "Critica",

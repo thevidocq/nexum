@@ -167,3 +167,16 @@ def test_recommendations_are_a_list():
     assert recommendation_list(None) == []
     text = journal_text({"verdict": {"summary": "S", "recommendations": ["A", "B"]}})
     assert text.endswith("- A\n- B")
+
+
+def test_mentis_is_asked_in_the_tenants_language():
+    from types import SimpleNamespace
+
+    from app.investigation import mentis_questions
+    alarm = SimpleNamespace(title="Unsigned binary on OSL-EHR02")
+    entities = [SimpleNamespace(type="host", value="OSL-EHR02")]
+    triage = {"category": "malware_execution", "hypothesis": "Possibile malware."}
+    it = mentis_questions.classification(alarm, entities, triage, "Ospedale San Luca", "it")
+    assert it.startswith("Allarme di Ospedale San Luca") and "esecuzione di malware" in it and "host OSL-EHR02" in it
+    assert mentis_questions.classification(alarm, [], triage, "OSL", "en").startswith("Alarm of OSL")
+    assert "sono emersi dai log" in mentis_questions.enrichment("OSL", {"ip": ["1.2.3.4"]}, "it")

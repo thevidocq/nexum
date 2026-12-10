@@ -66,3 +66,16 @@ async def test_models_route_uses_the_typed_or_stored_key(client, monkeypatch):
     # The test names a model the key does not offer before calling it.
     t = (await client.post(f"/api/v1/ai/providers/{p['id']}/test")).json()
     assert t["ok"] is False and t["error_code"] == "llm_model_not_found"
+
+
+async def test_no_credit_has_its_own_error_code():
+    def broke(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(400, json={"type": "error", "error": {"type": "invalid_request_error",
+                              "message": "Your credit balance is too low to access the Anthropic API."}})
+    p = llm.ProviderAccess(None, "x", "anthropic", "claude-haiku-4-5", None, None, 128000, "sk")  # type: ignore[arg-type]
+    try:
+        await llm.chat(p, [{"role": "user", "content": "hi"}], [], transport=httpx.MockTransport(broke))
+    except llm.LlmError as exc:
+        assert exc.code == "llm_no_credit"
+    else:
+        raise AssertionError("expected an error")

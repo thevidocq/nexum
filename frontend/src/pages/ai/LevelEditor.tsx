@@ -301,7 +301,20 @@ export function TestButton({ endpoint, body }: { endpoint: string; body?: unknow
             : t(`errors.${r.error_code}`, { defaultValue: r.message ?? r.error_code ?? "" })}
         </span>
       )}
+      {r && !r.ok && r.message && <div className="hint mono test-detail">{providerMessage(r.message)}</div>}
       <ErrorAlert error={test.error} />
     </div>
   );
+}
+
+/** The provider's own words from an error ("HTTP 400: {json}"), for the analyst to act on (billing, quota, model). */
+function providerMessage(message: string): string {
+  const json = message.indexOf("{");
+  if (json < 0) return message;
+  try {
+    const body = JSON.parse(message.slice(json));
+    return `${message.slice(0, json).trim()} ${body?.error?.message ?? body?.message ?? ""}`.trim();
+  } catch {
+    return message;
+  }
 }

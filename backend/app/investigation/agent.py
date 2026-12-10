@@ -30,6 +30,7 @@ from app.ai.providers import access
 from app.connectors import registry
 from app.core.db import session_scope
 from app.integrations import instances as integration_instances
+from app.investigation import mentis_questions
 from app.investigation import schema as source_schema
 from app.investigation.guidance import for_category
 from app.investigation.review import result_data
@@ -107,7 +108,8 @@ def classify_tool() -> dict[str, Any]:
         "hypothesis": {"type": "string", "description": "The working hypothesis: what may have happened, in 1-3 "
                                                         "sentences."},
         "severity": {"type": "string", "enum": list(SEVERITIES),
-                     "description": "The severity you would give it from the alarm alone."},
+                     "description": "The severity you would give it from the alarm and, when given, the "
+                                    "organization's knowledge (how critical the asset or account is)."},
         "rationale": {"type": "string", "description": "Why: the elements of the alarm that point there."},
         "questions": {"type": "array", "items": {"type": "string"}, "maxItems": 8,
                       "description": "What the investigation must verify to confirm or rule out the hypothesis."},
@@ -378,7 +380,7 @@ class InvestigationRunner(Runner):
             draft = await self._classify(provider, language, org.name, context)
             known: dict[str, Any] | None = None
             if with_context:
-                question = _classification_question(alarm, entities, draft, org.name, language)
+                question = mentis_questions.classification(alarm, entities, draft, org.name, language)
                 answer = await self._tool({"id": "triage-mentis", "name": "organization_context",
                                            "arguments": {"question": question}},
                                           alarm, mentis_url, conf.mentis_key, kb)
@@ -418,7 +420,7 @@ class InvestigationRunner(Runner):
                     if emerged:
                         enrichment = await self._investigation_tool(
                             {"id": "enrichment", "name": "organization_context",
-                             "arguments": {"question": _enrichment_question(org.name, emerged, language)}},
+                             "arguments": {"question": mentis_questions.enrichment(org.name, emerged, language)}},
                             alarm, mentis_url, conf.mentis_key, kb, data["raw_logs"])
                     if enrichment is not None:
                         messages.append({"role": "tool", "tool_call_id": call["id"], "name": call["name"],
@@ -702,24 +704,6 @@ def _guidance(category: str, instructions: str) -> str:
     if instructions.strip():
         text += "\n\nThe organization's instructions for investigations (follow them):\n" + instructions.strip()
     return text
-
-
-def _classification_question(alarm: Alarm, entities: list[AlarmEntity], triage: dict[str, Any], organization: str,
-                             language: str) -> str:
-    """What Mentis is asked after the classification: the organization's knowledge of the alarm and its entities.
-    Plain words, no payload: the question is shown to the analyst as asked."""
-    items = "; ".join(f"{e.type} {e.value}" for e in entities[:12])
-    return (f"Answer in {LANG.get(language, 'English')}. Alarm of {organization}: \"{alarm.title}\", classified as "
-            f"{triage['category'].replace('_', ' ')}: {triage['hypothesis'][:400]} Involved: {items or 'none listed'}. "
-            "What do our procedures, asset inventory, accounts and past tickets say about these entities and this "
-            "kind of alarm: who or what they are, what to verify, what to do and whom to escalate to?")
-
-
-def _enrichment_question(organization: str, emerged: dict[str, list[str]], language: str) -> str:
-    items = "; ".join(f"{k}: {', '.join(v)}" for k, v in emerged.items())
-    return (f"Answer in {LANG.get(language, 'English')}. During the investigation of an alarm of {organization}, "
-            f"these elements emerged from the logs: {items}. For each, what do our asset inventory, accounts, "
-            "procedures and past tickets say (owner, role, whether it is known or expected, earlier incidents)?")
 
 
 def _agent_actor() -> Actor:
