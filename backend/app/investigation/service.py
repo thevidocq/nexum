@@ -7,6 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai import runs
+from app.core.errors import AppError
 from app.investigation import review
 from app.models import AiRun, InvestigationStep, OutboxItem
 from app.services.alarm_queries import get_alarm
@@ -17,6 +18,24 @@ from app.sync import outbox
 async def start(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID) -> AiRun:
     """An investigation of the alarm by the agent; refused while another AI run of the alarm is going on."""
     return await runs.request(db, actor, alarm_id, kind="investigation")
+
+
+MAX_BULK = 100
+
+
+async def start_many(db: AsyncSession, actor: Actor, alarm_ids: list[uuid.UUID]) -> tuple[list[AiRun], dict[str, str]]:
+    """Investigations of several alarms at once (the queue's selection). Each alarm is started on its own: one that
+    cannot start (another AI run going on, not visible to the analyst) is skipped with its error code, the others
+    go ahead. Returns the runs started and {alarm id: error code} for the skipped ones."""
+    started: list[AiRun] = []
+    skipped: dict[str, str] = {}
+    for alarm_id in dict.fromkeys(alarm_ids):  # each once, in the order given
+        try:
+            async with db.begin_nested():
+                started.append(await start(db, actor, alarm_id))
+        except AppError as exc:
+            skipped[str(alarm_id)] = exc.code
+    return started, skipped
 
 
 @dataclass

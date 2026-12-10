@@ -433,7 +433,21 @@
     "all_m": "Tutti",
     "all_f": "Tutte",
     "col_alarm": "Allarme",
-    "related_to": "Allarmi correlati a {{ref}}: {{count}}"
+    "related_to": "Allarmi correlati a {{ref}}: {{count}}",
+    "col_id": "ID",
+    "select_all": "Seleziona tutti gli allarmi mostrati",
+    "select_alarm": "Seleziona {{ref}}",
+    "selected_one": "{{count}} selezionato",
+    "selected_other": "{{count}} selezionati",
+    "bulk_investigate": "Avvia indagine",
+    "clear_selection": "Annulla selezione",
+    "bulk_max": "Al massimo 100 per volta",
+    "bulk_result_one": "Avviata {{count}} indagine",
+    "bulk_result_other": "Avviate {{count}} indagini",
+    "bulk_busy_one": "{{count}} già in corso",
+    "bulk_busy_other": "{{count}} già in corso",
+    "bulk_skipped_one": "{{count}} saltato",
+    "bulk_skipped_other": "{{count}} saltati"
   },
   "alarm": {
     "severity": "Severità",

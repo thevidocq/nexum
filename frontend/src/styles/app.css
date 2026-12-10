@@ -711,6 +711,10 @@ a.related-row:hover .related-title { color: var(--text-strong); text-decoration:
 /* The alarm's title takes what the other columns leave: state and owner scale with the table (their full value is
    the tooltip), severity and age keep a fixed width. */
 .tbl.queue col.c-sev { width: 96px; }
+.tbl.queue col.c-select { width: 36px; }
+.tbl.queue col.c-id { width: 84px; }
+.tbl .select-cell { padding-right: 0; }
+.tbl .select-cell input { display: block; margin: 0; cursor: pointer; }
 .tbl.queue col.c-state { width: 19%; }
 .tbl.queue col.c-owner { width: 16%; }
 .tbl.queue col.c-age { width: 112px; }
@@ -850,3 +854,6 @@ pre.query { margin: 8px 0 0; padding: 10px 12px; border-radius: 6px; background:
 
 /* The provider's own error text under a connection test. */
 .test-detail { flex-basis: 100%; margin: 0; word-break: break-word; }
+
+/* The queue's selection: bulk investigation. */
+.bulk-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 16px; border-bottom: 1px solid var(--border); font-size: 13px; }

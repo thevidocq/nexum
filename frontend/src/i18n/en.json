@@ -433,7 +433,21 @@
     "all_m": "All",
     "all_f": "All",
     "col_alarm": "Alarm",
-    "related_to": "Alarms related to {{ref}}: {{count}}"
+    "related_to": "Alarms related to {{ref}}: {{count}}",
+    "col_id": "ID",
+    "select_all": "Select all alarms shown",
+    "select_alarm": "Select {{ref}}",
+    "selected_one": "{{count}} selected",
+    "selected_other": "{{count}} selected",
+    "bulk_investigate": "Start investigation",
+    "clear_selection": "Clear selection",
+    "bulk_max": "At most 100 at a time",
+    "bulk_result_one": "{{count}} investigation started",
+    "bulk_result_other": "{{count}} investigations started",
+    "bulk_busy_one": "{{count}} already running",
+    "bulk_busy_other": "{{count}} already running",
+    "bulk_skipped_one": "{{count}} skipped",
+    "bulk_skipped_other": "{{count}} skipped"
   },
   "alarm": {
     "severity": "Severity",
