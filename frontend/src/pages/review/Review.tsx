@@ -24,7 +24,7 @@ export function Review() {
   const list = useQuery({ queryKey: ["review", view], refetchInterval: REFRESH_MS,
     queryFn: () => api.get<ReviewItem[]>(`/api/v1/review?view=${view}`) });
   const rows = list.data ?? [];
-  const open = (id: string) => navigate(`/alarms/${id}?tab=investigation&from=review`);
+  const open = (id: string) => navigate(`/alarms/${id}?tab=verdict&from=review`);
 
   return (
     <>

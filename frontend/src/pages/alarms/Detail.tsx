@@ -12,16 +12,27 @@ import { formatRelative } from "../../i18n";
 import { PageHead } from "../../layouts/Shell";
 import { AnalysisTab } from "./AnalysisTab";
 import { AssignDialog, CloseDialog, NoteDialog } from "./Dialogs";
-import { InvestigationTab } from "./InvestigationTab";
+import { ScreeningTab } from "./investigation/ScreeningTab";
+import { VerdictTab } from "./investigation/VerdictTab";
 import { JournalTab } from "./JournalTab";
+import { useInvestigations } from "./useInvestigation";
 import { AlarmProperties } from "./AlarmProperties";
 import { Overview } from "./Overview";
 import { AssistantPanel } from "./AssistantPanel";
 
-// The investigation (with AI use), the overview; the journal holds the analyses and what analysts write; what the
-// system records is in Activity, last. Entities are part of the overview.
-type Tab = "investigation" | "overview" | "journal" | "raw" | "activity";
-const TABS: Tab[] = ["overview", "investigation", "journal", "raw", "activity"];
+// Four tabs, each thing in one place: the overview (the alarm, the AI's classification, the assessment, the original
+// event); with AI use, the verdict to decide on and the screening that supports it; the timeline (the analyses,
+// what analysts write and what the system records).
+type Tab = "overview" | "verdict" | "screening" | "timeline";
+const TABS: Tab[] = ["overview", "verdict", "screening", "timeline"];
+const AI_TABS: Tab[] = ["verdict", "screening"];
+// Links written before 0.5 name the old tabs.
+const LEGACY: Record<string, Tab> = { investigation: "verdict", journal: "timeline", activity: "timeline", raw: "overview" };
+
+function initialTab(param: string | null, withAi: boolean): Tab {
+  const tab = (param && (LEGACY[param] ?? param)) as Tab | null;
+  return tab && TABS.includes(tab) && (withAi || !AI_TABS.includes(tab)) ? tab : "overview";
+}
 const NEXT: Partial<Record<AlarmState, AlarmState[]>> = {
   acknowledged: ["in_progress"],
   in_progress: ["waiting_organization", "escalated"],
@@ -42,7 +53,11 @@ function AlarmPage({ id }: { id: string }) {
   const qc = useQueryClient();
   const toast = useToast();
   const [params] = useSearchParams();
-  const [tab, setTab] = useState<Tab>(params.get("tab") === "investigation" && can("ai.use") ? "investigation" : "overview");
+  const withAi = can("ai.use");
+  const [tab, setTab] = useState<Tab>(() => initialTab(params.get("tab"), withAi));
+  const [focus, setFocus] = useState<{ seq: number; at: number }>();
+  const inv = useInvestigations(id, withAi);
+  const runs = inv.list.data ?? [];
   const [assistant, setAssistant] = useState(false);
   const [draft, setDraft] = useState<AiRunResult | null>(null);
   const [compose, setCompose] = useState(false);
@@ -121,7 +136,7 @@ function AlarmPage({ id }: { id: string }) {
       <AlarmProperties alarm={a} />
 
       <div className="tabs page-tabs" role="tablist">
-        {TABS.filter((x) => x !== "investigation" || can("ai.use")).map((x) => (
+        {TABS.filter((x) => withAi || !AI_TABS.includes(x)).map((x) => (
           <button key={x} role="tab" type="button" aria-selected={tab === x} onClick={() => setTab(x)}>
             {t(`alarm.tab_${x}`)}
           </button>
@@ -129,28 +144,28 @@ function AlarmPage({ id }: { id: string }) {
       </div>
 
       <div className="alarm-body">
-        {tab === "investigation" && <InvestigationTab alarmId={a.id} source={source} canDecide={can("alarm.handle") && open} />}
         {tab === "overview" && (
-          <Overview alarm={a} canWrite={can("alarm.handle")} withAi={can("ai.use")} onOpenRaw={() => setTab("raw")}
-            onNewAnalysis={() => { setCompose(true); setTab("journal"); }} onOpenAnalyses={() => setTab("journal")} />
+          <Overview alarm={a} canWrite={can("alarm.handle")} runs={withAi ? runs : undefined}
+            onNewAnalysis={() => { setCompose(true); setTab("timeline"); }} onOpenAnalyses={() => setTab("timeline")}
+            onOpenVerdict={() => setTab("verdict")} />
         )}
-        {tab === "journal" && (
+        {tab === "verdict" && (
+          <VerdictTab runs={runs} inv={inv} source={source} canDecide={can("alarm.handle") && open}
+            onStep={(seq) => { setFocus({ seq, at: Date.now() }); setTab("screening"); }}
+            onOpenScreening={() => setTab("screening")} />
+        )}
+        {tab === "screening" && <ScreeningTab runs={runs} inv={inv} source={source} canAct={can("alarm.handle") && open} focus={focus} />}
+        {tab === "timeline" && (
           <section className="panel">
             <AnalysisTab alarmId={a.id} canWrite={can("alarm.handle")} draft={draft} compose={compose} onComposed={() => setCompose(false)} />
             <JournalTab alarmId={a.id} canWrite={can("alarm.handle")} />
           </section>
         )}
-        {tab === "activity" && (
-          <section className="panel">
-            <JournalTab alarmId={a.id} canWrite={false} mode="activity" />
-          </section>
-        )}
-        {tab === "raw" && <section className="panel"><Raw alarmId={a.id} /></section>}
       </div>
 
       {assistant && (
         <AssistantPanel alarmId={a.id} reference={a.external_ref ?? ""} canAsk={can("alarm.handle")} onClose={closeAssistant}
-          onUse={(r) => { setDraft(r); setTab("journal"); toast.success(t("ai.copied")); }} />
+          onUse={(r) => { setDraft(r); setTab("timeline"); toast.success(t("ai.copied")); }} />
       )}
       {dialog === "close" && <CloseDialog alarm={a} pending={act.isPending} error={act.error}
         onSubmit={(body) => act.mutate({ path: "close", body })} onClose={() => setDialog(null)} />}
@@ -166,15 +181,3 @@ function AlarmPage({ id }: { id: string }) {
     </div>
   );
 }
-
-function Raw({ alarmId }: { alarmId: string }) {
-  const q = useQuery({ queryKey: ["alarm-raw", alarmId], queryFn: () => api.get<unknown>(`/api/v1/alarms/${alarmId}/raw`) });
-  return (
-    <div className="doc">
-      <ErrorAlert error={q.error} />
-      {q.data !== undefined && <pre className="raw">{JSON.stringify(q.data, null, 2)}</pre>}
-    </div>
-  );
-}
-
-/** The audit trail of the alarm, folded under the journal: available for review, out of the way of the analysis. */

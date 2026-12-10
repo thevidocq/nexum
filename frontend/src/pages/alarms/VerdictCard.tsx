@@ -83,7 +83,7 @@ export function VerdictCard({ run, inv, source, canDecide, onStep }: {
                 <div key={i} className={`qa-row ${q.status}`}>
                   <span className="qa-icon"><Icon name={STATUS_ICON[q.status]} size={16} /></span>
                   <div className="qa-body">
-                    <div className="qa-q">{q.source === "analyst" && <span className="qa-src">{t("investigation.q_by_analyst", { who: q.by ?? "" })}</span>}{q.question}</div>
+                    <div className="qa-q"><span className="qa-id mono">Q{i + 1}</span>{q.source === "analyst" && <span className="qa-src">{t("investigation.q_by_analyst", { who: q.by ?? "" })}</span>}{q.question}</div>
                     <div className="qa-a"><span className="q-status">{t(`investigation.q_${q.status}`)}</span>{q.answer && <><span className="sep">·</span>{q.answer}</>}</div>
                   </div>
                   <span className="qa-step">{q.steps.length > 0
