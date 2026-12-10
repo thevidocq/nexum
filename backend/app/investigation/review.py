@@ -17,7 +17,7 @@ from sqlalchemy import Select, func, select, update
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.ai import runs
+from app.ai import run_control, runs
 from app.ai import settings as ai_settings
 from app.connectors import registry
 from app.core.errors import Conflict, Invalid, NotFound
@@ -276,3 +276,21 @@ async def counts(db: AsyncSession, actor: Actor) -> dict[str, int]:
         q = scoped(actor, select(func.count()).select_from(Alarm).join(latest, latest.c.alarm_id == Alarm.id))
         out[view] = await db.scalar(_view(q, latest, view)) or 0
     return out
+
+
+async def stop(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, run_id: uuid.UUID) -> str:
+    """Stop the alarm's investigation in progress. A queued run ends here; a running one is cancelled by its
+    worker within seconds (app.ai.run_control). Returns the run's state when asked: queued | running."""
+    alarm, run = await _latest(db, actor, alarm_id, run_id)
+    by = actor.name or actor.label
+    ended = await db.execute(update(AiRun).where(AiRun.id == run.id, AiRun.status == "queued").values(
+        status="failed", error_code="stopped", error_message=by[:500], finished_at=now(), review_state=None))
+    state = "queued" if ended.rowcount == 1 else await db.scalar(select(AiRun.status).where(AiRun.id == run.id))
+    if state not in ("queued", "running"):
+        raise Conflict("investigation_not_running", "This investigation is no longer in progress.")
+    if state == "running":
+        await run_control.request_stop(run.id, by)
+    await audit.record(db, actor, "investigation.stopped", tenant_id=alarm.tenant_id, target_type="alarm",
+                       target_id=alarm.id, target_label=_label(alarm), changes={"run_id": str(run.id), "state": state})
+    return state
+

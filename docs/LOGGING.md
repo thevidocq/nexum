@@ -273,6 +273,7 @@ The catalogue lives in `backend/app/core/events.py`; `backend/tests/test_event_c
 | `ai.analysis.requested` | info | yes | AI analysis of an alarm requested |
 | `ai.analysis.completed` | info | no | AI analysis finished with a proposal |
 | `ai.analysis.failed` | warning | no | AI analysis ended without a proposal |
+| `ai.run.interrupted` | warning | no | AI run lost by its worker (stopped or restarted mid-run) |
 | `ai.feedback.saved` | info | yes | An analyst marked an AI reply helpful or not helpful, or took the mark back |
 | `ai.settings.updated` | info | yes | AI analysis settings changed (platform, tenant or organization) |
 | `ai.provider.created` | info | yes | Language model provider added |
@@ -285,6 +286,7 @@ The catalogue lives in `backend/app/core/events.py`; `backend/tests/test_event_c
 | `investigation.verdict.approved` | info | yes | An analyst approved the proposed verdict and source update |
 | `investigation.verdict.rejected` | info | yes | An analyst rejected the proposed verdict, with a reason |
 | `investigation.query.dismissed` | info | yes | An analyst dismissed a query held for approval |
+| `investigation.stopped` | info | yes | An analyst stopped an investigation in progress |
 | `source.schema.refreshed` | info | no | The schema of a source was read |
 | `source.schema.failed` | warning | no | The schema of a source could not be read |
 | `source.update.queued` | info | no | An approved update of a source incident was queued |

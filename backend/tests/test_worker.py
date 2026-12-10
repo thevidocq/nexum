@@ -28,4 +28,5 @@ async def test_worker_idles_without_errors(monkeypatch):
     w.stopping.set()
     await asyncio.wait_for(task, timeout=10)
     assert events == []
-    assert w.slots._value == worker_mod.CONCURRENCY
+    assert w.slots[queue.STREAM]._value == worker_mod.CONCURRENCY
+    assert w.slots[queue.AI_STREAM]._value == worker_mod.AI_CONCURRENCY

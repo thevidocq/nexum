@@ -26,12 +26,15 @@ async def platform_status(db: AsyncSession) -> dict:
         components.append({"name": "redis", "status": "ok", "detail": None})
         instances = await alive(r)
         # Waiting = not yet delivered to a worker (group lag, Redis 7); pending = delivered, not yet acknowledged.
-        try:
-            group = next((g for g in await r.xinfo_groups(queue.STREAM) if g["name"] == queue.GROUP), None)
-        except RedisError:
-            group = None
-        jobs["queued"] = (group.get("lag") or 0) if group else 0
-        jobs["pending"] = (group.get("pending") or 0) if group else 0
+        # Both queues: the short jobs and the AI runs.
+        jobs = {"queued": 0, "pending": 0}
+        for stream in (queue.STREAM, queue.AI_STREAM):
+            try:
+                group = next((g for g in await r.xinfo_groups(stream) if g["name"] == queue.GROUP), None)
+            except RedisError:
+                group = None
+            jobs["queued"] += (group.get("lag") or 0) if group else 0
+            jobs["pending"] += (group.get("pending") or 0) if group else 0
     except (RedisError, OSError) as exc:
         components.append({"name": "redis", "status": "failing", "detail": type(exc).__name__})
 

@@ -787,7 +787,7 @@ pre.query { margin: 8px 0 0; padding: 10px 12px; border-radius: 6px; background:
 .triage-questions { margin: 4px 0 6px; padding-left: 18px; line-height: 1.55; color: var(--text-body); }
 .verdict-analysis { margin-top: 10px; font-size: 13px; }
 .verdict-analysis summary { cursor: pointer; color: var(--accent-text); }
-.verdict-analysis div { margin-top: 6px; white-space: pre-wrap; line-height: 1.55; color: var(--text-body); }
+.verdict-analysis .md { margin-top: 6px; color: var(--text-body); }
 .reclassified { margin-top: 8px; font-size: 13px; color: var(--warn); }
 .qa-check { font-size: 13px; }
 .qa-row { display: flex; gap: 12px; align-items: flex-start; padding: 10px 0; border-top: 1px solid var(--row-border); }
@@ -807,6 +807,32 @@ pre.query { margin: 8px 0 0; padding: 10px 12px; border-radius: 6px; background:
 /* A field with an action beside it (model picker and its reload). */
 .field-row { display: flex; gap: 6px; align-items: center; }
 .field-row .input { flex: 1; min-width: 0; }
+
+/* Model and Mentis text rendered as markdown: compact, in the body's size. */
+.md { line-height: 1.55; overflow-wrap: anywhere; }
+.md > :first-child { margin-top: 0; }
+.md > :last-child { margin-bottom: 0; }
+.md p, .md ul, .md ol, .md table, .md pre { margin: 0 0 8px; }
+.md ul, .md ol { padding-left: 20px; }
+.md li + li { margin-top: 2px; }
+.md li > p { margin: 0; }
+.md h1, .md h2, .md h3, .md h4 { margin: 12px 0 6px; font-size: 13px; font-weight: 600; color: var(--text-strong); }
+.md code { font-family: var(--mono); font-size: 12px; }
+.md pre { padding: 8px 10px; border-radius: 6px; background: var(--raised); overflow-x: auto; }
+.md table { display: block; overflow-x: auto; border-collapse: collapse; font-size: 12.5px; }
+.md th, .md td { padding: 5px 10px 5px 0; border-bottom: 1px solid var(--row-border); text-align: left; vertical-align: top; }
+.md th { font-weight: 500; color: var(--muted); }
+
+/* The investigation in progress: what it does now, for how long, and Stop. */
+.run-activity { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.run-activity .btn { margin-left: auto; }
+
+/* What Mentis said, inside the step it belongs to (classification, screening step, verdict). */
+.mentis-block { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--row-border); font-size: 13px; }
+.mentis-block summary { cursor: pointer; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.mentis-block summary > span:first-child { color: var(--accent-text); }
+.mentis-block summary time { margin-left: auto; font-family: var(--mono); font-size: 12px; }
+.mentis-block .md { margin-top: 8px; }
 
 /* The provider's own error text under a connection test. */
 .test-detail { flex-basis: 100%; margin: 0; word-break: break-word; }

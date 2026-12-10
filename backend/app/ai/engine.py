@@ -9,15 +9,18 @@ The result is a proposal shown in the alarm's Analysis tab; state and outcome ne
 analyst. Every request to a model or to Mentis is recorded in ai_requests.
 """
 
+import asyncio
+import contextlib
 import json
 import uuid
+from collections.abc import Coroutine
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import httpx
 from sqlalchemy import func, select, update
 
-from app.ai import llm, mentis
+from app.ai import llm, mentis, run_control
 from app.ai import settings as ai_settings
 from app.ai.providers import ProviderAccess, access
 from app.core.db import session_scope
@@ -311,6 +314,7 @@ class Runner:
         raise AnalysisFailed("no_result", "The model did not answer within the iteration limit.")
 
     async def _chat(self, provider: ProviderAccess, messages, tools) -> llm.Reply:
+        await run_control.set_activity(self.run.id, "model", provider.name)
         try:
             reply = await llm.chat(provider, messages, tools, transport=self.transport)
         except llm.LlmError as exc:
@@ -332,6 +336,7 @@ class Runner:
             return found
         if call["name"] == "organization_context" and mentis_url:
             question = str(args.get("question", ""))[:1000]
+            await run_control.set_activity(self.run.id, "mentis")
             try:
                 answer, ms = await mentis.ask(mentis_url, mentis_key, kb, question, self.transport, self.mentis_wait_s)
             except llm.LlmError as exc:
@@ -410,7 +415,7 @@ async def run_analysis(run_id: uuid.UUID, transport: httpx.AsyncBaseTransport | 
         runner = Runner(run, transport)
     values: dict[str, Any]
     try:
-        result = await runner.execute()
+        result = await _until_stopped(run.id, runner.execute())
         values = {"status": "succeeded", "result": result}
         outcome = (result.get("verdict") or {}).get("outcome") if run.kind == "investigation" \
             else result.get("proposed_outcome")
@@ -423,9 +428,11 @@ async def run_analysis(run_id: uuid.UUID, transport: httpx.AsyncBaseTransport | 
     except Exception as exc:  # noqa: BLE001 - a run must end in a final state
         values = {"status": "failed", "error_code": "internal_error", "error_message": type(exc).__name__}
         emit("ai.analysis.failed", error_code="internal_error", error_type=type(exc).__name__)
+    await run_control.clear(run.id)
     if run.kind == "investigation":  # what the review queue shows: a verdict to approve, or work for an analyst
         verdict = (values.get("result") or {}).get("verdict") if values["status"] == "succeeded" else None
-        values["review_state"] = "awaiting" if verdict and not verdict["needs_analyst"] else "needs_analyst"
+        values["review_state"] = "awaiting" if verdict and not verdict["needs_analyst"] else \
+            None if values.get("error_code") == "stopped" else "needs_analyst"  # stopped: the analyst knows
     async with session_scope("tenant", run.tenant_id) as db:
         await db.execute(update(AiRun).where(AiRun.id == run.id).values(
             **values, finished_at=now(), input_tokens=runner.input_tokens, output_tokens=runner.output_tokens))
@@ -453,6 +460,31 @@ async def run_analysis(run_id: uuid.UUID, transport: httpx.AsyncBaseTransport | 
                             body=body, details=details, organization_visible=False))
         await db.commit()
     return values["status"]
+
+
+STOP_POLL_S = 2.0
+
+
+async def _until_stopped(run_id: uuid.UUID, work: Coroutine[Any, Any, dict[str, Any]]) -> dict[str, Any]:
+    """Run the work, cancelled as soon as an analyst asks to stop the run (a model call or a wait on Mentis in
+    flight ends at once), renewing the run's lease meanwhile (app.ai.run_control). A stop ends in
+    AnalysisFailed('stopped', who asked)."""
+    task = asyncio.ensure_future(work)
+    try:
+        while True:
+            await run_control.renew(run_id)
+            done, _ = await asyncio.wait({task}, timeout=STOP_POLL_S)
+            if done:
+                return task.result()
+            by = await run_control.stop_requested(run_id)
+            if by:
+                task.cancel()
+                with contextlib.suppress(asyncio.CancelledError, Exception):
+                    await task
+                raise AnalysisFailed("stopped", by)
+    finally:
+        if not task.done():
+            task.cancel()
 
 
 def journal_text(r: dict[str, Any]) -> str:

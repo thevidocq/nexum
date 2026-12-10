@@ -6,10 +6,20 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Added
+- Investigations: **Stop** on the run in progress (a queued run ends at once, a running one within seconds; audited `investigation.stopped`), and what the run is doing now with the time elapsed (*model*, *waiting for Mentis*, *query on the source*). After a failure, stop or interruption the trace offers *Start again*.
+- Model and Mentis text in the trace and the detailed analysis is rendered as markdown (headings, lists, tables).
+- Trace: what Mentis said is shown inside the step it belongs to (closed by default, with question and sources): in the classification, in the screening step that raised the question, and the enrichment of what emerged inside the verdict.
+
 ### Fixed
 - *Test connection* of a model shows the provider's own error text under the result, and an account without credit or quota is named as such (`llm_no_credit`) instead of a generic rejection.
+- An AI run whose worker stopped mid-run (restart, upgrade) stayed *running* for ever; it now ends as *interrupted* within two minutes (scheduler job `recover_runs`, event `ai.run.interrupted`).
+- Upgrade instructions: the simulator (profile `sim`) is built and restarted with its own command.
 
 ### Changed
+- Investigation stages: one classification with the organization's knowledge in it. The model reads the alarm first; with Mentis, it asks Mentis about the alarm and its entities (in plain words, no alarm payload) and gives the final classification with that answer in it; the Mentis answer and sources show inside the classification. The questions to Mentis are written in the tenant's language (Mentis answers in the language it is asked in), and the suggested severity takes the organization's knowledge into account (how critical the asset or account is). The enrichment through Mentis belongs to the classification and to the screening: no separate *Enrichment* stage (three stages: classification, screening, verdict).
+- AI runs have their own queue (`ai.runs`) and worker slots (`NEXUM_WORKER_AI_CONCURRENCY`, default 8): long investigations no longer hold up the ingestion, and ingestion jobs no longer delay the investigations.
+- Alarm page: *Overview* is the first tab; related alarms are no longer shown under the overview.
 - AI models: the endpoint starts with the provider's default address and the model is chosen from the list the provider gives for the key (Azure: the deployments), as in Mentis; a text field remains when the provider lists none. *Test connection* names a model the key does not offer (`llm_model_not_found`) instead of a generic rejection.
 
 ## [0.4.0-alpha.1] – 2026-12-09

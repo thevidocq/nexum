@@ -7,7 +7,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, Query, Response
 from pydantic import BaseModel, Field
 
-from app.ai import runs
+from app.ai import run_control, runs
 from app.api.deps import Signed, require
 from app.api.schemas import Out
 from app.core.errors import Forbidden
@@ -53,6 +53,7 @@ class InvestigationOut(Out):
     source_update: dict[str, Any] | None = None  # the outbox item: status, attempts, sent_at, last_error_code
     source_update_policy: str | None = None  # approval | automatic | never
     source_accepts_updates: bool | None = None
+    activity: dict[str, Any] | None = None  # running: what the run is doing now {kind, detail, since}
 
 
 def _ai(s: Signed) -> None:
@@ -65,9 +66,11 @@ async def list_investigations(alarm_id: uuid.UUID, s: Signed = Depends(require(P
     if not s.actor.can(Perm.AI_USE):
         return []
     found = await service.list_with_steps(s.db, s.actor, alarm_id)
+    live = await run_control.activities([run.id for run, _ in found.runs if run.status == "running"])
     return [InvestigationOut.model_validate(run).model_copy(update={
         "steps": [StepOut.model_validate(x) for x in steps], "source_update": outbox.view(found.updates.get(run.id)),
-        "source_update_policy": found.policy, "source_accepts_updates": found.source_accepts_updates})
+        "source_update_policy": found.policy, "source_accepts_updates": found.source_accepts_updates,
+        "activity": live.get(run.id)})
         for run, steps in found.runs]
 
 
@@ -138,6 +141,14 @@ async def dismiss_held(alarm_id: uuid.UUID, run_id: uuid.UUID, seq: int, body: V
                        s: Signed = Depends(HANDLE)) -> Response:
     _ai(s)
     await review.dismiss_held(s.db, s.actor, alarm_id, run_id, seq, body.version)
+    await s.db.commit()
+    return Response(status_code=204)
+
+
+@router.post("/alarms/{alarm_id}/investigations/{run_id}/stop", status_code=204)
+async def stop_investigation(alarm_id: uuid.UUID, run_id: uuid.UUID, s: Signed = Depends(require(Perm.AI_USE))) -> Response:
+    """Stop the investigation in progress (queued: at once; running: within seconds, by its worker)."""
+    await review.stop(s.db, s.actor, alarm_id, run_id)
     await s.db.commit()
     return Response(status_code=204)
 

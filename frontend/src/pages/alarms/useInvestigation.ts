@@ -50,7 +50,11 @@ export function useInvestigations(alarmId: string, enabled = true) {
     mutationFn: (u: SourceUpdate) => api.post(`/api/v1/alarms/${alarmId}/source-updates/${u.id}/resend`, { version: u.version }),
     onSuccess: done,
   });
-  return { list, start, approve, reject, runHeld, dismissHeld, resend };
+  const stop = useMutation({
+    mutationFn: (run: Investigation) => api.post(`${base}/${run.id}/stop`, {}),
+    onSuccess: done,
+  });
+  return { list, start, approve, reject, runHeld, dismissHeld, resend, stop };
 }
 
 export type InvestigationApi = ReturnType<typeof useInvestigations>;

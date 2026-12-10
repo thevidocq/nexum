@@ -1,0 +1,65 @@
+"""Stopping an investigation in progress: a queued one ends at once, a running one is cancelled by its worker."""
+
+import asyncio
+import uuid
+
+import pytest
+
+from app.ai import engine, run_control
+from tests.conftest import owner_conn
+from tests.test_investigation import simulated  # noqa: F401  (fixture)
+from tests.test_investigation_stages import _setup
+
+
+async def test_stop_a_queued_investigation(client, simulated):  # noqa: F811
+    w = await _setup(client)
+    run_id = (await client.post(f"/api/v1/alarms/{w['alarm']}/investigations")).json()["id"]
+    r = await client.post(f"/api/v1/alarms/{w['alarm']}/investigations/{run_id}/stop")
+    assert r.status_code == 204, r.text
+    inv = (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[0]
+    assert (inv["status"], inv["error_code"], inv["review_state"]) == ("failed", "stopped", None)
+    assert inv["error_message"]  # who stopped it
+    assert await engine.run_analysis(uuid.UUID(run_id)) == "failed"  # the worker no longer takes it
+    with owner_conn() as c:
+        assert c.execute("SELECT count(*) FROM audit_log WHERE action = 'investigation.stopped'").fetchone()[0] == 1
+    again = await client.post(f"/api/v1/alarms/{w['alarm']}/investigations/{run_id}/stop")
+    assert again.status_code == 409 and again.json()["error"]["code"] == "investigation_not_running"
+
+
+async def test_a_running_investigation_is_cancelled_when_asked(monkeypatch):
+    monkeypatch.setattr(engine, "STOP_POLL_S", 0.05)
+    run_id = uuid.uuid4()
+    await run_control.clear(run_id)
+    reached = asyncio.Event()
+
+    async def slow_work() -> dict:
+        reached.set()
+        await asyncio.sleep(60)  # e.g. a wait on Mentis
+        return {}
+
+    async def stop_soon() -> None:
+        await reached.wait()
+        await run_control.request_stop(run_id, "Ada Analyst")
+
+    asyncio.ensure_future(stop_soon())
+    with pytest.raises(engine.AnalysisFailed) as exc:
+        await asyncio.wait_for(engine._until_stopped(run_id, slow_work()), timeout=5)
+    assert exc.value.code == "stopped" and str(exc.value) == "Ada Analyst"
+    await run_control.clear(run_id)
+
+
+async def test_a_run_lost_by_its_worker_ends_as_interrupted(client, simulated):  # noqa: F811
+    from app.core.db import session_scope
+
+    w = await _setup(client)
+    lost = (await client.post(f"/api/v1/alarms/{w['alarm']}/investigations")).json()["id"]
+    with owner_conn() as c:
+        c.execute("UPDATE ai_runs SET status = 'running', started_at = now() - interval '10 minutes' WHERE id = %s",
+                  (lost,))
+    held = uuid.uuid4()  # a run some worker still holds is left alone
+    await run_control.renew(held)
+    async with session_scope("platform") as db:
+        assert await run_control.recover_lost(db) == {"interrupted": 1}
+    inv = (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[0]
+    assert (inv["status"], inv["error_code"]) == ("failed", "interrupted")
+    await run_control.clear(held)
