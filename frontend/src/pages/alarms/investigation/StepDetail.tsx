@@ -6,19 +6,22 @@ import { Icon } from "../../../components/Icon";
 import { Markdown } from "../../../components/Markdown";
 import { RecordList } from "../../integrations/RecordList";
 import type { InvestigationApi } from "../useInvestigation";
-import { MentisBlock } from "./MentisBlock";
+import type { ScreeningRow } from "./steps";
 
-/** The full content of a screening step, opened under its row: the query with its rows and actions, the plan,
- *  what Mentis said, the records a lookup found. */
-export function StepDetail({ run, step, inv, source, canAct, mentis }: {
-  run: Investigation; step: InvestigationStep; inv: InvestigationApi; source: string; canAct: boolean; mentis: InvestigationStep[];
+/** The full content of a screening step, opened under its row: why the agent took it, then the query with its rows
+ *  and actions, what Mentis said, the records a lookup found, the related alarms. */
+export function StepDetail({ run, row, inv, source, canAct }: {
+  run: Investigation; row: ScreeningRow; inv: InvestigationApi; source: string; canAct: boolean;
 }) {
   const { t } = useTranslation();
+  const step = row.step;
   const d = step.data;
   return (
     <div className="step-detail">
+      {row.reason && (
+        <div className="step-reason"><span className="step-label">{t("investigation.reason")}</span><Markdown text={row.reason} /></div>
+      )}
       {step.kind === "query" && <QueryStep run={run} step={step} inv={inv} source={source} canAct={canAct} />}
-      {step.kind === "plan" && <Markdown text={d.text ?? ""} />}
       {step.kind === "context" && (
         <>{d.answer ? <Markdown text={d.answer} /> : t(`errors.${d.error_code}`, { defaultValue: d.error_code ?? "" })}
           {d.question && <div className="hint">{t("investigation.asked", { q: d.question })}</div>}
@@ -26,7 +29,6 @@ export function StepDetail({ run, step, inv, source, canAct, mentis }: {
       )}
       {step.kind === "lookup" && (
         <>
-          {d.purpose && <div>{d.purpose}</div>}
           <div className="hint">{t("investigation.lookup_args", { args: Object.entries(d.args ?? {}).map(([k, v]) => `${k} ${v}`).join(" · ") || d.operation })}
             {" · "}{d.integration}</div>
           {d.error ? <span className="tag danger">{d.error}</span> : <RecordList records={d.records ?? []} />}
@@ -35,9 +37,6 @@ export function StepDetail({ run, step, inv, source, canAct, mentis }: {
       {step.kind === "related" && d.items?.length > 0 && (
         <div className="hint">{d.items.map((x: { reference: string | null; title: string }) => x.reference ?? x.title).join(" · ")}</div>
       )}
-      {mentis.map((m) => (
-        <MentisBlock key={m.seq} context={m.data} label={t("investigation.mentis_in_screening", { n: m.seq })} />
-      ))}
     </div>
   );
 }
@@ -53,7 +52,6 @@ export function QueryStep({ run, step, inv, source, canAct }: {
   const pending = inv.runHeld.isPending || inv.dismissHeld.isPending;
   return (
     <>
-      {d.purpose && <div className="step-purpose">{d.purpose}</div>}
       {step.status === "held" && (
         <div className="held-reason">{t("investigation.held_reason", { reason: t(`investigation.reason_${d.reason}`, { defaultValue: d.reason }) })}</div>
       )}

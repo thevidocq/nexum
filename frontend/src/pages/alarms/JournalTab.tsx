@@ -51,6 +51,9 @@ function SystemText({ e }: { e: JournalEntry }) {
       outcome: d.outcome ? t(`outcome.${String(d.outcome)}`) : "—",
       confidence: d.confidence == null ? "—" : `${Math.round(Number(d.confidence) * 100)}%`,
       mode: t(`ai.mode_${String(d.mode)}`) })}</>;
+    case "ai_investigation": return <>{t("journal.ev_ai_investigation", {
+      outcome: d.outcome ? t(`outcome.${String(d.outcome)}`) : "—",
+      confidence: d.confidence == null ? "—" : `${Math.round(Number(d.confidence) * 100)}%` })}</>;
     case "ai_analysis_failed": return <>{t("journal.ev_ai_analysis_failed", {
       reason: t(`errors.${String(d.error_code)}`, { defaultValue: String(d.error_code) }) })}</>;
     default: return null;
@@ -65,14 +68,19 @@ function kindOf(e: JournalEntry): string {
   return "change";
 }
 
-/** `journal`: what analysts write (notes, actions, communications) with the composer; `activity`: what the system
- *  records (import, source status, state and owner changes, AI analyses). */
-export function JournalTab({ alarmId, canWrite, mode = "journal" }: { alarmId: string; canWrite: boolean; mode?: "journal" | "activity" }) {
+type Filter = "all" | "analysts" | "system";
+const FILTERS: Filter[] = ["all", "analysts", "system"];
+
+/** The alarm's timeline: what analysts write (notes, actions, communications, with the composer) and what the
+ *  system records (import, source status, state and owner changes, AI investigations), newest first, with a
+ *  filter. */
+export function JournalTab({ alarmId, canWrite }: { alarmId: string; canWrite: boolean }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
   const [type, setType] = useState<EntryType>("note");
   const [body, setBody] = useDraft(alarmId);
   const [visible, setVisible] = useState(false);
+  const [filter, setFilter] = useState<Filter>("all");
   const keyRef = useRef(newKey());
   useEffect(() => { keyRef.current = newKey(); }, [alarmId]);
   const q = useQuery({ queryKey: ["journal", alarmId], queryFn: () => api.get<JournalEntry[]>(`/api/v1/alarms/${alarmId}/journal`) });
@@ -89,7 +97,7 @@ export function JournalTab({ alarmId, canWrite, mode = "journal" }: { alarmId: s
     },
   });
 
-  const entries = q.data?.filter((e) => WRITTEN.includes(e.type as EntryType) === (mode === "journal"));
+  const entries = q.data?.filter((e) => filter === "all" || WRITTEN.includes(e.type as EntryType) === (filter === "analysts"));
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -98,8 +106,8 @@ export function JournalTab({ alarmId, canWrite, mode = "journal" }: { alarmId: s
 
   return (
     <div className="doc doc-follow">
-      {mode === "journal" && <h2 className="doc-title">{t("alarm.journal_section")}</h2>}
-      {canWrite && mode === "journal" && (
+      <h2 className="doc-title">{t("alarm.journal_section")}</h2>
+      {canWrite && (
         <form onSubmit={submit} style={{ border: "1px solid var(--border-strong)", borderRadius: 8, background: "var(--field)" }}>
           <div className="segmented" role="group" aria-label={t("journal.type")} style={{ border: 0, borderBottom: "1px solid var(--border)", borderRadius: 0, padding: 6, gap: 4 }}>
             {TYPES.map((x) => (
@@ -124,8 +132,13 @@ export function JournalTab({ alarmId, canWrite, mode = "journal" }: { alarmId: s
         </form>
       )}
       <ErrorAlert error={add.error ?? q.error} />
-      {entries && entries.length === 0 && <div className="empty">{t(mode === "journal" ? "journal.empty" : "journal.no_activity")}</div>}
-      <ol className={mode === "activity" ? "journal timeline" : "journal"}>
+      <div className="segmented journal-filter" role="group" aria-label={t("journal.filter")}>
+        {FILTERS.map((f) => (
+          <button key={f} type="button" aria-pressed={filter === f} onClick={() => setFilter(f)}>{t(`journal.filter_${f}`)}</button>
+        ))}
+      </div>
+      {entries && entries.length === 0 && <div className="empty">{t("journal.empty")}</div>}
+      <ol className="journal timeline">
         {entries?.map((e) => {
           const system = !WRITTEN.includes(e.type as EntryType);
           const sysText = system ? <SystemText e={e} /> : null;
