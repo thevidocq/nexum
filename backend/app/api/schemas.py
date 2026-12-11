@@ -263,7 +263,7 @@ class ClientErrorIn(BaseModel):
 # --- Alarms -------------------------------------------------------------------
 
 Severity = Literal["critical", "high", "medium", "low"]
-AlarmState = Literal["new", "acknowledged", "in_progress", "waiting_organization", "escalated", "closed"]
+AlarmState = Literal["new", "acknowledged", "waiting_organization", "escalated", "closed"]
 Outcome = Literal["true_positive_malicious", "true_positive_authorized", "benign", "false_positive", "duplicate"]
 
 
@@ -315,7 +315,9 @@ class AlarmListItem(BaseModel):
     version: int
     investigation: InvestigationSummary | None = None
     case: CaseRef | None = None
-    duplicate: AlarmRef | None = None  # the alarm this one repeats
+    duplicate: AlarmRef | None = None  # the alarm this one repeats (the original of its series)
+    occurrences: int = 0  # the alarms that repeat this one (its series)
+    last_occurrence_at: datetime | None = None
     case_role: str | None = None  # the alarm's role in its case's chain (detail only)
 
 
@@ -348,6 +350,15 @@ class AlarmOut(AlarmListItem):
     last_event_at: datetime | None
     source_updated_at: datetime
     entities: list[EntityOut]
+    series: list["OccurrenceOut"] = []  # the occurrences that repeat this alarm, oldest first
+
+
+class OccurrenceOut(BaseModel):
+    id: uuid.UUID
+    ref: str | None
+    external_url: str | None
+    state: AlarmState
+    created_at: datetime
 
 
 class VersionIn(BaseModel):
@@ -359,7 +370,7 @@ class AssignIn(VersionIn):
 
 
 class StateIn(VersionIn):
-    state: Literal["in_progress", "waiting_organization", "escalated"]
+    state: Literal["acknowledged", "waiting_organization", "escalated"]
     note: str | None = Field(default=None, max_length=20000)
 
 

@@ -360,7 +360,9 @@
     "integration_unknown_operation": "Unknown lookup.",
     "integration_not_installed": "Integration type not installed.",
     "llm_no_credit": "The provider account has no credit or quota left: top it up on the provider's billing page.",
-    "playbooks_disabled": "Starting playbooks is turned off for this organization."
+    "playbooks_disabled": "Starting playbooks is turned off for this organization.",
+    "alarm_is_duplicate": "The alarm is an occurrence of another one: it follows that alarm's investigation.",
+    "not_a_duplicate": "The alarm is not part of a series."
   },
   "severity": {
     "critical": "Critical",
@@ -370,8 +372,7 @@
   },
   "state": {
     "new": "New",
-    "acknowledged": "Acknowledged",
-    "in_progress": "In progress",
+    "acknowledged": "In charge",
     "waiting_organization": "Waiting for organization",
     "escalated": "Escalated",
     "closed": "Closed"
@@ -459,8 +460,10 @@
     "view_running": "Investigation in progress",
     "view_group_decide": "To decide",
     "view_group_work": "Work",
-    "duplicate_of": "Duplicate of",
-    "in_case": "in"
+    "in_case": "in",
+    "occurrences_one": "×{{count}} occurrence",
+    "occurrences_other": "×{{count}} occurrences",
+    "last_occurrence": "last {{age}}"
   },
   "alarm": {
     "severity": "Severity",
@@ -493,7 +496,6 @@
     "open_original": "Open the original",
     "note_required": "Note (required)",
     "note_optional": "Note (optional, added to the journal)",
-    "to_in_progress": "Start analysis",
     "to_waiting_organization": "Set waiting for organization",
     "to_escalated": "Escalate",
     "open_in_source": "Open in the source",
@@ -544,7 +546,15 @@
     "ai_classification": "AI classification",
     "assessment_ai_verdict": "AI verdict",
     "open_verdict": "Open verdict",
-    "tab_investigation": "Investigation"
+    "tab_investigation": "Investigation",
+    "to_acknowledged": "Back in charge",
+    "separate": "Not part of the series",
+    "separated": "The occurrence is now an alarm of its own.",
+    "series_title": "Occurrences",
+    "series_hint": "Same rule and same entity: they follow this investigation and close with this alarm.",
+    "open_series": "Open the series",
+    "series_first": "First alarm",
+    "assignment": "Assignment"
   },
   "journal": {
     "type": "Entry type",
@@ -1199,7 +1209,12 @@
     "verdict_pending": "The verdict will appear in the band above when the screening ends.",
     "chain_title": "Case chain",
     "kv_hypothesis": "Hypothesis",
-    "kv_questions": "Questions"
+    "kv_questions": "Questions",
+    "occurrence_title": "Occurrence of {{ref}}",
+    "occurrence_follows": "It follows the main alarm's investigation, which is: {{state}}.",
+    "new_occurrences_one": "{{count}} new occurrence after the verdict",
+    "new_occurrences_other": "{{count}} new occurrences after the verdict",
+    "menu_start_again": "Start the investigation again"
   },
   "schema": {
     "title": "Source schema",

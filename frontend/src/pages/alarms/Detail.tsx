@@ -14,6 +14,7 @@ import { AnalysisTab } from "./AnalysisTab";
 import { AssignDialog, CloseDialog, NoteDialog } from "./Dialogs";
 import { InvestigationBand } from "./investigation/InvestigationBand";
 import { InvestigationTab } from "./investigation/InvestigationTab";
+import { SeriesBand } from "./investigation/SeriesBand";
 import { isBusy } from "./investigation/steps";
 import { JournalTab } from "./JournalTab";
 import { useInvestigations } from "./useInvestigation";
@@ -38,10 +39,9 @@ function initialTab(param: string | null, withAi: boolean): Tab {
   return tab && TABS.includes(tab) && (withAi || !AI_TABS.includes(tab)) ? tab : "overview";
 }
 const NEXT: Partial<Record<AlarmState, AlarmState[]>> = {
-  acknowledged: ["in_progress"],
-  in_progress: ["waiting_organization", "escalated"],
-  waiting_organization: ["in_progress", "escalated"],
-  escalated: ["in_progress", "waiting_organization"],
+  acknowledged: ["waiting_organization", "escalated"],
+  waiting_organization: ["acknowledged", "escalated"],
+  escalated: ["acknowledged", "waiting_organization"],
 };
 
 /** The alarm page. Keyed by the alarm id: opening another alarm (a related one) starts from a clean page, so no tab,
@@ -97,21 +97,32 @@ export function AlarmPage({ id, kase }: { id: string; kase?: CaseDetail }) {
   const open = a.state !== "closed";
   const canAct = can("alarm.handle") && (mine || lead);
   const next = NEXT[a.state] ?? [];
+  // An occurrence of a series follows the investigation of the series' first alarm: it has none of its own.
+  const occurrence = !!a.duplicate && !kase;
 
-  // Compact, on the title's line: the state changes in a *State* menu, the AI, *More* (assignment and the
-  // rest), then one primary action.
+  // Compact, on the title's line: the AI, *More*, then one primary action (take, close or reopen). *More* holds
+  // the rest in groups: the state changes, the assignment, the investigation, the series.
   const canTake = open && !a.owner && can("alarm.handle");
   const canClose = open && can("alarm.close") && (!a.owner || mine || lead);
   const transitions = open && canAct ? next : [];
+  // Start again from *More* once the latest investigation has a verdict (while it runs, the band has Stop; when it
+  // failed or never ran, the band has the action).
+  const canRestart = withAi && !occurrence && can("alarm.handle") && open && !!runs[0] && !isBusy(runs[0])
+    && runs[0].status === "succeeded";
+  const gState = t("alarm.state"), gOwner = t("alarm.assignment"), gAi = t("investigation.band_title"),
+    gSeries = t("alarm.series_title");
   const more: MenuItem[] = [
-    ...(open && lead ? [{ label: t("alarm.assign"), onSelect: () => setDialog("assign") }] : []),
-    ...(open && a.owner && canAct ? [{ label: t("alarm.release"), disabled: act.isPending,
+    ...transitions.map((st) => ({ group: gState, label: t(`alarm.to_${st}`), onSelect: () => setDialog(st) })),
+    ...(canTake && canClose ? [{ group: gState, label: t("alarm.close"), onSelect: () => setDialog("close") }] : []),
+    ...(open && lead ? [{ group: gOwner, label: t("alarm.assign"), onSelect: () => setDialog("assign") }] : []),
+    ...(open && a.owner && canAct ? [{ group: gOwner, label: t("alarm.release"), disabled: act.isPending,
       onSelect: () => act.mutate({ path: "release", body: { version: a.version } }) }] : []),
-    ...(canTake && canClose ? [{ label: t("alarm.close"), onSelect: () => setDialog("close") }] : []),
+    ...(canRestart ? [{ group: gAi, label: t("investigation.menu_start_again"), disabled: inv.start.isPending,
+      onSelect: () => inv.start.mutate(undefined) }] : []),
+    ...(occurrence && open && can("alarm.handle") ? [{ group: gSeries, label: t("alarm.separate"), disabled: act.isPending,
+      onSelect: () => act.mutate({ path: "separate", body: { version: a.version } },
+        { onSuccess: () => toast.success(t("alarm.separated")) }) }] : []),
   ];
-  // Start again from the header once the latest investigation has a verdict (while it runs, the band has Stop; when
-  // it failed or never ran, the band has the action).
-  const canRestart = can("alarm.handle") && open && !!runs[0] && !isBusy(runs[0]) && runs[0].status === "succeeded";
   const source = t(`connector_types.${a.source_type}`, { defaultValue: a.connector.name });
   const age = open ? t("alarm.opened_ago", { age: formatRelative(a.created_at) })
     : t("alarm.closed_ago", { age: formatRelative(a.closed_at) });
@@ -130,23 +141,15 @@ export function AlarmPage({ id, kase }: { id: string; kase?: CaseDetail }) {
           : <span className="mono">{a.external_ref}</span>}</>}</span>}
         <span>{kase ? t("alarm.opened_ago", { age: formatRelative(kase.created_at) }) : age}</span>
         {!kase && a.case && <span>{t("alarms.in_case")} <Link className="mono" to={`/cases/${a.case.id}`} title={t("cases.open_case")}>{a.case.ref}</Link></span>}
-        {!kase && a.duplicate && <span>{t("alarms.duplicate_of")} <Link className="mono" to={`/alarms/${a.duplicate.id}`}>{a.duplicate.ref ?? "—"}</Link></span>}
         </div>}>
         <div className="head-actions">
-          {transitions.length > 0 && (
-            <Menu label={t("alarm.state")} items={transitions.map((st) => ({ label: t(`alarm.to_${st}`), onSelect: () => setDialog(st) }))} />
-          )}
-          {withAi && canRestart && (
-            <button className="btn" type="button" disabled={inv.start.isPending} onClick={() => inv.start.mutate(undefined)}>
-              <Icon name="spark" /> {t("investigation.start_again")}</button>
-          )}
           {can("ai.use") && (
             <button className="btn" type="button" aria-pressed={assistant} title={t("assistant.open")} onClick={() => setAssistant((o) => !o)}>
               <Icon name="spark" /> {t("assistant.ai")}
             </button>
           )}
-          {!open && can("alarm.reopen") && <button className="btn" type="button" onClick={() => setDialog("reopen")}>{t("alarm.reopen")}</button>}
           {more.length > 0 && <Menu label={t("alarm.more")} items={more} />}
+          {!open && can("alarm.reopen") && <button className="btn primary" type="button" onClick={() => setDialog("reopen")}>{t("alarm.reopen")}</button>}
           {canTake && (
             <button className="btn primary" type="button" disabled={act.isPending} onClick={() => act.mutate({ path: "take" })}>{t("alarm.take")}</button>
           )}
@@ -154,17 +157,19 @@ export function AlarmPage({ id, kase }: { id: string; kase?: CaseDetail }) {
         </div>
       </PageHead>
 
-      {withAi && (
+      {occurrence && <SeriesBand alarm={a} />}
+      {withAi && !occurrence && (
         <InvestigationBand alarmId={a.id} runs={runs} inv={inv} source={source} canDecide={can("alarm.handle") && open}
           canStart={can("alarm.handle") && open} canRunPlaybooks={can("playbook.run") && open}
           onStep={(seq) => { setFocus({ seq, at: Date.now() }); setTab("investigation"); }}
-          scope={kase ? t("cases.scope", { ref: kase.ref, count: kase.alarm_count }) : undefined} />
+          scope={kase ? t("cases.scope", { ref: kase.ref, count: kase.alarm_count }) : undefined}
+          newOccurrences={a.series} />
       )}
 
       <AlarmProperties alarm={a} kase={kase} />
 
       <div className="tabs page-tabs" role="tablist">
-        {TABS.filter((x) => withAi || !AI_TABS.includes(x)).map((x) => (
+        {TABS.filter((x) => (withAi && !occurrence) || !AI_TABS.includes(x)).map((x) => (
           <button key={x} role="tab" type="button" aria-selected={tab === x} onClick={() => setTab(x)}>
             {t(`alarm.tab_${x}`)}
           </button>
@@ -177,10 +182,10 @@ export function AlarmPage({ id, kase }: { id: string; kase?: CaseDetail }) {
             onNewAnalysis={() => { setCompose(true); setTab("timeline"); }} onOpenAnalyses={() => setTab("timeline")} />
         )}
         {tab === "overview" && !kase && (
-          <Overview alarm={a} canWrite={can("alarm.handle")} runs={withAi ? runs : undefined}
+          <Overview alarm={a} occurrence={params.get("occurrence")} canWrite={can("alarm.handle")} runs={withAi ? runs : undefined}
             onNewAnalysis={() => { setCompose(true); setTab("timeline"); }} onOpenAnalyses={() => setTab("timeline")} />
         )}
-        {tab === "investigation" && (
+        {tab === "investigation" && !occurrence && (
           <InvestigationTab runs={runs} inv={inv} source={source} canAct={can("alarm.handle") && open} focus={focus} kase={kase} />
         )}
         {tab === "timeline" && (

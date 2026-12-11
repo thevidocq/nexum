@@ -54,12 +54,12 @@ async def test_rerun_is_idempotent_and_updates_only_newer():
     assert q("SELECT count(*) FROM alarms")[0][0] == 1
 
     # The analyst works on it; then the source changes the incident.
-    q("UPDATE alarms SET state = 'in_progress', owner_id = NULL WHERE external_id = 'a1' RETURNING id")
+    q("UPDATE alarms SET state = 'escalated', owner_id = NULL WHERE external_id = 'a1' RETURNING id")
     fake.incidents = [incident("a1", 1, modified_ago=1, status="Active", title="Impossible travel (updated)")]
     out = await run(cid, fake)
     assert out.result.updated == 1
     title, state, status, version = q("SELECT title, state, source_status, version FROM alarms")[0]
-    assert title == "Impossible travel (updated)" and state == "in_progress" and status == "Active" and version == 2
+    assert title == "Impossible travel (updated)" and state == "escalated" and status == "Active" and version == 2
     events = [r[0] for r in q("SELECT details->>'event' FROM journal_entries ORDER BY created_at")]
     assert events == ["imported", "source_status"]
 

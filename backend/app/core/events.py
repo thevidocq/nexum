@@ -111,6 +111,7 @@ _DEFS: list[tuple[str, str, bool, str]] = [
     ("alarm.duplicate.detected", "info", True, "A new alarm repeats an open one (same detection, same entity, 24 hours)"),
     ("alarm.duplicate.failed", "error", False, "Detecting duplicates among new alarms failed; the alarms were imported"),
     ("alarm.duplicate.closed", "info", True, "Duplicates were closed when the verdict of the alarm they repeat was approved"),
+    ("alarm.duplicate.separated", "info", True, "An analyst separated an occurrence from its series: it is an alarm of its own"),
     ("case.created", "info", True, "An investigation linked alarms of one threat into a new case"),
     ("case.alarm.added", "info", True, "An alarm joined a case (investigation or analyst)"),
     ("case.alarm.removed", "info", True, "An analyst took an alarm out of its case"),

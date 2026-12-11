@@ -1,19 +1,23 @@
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import type { AlarmListItem } from "../../api/types";
+import { formatRelative } from "../../i18n";
 
-/** In the queue, after the alarm's origin: the duplicate it is (closed with the approval of the alarm it repeats),
- *  or the case it belongs to. A link that does not open the row. */
+/** In the queue, after the alarm's origin: its series (how many occurrences, the latest when) and the case it
+ *  belongs to. The case is a link that does not open the row. */
 export function CaseMark({ alarm: a }: { alarm: AlarmListItem }) {
   const { t } = useTranslation();
   const stop = (e: React.MouseEvent) => e.stopPropagation();
-  if (a.duplicate) {
-    return <><span className="sep">·</span>{t("alarms.duplicate_of")}{" "}
-      <Link className="mono mark-link" to={`/alarms/${a.duplicate.id}`} onClick={stop}>{a.duplicate.ref ?? "—"}</Link></>;
-  }
-  if (a.case) {
-    return <><span className="sep">·</span>{t("alarms.in_case")}{" "}
-      <Link className="mono mark-link" to={`/cases/${a.case.id}`} onClick={stop}>{a.case.ref}</Link></>;
-  }
-  return null;
+  return (
+    <>
+      {!!a.occurrences && (
+        <><span className="sep">·</span><span className="series-mark">{t("alarms.occurrences", { count: a.occurrences })}</span>
+          {a.last_occurrence_at && <> {t("alarms.last_occurrence", { age: formatRelative(a.last_occurrence_at) })}</>}</>
+      )}
+      {a.case && (
+        <><span className="sep">·</span>{t("alarms.in_case")}{" "}
+          <Link className="mono mark-link" to={`/cases/${a.case.id}`} onClick={stop}>{a.case.ref}</Link></>
+      )}
+    </>
+  );
 }

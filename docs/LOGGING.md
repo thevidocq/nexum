@@ -295,6 +295,7 @@ The catalogue lives in `backend/app/core/events.py`; `backend/tests/test_event_c
 | `alarm.duplicate.detected` | info | yes | A new alarm repeats an open one (same detection, same entity, 24 hours) |
 | `alarm.duplicate.failed` | error | no | Detecting duplicates among new alarms failed; the alarms were imported |
 | `alarm.duplicate.closed` | info | yes | Duplicates were closed when the verdict of the alarm they repeat was approved |
+| `alarm.duplicate.separated` | info | yes | An analyst separated an occurrence from its series: it is an alarm of its own |
 | `case.created` | info | yes | An investigation linked alarms of one threat into a new case |
 | `case.alarm.added` | info | yes | An alarm joined a case (investigation or analyst) |
 | `case.alarm.removed` | info | yes | An analyst took an alarm out of its case |

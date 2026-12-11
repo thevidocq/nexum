@@ -1,10 +1,12 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Icon } from "./Icon";
 
 export interface MenuItem {
   label: string;
   onSelect: () => void;
   disabled?: boolean;
+  /** The group the item belongs to: a heading opens each group, in the order the items come. */
+  group?: string;
 }
 
 /** A button that opens a list of secondary actions. Closes on selection, outside click and Escape. The list opens
@@ -41,11 +43,14 @@ export function Menu({ label, items }: { label: string; items: MenuItem[] }) {
       </button>
       {open && (
         <div ref={list} className={alignLeft ? "menu-list left" : "menu-list"} role="menu">
-          {items.map((i) => (
-            <button key={i.label} type="button" role="menuitem" disabled={i.disabled}
-              onClick={() => { setOpen(false); i.onSelect(); }}>
-              {i.label}
-            </button>
+          {items.map((i, n) => (
+            <Fragment key={i.label}>
+              {i.group && i.group !== items[n - 1]?.group && <div className="menu-group" role="presentation">{i.group}</div>}
+              <button type="button" role="menuitem" disabled={i.disabled}
+                onClick={() => { setOpen(false); i.onSelect(); }}>
+                {i.label}
+              </button>
+            </Fragment>
           ))}
         </div>
       )}

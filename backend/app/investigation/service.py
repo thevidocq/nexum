@@ -8,7 +8,7 @@ from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai import runs
-from app.core.errors import AppError
+from app.core.errors import AppError, Invalid
 from app.investigation import review
 from app.models import AiRun, InvestigationStep, OutboxItem
 from app.services.alarm_queries import get_alarm
@@ -17,7 +17,11 @@ from app.sync import outbox
 
 
 async def start(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID) -> AiRun:
-    """An investigation of the alarm by the agent; refused while another AI run of the alarm is going on."""
+    """An investigation of the alarm by the agent; refused while another AI run of the alarm is going on, and for an
+    occurrence of a series (it follows the investigation of the series' original; separate it first)."""
+    alarm = await get_alarm(db, actor, alarm_id)
+    if alarm.duplicate_of is not None and alarm.state != "closed":
+        raise Invalid("alarm_is_duplicate", "The alarm is an occurrence of another one: it follows that alarm's investigation.")
     return await runs.request(db, actor, alarm_id, kind="investigation")
 
 

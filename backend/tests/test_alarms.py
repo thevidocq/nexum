@@ -89,10 +89,10 @@ async def test_state_machine_close_and_reopen(client):
     await sign_in(client, "ana@acme.test")
     url = f"/api/v1/alarms/{w['a1']}"
     a = (await client.post(f"{url}/take")).json()
-    r = await client.post(f"{url}/state", json={"version": a["version"], "state": "escalated"})
+    r = await client.post(f"{url}/state", json={"version": a["version"], "state": "acknowledged"})
     assert r.status_code == 422 and r.json()["error"]["code"] == "invalid_transition"
-    a = (await client.post(f"{url}/state", json={"version": a["version"], "state": "in_progress"})).json()
-    stale = await client.post(f"{url}/state", json={"version": a["version"] - 1, "state": "escalated"})
+    a = (await client.post(f"{url}/state", json={"version": a["version"], "state": "escalated"})).json()
+    stale = await client.post(f"{url}/state", json={"version": a["version"] - 1, "state": "waiting_organization"})
     assert stale.status_code == 409 and stale.json()["error"]["code"] == "version_conflict"
     a = (await client.post(f"{url}/state", json={"version": a["version"], "state": "waiting_organization",
                                                   "note": "Asked the organization"})).json()
@@ -109,7 +109,7 @@ async def test_state_machine_close_and_reopen(client):
         await sign_in(lead, "lead@acme.test")
         cur = (await lead.get(url)).json()
         r = await lead.post(f"{url}/reopen", json={"version": cur["version"], "note": "New evidence"})
-        assert r.status_code == 200 and r.json()["state"] == "in_progress" and r.json()["outcome"] is None
+        assert r.status_code == 200 and r.json()["state"] == "acknowledged" and r.json()["outcome"] is None
     events = [e["details"]["event"] for e in (await client.get(f"{url}/journal")).json() if e["details"]]
     assert events == ["reopened", "closed", "state_changed", "state_changed", "taken"]
 
@@ -120,7 +120,7 @@ async def test_only_owner_or_lead_changes_state_and_assign_respects_scope(client
     a = (await client.post(f"/api/v1/alarms/{w['a1']}/take")).json()
     async with browser() as ben:
         await sign_in(ben, "ben@acme.test")
-        r = await ben.post(f"/api/v1/alarms/{w['a1']}/state", json={"version": a["version"], "state": "in_progress"})
+        r = await ben.post(f"/api/v1/alarms/{w['a1']}/state", json={"version": a["version"], "state": "escalated"})
         assert r.status_code == 403 and r.json()["error"]["code"] == "not_owner"
         assert (await ben.post(f"/api/v1/alarms/{w['a1']}/assign",
                                json={"version": a["version"], "user_id": str(w["ben"])})).status_code == 403

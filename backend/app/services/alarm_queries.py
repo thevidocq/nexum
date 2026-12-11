@@ -38,6 +38,24 @@ class Filters:
     related_to: uuid.UUID | None = None  # alarms related to this one (see related_condition)
 
 
+Occurrence = aliased(Alarm)  # an alarm that repeats another (its series' original)
+
+
+async def occurrence_counts(db: AsyncSession, ids: list[uuid.UUID]) -> dict[uuid.UUID, tuple[int, datetime]]:
+    """For the series among the given alarms: how many occurrences repeat each, and when the last one arrived."""
+    if not ids:
+        return {}
+    rows = (await db.execute(select(Alarm.duplicate_of, func.count(Alarm.id), func.max(Alarm.created_at))
+                             .where(Alarm.duplicate_of.in_(ids)).group_by(Alarm.duplicate_of))).all()
+    return {r[0]: (int(r[1]), r[2]) for r in rows}
+
+
+async def occurrences(db: AsyncSession, alarm: Alarm) -> list[Alarm]:
+    """The alarms that repeat this one, oldest first (the tenant and organization are the alarm's)."""
+    return list((await db.scalars(select(Alarm).where(Alarm.duplicate_of == alarm.id, Alarm.tenant_id == alarm.tenant_id)
+                                  .order_by(Alarm.created_at))).all())
+
+
 def scoped(actor: Actor, q: Select) -> Select:
     """Tenant (row-level security does it too) and organization scope."""
     q = q.where(Alarm.tenant_id == actor.tenant_id)
@@ -57,6 +75,8 @@ def _latest_run(column):
 
 
 def apply_view(q: Select, view: View, actor: Actor) -> Select:
+    # A series is one row: the alarms that repeat another (`duplicate_of`) are its occurrences, shown on its page.
+    q = q.where(Alarm.duplicate_of.is_(None))
     if view in ("awaiting", "needs_analyst"):
         return q.where(Alarm.state.in_(OPEN_STATES), _latest_run(AiRun.review_state) == view)
     if view == "running":
@@ -94,6 +114,9 @@ def apply_filters(q: Select, f: Filters, actor: Actor) -> Select:
             Alarm.title.ilike(_like(term), escape="\\"),
             Alarm.external_ref == term,
             Alarm.external_id == term,
+            # A reference of one of its occurrences finds the series.
+            exists().where(and_(Occurrence.duplicate_of == Alarm.id,
+                                or_(Occurrence.external_ref == term, Occurrence.external_id == term))),
             exists().where(and_(AlarmEntity.alarm_id == Alarm.id, AlarmEntity.value.ilike(_like(term), escape="\\"))),
         ))
     if f.related_to:
@@ -217,7 +240,8 @@ async def trend(db: AsyncSession, actor: Actor) -> dict:
     closed = await db.scalar(scoped(actor, select(func.count(Alarm.id)))
                              .where(Alarm.state == "closed", Alarm.closed_at >= start))
     sev = dict((await db.execute(scoped(actor, select(Alarm.severity, func.count(Alarm.id)))
-                                 .where(Alarm.state.in_(OPEN_STATES)).group_by(Alarm.severity))).all())
+                                 .where(Alarm.state.in_(OPEN_STATES), Alarm.duplicate_of.is_(None))
+                                 .group_by(Alarm.severity))).all())
     return {"received_by_hour": hours, "received_24h": sum(hours), "closed_24h": int(closed or 0),
             "open_by_severity": {s: int(sev.get(s, 0)) for s in ("critical", "high", "medium", "low")}}
 
