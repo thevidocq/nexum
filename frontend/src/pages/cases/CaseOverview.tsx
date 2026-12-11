@@ -3,20 +3,18 @@ import { Fragment, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router-dom";
 import { api } from "../../api/client";
-import type { AiRunResult, Alarm, Investigation } from "../../api/types";
+import type { Alarm, Investigation } from "../../api/types";
 import { SeverityLabel } from "../../components/AlarmBits";
 import { useToast } from "../../components/Feedback";
 import { formatDateTime } from "../../i18n";
-import { AssessmentSection } from "../alarms/AssessmentSection";
 import { type CaseAlarm, type CaseDetail, tacticLabel } from "./api";
 import { formatShort, formatSpan } from "./name";
 
 /** A case at a glance: what happened (summary, tactics in time order, window, products), the chain (its alarms in time
- *  order with their role, the duplicates under the alarm they repeat), the entities of all its alarms, and the
- *  assessment of its lead alarm with what the approval does. */
-export function CaseOverview({ kase, lead, canWrite, runs, draft }: {
+ *  order with their role, the duplicates under the alarm they repeat, what the approval of the verdict does), and the
+ *  entities of all its alarms. */
+export function CaseOverview({ kase, lead, canWrite, runs }: {
   kase: CaseDetail; lead: Alarm; canWrite: boolean; runs?: Investigation[];
-  draft?: AiRunResult | null;
 }) {
   const { t } = useTranslation();
   const verdict = runs?.find((r) => r.status === "succeeded" && r.result?.verdict)?.result?.verdict;
@@ -41,6 +39,8 @@ export function CaseOverview({ kase, lead, canWrite, runs, draft }: {
             {span && <span className="muted"> · {span}</span>}
           </Row>
           {kase.products.length > 0 && <Row label={t("alarm.products")}>{kase.products.join(", ")}</Row>}
+          <Row label={t("cases.on_approval")}>{dupRefs ? t("cases.on_approval_text_dups", { refs, dups: dupRefs })
+            : t("cases.on_approval_text", { refs })}</Row>
         </div>
       </div>
 
@@ -94,10 +94,6 @@ export function CaseOverview({ kase, lead, canWrite, runs, draft }: {
           </tbody>
         </table>
       </div>
-
-      <AssessmentSection alarmId={lead.id} canWrite={canWrite} runs={runs} draft={draft}
-        extra={<Row label={t("cases.on_approval")}>{dupRefs ? t("cases.on_approval_text_dups", { refs, dups: dupRefs })
-          : t("cases.on_approval_text", { refs })}</Row>} />
     </section>
   );
 }

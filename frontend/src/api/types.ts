@@ -208,19 +208,6 @@ export interface JournalEntry {
   created_at: string;
 }
 
-/** An analyst's analysis. Never changed: a new analysis (with an optional note) takes the place of the previous one. */
-export interface Analysis {
-  id: string;
-  hypothesis: string | null;
-  evidence: string | null;
-  impact: string | null;
-  recommendations: string | null;
-  proposed_outcome: Outcome | null;
-  note: string | null;
-  author_label: string;
-  created_at: string;
-}
-
 export interface RelatedAlarm {
   id: string;
   external_ref: string | null;

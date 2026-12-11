@@ -14,8 +14,6 @@ from app.api.schemas import (
     AlarmPage,
     AlarmRef,
     AlarmState,
-    AnalysisIn,
-    AnalysisOut,
     AssigneeOut,
     AssignIn,
     CaseRef,
@@ -264,17 +262,5 @@ async def add_journal(alarm_id: uuid.UUID, body: JournalIn, request: Request,
     await s.db.commit()
     return JSONResponse(out, status_code=201)
 
-
-@router.get("/{alarm_id}/analysis", response_model=list[AnalysisOut])
-async def analysis_list(alarm_id: uuid.UUID, s: Signed = Depends(READ)) -> list:
-    """The analyses of the alarm, newest first."""
-    return await alarms.analyses(s.db, s.actor, alarm_id)
-
-
-@router.post("/{alarm_id}/analysis", response_model=AnalysisOut, status_code=201)
-async def add_analysis(alarm_id: uuid.UUID, body: AnalysisIn, s: Signed = Depends(HANDLE)):
-    rec = await alarms.add_analysis(s.db, s.actor, alarm_id, body.model_dump())
-    await s.db.commit()
-    return rec
 
 

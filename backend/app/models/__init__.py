@@ -1,5 +1,5 @@
 from app.models.ai import AiRequest, AiRun, AiRunFeedback, AiSettings, LlmProvider
-from app.models.alarms import Alarm, AlarmEntity, Analysis, IdempotencyKey, JournalEntry
+from app.models.alarms import Alarm, AlarmEntity, IdempotencyKey, JournalEntry
 from app.models.audit import AuditRecord, PlatformEvent
 from app.models.base import Base
 from app.models.cases import Case
@@ -17,7 +17,7 @@ __all__ = [
     "PlatformSetting",
     "Case", "TuningProposal",
     "AiRequest", "AiRun", "AiRunFeedback", "AiSettings", "LlmProvider",
-    "Alarm", "AlarmEntity", "Analysis", "AuditRecord", "AuthSession", "Base", "Connector", "ConnectorError",
+    "Alarm", "AlarmEntity", "AuditRecord", "AuthSession", "Base", "Connector", "ConnectorError",
     "ConnectorRun", "ConnectorState", "InvestigationStep", "OutboxItem", "Organization", "IdempotencyKey",
     "IngestQuarantine", "JournalEntry",
     "PlatformEvent", "SourceSchema", "Tenant", "User", "UserOrganization", "UserToken",

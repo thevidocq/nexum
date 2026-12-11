@@ -1,4 +1,4 @@
-"""Alarms, their entities, the append-only journal and the append-only analyses."""
+"""Alarms, their entities and the append-only journal."""
 
 import uuid
 from datetime import datetime
@@ -137,32 +137,6 @@ class JournalEntry(Base):
                                                                                       ondelete="SET NULL"))
     details: Mapped[dict | None] = mapped_column(JSONB)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
-
-
-class Analysis(Base):
-    """An analyst's analysis of an alarm. Never changed: the analyst adds a new analysis, which may carry a note
-    (for example that it replaces an earlier one). The newest analysis is the current assessment."""
-
-    __tablename__ = "analyses"
-    __table_args__ = (
-        CheckConstraint("proposed_outcome IS NULL OR proposed_outcome IN ('true_positive_malicious', "
-                        "'true_positive_authorized', 'benign', 'false_positive', 'duplicate')", name="proposed_outcome"),
-    )
-
-    id: Mapped[uuid.UUID] = uuid_pk()
-    tenant_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("tenants.id", ondelete="CASCADE"),
-                                                 nullable=False)
-    alarm_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("alarms.id", ondelete="CASCADE"),
-                                                nullable=False, index=True)
-    hypothesis: Mapped[str | None] = mapped_column(Text)
-    evidence: Mapped[str | None] = mapped_column(Text)
-    impact: Mapped[str | None] = mapped_column(Text)
-    recommendations: Mapped[str | None] = mapped_column(Text)
-    proposed_outcome: Mapped[str | None] = mapped_column(String(32))
-    note: Mapped[str | None] = mapped_column(Text)
-    author_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"))
-    author_label: Mapped[str] = mapped_column(String(254), nullable=False)
-    created_at: Mapped[datetime] = created_at()
 
 
 class IdempotencyKey(Base):

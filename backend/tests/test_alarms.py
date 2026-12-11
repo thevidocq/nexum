@@ -154,24 +154,38 @@ async def test_journal_idempotency_and_viewer_visibility(client):
         assert (await v.post(url, json={"type": "note", "body": "x"})).status_code == 403
 
 
-async def test_analyses_are_added_never_changed(client):
+async def test_analyses_are_gone(client):
+    """The analyst's assessment is the verdict, the closing outcome and the notes: no analyses any more."""
     w = world()
     await sign_in(client, "ana@acme.test")
     url = f"/api/v1/alarms/{w['a1']}/analysis"
-    r = await client.post(url, json={"hypothesis": "AiTM phishing", "proposed_outcome": "benign"})
-    assert r.status_code == 201 and r.json()["note"] is None and "version" not in r.json()
-    assert (await client.post(url, json={"hypothesis": "  ", "note": "only a note"})).status_code == 422
-    # A second analysis does not replace the first: both are kept, the newest first; no conflict between analysts.
-    r2 = await client.post(url, json={"hypothesis": "AiTM phishing confirmed", "proposed_outcome": "true_positive_malicious",
-                                      "note": "Replaces the analysis of 07:56: the user did not sign in."})
-    assert r2.status_code == 201
-    listed = (await client.get(url)).json()
-    assert [a["hypothesis"] for a in listed] == ["AiTM phishing confirmed", "AiTM phishing"]
-    assert listed[0]["note"].startswith("Replaces")
-    async with browser() as v:
-        await sign_in(v, "view@acme.test")
-        assert len((await v.get(url)).json()) == 2
-        assert (await v.post(url, json={"hypothesis": "x"})).status_code == 403
+    assert (await client.get(url)).status_code in (404, 405)
+    assert (await client.post(url, json={"hypothesis": "x"})).status_code in (404, 405)
+
+
+def test_migration_turns_analyses_into_notes():
+    """0020: each analysis becomes a note of the alarm's timeline, same author and time; the table goes."""
+    from alembic import command
+    from alembic.config import Config
+
+    w = world()
+    here = os.path.dirname(os.path.dirname(__file__))
+    cfg = Config(os.path.join(here, "alembic.ini"))
+    cfg.set_main_option("script_location", os.path.join(here, "migrations"))
+    command.downgrade(cfg, "0019")
+    try:
+        with owner_conn() as c:
+            c.execute("INSERT INTO analyses (id, tenant_id, alarm_id, hypothesis, evidence, impact, proposed_outcome, "
+                      "note, author_label, created_at) VALUES (gen_random_uuid(), %s, %s, 'AiTM phishing', '  ', NULL, "
+                      "'benign', 'Replaces the earlier one', 'Ana', '2026-12-01 10:00+00')", (w["tid"], w["a1"]))
+    finally:
+        command.upgrade(cfg, "head")
+    with owner_conn() as c:
+        assert c.execute("SELECT to_regclass('analyses')").fetchone()[0] is None
+        row = c.execute("SELECT type, body, author_label, created_at, details->>'migrated_from' FROM journal_entries "
+                        "WHERE alarm_id = %s AND details ? 'migrated_from'", (w["a1"],)).fetchone()
+    assert row[0] == "note" and row[2] == "Ana" and row[4] == "analysis" and row[3].isoformat().startswith("2026-12-01")
+    assert row[1] == ("Analysis\nProposed outcome: benign\nHypothesis: AiTM phishing\nNote: Replaces the earlier one")
 
 
 async def test_related_alarms_share_an_entity_in_the_same_organization(client):
@@ -200,11 +214,11 @@ async def test_related_alarms_share_an_entity_in_the_same_organization(client):
         assert (await other.get(f"/api/v1/alarms?related_to={w['a3']}")).status_code == 404  # out of scope
 
 
-def test_journal_and_analyses_are_append_only():
+def test_journal_is_append_only():
     url = os.environ["NEXUM_DATABASE_URL"].replace("postgresql+psycopg://", "postgresql://")
     with psycopg.connect(url, autocommit=True) as c:
         c.execute("SELECT set_config('app.scope', 'platform', false)")
-        for sql in ("UPDATE journal_entries SET body = 'x'", "DELETE FROM analyses"):
+        for sql in ("UPDATE journal_entries SET body = 'x'", "DELETE FROM journal_entries"):
             with pytest.raises(psycopg.errors.InsufficientPrivilege):
                 c.execute(sql)
 

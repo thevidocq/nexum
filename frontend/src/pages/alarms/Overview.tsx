@@ -1,17 +1,13 @@
 import { useRef, useState } from "react";
-import type { AiRunResult, Alarm, Investigation } from "../../api/types";
+import type { Alarm } from "../../api/types";
 import { DetectionSection, EntitiesSection, SeriesSection } from "./AlarmSections";
-import { AssessmentSection } from "./AssessmentSection";
 import { RawSection } from "./RawSection";
 
 /** The alarm at a glance, one card read top to bottom, one section per question of the analyst: what happened
- *  (detection), who or what is involved (entities), the occurrences of its series, how the AI reads it (classification), what we think
- *  (assessment: the analyst's analysis and the AI verdict), and the original event. Every section has the same
- *  heading and the same label | value rows. */
-export function Overview({ alarm, canWrite, runs, draft, occurrence }: {
-  alarm: Alarm; canWrite: boolean; runs?: Investigation[]; occurrence?: string | null;
-  draft?: AiRunResult | null;
-}) {
+ *  (detection), who or what is involved (entities), the occurrences of its series, and the original event. What
+ *  the AI and the analyst think is in the AI band and the timeline. Every section has the same heading and the same
+ *  label | value rows. */
+export function Overview({ alarm, occurrence }: { alarm: Alarm; occurrence?: string | null }) {
   const [raw, setRaw] = useState(false);
   const rawRef = useRef<HTMLDivElement>(null);
   const openRaw = () => {
@@ -23,7 +19,6 @@ export function Overview({ alarm, canWrite, runs, draft, occurrence }: {
       <DetectionSection alarm={alarm} onOpenRaw={openRaw} />
       <EntitiesSection alarm={alarm} />
       <SeriesSection alarm={alarm} highlight={occurrence} />
-      <AssessmentSection alarmId={alarm.id} canWrite={canWrite} runs={runs} draft={draft} />
       <RawSection ref={rawRef} alarmId={alarm.id} open={raw} onToggle={() => setRaw((o) => !o)} />
     </section>
   );
