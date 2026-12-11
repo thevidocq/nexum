@@ -535,8 +535,6 @@
     "mitre_techniques": "MITRE techniques",
     "event_window": "Event window",
     "tab_timeline": "Timeline",
-    "raw_show": "Show",
-    "raw_hide": "Hide",
     "ai_classification": "AI classification",
     "open_verdict": "Open verdict",
     "tab_investigation": "Investigation",
