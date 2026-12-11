@@ -538,14 +538,13 @@
     "mitre_tactics": "Tattiche MITRE",
     "mitre_techniques": "Tecniche MITRE",
     "event_window": "Finestra eventi",
-    "tab_verdict": "Verdetto",
-    "tab_screening": "Screening",
     "tab_timeline": "Cronologia",
     "raw_show": "Mostra",
     "raw_hide": "Nascondi",
     "ai_classification": "Classificazione AI",
     "assessment_ai_verdict": "Verdetto AI",
-    "open_verdict": "Apri verdetto"
+    "open_verdict": "Apri verdetto",
+    "tab_investigation": "Indagine"
   },
   "journal": {
     "type": "Tipo di voce",
@@ -1183,7 +1182,24 @@
     "kv_severity": "Severità proposta",
     "kv_description": "Descrizione",
     "kv_mentis": "Mentis",
-    "not_investigated": "Non indagato"
+    "not_investigated": "Non indagato",
+    "verdict_of_case": "Verdetto proposto del caso {{scope}}",
+    "hide_details": "Nascondi dettagli",
+    "show_details": "Dettagli",
+    "band_title": "Indagine AI",
+    "phase_classification": "Classificazione",
+    "phase_screening": "Screening",
+    "phase_verdict": "Verdetto",
+    "phase_n": "{{n}} · {{phase}}",
+    "run_in_progress": "Indagine in corso",
+    "run_of": "Indagine del {{when}}",
+    "started_automatically": "avviata automaticamente",
+    "steps_count_one": "{{count}} passo",
+    "steps_count_other": "{{count}} passi",
+    "verdict_pending": "Il verdetto comparirà nella fascia in alto al termine dello screening.",
+    "chain_title": "Catena del caso",
+    "kv_hypothesis": "Ipotesi",
+    "kv_questions": "Domande"
   },
   "schema": {
     "title": "Schema della sorgente",
@@ -1309,6 +1325,7 @@
     "on_approval": "All'approvazione",
     "on_approval_text": "Verdetto inviato alla sorgente per {{refs}}",
     "on_approval_text_dups": "Verdetto inviato alla sorgente per {{refs}}; {{dups}} chiusi come duplicati",
-    "no_alarms": "Il caso non ha più allarmi."
+    "no_alarms": "Il caso non ha più allarmi.",
+    "scope": "{{ref}} · {{count}} allarmi"
   }
 }

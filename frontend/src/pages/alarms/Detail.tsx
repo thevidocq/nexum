@@ -12,8 +12,9 @@ import { formatRelative } from "../../i18n";
 import { PageHead } from "../../layouts/Shell";
 import { AnalysisTab } from "./AnalysisTab";
 import { AssignDialog, CloseDialog, NoteDialog } from "./Dialogs";
-import { ScreeningTab } from "./investigation/ScreeningTab";
-import { VerdictTab } from "./investigation/VerdictTab";
+import { InvestigationBand } from "./investigation/InvestigationBand";
+import { InvestigationTab } from "./investigation/InvestigationTab";
+import { isBusy } from "./investigation/steps";
 import { JournalTab } from "./JournalTab";
 import { useInvestigations } from "./useInvestigation";
 import { AlarmProperties } from "./AlarmProperties";
@@ -23,14 +24,14 @@ import { CaseOverview } from "../cases/CaseOverview";
 import { useCaseName } from "../cases/name";
 import type { CaseDetail } from "../cases/api";
 
-// Four tabs, each thing in one place: the overview (the alarm, the AI's classification, the assessment, the original
-// event); with AI use, the verdict to decide on and the screening that supports it; the timeline (the analyses,
-// what analysts write and what the system records).
-type Tab = "overview" | "verdict" | "screening" | "timeline";
-const TABS: Tab[] = ["overview", "verdict", "screening", "timeline"];
-const AI_TABS: Tab[] = ["verdict", "screening"];
-// Links written before 0.5 name the old tabs.
-const LEGACY: Record<string, Tab> = { investigation: "verdict", journal: "timeline", activity: "timeline", raw: "overview" };
+// Three tabs, each thing in one place: the overview (the alarm, the assessment, the original event); with AI use, the
+// investigation (how the AI reached its verdict: classification, screening, the case's chain); the timeline (the
+// analyses, what analysts write and what the system records). The verdict is in the band above the tabs.
+type Tab = "overview" | "investigation" | "timeline";
+const TABS: Tab[] = ["overview", "investigation", "timeline"];
+const AI_TABS: Tab[] = ["investigation"];
+// Links written before name the old tabs.
+const LEGACY: Record<string, Tab> = { verdict: "investigation", screening: "investigation", journal: "timeline", activity: "timeline", raw: "overview" };
 
 function initialTab(param: string | null, withAi: boolean): Tab {
   const tab = (param && (LEGACY[param] ?? param)) as Tab | null;
@@ -108,6 +109,9 @@ export function AlarmPage({ id, kase }: { id: string; kase?: CaseDetail }) {
       onSelect: () => act.mutate({ path: "release", body: { version: a.version } }) }] : []),
     ...(canTake && canClose ? [{ label: t("alarm.close"), onSelect: () => setDialog("close") }] : []),
   ];
+  // Start again from the header once the latest investigation has a verdict (while it runs, the band has Stop; when
+  // it failed or never ran, the band has the action).
+  const canRestart = can("alarm.handle") && open && !!runs[0] && !isBusy(runs[0]) && runs[0].status === "succeeded";
   const source = t(`connector_types.${a.source_type}`, { defaultValue: a.connector.name });
   const age = open ? t("alarm.opened_ago", { age: formatRelative(a.created_at) })
     : t("alarm.closed_ago", { age: formatRelative(a.closed_at) });
@@ -132,6 +136,10 @@ export function AlarmPage({ id, kase }: { id: string; kase?: CaseDetail }) {
           {transitions.length > 0 && (
             <Menu label={t("alarm.state")} items={transitions.map((st) => ({ label: t(`alarm.to_${st}`), onSelect: () => setDialog(st) }))} />
           )}
+          {withAi && canRestart && (
+            <button className="btn" type="button" disabled={inv.start.isPending} onClick={() => inv.start.mutate(undefined)}>
+              <Icon name="spark" /> {t("investigation.start_again")}</button>
+          )}
           {can("ai.use") && (
             <button className="btn" type="button" aria-pressed={assistant} title={t("assistant.open")} onClick={() => setAssistant((o) => !o)}>
               <Icon name="spark" /> {t("assistant.ai")}
@@ -146,6 +154,13 @@ export function AlarmPage({ id, kase }: { id: string; kase?: CaseDetail }) {
         </div>
       </PageHead>
 
+      {withAi && (
+        <InvestigationBand alarmId={a.id} runs={runs} inv={inv} source={source} canDecide={can("alarm.handle") && open}
+          canStart={can("alarm.handle") && open} canRunPlaybooks={can("playbook.run") && open}
+          onStep={(seq) => { setFocus({ seq, at: Date.now() }); setTab("investigation"); }}
+          scope={kase ? t("cases.scope", { ref: kase.ref, count: kase.alarm_count }) : undefined} />
+      )}
+
       <AlarmProperties alarm={a} kase={kase} />
 
       <div className="tabs page-tabs" role="tablist">
@@ -159,20 +174,15 @@ export function AlarmPage({ id, kase }: { id: string; kase?: CaseDetail }) {
       <div className="alarm-body">
         {tab === "overview" && kase && (
           <CaseOverview kase={kase} lead={a} canWrite={can("alarm.handle")} runs={withAi ? runs : undefined}
-            onNewAnalysis={() => { setCompose(true); setTab("timeline"); }} onOpenAnalyses={() => setTab("timeline")}
-            onOpenVerdict={() => setTab("verdict")} />
+            onNewAnalysis={() => { setCompose(true); setTab("timeline"); }} onOpenAnalyses={() => setTab("timeline")} />
         )}
         {tab === "overview" && !kase && (
           <Overview alarm={a} canWrite={can("alarm.handle")} runs={withAi ? runs : undefined}
-            onNewAnalysis={() => { setCompose(true); setTab("timeline"); }} onOpenAnalyses={() => setTab("timeline")}
-            onOpenVerdict={() => setTab("verdict")} />
+            onNewAnalysis={() => { setCompose(true); setTab("timeline"); }} onOpenAnalyses={() => setTab("timeline")} />
         )}
-        {tab === "verdict" && (
-          <VerdictTab alarmId={a.id} canRunPlaybooks={can("playbook.run") && open} runs={runs} inv={inv} source={source} canDecide={can("alarm.handle") && open}
-            onStep={(seq) => { setFocus({ seq, at: Date.now() }); setTab("screening"); }}
-            onOpenScreening={() => setTab("screening")} />
+        {tab === "investigation" && (
+          <InvestigationTab runs={runs} inv={inv} source={source} canAct={can("alarm.handle") && open} focus={focus} kase={kase} />
         )}
-        {tab === "screening" && <ScreeningTab runs={runs} inv={inv} source={source} canAct={can("alarm.handle") && open} focus={focus} />}
         {tab === "timeline" && (
           <section className="panel">
             <AnalysisTab alarmId={a.id} canWrite={can("alarm.handle")} draft={draft} compose={compose} onComposed={() => setCompose(false)} />

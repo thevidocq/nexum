@@ -1,0 +1,102 @@
+import { useTranslation } from "react-i18next";
+import type { Investigation } from "../../../api/types";
+import { ErrorAlert } from "../../../components/Feedback";
+import { Icon } from "../../../components/Icon";
+import { formatDateTime } from "../../../i18n";
+import { RunActivity } from "../RunActivity";
+import type { InvestigationApi } from "../useInvestigation";
+import { VerdictCard } from "../VerdictCard";
+import { PlaybooksPanel } from "./PlaybooksPanel";
+import { isBusy } from "./steps";
+
+/** The AI band under the alarm's title, on every tab: the one place that shows where the investigation stands.
+ *  Running: its phases (classification, screening, verdict) with the one spinner, the time and Stop. Done: the
+ *  verdict to decide on. Failed or stopped: why, and Start again. None yet: Start. */
+export function InvestigationBand({ alarmId, runs, inv, source, canDecide, canStart, canRunPlaybooks, onStep, scope }: {
+  alarmId: string; runs: Investigation[]; inv: InvestigationApi; source: string; canDecide: boolean; canStart: boolean;
+  canRunPlaybooks: boolean; onStep: (seq: number) => void; scope?: string;
+}) {
+  const { t } = useTranslation();
+  const latest = runs[0];
+  if (inv.list.isLoading) return null;
+  if (!latest) {
+    if (!canStart) return null;
+    return (
+      <section className="vband">
+        <div className="vband-top">
+          <div className="vband-main">
+            <div className="vband-label">{t("investigation.band_title")}</div>
+            <div className="muted">{t("investigation.none")}</div>
+          </div>
+          <div className="vband-actions">
+            <button className="btn primary" type="button" disabled={inv.start.isPending} onClick={() => inv.start.mutate(undefined)}>
+              <Icon name="spark" /> {t("investigation.start")}</button>
+          </div>
+        </div>
+        <ErrorAlert error={inv.start.error} />
+      </section>
+    );
+  }
+  if (isBusy(latest)) {
+    const phase = phaseOf(latest);
+    return (
+      <section className="vband">
+        <div className="vband-top">
+          <div className="vband-main">
+            <div className="vband-label">{t("investigation.band_title")}
+              <span className="sep">·</span>{t("investigation.started_by", { who: latest.requested_label, when: formatDateTime(latest.created_at) })}</div>
+            <ol className="phases">
+              {PHASES.map((p, i) => (
+                <li key={p} className={i < PHASES.indexOf(phase) ? "done" : p === phase ? "now" : "wait"}>
+                  {i < PHASES.indexOf(phase) && <Icon name="check" size={14} />}
+                  {t(`investigation.phase_${p}`)}
+                </li>
+              ))}
+            </ol>
+          </div>
+          <div className="vband-actions">
+            <RunActivity run={latest} stopping={inv.stop.isPending} onStop={() => inv.stop.mutate(latest)} />
+          </div>
+        </div>
+        <ErrorAlert error={inv.stop.error} />
+      </section>
+    );
+  }
+  if (latest.status !== "succeeded" || !latest.result?.verdict) {
+    const stopped = latest.error_code === "stopped";
+    return (
+      <section className="vband">
+        <div className="vband-top">
+          <div className="vband-main">
+            <div className="vband-label">{t(stopped ? "investigation.stopped_title" : "investigation.failed_title")}
+              {latest.finished_at && <><span className="sep">·</span>{formatDateTime(latest.finished_at)}</>}</div>
+            <div>{stopped ? t("investigation.stopped_by", { who: latest.error_message ?? "" })
+              : t(`errors.${latest.error_code}`, { defaultValue: latest.error_message ?? latest.error_code ?? "" })}</div>
+          </div>
+          {canStart && (
+            <div className="vband-actions">
+              <button className="btn" type="button" disabled={inv.start.isPending} onClick={() => inv.start.mutate(undefined)}>
+                {t("investigation.start_again")}</button>
+            </div>
+          )}
+        </div>
+        <ErrorAlert error={inv.start.error} />
+      </section>
+    );
+  }
+  return (
+    <VerdictCard key={`${latest.id}:${latest.version}`} run={latest} inv={inv} source={source} canDecide={canDecide}
+      onStep={onStep} scope={scope} extra={<PlaybooksPanel alarmId={alarmId} canRun={canRunPlaybooks} />} />
+  );
+}
+
+const PHASES = ["classification", "screening", "verdict"] as const;
+type Phase = (typeof PHASES)[number];
+
+/** Where a running investigation is: classifying until the classification is stored (a follow-up has none of its
+ *  own), then screening, then the verdict once it is being written. */
+function phaseOf(run: Investigation): Phase {
+  if (run.steps.some((s) => s.kind === "verdict")) return "verdict";
+  if (run.steps.some((s) => s.kind === "triage") || run.question) return "screening";
+  return "classification";
+}

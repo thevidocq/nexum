@@ -930,3 +930,50 @@ pre.query { margin: 8px 0 0; padding: 10px 12px; border-radius: 6px; background:
 
 .inline-form { display: flex; gap: 8px; align-items: center; padding: 12px 16px; }
 .inline-form select { flex: 1; min-width: 0; }
+
+/* The AI band under the alarm's title (every tab): where the investigation stands, or the verdict to decide on.
+   Neutral frame; colour only on the outcome. Details open inside the band, one column, top to bottom. */
+.vband { border: 1px solid var(--border); border-radius: 10px; background: var(--panel); }
+.vband-top { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px 20px; padding: 12px 16px; }
+.vband-main { flex: 1 1 420px; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.vband-label { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; font-size: 11px; font-weight: 600; letter-spacing: .06em;
+  text-transform: uppercase; color: var(--muted); }
+.vband-label .sep { margin: 0 2px; }
+.vband-label .send-state { text-transform: none; letter-spacing: 0; font-weight: 400; }
+.vband-label .send-state.sent { color: var(--ok-text); }
+.vband-label .send-state.dead { color: var(--danger-text); }
+.vband-verdict { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px; }
+.vband-outcome { font-size: 16px; font-weight: 600; color: var(--text-strong); }
+.vband-outcome.true_positive_malicious { color: var(--danger-text); }
+.vband-outcome.benign, .vband-outcome.false_positive { color: var(--ok-text); }
+.vband-summary { margin: 2px 0 0; line-height: 1.55; color: var(--text-body); }
+.vband-summary .link-btn { font-size: 13px; }
+.vband-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-left: auto; }
+.vband-details { border-top: 1px solid var(--divider); }
+.vband-details > .verdict-analysis { padding: 10px 16px 0; }
+.vband-details > .panel, .vband-details > section.panel { border: 0; border-top: 1px solid var(--divider); border-radius: 0; background: transparent; }
+.vband > .alert { margin: 0 16px 12px; }
+.phases { list-style: none; margin: 2px 0 0; padding: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 14px; }
+.phases li { display: inline-flex; align-items: center; gap: 6px; }
+.phases li + li::before { content: "›"; color: var(--muted); margin-right: 4px; }
+.phases li.done { color: var(--ok-text); }
+.phases li.now { color: var(--text-strong); font-weight: 600; }
+.phases li.wait { color: var(--muted); }
+/* Investigation tab: the trace in the order of the work */
+.inv-trace .inv-by { margin-left: 8px; font-weight: 400; font-size: 12px; }
+.inv-sec { border-top: 1px solid var(--divider); padding: 12px 16px; }
+.inv-trace > .inv-sec:first-of-type { border-top: 0; }
+.inv-h { margin: 0 0 8px; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 11px; font-weight: 600;
+  letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.inv-h span { text-transform: none; letter-spacing: 0; font-weight: 400; }
+.inv-questions { margin: 0; padding-left: 18px; line-height: 1.6; }
+.inv-chain { list-style: none; margin: 0; padding: 0; }
+.inv-chain li { display: grid; grid-template-columns: 150px 70px minmax(0, 1fr) minmax(0, 220px); gap: 12px; padding: 6px 0;
+  border-bottom: 1px solid var(--row-border); align-items: baseline; }
+.inv-chain li:last-child { border-bottom: 0; }
+.inv-chain-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.inv-sec .trace, .inv-sec .table-wrap { margin: 0 -16px; }
+@media (max-width: 900px) {
+  .vband-actions { margin-left: 0; width: 100%; }
+  .inv-chain li { grid-template-columns: 1fr; gap: 2px; }
+}
