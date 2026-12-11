@@ -168,6 +168,8 @@ A restart of the worker interrupts the AI runs in progress: they end as *interru
 docker compose exec api python -m app.cli find-duplicates --hours 72
 ```
 
+Migration 0019 merges the state *In progress* into *In charge* (`acknowledged`); alarms without an owner in it go back to *New*. Nothing to do by hand.
+
 ## Backup
 
 Until `backup.sh` ships (roadmap), dump the database with:

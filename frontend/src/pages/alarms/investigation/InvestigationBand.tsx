@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import type { Investigation } from "../../../api/types";
+import type { Investigation, Occurrence } from "../../../api/types";
 import { ErrorAlert } from "../../../components/Feedback";
 import { Icon } from "../../../components/Icon";
 import { formatDateTime } from "../../../i18n";
@@ -12,9 +12,10 @@ import { isBusy } from "./steps";
 /** The AI band under the alarm's title, on every tab: the one place that shows where the investigation stands.
  *  Running: its phases (classification, screening, verdict) with the one spinner, the time and Stop. Done: the
  *  verdict to decide on. Failed or stopped: why, and Start again. None yet: Start. */
-export function InvestigationBand({ alarmId, runs, inv, source, canDecide, canStart, canRunPlaybooks, onStep, scope }: {
+export function InvestigationBand({ alarmId, runs, inv, source, canDecide, canStart, canRunPlaybooks, onStep, scope,
+  newOccurrences = [] }: {
   alarmId: string; runs: Investigation[]; inv: InvestigationApi; source: string; canDecide: boolean; canStart: boolean;
-  canRunPlaybooks: boolean; onStep: (seq: number) => void; scope?: string;
+  canRunPlaybooks: boolean; onStep: (seq: number) => void; scope?: string; newOccurrences?: Occurrence[];
 }) {
   const { t } = useTranslation();
   const latest = runs[0];
@@ -84,9 +85,13 @@ export function InvestigationBand({ alarmId, runs, inv, source, canDecide, canSt
       </section>
     );
   }
+  // Occurrences of the series that came after the verdict: noted, not investigated again on their own (the analyst
+  // starts the investigation again from *More* when they change the picture).
+  const after = newOccurrences.filter((o) => latest.finished_at && o.created_at > latest.finished_at).length;
   return (
     <VerdictCard key={`${latest.id}:${latest.version}`} run={latest} inv={inv} source={source} canDecide={canDecide}
-      onStep={onStep} scope={scope} extra={<PlaybooksPanel alarmId={alarmId} canRun={canRunPlaybooks} />} />
+      onStep={onStep} scope={scope} notice={after ? t("investigation.new_occurrences", { count: after }) : undefined}
+      extra={<PlaybooksPanel alarmId={alarmId} canRun={canRunPlaybooks} />} />
   );
 }
 

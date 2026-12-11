@@ -360,7 +360,9 @@
     "integration_unknown_operation": "Ricerca sconosciuta.",
     "integration_not_installed": "Tipo di integrazione non installato.",
     "llm_no_credit": "L'account del fornitore non ha credito o quota: ricaricalo nella pagina di fatturazione del fornitore.",
-    "playbooks_disabled": "L'avvio dei playbook è disattivato per questa organizzazione."
+    "playbooks_disabled": "L'avvio dei playbook è disattivato per questa organizzazione.",
+    "alarm_is_duplicate": "L'allarme è un'occorrenza di un altro: segue la sua indagine.",
+    "not_a_duplicate": "L'allarme non fa parte di una serie."
   },
   "severity": {
     "critical": "Critica",
@@ -370,8 +372,7 @@
   },
   "state": {
     "new": "Nuovo",
-    "acknowledged": "Preso in carico",
-    "in_progress": "In analisi",
+    "acknowledged": "In carico",
     "waiting_organization": "In attesa dell'organizzazione",
     "escalated": "Escalation",
     "closed": "Chiuso"
@@ -459,8 +460,10 @@
     "view_running": "Indagine in corso",
     "view_group_decide": "Da decidere",
     "view_group_work": "Lavoro",
-    "duplicate_of": "Duplicato di",
-    "in_case": "in"
+    "in_case": "in",
+    "occurrences_one": "×{{count}} occorrenza",
+    "occurrences_other": "×{{count}} occorrenze",
+    "last_occurrence": "ultima {{age}}"
   },
   "alarm": {
     "severity": "Severità",
@@ -493,7 +496,6 @@
     "open_original": "Apri l'originale",
     "note_required": "Nota (obbligatoria)",
     "note_optional": "Nota (facoltativa, finisce nel diario)",
-    "to_in_progress": "Avvia analisi",
     "to_waiting_organization": "Metti in attesa dell'organizzazione",
     "to_escalated": "Avvia escalation",
     "open_in_source": "Apri nella sorgente",
@@ -544,7 +546,15 @@
     "ai_classification": "Classificazione AI",
     "assessment_ai_verdict": "Verdetto AI",
     "open_verdict": "Apri verdetto",
-    "tab_investigation": "Indagine"
+    "tab_investigation": "Indagine",
+    "to_acknowledged": "Riprendi in carico",
+    "separate": "Non fa parte della serie",
+    "separated": "L'occorrenza ora è un allarme a sé.",
+    "series_title": "Occorrenze",
+    "series_hint": "Stessa regola e stessa entità: seguono questa indagine e si chiudono con questo allarme.",
+    "open_series": "Apri la serie",
+    "series_first": "Primo allarme",
+    "assignment": "Assegnazione"
   },
   "journal": {
     "type": "Tipo di voce",
@@ -1199,7 +1209,12 @@
     "verdict_pending": "Il verdetto comparirà nella fascia in alto al termine dello screening.",
     "chain_title": "Catena del caso",
     "kv_hypothesis": "Ipotesi",
-    "kv_questions": "Domande"
+    "kv_questions": "Domande",
+    "occurrence_title": "Occorrenza di {{ref}}",
+    "occurrence_follows": "Segue l'indagine dell'allarme principale, che è: {{state}}.",
+    "new_occurrences_one": "{{count}} nuova occorrenza dopo il verdetto",
+    "new_occurrences_other": "{{count}} nuove occorrenze dopo il verdetto",
+    "menu_start_again": "Avvia di nuovo l'indagine"
   },
   "schema": {
     "title": "Schema della sorgente",

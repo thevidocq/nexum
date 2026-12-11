@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { Link } from "react-router-dom";
 import { copyText } from "../../components/clipboard";
 import type { Alarm, AlarmEntity } from "../../api/types";
 import { useToast } from "../../components/Feedback";
@@ -125,4 +126,31 @@ function entityDetails(e: { value: string; details?: Record<string, unknown> | n
       return `${t(`entity_fields.${k}`, { defaultValue: readable.charAt(0).toUpperCase() + readable.slice(1) })}: ${String(v)}`;
     })
     .join(" · ");
+}
+
+/** The occurrences of the alarm's series: when each came, its reference (a link to the source), its state. The one
+ *  in `highlight` (opened from its own page) is marked. */
+export function SeriesSection({ alarm, highlight }: { alarm: Alarm; highlight?: string | null }) {
+  const { t } = useTranslation();
+  if (!alarm.series.length) return null;
+  return (
+    <div className="pgroup">
+      <h3 className="pgroup-h">{t("alarm.series_title")}<span>{alarm.series.length}</span></h3>
+      <p className="muted series-hint">{t("alarm.series_hint")}</p>
+      <div className="kv-rows series-rows">
+        <div className="kv-row"><span className="k mono">{formatDateTime(alarm.created_at)}</span>
+          <span className="v"><span className="mono">{alarm.external_ref ?? "—"}</span> <span className="muted">· {t("alarm.series_first")}</span></span></div>
+        {alarm.series.map((o) => (
+          <div key={o.id} className={`kv-row${o.id === highlight ? " hl" : ""}`}>
+            <span className="k mono">{formatDateTime(o.created_at)}</span>
+            <span className="v">
+              <Link className="mono" to={`/alarms/${o.id}`}>{o.ref ?? "—"}</Link>
+              {o.external_url && <> · <a href={o.external_url} target="_blank" rel="noopener noreferrer">{t("alarm.open_in_source")}</a></>}
+              <span className="muted"> · {t(`state.${o.state}`)}</span>
+            </span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
 }

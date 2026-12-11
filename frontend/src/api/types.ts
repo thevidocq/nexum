@@ -110,7 +110,7 @@ export interface SessionInfo {
 }
 
 export type Severity = "critical" | "high" | "medium" | "low";
-export type AlarmState = "new" | "acknowledged" | "in_progress" | "waiting_organization" | "escalated" | "closed";
+export type AlarmState = "new" | "acknowledged" | "waiting_organization" | "escalated" | "closed";
 export type Outcome = "true_positive_malicious" | "true_positive_authorized" | "benign" | "false_positive" | "duplicate";
 export type AlarmView = "awaiting" | "needs_analyst" | "running" | "open" | "unassigned" | "mine" | "waiting_organization"
   | "escalated" | "closed_recent" | "all";
@@ -133,11 +133,15 @@ export interface AlarmListItem {
   created_at: string;
   source_created_at: string | null;
   version: number;
-  /** The latest investigation (with AI use), for the queue's *AI verdict* column. */
+  /** The latest investigation (with AI use): the queue's *AI verdict* column, an occurrence's band. */
   investigation?: InvestigationSummary | null;
   case?: { id: string; ref: string } | null;
-  /** The alarm this one repeats (an open duplicate is closed when that alarm's verdict is approved). */
+  /** The first alarm of the series this one is an occurrence of: it follows that alarm's investigation and closes
+   *  with it. Occurrences are not rows of the queue. */
   duplicate?: { id: string; ref: string | null } | null;
+  /** The first alarm of a series: how many occurrences it has, and when the latest came. */
+  occurrences?: number;
+  last_occurrence_at?: string | null;
   /** Its role in its case's chain (alarm page only). */
   case_role?: string | null;
 }
@@ -180,6 +184,17 @@ export interface Alarm extends AlarmListItem {
   last_event_at: string | null;
   source_updated_at: string;
   entities: AlarmEntity[];
+  /** The occurrences of its series, oldest first (on the first alarm of a series). */
+  series: Occurrence[];
+}
+
+/** An occurrence of a series: an alarm of the same rule on the same entity, imported after the first one. */
+export interface Occurrence {
+  id: string;
+  ref: string | null;
+  external_url: string | null;
+  state: AlarmState;
+  created_at: string;
 }
 
 export interface JournalEntry {

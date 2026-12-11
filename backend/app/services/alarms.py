@@ -89,6 +89,22 @@ async def take(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID) -> Alarm:
     return alarm
 
 
+async def separate(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, version: int) -> Alarm:
+    """*Not part of the series*: an occurrence becomes an alarm of its own (queue row, investigation, decisions)."""
+    _require(actor, Perm.ALARM_HANDLE)
+    alarm = await get_alarm(db, actor, alarm_id)
+    if alarm.duplicate_of is None:
+        raise Invalid("not_a_duplicate", "The alarm is not an occurrence of another one.")
+    if alarm.state == "closed":
+        raise Invalid("alarm_closed", "The alarm is closed.")
+    original = alarm.duplicate_of
+    await _guarded_update(db, alarm, version, {"duplicate_of": None})
+    db.add(_entry(alarm, actor, "state_change", f"{actor.name or actor.label} separated it from its series",
+                  {"event": "separated", "user": actor.name or actor.label, "original": str(original)}))
+    await _record(db, actor, "alarm.duplicate.separated", alarm, {"duplicate_of": [str(original), None]})
+    return alarm
+
+
 async def release(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, version: int) -> Alarm:
     _require(actor, Perm.ALARM_HANDLE)
     alarm = await get_alarm(db, actor, alarm_id)
@@ -186,10 +202,11 @@ async def reopen(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, note: str,
     if not note.strip():
         raise Invalid("note_required", "Explain why the alarm is reopened.")
     outcome = alarm.outcome
-    await _guarded_update(db, alarm, version, {"state": "in_progress", "outcome": None, "closed_at": None,
+    state = alarm_states.state_after_reopen(alarm.owner_id)
+    await _guarded_update(db, alarm, version, {"state": state, "outcome": None, "closed_at": None,
                                                "duplicate_of": None})
     db.add(_entry(alarm, actor, "state_change", note.strip(), {"event": "reopened", "previous_outcome": outcome}))
-    await _record(db, actor, "alarm.reopened", alarm, {"state": ["closed", "in_progress"], "outcome": [outcome, None]})
+    await _record(db, actor, "alarm.reopened", alarm, {"state": ["closed", state], "outcome": [outcome, None]})
     return alarm
 
 

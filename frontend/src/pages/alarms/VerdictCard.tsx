@@ -12,13 +12,15 @@ import type { InvestigationApi } from "./useInvestigation";
  *  and top to bottom, the answers to the questions, the evidence, the recommended actions and the update for the
  *  source. Closing the incident stays a separate action of the analyst. `scope`: the case's name and alarm count on
  *  a case page. `extra`: shown at the bottom of the details (the playbooks). */
-export function VerdictCard({ run, inv, source, canDecide, onStep, scope, extra }: {
+export function VerdictCard({ run, inv, source, canDecide, onStep, scope, notice, extra }: {
   run: Investigation;
   inv: InvestigationApi;
   source: string;
   canDecide: boolean;
   onStep: (seq: number) => void;
   scope?: string;
+  /** A note beside the state (the occurrences of the series that came after the verdict). */
+  notice?: string;
   extra?: ReactNode;
 }) {
   const { t } = useTranslation();
@@ -50,6 +52,7 @@ export function VerdictCard({ run, inv, source, canDecide, onStep, scope, extra 
             {scope ? t("investigation.verdict_of_case", { scope }) : t("investigation.verdict_title")}
             <span className="sep">·</span>{t(`investigation.review_${run.review_state}`)}
             <SendState run={run} source={source} />
+            {notice && <><span className="sep">·</span><span className="vband-notice">{notice}</span></>}
           </div>
           <div className="vband-verdict">
             <span className={`vband-outcome ${v.outcome ?? "undetermined"}`}>{v.outcome ? t(`outcome.${v.outcome}`) : t("investigation.undetermined")}</span>

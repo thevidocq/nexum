@@ -62,9 +62,25 @@ async def test_duplicates_at_import(client):
     assert await _detect(w, [third]) == 1 and _row(third, "duplicate_of") == w["alarm"]  # the first of the series
 
     await sign_in(client, "admin@acme.test")
-    queue = (await client.get("/api/v1/alarms")).json()["items"]
-    marked = {i["id"]: i["duplicate"] for i in queue}
-    assert marked[str(dup)]["id"] == str(w["alarm"]) and marked[str(w["alarm"])] is None
+    # A series is one row: the occurrences are not rows of their own; the original counts them.
+    queue = {i["id"]: i for i in (await client.get("/api/v1/alarms")).json()["items"]}
+    assert str(dup) not in queue and str(third) not in queue and queue[str(w["alarm"])]["occurrences"] == 2
+    assert (await client.get("/api/v1/alarms/counts")).json()["open"] == len(queue)
+    _set(dup, external_ref="#4242")
+    found = (await client.get("/api/v1/alarms", params={"q": "#4242"})).json()["items"]
+    assert [i["id"] for i in found] == [str(w["alarm"])]  # an occurrence's reference finds its series
+    detail = (await client.get(f"/api/v1/alarms/{w['alarm']}")).json()
+    assert [o["id"] for o in detail["series"]] == [str(dup), str(third)] and detail["occurrences"] == 2
+    page = (await client.get(f"/api/v1/alarms/{dup}")).json()
+    assert page["duplicate"]["id"] == str(w["alarm"])
+    # An occurrence follows the original's investigation; separated, it is an alarm of its own.
+    r = await client.post(f"/api/v1/alarms/{dup}/investigations")
+    assert r.status_code == 422 and r.json()["error"]["code"] == "alarm_is_duplicate"
+    r = await client.post(f"/api/v1/alarms/{dup}/separate", json={"version": page["version"]})
+    assert r.status_code == 200 and r.json()["duplicate"] is None
+    assert str(dup) in {i["id"] for i in (await client.get("/api/v1/alarms")).json()["items"]}
+    r = await client.post(f"/api/v1/alarms/{dup}/separate", json={"version": r.json()["version"]})
+    assert r.status_code == 422 and r.json()["error"]["code"] == "not_a_duplicate"
 
     t = (await client.get("/api/v1/ai/settings")).json()
     r = await client.patch("/api/v1/ai/settings", json={"version": t["version"], "sections": {

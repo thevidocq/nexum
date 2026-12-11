@@ -18,7 +18,6 @@ export function SeverityLabel({ severity }: { severity: Severity }) {
 const STATE_CLASS: Record<AlarmState, string> = {
   new: "",
   acknowledged: "",
-  in_progress: "",
   waiting_organization: "",
   escalated: "danger",
   closed: "",

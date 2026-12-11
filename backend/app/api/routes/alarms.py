@@ -25,6 +25,7 @@ from app.api.schemas import (
     InvestigationSummary,
     JournalIn,
     JournalOut,
+    OccurrenceOut,
     OrganizationRef,
     Ref,
     RelatedAlarmOut,
@@ -43,6 +44,8 @@ from app.services.alarm_queries import (
     View,
     get_alarm,
     list_alarms,
+    occurrence_counts,
+    occurrences,
     related,
     severity_counts,
     trend,
@@ -92,6 +95,12 @@ async def detail(s: Signed, a: Alarm) -> AlarmOut:
     base.case = (await case_refs(s, [a])).get(a.case_id) if a.case_id else None
     base.duplicate = (await duplicate_refs(s, [a])).get(a.duplicate_of) if a.duplicate_of else None
     base.case_role = a.case_role
+    series = await occurrences(s.db, a)
+    base.occurrences = len(series)
+    base.last_occurrence_at = series[-1].created_at if series else None
+    if s.actor.can(Perm.AI_USE):
+        found = (await investigations.summaries(s.db, [a.id])).get(a.id)
+        base.investigation = InvestigationSummary(**found) if found else None
     return AlarmOut(
         **base.model_dump(), description=a.description, source_type=a.source_type, source_severity=a.source_severity,
         source_status=a.source_status, rule_name=a.rule_name, external_url=a.external_url,
@@ -99,6 +108,8 @@ async def detail(s: Signed, a: Alarm) -> AlarmOut:
         duplicate_of=a.duplicate_of, acknowledged_at=a.acknowledged_at, closed_at=a.closed_at,
         first_event_at=a.first_event_at, last_event_at=a.last_event_at, source_updated_at=a.source_updated_at,
         entities=[EntityOut(type=e.type, value=e.value, details=e.details) for e in entities],
+        series=[OccurrenceOut(id=o.id, ref=o.external_ref, external_url=o.external_url, state=o.state,
+                              created_at=o.created_at) for o in series],
     )
 
 
@@ -131,10 +142,13 @@ async def queue(
     found = await investigations.summaries(s.db, [r.alarm.id for r in rows]) if s.actor.can(Perm.AI_USE) else {}
     cases = await case_refs(s, [r.alarm for r in rows])
     dups = await duplicate_refs(s, [r.alarm for r in rows])
+    occ = await occurrence_counts(s.db, [r.alarm.id for r in rows])
     return AlarmPage(items=[item(r.alarm, r.organization_name, r.organization_code, r.connector_name, r.owner_name)
                             .model_copy(update={"investigation": InvestigationSummary(**found[r.alarm.id]) if r.alarm.id in found
                                                  else None, "case": cases.get(r.alarm.case_id),
-                                                "duplicate": dups.get(r.alarm.duplicate_of)}) for r in rows],
+                                                "duplicate": dups.get(r.alarm.duplicate_of),
+                                                "occurrences": occ.get(r.alarm.id, (0, None))[0],
+                                                "last_occurrence_at": occ.get(r.alarm.id, (0, None))[1]}) for r in rows],
                      next_cursor=next_cursor, total=total)
 
 
@@ -188,6 +202,12 @@ async def _done(s: Signed, a: Alarm) -> AlarmOut:
 @router.post("/{alarm_id}/take", response_model=AlarmOut)
 async def take(alarm_id: uuid.UUID, s: Signed = Depends(HANDLE)) -> AlarmOut:
     return await _done(s, await alarms.take(s.db, s.actor, alarm_id))
+
+
+@router.post("/{alarm_id}/separate", response_model=AlarmOut)
+async def separate(alarm_id: uuid.UUID, body: VersionIn, s: Signed = Depends(HANDLE)) -> AlarmOut:
+    """*Not part of the series*: the occurrence becomes an alarm of its own."""
+    return await _done(s, await alarms.separate(s.db, s.actor, alarm_id, body.version))
 
 
 @router.post("/{alarm_id}/release", response_model=AlarmOut)
