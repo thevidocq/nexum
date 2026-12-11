@@ -60,14 +60,24 @@ def _must_own(actor: Actor, alarm: Alarm) -> None:
         raise Forbidden("not_owner", "Only the owner (or a SOC lead) can do this. Take ownership first.")
 
 
+def _not_an_occurrence(alarm: Alarm) -> None:
+    """An open occurrence of a series is handled with its series: taken, moved and closed through the first alarm
+    (closing that closes it). It can be separated first, to handle it on its own."""
+    if alarm.duplicate_of is not None and alarm_states.is_open(alarm.state):
+        raise Invalid("alarm_is_duplicate",
+                      "The alarm is an occurrence of another one: it is handled with its series.")
+
+
 # --- Ownership -----------------------------------------------------------------
 
 async def take(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID) -> Alarm:
     _require(actor, Perm.ALARM_HANDLE)
     alarm = await get_alarm(db, actor, alarm_id)
+    _not_an_occurrence(alarm)
     before_state = alarm.state
     res = await db.execute(
-        update(Alarm).where(Alarm.id == alarm.id, Alarm.owner_id.is_(None), Alarm.state != "closed")
+        update(Alarm).where(Alarm.id == alarm.id, Alarm.owner_id.is_(None), Alarm.state != "closed",
+                            Alarm.duplicate_of.is_(None))
         .execution_options(synchronize_session=False)
         .values(owner_id=actor.user_id, version=Alarm.version + 1, updated_at=now(),
                 state=case((Alarm.state == "new", "acknowledged"), else_=Alarm.state),
@@ -77,6 +87,7 @@ async def take(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID) -> Alarm:
         await db.refresh(alarm)
         if alarm.state == "closed":
             raise Invalid("alarm_closed", "The alarm is closed.")
+        _not_an_occurrence(alarm)  # became one meanwhile
         if alarm.owner_id == actor.user_id:
             return alarm  # already ours (double click, second tab): nothing to do, no conflict
         owner = await db.scalar(select(User.display_name).where(User.id == alarm.owner_id))
@@ -125,6 +136,7 @@ async def assign(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, user_id: u
     alarm = await get_alarm(db, actor, alarm_id)
     if alarm.state == "closed":
         raise Invalid("alarm_closed", "The alarm is closed.")
+    _not_an_occurrence(alarm)
     target = await db.scalar(select(User).where(User.id == user_id, User.tenant_id == alarm.tenant_id,
                                                  User.status == "active"))
     if target is None or not has(target.role, Perm.ALARM_HANDLE):
@@ -154,6 +166,7 @@ async def change_state(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, targ
     _require(actor, Perm.ALARM_HANDLE)
     alarm = await get_alarm(db, actor, alarm_id)
     _must_own(actor, alarm)
+    _not_an_occurrence(alarm)
     if not alarm_states.can_transition(alarm.state, target):
         raise Invalid("invalid_transition", f"An alarm cannot move from {alarm.state} to {target}.",
                       current=alarm.state, target=target)
@@ -171,6 +184,7 @@ async def close(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, outcome: st
     alarm = await get_alarm(db, actor, alarm_id)
     if not alarm_states.is_open(alarm.state):
         raise Invalid("alarm_closed", "The alarm is closed.")
+    _not_an_occurrence(alarm)
     if alarm.owner_id not in (None, actor.user_id) and not actor.can(Perm.ALARM_ASSIGN_ANY):
         raise Forbidden("not_owner", "Only the owner (or a SOC lead) can do this. Take ownership first.")
     if outcome not in alarm_states.OUTCOMES:

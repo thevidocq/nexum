@@ -52,7 +52,6 @@ export function VerdictCard({ run, inv, source, canDecide, onStep, scope, notice
             {scope ? t("investigation.verdict_of_case", { scope }) : t("investigation.verdict_title")}
             <span className="sep">·</span>{t(`investigation.review_${run.review_state}`)}
             <SendState run={run} source={source} />
-            {notice && <><span className="sep">·</span><span className="vband-notice">{notice}</span></>}
           </div>
           <div className="vband-verdict">
             <span className={`vband-outcome ${v.outcome ?? "undetermined"}`}>{v.outcome ? t(`outcome.${v.outcome}`) : t("investigation.undetermined")}</span>
@@ -64,6 +63,7 @@ export function VerdictCard({ run, inv, source, canDecide, onStep, scope, notice
               <span className="muted">{t("investigation.questions_done", { done: answered(v), total: v.questions!.length })}</span>
             )}
           </div>
+          {notice && <div className="vband-notice">{notice}</div>}
           {v.reclassification_reason && v.category && (
             <div className="reclassified">
               {t("investigation.reclassified", { from: t(`category.${v.initial_category}`), to: t(`category.${v.category}`) })}

@@ -461,8 +461,8 @@
     "view_group_decide": "To decide",
     "view_group_work": "Work",
     "in_case": "in",
-    "occurrences_one": "×{{count}} occurrence",
-    "occurrences_other": "×{{count}} occurrences",
+    "occurrences_one": "{{count}} occurrence in the series",
+    "occurrences_other": "{{count}} occurrences in the series",
     "last_occurrence": "last {{age}}"
   },
   "alarm": {
