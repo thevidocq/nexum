@@ -1,0 +1,119 @@
+import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { Link } from "react-router-dom";
+import type { Investigation } from "../../../api/types";
+import { formatDateTime } from "../../../i18n";
+import type { CaseDetail } from "../../cases/api";
+import type { InvestigationApi } from "../useInvestigation";
+import { FollowUp } from "./FollowUp";
+import { MentisBlock } from "./MentisBlock";
+import { StepTable } from "./StepTable";
+import { classificationContext, isBusy, screeningRows } from "./steps";
+
+/** How the AI reached its verdict, one run at a time (the latest by default, earlier ones from the selector), in
+ *  the order of the work: 1 classification, 2 screening, then on a case page the chain of its alarms, and the
+ *  analyst's follow-up request. The verdict itself is in the band above the tabs, never repeated here. */
+export function InvestigationTab({ runs, inv, source, canAct, focus, kase }: {
+  runs: Investigation[]; // newest first
+  inv: InvestigationApi; source: string; canAct: boolean; focus?: { seq: number; at: number }; kase?: CaseDetail;
+}) {
+  const { t } = useTranslation();
+  const latest = runs[0];
+  const [selected, setSelected] = useState<string | undefined>(latest?.id);
+  // A new run (a follow-up just requested) is shown as soon as it exists; a link from the verdict shows the latest.
+  useEffect(() => setSelected(latest?.id), [latest?.id, focus]);
+  const run = runs.find((r) => r.id === selected) ?? latest;
+  if (!run) return <section className="panel"><div className="empty">{t("investigation.none")}</div></section>;
+  const rows = screeningRows(run);
+  const request = run.steps.find((s) => s.kind === "request");
+  const chain = kase?.alarms.filter((a) => !a.duplicate_of) ?? [];
+  return (
+    <div className="investigation">
+      <section className="panel inv-trace">
+        <div className="panel-head">
+          {isBusy(run) ? t("investigation.run_in_progress") : t("investigation.run_of", { when: formatDateTime(run.created_at) })}
+          <span className="muted inv-by">{run.trigger === "automatic" ? t("investigation.started_automatically") : run.requested_label}</span>
+          <span className="ph-right">
+            {runs.length > 1 && (
+              <select className="input run-select" value={run.id} onChange={(e) => setSelected(e.target.value)}
+                aria-label={t("investigation.run_select")}>
+                {runs.map((r, i) => (
+                  <option key={r.id} value={r.id}>{runLabel(t, r, runs.length - i, runs.length)}</option>
+                ))}
+              </select>
+            )}
+          </span>
+        </div>
+        {request && (
+          <div className="screening-request"><span className="muted">{t("investigation.request_by", { who: request.data.by })}</span> {request.data.text}</div>
+        )}
+        <Classification run={run} />
+        <section className="inv-sec">
+          <h3 className="inv-h">{t("investigation.phase_n", { n: 2, phase: t("investigation.phase_screening") })}
+            <span>{t("investigation.steps_count", { count: rows.length })}</span></h3>
+          <StepTable key={run.id} run={run} rows={rows} inv={inv} source={source} canAct={canAct && run.id === latest.id}
+            focus={run.id === latest.id ? focus : undefined} />
+        </section>
+        {isBusy(run) && (
+          <section className="inv-sec">
+            <h3 className="inv-h">{t("investigation.phase_n", { n: 3, phase: t("investigation.phase_verdict") })}</h3>
+            <p className="muted">{t("investigation.verdict_pending")}</p>
+          </section>
+        )}
+        {kase && chain.length > 1 && (
+          <section className="inv-sec">
+            <h3 className="inv-h">{t("investigation.chain_title")}<span>{chain.length}</span></h3>
+            <ol className="inv-chain">
+              {chain.map((a) => (
+                <li key={a.id}>
+                  <span className="mono muted">{formatDateTime(a.first_event_at)}</span>
+                  <Link className="mono" to={`/alarms/${a.id}`}>{a.ref ?? "—"}</Link>
+                  <span className="inv-chain-title">{a.title}</span>
+                  <span className="muted">{a.role ?? "—"}</span>
+                </li>
+              ))}
+            </ol>
+          </section>
+        )}
+      </section>
+      <FollowUp inv={inv} busy={isBusy(latest)} />
+    </div>
+  );
+}
+
+/** 1 · Classification of this run: category, proposed severity, hypothesis, the questions to answer, and what Mentis
+ *  said about the organization and the entities. A follow-up has none of its own. */
+function Classification({ run }: { run: Investigation }) {
+  const { t } = useTranslation();
+  const step = run.steps.find((s) => s.kind === "triage");
+  if (!step) return null;
+  const d = step.data;
+  const mentis = classificationContext(run, step);
+  const questions: string[] = d.questions ?? [];
+  return (
+    <section className="inv-sec">
+      <h3 className="inv-h">{t("investigation.phase_n", { n: 1, phase: t("investigation.phase_classification") })}
+        <span>{formatDateTime(step.created_at)}</span></h3>
+      <div className="kv-rows">
+        <div className="kv-row"><span className="k">{t("investigation.kv_category")}</span><span className="v">{t(`category.${d.category}`)}</span></div>
+        {d.severity && <div className="kv-row"><span className="k">{t("investigation.kv_severity")}</span><span className="v">{t(`severity.${d.severity}`)}</span></div>}
+        {d.hypothesis && <div className="kv-row"><span className="k">{t("investigation.kv_hypothesis")}</span><span className="v">{d.hypothesis}</span></div>}
+        {questions.length > 0 && (
+          <div className="kv-row"><span className="k">{t("investigation.kv_questions")}</span>
+            <span className="v"><ol className="inv-questions">{questions.map((q, i) => <li key={i}>{q}</li>)}</ol></span></div>
+        )}
+        {mentis && (
+          <div className="kv-row"><span className="k">{t("investigation.kv_mentis")}</span>
+            <span className="v"><MentisBlock context={mentis} label={t("investigation.mentis_in_classification")} /></span></div>
+        )}
+      </div>
+    </section>
+  );
+}
+
+type T = (key: string, opts?: Record<string, unknown>) => string;
+
+function runLabel(t: T, run: Investigation, n: number, total: number): string {
+  const kind = run.question ? t("investigation.run_kind_follow_up") : t("investigation.run_kind_first");
+  return t("investigation.run_label", { n, total, kind, when: formatDateTime(run.created_at) });
+}

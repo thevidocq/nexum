@@ -538,14 +538,13 @@
     "mitre_tactics": "MITRE tactics",
     "mitre_techniques": "MITRE techniques",
     "event_window": "Event window",
-    "tab_verdict": "Verdict",
-    "tab_screening": "Screening",
     "tab_timeline": "Timeline",
     "raw_show": "Show",
     "raw_hide": "Hide",
     "ai_classification": "AI classification",
     "assessment_ai_verdict": "AI verdict",
-    "open_verdict": "Open verdict"
+    "open_verdict": "Open verdict",
+    "tab_investigation": "Investigation"
   },
   "journal": {
     "type": "Entry type",
@@ -1183,7 +1182,24 @@
     "kv_severity": "Proposed severity",
     "kv_description": "Description",
     "kv_mentis": "Mentis",
-    "not_investigated": "Not investigated"
+    "not_investigated": "Not investigated",
+    "verdict_of_case": "Proposed verdict of case {{scope}}",
+    "hide_details": "Hide details",
+    "show_details": "Details",
+    "band_title": "AI investigation",
+    "phase_classification": "Classification",
+    "phase_screening": "Screening",
+    "phase_verdict": "Verdict",
+    "phase_n": "{{n}} · {{phase}}",
+    "run_in_progress": "Investigation in progress",
+    "run_of": "Investigation of {{when}}",
+    "started_automatically": "started automatically",
+    "steps_count_one": "{{count}} step",
+    "steps_count_other": "{{count}} steps",
+    "verdict_pending": "The verdict will appear in the band above when the screening ends.",
+    "chain_title": "Case chain",
+    "kv_hypothesis": "Hypothesis",
+    "kv_questions": "Questions"
   },
   "schema": {
     "title": "Source schema",
@@ -1309,6 +1325,7 @@
     "on_approval": "On approval",
     "on_approval_text": "Verdict sent to the source for {{refs}}",
     "on_approval_text_dups": "Verdict sent to the source for {{refs}}; {{dups}} closed as duplicates",
-    "no_alarms": "This case has no alarms left."
+    "no_alarms": "This case has no alarms left.",
+    "scope": "{{ref}} · {{count}} alarms"
   }
 }

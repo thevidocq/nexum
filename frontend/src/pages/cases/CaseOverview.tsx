@@ -14,9 +14,9 @@ import { formatShort, formatSpan } from "./name";
 /** A case at a glance: what happened (summary, tactics in time order, window, products), the chain (its alarms in time
  *  order with their role, the duplicates under the alarm they repeat), the entities of all its alarms, and the
  *  assessment of its lead alarm with what the approval does. */
-export function CaseOverview({ kase, lead, canWrite, runs, onNewAnalysis, onOpenAnalyses, onOpenVerdict }: {
+export function CaseOverview({ kase, lead, canWrite, runs, onNewAnalysis, onOpenAnalyses }: {
   kase: CaseDetail; lead: Alarm; canWrite: boolean; runs?: Investigation[];
-  onNewAnalysis: () => void; onOpenAnalyses: () => void; onOpenVerdict: () => void;
+  onNewAnalysis: () => void; onOpenAnalyses: () => void;
 }) {
   const { t } = useTranslation();
   const verdict = runs?.find((r) => r.status === "succeeded" && r.result?.verdict)?.result?.verdict;
@@ -96,7 +96,7 @@ export function CaseOverview({ kase, lead, canWrite, runs, onNewAnalysis, onOpen
       </div>
 
       <AssessmentSection alarmId={lead.id} canWrite={canWrite} runs={runs} onNew={onNewAnalysis}
-        onOpenAnalyses={onOpenAnalyses} onOpenVerdict={onOpenVerdict}
+        onOpenAnalyses={onOpenAnalyses}
         extra={<Row label={t("cases.on_approval")}>{dupRefs ? t("cases.on_approval_text_dups", { refs, dups: dupRefs })
           : t("cases.on_approval_text", { refs })}</Row>} />
     </section>
