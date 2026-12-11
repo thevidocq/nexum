@@ -36,7 +36,7 @@ export function rowSeq(rows: ScreeningRow[], seq: number): number | undefined {
 /** The verdict's questions each row answers, as their ids (Q1, Q2, …), by row step number. */
 export function questionsByRow(run: Investigation, rows: ScreeningRow[]): Map<number, string[]> {
   const out = new Map<number, string[]>();
-  (run.result?.verdict.questions ?? []).forEach((q, i) => {
+  (run.result?.verdict?.questions ?? []).forEach((q, i) => {
     for (const seq of new Set(q.steps.map((s) => rowSeq(rows, s)))) {
       if (seq !== undefined) out.set(seq, [...(out.get(seq) ?? []), `Q${i + 1}`]);
     }

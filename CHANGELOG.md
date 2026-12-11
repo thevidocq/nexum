@@ -6,6 +6,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Fixed
+- **Alarm page broke on the *Investigation* tab of an investigation that ended without a verdict** (failed, e.g. iteration limit, or stopped): it read the verdict's questions of a result that has none. The result type now says a verdict exists only on a succeeded run, so the compiler checks every use.
+
 ### Changed
 - **Original event in a side panel.** The overview's last section *Original event* is gone: *Original event* in *Detection* opens the event as the source sent it in a panel on the right, in the assistant's place (one at a time), with *Copy* and *Open in <source>*; Escape or × closes it. `RawSection` becomes `RawPanel`.
 - **Analyses removed.** The analyst's assessment is the review of the AI verdict, the closing outcome and note, and the timeline's notes. *New analysis* and the overview's *Assessment* are gone (a case overview keeps *On approval* in its summary); the assistant's *Use in the analysis* becomes *Add as a note* (fills the timeline's note field). Migration 0020 writes each analysis to its alarm's timeline as a note (same author and time) and drops the `analyses` table; `GET/POST /api/v1/alarms/{id}/analysis` and the event `analysis.saved` are gone.
