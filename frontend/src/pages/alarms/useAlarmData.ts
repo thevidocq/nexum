@@ -1,11 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../api/client";
-import type { AiRun, Analysis } from "../../api/types";
-
-/** The analyses of an alarm, newest first: the first is the current assessment. */
-export function useAnalyses(alarmId: string) {
-  return useQuery({ queryKey: ["analysis", alarmId], queryFn: () => api.get<Analysis[]>(`/api/v1/alarms/${alarmId}/analysis`) });
-}
+import type { AiRun } from "../../api/types";
 
 /** AI analyses of an alarm, newest first; polled while one is queued or running. */
 export function useAiRuns(alarmId: string, enabled = true) {

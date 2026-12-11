@@ -1,4 +1,4 @@
-"""Handling alarms: ownership, state, closure, journal, analysis.
+"""Handling alarms: ownership, state, closure, journal.
 
 Every change is one transaction: a guarded UPDATE (atomic condition or version), its journal entry and its
 audit record. Two analysts acting at once never both succeed: the second gets a 409 with the reason.
@@ -15,7 +15,7 @@ from app.core.errors import Conflict, Forbidden, Invalid
 from app.core.logging import emit
 from app.core.permissions import Perm, has, is_tenant_wide
 from app.domain import alarm_states
-from app.models import Alarm, Analysis, JournalEntry, User, UserOrganization
+from app.models import Alarm, JournalEntry, User, UserOrganization
 from app.services import audit
 from app.services.alarm_queries import get_alarm
 from app.services.context import Actor
@@ -251,36 +251,6 @@ async def add_entry(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, type_: 
                        changes={"entry_id": str(entry.id), "type": type_, "organization_visible": organization_visible})
     await db.refresh(entry)
     return entry
-
-
-# --- Analysis ------------------------------------------------------------------
-
-async def analyses(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID) -> list[Analysis]:
-    """The analyses of an alarm, newest first: the first is the current assessment."""
-    alarm = await get_alarm(db, actor, alarm_id)
-    return list((await db.scalars(select(Analysis).where(Analysis.alarm_id == alarm.id)
-                                  .order_by(Analysis.created_at.desc(), Analysis.id.desc()))).all())
-
-
-async def add_analysis(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, fields: dict[str, str | None]) -> Analysis:
-    """Add an analysis. Analyses are never changed: a new one, with an optional note, takes the place of the
-    previous one as the current assessment. Two analysts adding at once both succeed; both are kept."""
-    _require(actor, Perm.ALARM_HANDLE)
-    alarm = await get_alarm(db, actor, alarm_id)
-    outcome = fields.get("proposed_outcome")
-    if outcome is not None and outcome not in alarm_states.OUTCOMES:
-        raise Invalid("invalid_outcome", "Unknown outcome.")
-    values = {k: (v.strip() or None) if isinstance(v, str) else v for k, v in fields.items()}
-    if not any(values.get(k) for k in ("hypothesis", "evidence", "impact", "recommendations", "proposed_outcome")):
-        raise Invalid("analysis_empty", "Write at least one field of the analysis.")
-    rec = Analysis(tenant_id=alarm.tenant_id, alarm_id=alarm.id, author_id=actor.user_id,
-                   author_label=actor.name or actor.label or "", **values)
-    db.add(rec)
-    await db.flush()
-    await audit.record(db, actor, "analysis.saved", tenant_id=alarm.tenant_id, target_type="alarm", target_id=alarm.id,
-                       target_label=(alarm.external_ref or "") + " " + alarm.title[:200],
-                       changes={"analysis_id": str(rec.id), "proposed_outcome": rec.proposed_outcome})
-    return rec
 
 
 async def assignable_users(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID) -> list[User]:

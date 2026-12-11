@@ -180,7 +180,7 @@ async def reset() -> ResetResult:
         tenants = (await db.execute(select(Tenant.id, Tenant.name).where(Tenant.simulated.is_(True)))).all()
     if not tenants:
         return ResetResult([], problem)
-    # The application role cannot delete journal entries, analyses or audit records (append-only by design):
+    # The application role cannot delete journal entries or audit records (append-only by design):
     # removing a simulated tenant is done with the owner role, in one transaction.
     engine = create_async_engine(get_settings().migration_database_url, pool_size=1)
     try:
