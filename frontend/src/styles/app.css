@@ -978,3 +978,7 @@ pre.query { margin: 8px 0 0; padding: 10px 12px; border-radius: 6px; background:
 .note-composer { display: flex; gap: 8px; align-items: flex-end; margin-bottom: 20px; }
 .note-field { flex: 1; min-width: 0; }
 .note-field textarea { width: 100%; min-height: 40px; resize: vertical; }
+
+/* The original event, in the assistant's place. */
+.raw-actions { display: flex; gap: 8px; padding: 12px 20px; border-bottom: 1px solid var(--divider); }
+.raw-panel .raw { margin: 0; flex: 1; max-height: none; white-space: pre; overflow: auto; }
