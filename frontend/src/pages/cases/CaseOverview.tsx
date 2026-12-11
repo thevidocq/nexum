@@ -3,7 +3,7 @@ import { Fragment, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router-dom";
 import { api } from "../../api/client";
-import type { Alarm, Investigation } from "../../api/types";
+import type { AiRunResult, Alarm, Investigation } from "../../api/types";
 import { SeverityLabel } from "../../components/AlarmBits";
 import { useToast } from "../../components/Feedback";
 import { formatDateTime } from "../../i18n";
@@ -14,9 +14,9 @@ import { formatShort, formatSpan } from "./name";
 /** A case at a glance: what happened (summary, tactics in time order, window, products), the chain (its alarms in time
  *  order with their role, the duplicates under the alarm they repeat), the entities of all its alarms, and the
  *  assessment of its lead alarm with what the approval does. */
-export function CaseOverview({ kase, lead, canWrite, runs, onNewAnalysis, onOpenAnalyses }: {
+export function CaseOverview({ kase, lead, canWrite, runs, draft }: {
   kase: CaseDetail; lead: Alarm; canWrite: boolean; runs?: Investigation[];
-  onNewAnalysis: () => void; onOpenAnalyses: () => void;
+  draft?: AiRunResult | null;
 }) {
   const { t } = useTranslation();
   const verdict = runs?.find((r) => r.status === "succeeded" && r.result?.verdict)?.result?.verdict;
@@ -95,8 +95,7 @@ export function CaseOverview({ kase, lead, canWrite, runs, onNewAnalysis, onOpen
         </table>
       </div>
 
-      <AssessmentSection alarmId={lead.id} canWrite={canWrite} runs={runs} onNew={onNewAnalysis}
-        onOpenAnalyses={onOpenAnalyses}
+      <AssessmentSection alarmId={lead.id} canWrite={canWrite} runs={runs} draft={draft}
         extra={<Row label={t("cases.on_approval")}>{dupRefs ? t("cases.on_approval_text_dups", { refs, dups: dupRefs })
           : t("cases.on_approval_text", { refs })}</Row>} />
     </section>

@@ -7,9 +7,8 @@ import { newKey } from "../../components/AlarmBits";
 import { ErrorAlert } from "../../components/Feedback";
 import { formatDateTime } from "../../i18n";
 
-type EntryType = "note" | "action" | "organization_communication";
-const TYPES: EntryType[] = ["note", "action", "organization_communication"];
-const WRITTEN: EntryType[] = TYPES;
+/** What analysts write (only notes now; actions and communications from before read as notes). */
+const WRITTEN: JournalEntry["type"][] = ["note", "action", "organization_communication"];
 
 /** Unsent text is kept per alarm in the browser, so a reload or an expired session does not lose it. */
 function useDraft(alarmId: string): [string, (v: string) => void] {
@@ -76,19 +75,13 @@ function kindOf(e: JournalEntry): string {
   return "change";
 }
 
-type Filter = "all" | "analysts" | "system";
-const FILTERS: Filter[] = ["all", "analysts", "system"];
-
-/** The alarm's timeline: what analysts write (notes, actions, communications, with the composer) and what the
- *  system records (import, source status, state and owner changes, AI investigations), newest first, with a
- *  filter. */
+/** The alarm's timeline: what happened, newest first, in one list (import, source status, owner and state changes,
+ *  AI investigations, analyses, the notes of the analysts), and a note to add. Entries written before as actions or
+ *  communications to the organization show as notes. */
 export function JournalTab({ alarmId, canWrite }: { alarmId: string; canWrite: boolean }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
-  const [type, setType] = useState<EntryType>("note");
   const [body, setBody] = useDraft(alarmId);
-  const [visible, setVisible] = useState(false);
-  const [filter, setFilter] = useState<Filter>("all");
   const keyRef = useRef(newKey());
   useEffect(() => { keyRef.current = newKey(); }, [alarmId]);
   const q = useQuery({ queryKey: ["journal", alarmId], queryFn: () => api.get<JournalEntry[]>(`/api/v1/alarms/${alarmId}/journal`) });
@@ -96,16 +89,13 @@ export function JournalTab({ alarmId, canWrite }: { alarmId: string; canWrite: b
   const add = useMutation({
     // The same key until the entry is stored: a resend after a network error cannot create it twice.
     mutationFn: () => api.create<JournalEntry>(`/api/v1/alarms/${alarmId}/journal`,
-      { type, body, organization_visible: visible }, keyRef.current),
+      { type: "note", body, organization_visible: false }, keyRef.current),
     onSuccess: () => {
       setBody("");
-      setVisible(false);
       keyRef.current = newKey();
       void qc.invalidateQueries({ queryKey: ["journal", alarmId] });
     },
   });
-
-  const entries = q.data?.filter((e) => filter === "all" || WRITTEN.includes(e.type as EntryType) === (filter === "analysts"));
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -114,57 +104,33 @@ export function JournalTab({ alarmId, canWrite }: { alarmId: string; canWrite: b
 
   return (
     <div className="doc doc-follow">
-      <h2 className="doc-title">{t("alarm.journal_section")}</h2>
       {canWrite && (
-        <form onSubmit={submit} style={{ border: "1px solid var(--border-strong)", borderRadius: 8, background: "var(--field)" }}>
-          <div className="segmented" role="group" aria-label={t("journal.type")} style={{ border: 0, borderBottom: "1px solid var(--border)", borderRadius: 0, padding: 6, gap: 4 }}>
-            {TYPES.map((x) => (
-              <button key={x} type="button" aria-pressed={type === x} onClick={() => setType(x)} style={{ borderRadius: 4 }}>
-                {t(`journal.type_${x}`)}
-              </button>
-            ))}
-          </div>
-          <label>
+        <form onSubmit={submit} className="note-composer">
+          <label className="note-field">
             <span className="visually-hidden">{t("journal.text")}</span>
-            <textarea className="input" rows={4} maxLength={20000} value={body} onChange={(e) => setBody(e.target.value)}
-              placeholder={t("journal.placeholder")} style={{ border: 0, background: "transparent", borderRadius: 0 }} />
+            <textarea className="input" rows={2} maxLength={20000} value={body} onChange={(e) => setBody(e.target.value)}
+              placeholder={t("journal.placeholder")} />
           </label>
-          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10, padding: 8, borderTop: "1px solid var(--border)" }}>
-            <label className="check" style={{ fontSize: 12, color: "var(--text-2)" }}>
-              <input type="checkbox" checked={visible} onChange={(e) => setVisible(e.target.checked)} /> {t("journal.organization_visible")}
-            </label>
-            <button className="btn primary small" type="submit" style={{ marginLeft: "auto" }} disabled={add.isPending || !body.trim()}>
-              {t("journal.add")}
-            </button>
-          </div>
+          <button className="btn primary" type="submit" disabled={add.isPending || !body.trim()}>{t("journal.add")}</button>
         </form>
       )}
       <ErrorAlert error={add.error ?? q.error} />
-      <div className="segmented journal-filter" role="group" aria-label={t("journal.filter")}>
-        {FILTERS.map((f) => (
-          <button key={f} type="button" aria-pressed={filter === f} onClick={() => setFilter(f)}>{t(`journal.filter_${f}`)}</button>
-        ))}
-      </div>
-      {entries && entries.length === 0 && <div className="empty">{t("journal.empty")}</div>}
+      {q.data && q.data.length === 0 && <div className="empty">{t("journal.empty")}</div>}
       <ol className="journal timeline">
-        {entries?.map((e) => {
-          const system = !WRITTEN.includes(e.type as EntryType);
+        {q.data?.map((e) => {
+          const system = !WRITTEN.includes(e.type);
           const sysText = system ? <SystemText e={e} /> : null;
           const hasNote = (e.type === "state_change" && (e.details?.note || e.details?.event === "closed" || e.details?.event === "reopened"))
             || e.details?.event === "ai_analysis";
           return (
             <li key={e.id} className={system ? "system" : ""} data-kind={kindOf(e)}>
               <div className="entry">
-              <div className="meta">
-                <span>
+                <div className="meta">
                   <span className="who">{e.author_label.startsWith("connector:") ? e.author_label.slice(10) : e.author_label}</span>
-                  {" · "}{t(`journal.type_${e.type}`).toLowerCase()}
-                  {e.organization_visible && <>{" · "}<span style={{ color: "var(--accent-text)" }}>{t("journal.visible_tag").toLowerCase()}</span></>}
-                </span>
-                <time dateTime={e.created_at}>{formatDateTime(e.created_at)}</time>
-              </div>
-              {sysText && <div className="body">{sysText}</div>}
-              {(!system || hasNote) && <div className="body">{e.body}</div>}
+                  <time dateTime={e.created_at}>{formatDateTime(e.created_at)}</time>
+                </div>
+                {sysText && <div className="body">{sysText}</div>}
+                {(!system || hasNote) && <div className="body">{e.body}</div>}
               </div>
             </li>
           );
