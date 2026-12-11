@@ -211,3 +211,35 @@ async def test_a_follow_up_is_answered_in_the_language_it_is_written_in(client, 
     fakes = Model()
     await engine.run_analysis(uuid.UUID(r.json()["id"]), transport=fakes)
     assert "Write in English" in json.dumps(fakes.sent[0]["messages"])
+
+
+class LateVerdict(Model):
+    """A model that proposes its verdict only when forced: the draft goes to Mentis on the closing turn."""
+
+    async def handle_async_request(self, request):
+        if request.url.host != "llm.local":
+            return await super().handle_async_request(request)
+        body = json.loads(request.content)
+        if (body.get("tool_choice") or {}).get("function", {}).get("name") == "propose_verdict" or _triage(body):
+            return await super().handle_async_request(request)
+        self.sent.append(body)
+        self.turns = getattr(self, "turns", 0) + 1
+        name, args = ("query_source", {"query": "SigninLogs\n| project IPAddress, UserPrincipalName\n| take 20",
+                                       "purpose": "Recent sign-ins"}) if self.turns == 1 \
+            else ("describe_table", {"table": "SigninLogs"})
+        msg = {"role": "assistant", "content": None, "tool_calls": [{"id": f"l{len(self.sent)}", "type": "function",
+               "function": {"name": name, "arguments": json.dumps(args)}}]}
+        return httpx.Response(200, json={"choices": [{"message": msg}], "usage": {"prompt_tokens": 1, "completion_tokens": 1}})
+
+
+async def test_a_verdict_through_mentis_on_the_closing_turn_gets_one_more(client, simulated):  # noqa: F811
+    w = await _setup(client, mentis=True)
+    assert await source_schema.refresh(w["k"], transport=Fakes().sim) == "ok"
+    o = (await client.get("/api/v1/ai/settings")).json()
+    queries = {"allowed_tables": [], "max_window_hours": 72, "max_rows": 1000, "max_queries": 1, "screening": False}
+    assert (await client.patch("/api/v1/ai/settings", json={"version": o["version"],
+                                                            "sections": {"queries": queries}})).status_code == 200
+    run_id = (await client.post(f"/api/v1/alarms/{w['alarm']}/investigations")).json()["id"]
+    assert await engine.run_analysis(uuid.UUID(run_id), transport=LateVerdict()) == "succeeded"
+    inv = (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[0]
+    assert [s["kind"] for s in inv["steps"]][-2:] == ["context", "verdict"]  # through Mentis, then final

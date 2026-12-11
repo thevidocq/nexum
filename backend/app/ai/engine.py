@@ -237,7 +237,8 @@ class Runner:
         iterations = conf.values["automatic"]["max_iterations"]
         for i in range(iterations):
             last = i == iterations - 1
-            reply = await self._chat(provider, messages, [SUBMIT_TOOL] if last else tools)
+            reply = await self._chat(provider, messages, [SUBMIT_TOOL] if last else tools,
+                                     force="submit_analysis" if last else None)
             if not reply.tool_calls:
                 parsed = _parse_json(reply.text)
                 if parsed is not None:
@@ -297,7 +298,9 @@ class Runner:
         messages.append({"role": "user", "content": question})
         iterations = 6
         for i in range(iterations):
-            reply = await self._chat(provider, messages, [ANSWER_TOOL] if i == iterations - 1 else tools)
+            last = i == iterations - 1
+            reply = await self._chat(provider, messages, [ANSWER_TOOL] if last else tools,
+                                     force="submit_answer" if last else None)
             if not reply.tool_calls:
                 if reply.text:
                     return {"answer": reply.text[:8000], "mode": mode, "notes": notes, "steps": self.steps}
@@ -338,10 +341,10 @@ class Runner:
             return own
         return tenant.default_language if tenant else "en"
 
-    async def _chat(self, provider: ProviderAccess, messages, tools) -> llm.Reply:
+    async def _chat(self, provider: ProviderAccess, messages, tools, force: str | None = None) -> llm.Reply:
         await run_control.set_activity(self.run.id, "model", provider.name)
         try:
-            reply = await llm.chat(provider, messages, tools, transport=self.transport)
+            reply = await llm.chat(provider, messages, tools, force=force, transport=self.transport)
         except llm.LlmError as exc:
             await self.log("llm", "analysis", provider=provider, outcome="failed", error_code=exc.code)
             raise AnalysisFailed(exc.code, str(exc)) from exc

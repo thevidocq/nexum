@@ -62,14 +62,16 @@ def _error(resp: httpx.Response) -> LlmError:
 
 
 async def chat(p: ProviderAccess, messages: list[dict[str, Any]], tools: list[dict[str, Any]],
-               *, max_tokens: int = 2000, transport: httpx.AsyncBaseTransport | None = None) -> Reply:
+               *, force: str | None = None, max_tokens: int = 2000,
+               transport: httpx.AsyncBaseTransport | None = None) -> Reply:
+    """One turn of the model. `force`: the name of the tool the model must call (the turn that closes a run)."""
     start = time.perf_counter()
     try:
         async with httpx.AsyncClient(timeout=TIMEOUT, transport=transport) as client:
             if p.kind == "anthropic":
-                reply = await _anthropic(client, p, messages, tools, max_tokens)
+                reply = await _anthropic(client, p, messages, tools, max_tokens, force)
             else:
-                reply = await _openai(client, p, messages, tools, max_tokens)
+                reply = await _openai(client, p, messages, tools, max_tokens, force)
     except httpx.TimeoutException as exc:
         raise LlmError("llm_timeout", "The model did not answer in time.") from exc
     except httpx.HTTPError as exc:
@@ -150,11 +152,14 @@ def _openai_messages(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return out
 
 
-async def _openai(client: httpx.AsyncClient, p: ProviderAccess, messages, tools, max_tokens) -> Reply:
+async def _openai(client: httpx.AsyncClient, p: ProviderAccess, messages, tools, max_tokens,
+                  force: str | None = None) -> Reply:
     body: dict[str, Any] = {"messages": _openai_messages(messages), "max_tokens": max_tokens, "temperature": 0.1}
     if tools:
         body["tools"] = [{"type": "function", "function": {"name": t["name"], "description": t["description"],
                                                            "parameters": t["parameters"]}} for t in tools]
+        if force:
+            body["tool_choice"] = {"type": "function", "function": {"name": force}}
     headers = {"content-type": "application/json"}
     if p.kind == "azure_openai":
         url = f"{p.endpoint}/openai/deployments/{p.model}/chat/completions?api-version={p.api_version or '2024-10-21'}"
@@ -209,13 +214,16 @@ def _anthropic_messages(messages: list[dict[str, Any]]) -> tuple[str, list[dict[
     return system, out
 
 
-async def _anthropic(client: httpx.AsyncClient, p: ProviderAccess, messages, tools, max_tokens) -> Reply:
+async def _anthropic(client: httpx.AsyncClient, p: ProviderAccess, messages, tools, max_tokens,
+                     force: str | None = None) -> Reply:
     system, msgs = _anthropic_messages(messages)
     body: dict[str, Any] = {"model": p.model, "max_tokens": max_tokens, "system": system, "messages": msgs,
                             "temperature": 0.1}
     if tools:
         body["tools"] = [{"name": t["name"], "description": t["description"], "input_schema": t["parameters"]}
                          for t in tools]
+        if force:
+            body["tool_choice"] = {"type": "tool", "name": force}
     headers = {"x-api-key": p.api_key or "", "anthropic-version": "2023-06-01", "content-type": "application/json"}
     resp = await client.post(f"{(p.endpoint or ANTHROPIC_URL).rstrip('/')}/messages", json=body, headers=headers)
     if resp.status_code >= 400:

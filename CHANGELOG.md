@@ -6,6 +6,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Fixed
+- **Investigations failing with "the model did not conclude within the iteration limit"**: the closing turn offered only the verdict but did not force it (a reply in text ended the run), and a verdict sent to Mentis on the closing turn had no turn left to be proposed again. The closing turn now forces `propose_verdict` (`tool_choice`), with one more turn after the Mentis enrichment; the classification forces `classify_alarm`, the legacy analysis and the assistant their closing tool.
+
 ### Changed
 - **Original event in a side panel.** The overview's last section *Original event* is gone: *Original event* in *Detection* opens the event as the source sent it in a panel on the right, in the assistant's place (one at a time), with *Copy* and *Open in <source>*; Escape or × closes it. `RawSection` becomes `RawPanel`.
 - **Analyses removed.** The analyst's assessment is the review of the AI verdict, the closing outcome and note, and the timeline's notes. *New analysis* and the overview's *Assessment* are gone (a case overview keeps *On approval* in its summary); the assistant's *Use in the analysis* becomes *Add as a note* (fills the timeline's note field). Migration 0020 writes each analysis to its alarm's timeline as a note (same author and time) and drops the `analyses` table; `GET/POST /api/v1/alarms/{id}/analysis` and the event `analysis.saved` are gone.
