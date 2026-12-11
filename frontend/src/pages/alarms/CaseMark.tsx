@@ -11,8 +11,9 @@ export function CaseMark({ alarm: a }: { alarm: AlarmListItem }) {
   return (
     <>
       {!!a.occurrences && (
-        <><span className="sep">·</span><span className="series-mark">{t("alarms.occurrences", { count: a.occurrences })}</span>
-          {a.last_occurrence_at && <> {t("alarms.last_occurrence", { age: formatRelative(a.last_occurrence_at) })}</>}</>
+        <><span className="sep">·</span>
+          <span className="series-mark" title={t("alarms.occurrences", { count: a.occurrences })}>×{a.occurrences}</span>
+          {a.last_occurrence_at && <> · {t("alarms.last_occurrence", { age: formatRelative(a.last_occurrence_at) })}</>}</>
       )}
       {a.case && (
         <><span className="sep">·</span>{t("alarms.in_case")}{" "}

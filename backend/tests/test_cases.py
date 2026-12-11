@@ -76,6 +76,10 @@ async def test_duplicates_at_import(client):
     # An occurrence follows the original's investigation; separated, it is an alarm of its own.
     r = await client.post(f"/api/v1/alarms/{dup}/investigations")
     assert r.status_code == 422 and r.json()["error"]["code"] == "alarm_is_duplicate"
+    for path, body in (("take", None), ("state", {"version": page["version"], "state": "escalated"}),
+                       ("close", {"version": page["version"], "outcome": "benign", "note": "x", "duplicate_of": None})):
+        r = await client.post(f"/api/v1/alarms/{dup}/{path}", json=body)
+        assert r.status_code == 422 and r.json()["error"]["code"] == "alarm_is_duplicate", path  # handled with its series
     r = await client.post(f"/api/v1/alarms/{dup}/separate", json={"version": page["version"]})
     assert r.status_code == 200 and r.json()["duplicate"] is None
     assert str(dup) in {i["id"] for i in (await client.get("/api/v1/alarms")).json()["items"]}

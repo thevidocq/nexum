@@ -102,9 +102,11 @@ export function AlarmPage({ id, kase }: { id: string; kase?: CaseDetail }) {
 
   // Compact, on the title's line: the AI, *More*, then one primary action (take, close or reopen). *More* holds
   // the rest in groups: the state changes, the assignment, the investigation, the series.
-  const canTake = open && !a.owner && can("alarm.handle");
-  const canClose = open && can("alarm.close") && (!a.owner || mine || lead);
-  const transitions = open && canAct ? next : [];
+  // An open occurrence is handled with its series (the server refuses the rest): only *Not part of the series*.
+  const handled = open && !occurrence;
+  const canTake = handled && !a.owner && can("alarm.handle");
+  const canClose = handled && can("alarm.close") && (!a.owner || mine || lead);
+  const transitions = handled && canAct ? next : [];
   // Start again from *More* once the latest investigation has a verdict (while it runs, the band has Stop; when it
   // failed or never ran, the band has the action).
   const canRestart = withAi && !occurrence && can("alarm.handle") && open && !!runs[0] && !isBusy(runs[0])
@@ -114,8 +116,8 @@ export function AlarmPage({ id, kase }: { id: string; kase?: CaseDetail }) {
   const more: MenuItem[] = [
     ...transitions.map((st) => ({ group: gState, label: t(`alarm.to_${st}`), onSelect: () => setDialog(st) })),
     ...(canTake && canClose ? [{ group: gState, label: t("alarm.close"), onSelect: () => setDialog("close") }] : []),
-    ...(open && lead ? [{ group: gOwner, label: t("alarm.assign"), onSelect: () => setDialog("assign") }] : []),
-    ...(open && a.owner && canAct ? [{ group: gOwner, label: t("alarm.release"), disabled: act.isPending,
+    ...(handled && lead ? [{ group: gOwner, label: t("alarm.assign"), onSelect: () => setDialog("assign") }] : []),
+    ...(handled && a.owner && canAct ? [{ group: gOwner, label: t("alarm.release"), disabled: act.isPending,
       onSelect: () => act.mutate({ path: "release", body: { version: a.version } }) }] : []),
     ...(canRestart ? [{ group: gAi, label: t("investigation.menu_start_again"), disabled: inv.start.isPending,
       onSelect: () => inv.start.mutate(undefined) }] : []),

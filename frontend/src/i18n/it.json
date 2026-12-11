@@ -461,8 +461,8 @@
     "view_group_decide": "Da decidere",
     "view_group_work": "Lavoro",
     "in_case": "in",
-    "occurrences_one": "×{{count}} occorrenza",
-    "occurrences_other": "×{{count}} occorrenze",
+    "occurrences_one": "{{count}} occorrenza nella serie",
+    "occurrences_other": "{{count}} occorrenze nella serie",
     "last_occurrence": "ultima {{age}}"
   },
   "alarm": {
