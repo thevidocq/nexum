@@ -10,7 +10,6 @@ import { Icon } from "../../components/Icon";
 import { Menu, type MenuItem } from "../../components/Menu";
 import { formatRelative } from "../../i18n";
 import { PageHead } from "../../layouts/Shell";
-import { AnalysisTab } from "./AnalysisTab";
 import { AssignDialog, CloseDialog, NoteDialog } from "./Dialogs";
 import { InvestigationBand } from "./investigation/InvestigationBand";
 import { InvestigationTab } from "./investigation/InvestigationTab";
@@ -67,7 +66,6 @@ export function AlarmPage({ id, kase }: { id: string; kase?: CaseDetail }) {
   const runs = inv.list.data ?? [];
   const [assistant, setAssistant] = useState(false);
   const [draft, setDraft] = useState<AiRunResult | null>(null);
-  const [compose, setCompose] = useState(false);
   const closeAssistant = useCallback(() => setAssistant(false), []);
   const [dialog, setDialog] = useState<"close" | "assign" | "reopen" | AlarmState | null>(null);
   const q = useQuery({ queryKey: ["alarm", id], queryFn: () => api.get<Alarm>(`/api/v1/alarms/${id}`), refetchInterval: 30_000 });
@@ -181,18 +179,17 @@ export function AlarmPage({ id, kase }: { id: string; kase?: CaseDetail }) {
       <div className="alarm-body">
         {tab === "overview" && kase && (
           <CaseOverview kase={kase} lead={a} canWrite={can("alarm.handle")} runs={withAi ? runs : undefined}
-            onNewAnalysis={() => { setCompose(true); setTab("timeline"); }} onOpenAnalyses={() => setTab("timeline")} />
+            draft={draft} />
         )}
         {tab === "overview" && !kase && (
           <Overview alarm={a} occurrence={params.get("occurrence")} canWrite={can("alarm.handle")} runs={withAi ? runs : undefined}
-            onNewAnalysis={() => { setCompose(true); setTab("timeline"); }} onOpenAnalyses={() => setTab("timeline")} />
+            draft={draft} />
         )}
         {tab === "investigation" && !occurrence && (
           <InvestigationTab runs={runs} inv={inv} source={source} canAct={can("alarm.handle") && open} focus={focus} kase={kase} />
         )}
         {tab === "timeline" && (
           <section className="panel">
-            <AnalysisTab alarmId={a.id} canWrite={can("alarm.handle")} draft={draft} compose={compose} onComposed={() => setCompose(false)} />
             <JournalTab alarmId={a.id} canWrite={can("alarm.handle")} />
           </section>
         )}
@@ -200,7 +197,7 @@ export function AlarmPage({ id, kase }: { id: string; kase?: CaseDetail }) {
 
       {assistant && (
         <AssistantPanel alarmId={a.id} reference={a.external_ref ?? ""} canAsk={can("alarm.handle")} onClose={closeAssistant}
-          onUse={(r) => { setDraft(r); setTab("timeline"); toast.success(t("ai.copied")); }} />
+          onUse={(r) => { setDraft(r); setTab("overview"); toast.success(t("ai.copied")); }} />
       )}
       {dialog === "close" && <CloseDialog alarm={a} pending={act.isPending} error={act.error}
         onSubmit={(body) => act.mutate({ path: "close", body })} onClose={() => setDialog(null)} />}
