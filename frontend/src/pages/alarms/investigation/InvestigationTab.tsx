@@ -121,8 +121,6 @@ function Classification({ run }: { run: Investigation }) {
         <span>{formatDateTime(step.created_at)}</span></h3>
 
       <div className="kv-rows">
-        <div className="kv-row"><span className="k">{t("investigation.kv_category")}</span><span className="v">{t(`category.${d.category}`)}</span></div>
-        {d.severity && <div className="kv-row"><span className="k">{t("investigation.kv_severity")}</span><span className="v">{t(`severity.${d.severity}`)}</span></div>}
         {d.hypothesis && <div className="kv-row"><span className="k">{t("investigation.kv_hypothesis")}</span><span className="v md-inline"><Markdown text={d.hypothesis} /></span></div>}
         {d.rationale && <div className="kv-row"><span className="k">{t("investigation.kv_rationale")}</span><span className="v md-inline"><Markdown text={d.rationale} /></span></div>}
         {questions.length > 0 && (

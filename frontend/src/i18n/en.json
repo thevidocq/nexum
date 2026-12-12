@@ -1044,7 +1044,6 @@
     "triage_severity": "proposed severity {{severity}}",
     "triage_default": "The model did not classify the alarm: default classification.",
     "detailed_analysis": "Detailed analysis",
-    "reclassified": "Classification revised: from {{from}} to {{to}}",
     "questions_title": "Investigation questions",
     "q_confirmed": "Confirmed",
     "q_unverified": "Not verified",
@@ -1151,7 +1150,12 @@
     "comment_missing": "Comment missing: write it before approving (Edit).",
     "in_progress_tag": "In progress",
     "out_failed": "Error",
-    "stopped_before_classification": "The investigation stopped before the classification: the reason is in the band at the top, where you can start it again."
+    "stopped_before_classification": "The investigation stopped before the classification: the reason is in the band at the top, where you can start it again.",
+    "severity_confirmed": "confirmed",
+    "severity_raised": "raised",
+    "severity_lowered": "lowered",
+    "why_category": "Category changed",
+    "why_severity": "Severity"
   },
   "schema": {
     "title": "Source schema",
