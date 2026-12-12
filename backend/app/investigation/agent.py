@@ -21,7 +21,7 @@ from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 
 from app.ai import run_control
 from app.ai import settings as ai_settings
@@ -311,6 +311,14 @@ class InvestigationRunner(Runner):
         self.seqs.add(self.seq)
         return self.seq
 
+    async def update_step(self, seq: int, data: dict[str, Any], status: str) -> None:
+        """Complete a step stored while it ran (a consultation of Mentis): its data and final status."""
+        async with session_scope("tenant", self.run.tenant_id) as db:
+            await db.execute(update(InvestigationStep).where(
+                InvestigationStep.run_id == self.run.id, InvestigationStep.seq == seq).values(
+                data={**data, "stage": self.stage}, status=status))
+            await db.commit()
+
     async def _queries_used(self) -> int:
         """Queries already run on this alarm's investigation, this run and earlier ones (follow-ups)."""
         async with session_scope("tenant", self.run.tenant_id) as db:
@@ -504,23 +512,24 @@ class InvestigationRunner(Runner):
             return found or {"error": "unknown_table", "tables": source_schema.prompt_tables(self.schema_tables)}
         if call["name"] == "integration_lookup":
             return await self._lookup(args)
-        before = len(self.steps)
+        if call["name"] == "organization_context" and mentis_url:
+            # In the trace from the moment it is asked (an answer can take minutes), completed when it comes.
+            question = str(args.get("question", ""))[:1000]
+            step = {"question": question, "enrichment": call["id"] == "enrichment"}
+            seq = await self.add_step("context", {**step, "answer": None, "sources": []}, "running")
+            output = await self._tool(call, alarm, mentis_url, mentis_key, kb)
+            failed = isinstance(output, dict) and "error" in output
+            await self.update_step(seq, {
+                **step, "answer": (output.get("answer") or "")[:4000] if not failed else None,
+                "sources": output.get("sources", []) if not failed else [],
+                "error_code": output.get("error") if failed else None}, "failed" if failed else "ok")
+            return {"step": seq, **output}
         output = await self._tool(call, alarm, mentis_url, mentis_key, kb)
         if call["name"] == "related_alarms":
             seq = await self.add_step("related", {"value": str(args.get("value", ""))[:300],
                                                   "count": len(output) if isinstance(output, list) else 0,
                                                   "items": output[:10] if isinstance(output, list) else []})
             return {"step": seq, "alarms": output}
-        if call["name"] == "organization_context" and len(self.steps) > before:
-            failed = isinstance(output, dict) and "error" in output
-            seq = await self.add_step("context", {
-                "question": str(args.get("question", ""))[:1000],
-                "answer": (output.get("answer") or "")[:4000] if not failed else None,
-                "sources": output.get("sources", []) if not failed else [],
-                "error_code": output.get("error") if failed else None,
-                # What emerged from the queries, before the verdict: shown with the verdict in the trace.
-                "enrichment": call["id"] == "enrichment"}, "failed" if failed else "ok")
-            return {"step": seq, **output}
         return output
 
     async def _lookup(self, args: dict[str, Any]) -> dict[str, Any]:
@@ -557,11 +566,15 @@ class InvestigationRunner(Runner):
         knowledge = ""
         if draft is not None and known:
             knowledge = ("\n\nYour first reading of the alarm:\n" + json.dumps(draft, ensure_ascii=False)
-                         + "\n\nWhat the organization's knowledge base (Mentis: procedures, asset inventory, "
-                         "accounts, past tickets) says about it:\n" + (known.get("answer") or "")[:6000]
-                         + "\n\nGive the final classification with this knowledge in it: the hypothesis, severity, "
-                         "rationale and questions use what the organization knows (owners, roles, criticality, "
-                         "procedure, escalation); cite it as \"Mentis\". Where it says nothing, say so.")
+                         + "\n\nWhat the organization's knowledge base (procedures, asset inventory, accounts, past "
+                         "tickets) says about it:\n" + (known.get("answer") or "")[:6000]
+                         + "\n\nIts sources:\n" + "\n".join(known.get("sources") or [])
+                         + "\n\nGive the final classification as one reasoning that already uses this knowledge: "
+                         "the hypothesis, severity and rationale say what the organization knows (owners, roles, "
+                         "criticality, procedure, escalation) where it matters, citing the sources by their number "
+                         "as [1], [2]; where the knowledge says nothing on a point, say so in the rationale. The "
+                         "questions are only what the investigation must verify in the logs and data: never ask "
+                         "what this knowledge already answers, and never ask the knowledge base itself.")
         messages: list[dict[str, Any]] = [
             {"role": "system", "content": (
                 "You are a senior SOC analyst at a managed security service provider. First stage of the "

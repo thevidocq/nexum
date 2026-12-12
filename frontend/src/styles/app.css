@@ -846,12 +846,6 @@ pre.query { margin: 8px 0 0; padding: 10px 12px; border-radius: 6px; background:
 .run-activity { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .run-activity .btn { margin-left: auto; }
 
-/* What Mentis said, inside the step it belongs to (classification, screening step, verdict). */
-.mentis-block { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--row-border); font-size: 13px; }
-.mentis-block summary { cursor: pointer; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
-.mentis-block summary > span:first-child { color: var(--accent-text); }
-.mentis-block summary time { margin-left: auto; font-family: var(--mono); font-size: 12px; }
-.mentis-block .md { margin-top: 8px; }
 
 /* Records read from an integration (Try a lookup, investigation trace). */
 .records { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
@@ -982,3 +976,8 @@ pre.query { margin: 8px 0 0; padding: 10px 12px; border-radius: 6px; background:
 /* The original event, in the assistant's place. */
 .raw-actions { display: flex; gap: 8px; padding: 12px 20px; border-bottom: 1px solid var(--divider); }
 .raw-panel .raw { margin: 0; flex: 1; max-height: none; white-space: pre; overflow: auto; }
+
+/* The trace: the model's markdown stays at the size of the text and wraps on a phone. */
+.step-detail { min-width: 0; overflow-wrap: anywhere; }
+.step-reason :is(h1, h2, h3, h4, h5, h6) { font-size: inherit; font-weight: 600; margin: 0 0 4px; }
+.inv-sources { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 2px; color: var(--text-2); font-size: 13px; }

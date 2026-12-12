@@ -11,7 +11,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.logging import emit
@@ -81,6 +81,15 @@ async def activities(run_ids: list[uuid.UUID]) -> dict[uuid.UUID, dict[str, Any]
     return out
 
 
+async def end_running_steps(db: AsyncSession, run_id, error_code: str) -> None:  # noqa: ANN001
+    """Steps still waiting (a consultation of Mentis) when their run ends: they end as failed, with the run's
+    reason. In the caller's transaction."""
+    from app.models.investigation import InvestigationStep  # the models import nothing of the AI layer
+    await db.execute(update(InvestigationStep).where(
+        InvestigationStep.run_id == run_id, InvestigationStep.status == "running").values(
+        status="failed", data=InvestigationStep.data.op("||")(func.jsonb_build_object("error_code", error_code))))
+
+
 async def recover_lost(db: AsyncSession, older_than_s: int = 120) -> dict[str, int]:
     """Runs still marked running that no worker holds (the worker was stopped or restarted mid-run) end as
     'interrupted', so that the analyst sees it and can start again (scheduler, platform session)."""
@@ -96,6 +105,7 @@ async def recover_lost(db: AsyncSession, older_than_s: int = 120) -> dict[str, i
             status="failed", error_code="interrupted", error_message="The worker stopped during the run.",
             finished_at=datetime.now(UTC), review_state=None))
         if res.rowcount == 1:
+            await end_running_steps(db, run_id, "interrupted")
             lost += 1
             emit("ai.run.interrupted", run_id=str(run_id), kind=kind)
     await db.commit()

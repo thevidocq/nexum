@@ -1105,7 +1105,6 @@
     "start_again": "Avvia di nuovo",
     "activity_lookup": "Lettura di {{detail}}",
     "lookup_args": "Richiesta: {{args}}",
-    "mentis_in_classification": "Conoscenza dell'organizzazione (Mentis) usata nella classificazione",
     "mentis_sources_one": "{{count}} fonte",
     "mentis_sources_other": "{{count}} fonti",
     "mentis_failed": "nessuna risposta: {{reason}}",
@@ -1151,7 +1150,6 @@
     "kv_category": "Categoria",
     "kv_severity": "Severità proposta",
     "kv_description": "Descrizione",
-    "kv_mentis": "Mentis",
     "not_investigated": "Non indagato",
     "verdict_of_case": "Verdetto proposto del caso {{scope}}",
     "hide_details": "Nascondi dettagli",
@@ -1174,7 +1172,12 @@
     "occurrence_follows": "Segue l'indagine dell'allarme principale, che è: {{state}}.",
     "new_occurrences_one": "{{count}} nuova occorrenza dopo il verdetto",
     "new_occurrences_other": "{{count}} nuove occorrenze dopo il verdetto",
-    "menu_start_again": "Avvia di nuovo l'indagine"
+    "menu_start_again": "Avvia di nuovo l'indagine",
+    "mentis_question": "Domanda a Mentis",
+    "mentis_waiting": "In attesa della risposta di Mentis…",
+    "out_running": "In corso",
+    "kv_rationale": "Motivazione",
+    "kv_sources": "Fonti"
   },
   "schema": {
     "title": "Schema della sorgente",

@@ -1,7 +1,7 @@
 import type { Investigation, InvestigationStep } from "../../../api/types";
 
 /** A row of the screening: an action of the agent (query, lookup, Mentis consultation, correlation) with the
- *  reasoning that led to it (the plan text the model wrote just before, if any). */
+ *  reasoning that led to it (the plan text the model wrote just before, if any; for Mentis, the question). */
 export interface ScreeningRow { step: InvestigationStep; reason: string | null }
 
 /** The stage of the investigation a step belongs to (recorded on the step by the agent). */
@@ -22,7 +22,8 @@ export function screeningRows(run: Investigation): ScreeningRow[] {
       if (step.data.text) reason.push(step.data.text);
       continue;
     }
-    rows.push({ step, reason: reason.length ? reason.join("\n\n") : null });
+    // A consultation of Mentis has its own reason: the question asked (the model's text before it is not shown).
+    rows.push({ step, reason: step.kind === "context" ? null : reason.length ? reason.join("\n\n") : null });
     reason = [];
   }
   return rows;

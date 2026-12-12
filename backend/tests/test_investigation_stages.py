@@ -107,7 +107,9 @@ async def test_stages_with_mentis_schema_and_guidance(client, simulated):  # noq
 
     draft, final = fakes.sent[0], fakes.sent[1]
     assert "Mentis" not in draft["messages"][-1]["content"]  # the first reading is the model's alone
-    assert "Mentis" in final["messages"][-1]["content"]  # the final classification has Mentis's knowledge in it
+    final_text = final["messages"][-1]["content"]
+    assert "organization's knowledge base" in final_text and "[1], [2]" in final_text  # one reasoning, cited
+    assert "never ask what this knowledge already answers" in final_text
     first = fakes.sent[2]["messages"]
     assert "Mentis" in first[-1]["content"]  # the screening starts from the classification and Mentis's answer
     assert "classified as" in q1 and "{" not in q1  # plain words, shown to the analyst as asked
@@ -243,3 +245,21 @@ async def test_a_verdict_through_mentis_on_the_closing_turn_gets_one_more(client
     assert await engine.run_analysis(uuid.UUID(run_id), transport=LateVerdict()) == "succeeded"
     inv = (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[0]
     assert [s["kind"] for s in inv["steps"]][-2:] == ["context", "verdict"]  # through Mentis, then final
+
+
+async def test_a_consultation_left_running_ends_with_its_run(client, simulated):  # noqa: F811
+    """A step still waiting for Mentis when its run ends (stopped, worker lost) ends as failed, with the reason."""
+    from app.ai import run_control
+    w = await _setup(client, mentis=True)
+    run_id = (await client.post(f"/api/v1/alarms/{w['alarm']}/investigations")).json()["id"]
+    with owner_conn() as c:
+        c.execute("INSERT INTO investigation_steps (id, tenant_id, run_id, alarm_id, seq, kind, status, data, version) "
+                  "VALUES (gen_random_uuid(), %s, %s, %s, 1, 'context', 'running', '{\"question\": \"q\"}', 1)",
+                  (w["tid"], run_id, w["alarm"]))
+    async with session_scope("tenant", w["tid"]) as db:
+        await run_control.end_running_steps(db, uuid.UUID(run_id), "stopped")
+        await db.commit()
+    with owner_conn() as c:
+        row = c.execute("SELECT status, data->>'error_code', data->>'question' FROM investigation_steps "
+                        "WHERE run_id = %s", (run_id,)).fetchone()
+    assert row == ("failed", "stopped", "q")

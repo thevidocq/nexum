@@ -18,12 +18,14 @@ class InvestigationStep(Base):
     agent's plan, a query on the source (text, window, tables, rows, a bounded sample, link to the source; the
     screening's queries are marked), Mentis context, related alarms, the verdict. `seq` numbers the steps of one
     run from 1; the verdict's evidence cites them. A held query waits for an analyst, who runs it ('ok') or
-    dismisses it ('dismissed')."""
+    dismisses it ('dismissed'). A consultation of Mentis is 'running' while Nexum waits for the answer; a run that
+    ends meanwhile closes it as 'failed'."""
 
     __tablename__ = "investigation_steps"
     __table_args__ = (
-        CheckConstraint("kind IN ('request', 'triage', 'plan', 'query', 'context', 'related', 'verdict')", name="kind"),
-        CheckConstraint("status IN ('ok', 'held', 'dismissed', 'refused', 'failed')", name="status"),
+        CheckConstraint("kind IN ('request', 'triage', 'plan', 'query', 'context', 'lookup', 'related', 'verdict')",
+                        name="kind"),
+        CheckConstraint("status IN ('ok', 'running', 'held', 'dismissed', 'refused', 'failed')", name="status"),
         UniqueConstraint("run_id", "seq"),
         Index("ix_investigation_steps_alarm", "alarm_id", "created_at"),
     )
