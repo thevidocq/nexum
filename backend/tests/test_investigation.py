@@ -278,7 +278,8 @@ async def test_starting_again_begins_a_new_investigation(client, simulated):
     so_far = [m for m in fakes.sent[0]["messages"] if m["role"] == "user"][-1]["content"]
     second = (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[1]
     assert second["id"] == ids[1] and '"step": ' in so_far
-    assert so_far.count("SigninLogs | summarize count() by ResultType") == 1  # the second investigation's query, not the first one's too
+    # the second investigation's query, not the first one's too
+    assert so_far.count("SigninLogs | summarize count() by ResultType") == 1
 
 
 class Wanderer(Fakes):
