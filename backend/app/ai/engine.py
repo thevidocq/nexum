@@ -129,6 +129,7 @@ class Runner:
         self.transport = transport
         self.steps: list[dict[str, Any]] = []
         self.input_tokens = 0
+        self.cached_tokens = 0  # of input_tokens, read from the provider's prompt cache
         self.output_tokens = 0
         self.mentis_wait_s = mentis.DEFAULT_WAIT_S
 
@@ -350,6 +351,7 @@ class Runner:
             raise AnalysisFailed(exc.code, str(exc)) from exc
         self.input_tokens += reply.input_tokens
         self.output_tokens += reply.output_tokens
+        self.cached_tokens += reply.cached_tokens
         await self.log("llm", "analysis", provider=provider, tokens=(reply.input_tokens, reply.output_tokens),
                        ms=reply.duration_ms)
         return reply
@@ -448,7 +450,7 @@ async def run_analysis(run_id: uuid.UUID, transport: httpx.AsyncBaseTransport | 
         outcome = (result.get("verdict") or {}).get("outcome") if run.kind == "investigation" \
             else result.get("proposed_outcome")
         emit("ai.analysis.completed", kind=run.kind, mode=result["mode"], outcome=outcome,
-             input_tokens=runner.input_tokens, output_tokens=runner.output_tokens)
+             input_tokens=runner.input_tokens, output_tokens=runner.output_tokens, cached_tokens=runner.cached_tokens)
     except AnalysisFailed as exc:
         values = {"status": "failed", "error_code": exc.code, "error_message": str(exc)[:500],
                   "result": {"steps": runner.steps} if runner.steps else None}

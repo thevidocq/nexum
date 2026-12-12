@@ -73,6 +73,21 @@ def _endpoint(url: str) -> str:
     return httpx.URL(url).copy_with(query=None, fragment=None).path[:300]
 
 
+def _vendor_message(resp: httpx.Response) -> str | None:
+    """The source's own explanation of a refused request (error.message and its inner errors), bounded."""
+    try:
+        body = resp.json()
+    except ValueError:
+        return None
+    err = body.get("error") if isinstance(body, dict) else None
+    parts: list[str] = []
+    while isinstance(err, dict) and len(parts) < 4:
+        if err.get("message"):
+            parts.append(str(err["message"]))
+        err = err.get("innererror") or err.get("innerError")
+    return " ".join(parts)[:500] or None
+
+
 def _vendor_code(resp: httpx.Response) -> str | None:
     try:
         body = resp.json()
@@ -113,7 +128,10 @@ class SourceHttp:
                 if resp.status_code < 400:
                     return resp
                 code = classify(resp.status_code)
-                err = ConnectorError(code, f"{operation}: HTTP {resp.status_code}", http_status=resp.status_code,
+                # A request the source cannot run says why (a query's syntax, an unknown column): the agent needs it.
+                why = _vendor_message(resp) if code == "invalid_response" else None
+                err = ConnectorError(code, f"{operation}: HTTP {resp.status_code}" + (f": {why}" if why else ""),
+                                     http_status=resp.status_code,
                                      vendor_code=_vendor_code(resp), endpoint=_endpoint(url))
                 cause = err
                 if code == "rate_limited":

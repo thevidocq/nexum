@@ -3,7 +3,9 @@ import { api } from "../../api/client";
 import type { Investigation, InvestigationStep, SourceUpdate } from "../../api/types";
 
 /** The alarm's investigations (newest first) with their steps; polled while one is going on. */
-export function useInvestigations(alarmId: string, enabled = true) {
+/** The alarm's investigations and their actions. `onStarted`: an investigation (or a follow-up) was just started
+ *  here: the page shows its trace. */
+export function useInvestigations(alarmId: string, enabled = true, onStarted?: () => void) {
   const qc = useQueryClient();
   const key = ["investigations", alarmId];
   const list = useQuery({
@@ -24,7 +26,7 @@ export function useInvestigations(alarmId: string, enabled = true) {
   const base = `/api/v1/alarms/${alarmId}/investigations`;
   const start = useMutation({
     mutationFn: (request?: string) => api.post<Investigation>(base, request ? { request } : {}),
-    onSuccess: done,
+    onSuccess: () => { done(); onStarted?.(); },
   });
   const approve = useMutation({
     mutationFn: (v: { run: Investigation; comment?: string; tags?: string[] }) =>

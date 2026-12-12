@@ -95,12 +95,13 @@ function objective(s: InvestigationStep, t: T): string {
 
 function result(s: InvestigationStep, t: T) {
   const d = s.data;
-  if (s.status === "running") return <span className="muted"><span className="spinner" aria-hidden="true" /> {t("investigation.out_running")}</span>;
+  if (s.status === "running") return <span className="muted">{t("investigation.out_running")}</span>;
   if (s.status === "held") return <span className="warn-text">{t("investigation.out_held")}</span>;
   if (s.status === "dismissed") return <span className="muted">{t("investigation.out_dismissed")}</span>;
-  if (s.status === "failed" || s.status === "refused") return <span className="danger-text">{t("investigation.out_refused")}</span>;
+  if (s.status === "refused") return <span className="danger-text">{t("investigation.out_refused")}</span>;
+  if (s.status === "failed") return <span className="danger-text">{t("investigation.out_failed")}</span>;
   if (s.kind === "query") return <>{t("investigation.rows", { count: d.row_count ?? 0 })}{d.truncated ? ` · ${t("investigation.truncated")}` : ""}</>;
-  if (s.kind === "lookup") return d.error ? <span className="danger-text">{t("investigation.out_refused")}</span>
+  if (s.kind === "lookup") return d.error ? <span className="danger-text">{t("investigation.out_failed")}</span>
     : <>{t("investigation.found", { count: d.records?.length ?? 0 })}</>;
   if (s.kind === "context") return <>{d.answer ? t("investigation.mentis_sources", { count: d.sources?.length ?? 0 }) : t("investigation.no_answer")}</>;
   if (s.kind === "related") return <>{t("investigation.alarms_n", { count: d.count ?? 0 })}</>;

@@ -42,7 +42,7 @@ DEFAULTS: dict[str, dict[str, Any]] = {
     # Queries the investigation may run on the organization's source (app.investigation.source_query).
     # Inside these limits a query runs on its own; outside them it waits for an analyst's approval.
     # `allowed_tables` empty: any table of the source.
-    "queries": {"allowed_tables": [], "max_window_hours": 168, "max_rows": 5000, "max_queries": 20},
+    "queries": {"allowed_tables": [], "max_window_hours": 168, "max_rows": 5000, "max_queries": 10},
     # The organization's own instructions for the investigation: what to always check, what is normal for it
     # (given to the model with the guidance for the alarm's category; the most specific level wins).
     "investigation": {"instructions": ""},

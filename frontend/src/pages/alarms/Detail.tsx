@@ -64,7 +64,7 @@ export function AlarmPage({ id, kase }: { id: string; kase?: CaseDetail }) {
   const withAi = can("ai.use");
   const [tab, setTab] = useState<Tab>(() => initialTab(params.get("tab"), withAi));
   const [focus, setFocus] = useState<{ seq: number; at: number }>();
-  const inv = useInvestigations(id, withAi);
+  const inv = useInvestigations(id, withAi, () => setTab("investigation"));
   const runs = inv.list.data ?? [];
   // One panel on the right at a time: the assistant or the original event.
   const [side, setSide] = useState<"assistant" | "raw" | null>(null);

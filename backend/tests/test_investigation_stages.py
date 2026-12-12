@@ -273,3 +273,68 @@ async def test_a_consultation_left_running_ends_with_its_run(client, simulated):
         row = c.execute("SELECT status, data->>'error_code', data->>'question' FROM investigation_steps "
                         "WHERE run_id = %s", (run_id,)).fetchone()
     assert row == ("failed", "stopped", "q")
+
+
+class BusyMentis(MentisFakes):
+    """A Mentis that refuses the first question for too many requests, and numbers its sources its own way."""
+
+    def __init__(self):
+        super().__init__()
+        self.refused = 0
+
+    async def handle_async_request(self, request):
+        if request.url.path.endswith("/api/v1/chats") and not self.refused:
+            self.refused += 1
+            return httpx.Response(429, json={"detail": "slow down"})
+        if request.url.path.endswith("/chats/c1/messages/m1"):
+            return httpx.Response(200, json={"id": "m1", "status": "ok", "content": "Owner: Imaging team [7].",
+                                             "citations": [{"n": 7, "document": "Assets.xlsx", "page": "2"}]})
+        return await super().handle_async_request(request)
+
+
+async def test_mentis_one_question_at_a_time_waits_out_a_refusal_and_sources_start_at_one(client, simulated,  # noqa: F811
+                                                                                          monkeypatch):
+    from app.investigation import agent
+    monkeypatch.setattr(agent, "MENTIS_BACKOFF_S", 0)
+    w = await _setup(client, mentis=True)
+    run_id = (await client.post(f"/api/v1/alarms/{w['alarm']}/investigations")).json()["id"]
+    fakes = Model()
+    fakes.mentis = BusyMentis()
+    assert await engine.run_analysis(uuid.UUID(run_id), transport=fakes) == "succeeded"
+    inv = (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[0]
+    known = inv["steps"][0]["data"]["context"]
+    assert fakes.mentis.refused == 1 and known["answer"] == "Owner: Imaging team [1]."  # asked again, renumbered
+    assert known["sources"] == ["[1] Assets.xlsx (p. 2)"]
+    assert inv["result"]["verdict"]["sources"][0] == "[1] Assets.xlsx (p. 2)"  # one numbering for the whole run
+
+
+class Stubborn(Fakes):
+    """A model that sends a query the source cannot run, twice, then concludes."""
+
+    async def handle_async_request(self, request):
+        if request.url.host != "llm.local":
+            return await super().handle_async_request(request)
+        body = json.loads(request.content)
+        if triage := _triage(body):
+            return triage
+        self.sent.append(body)
+        n = len(self.sent)
+        name, args = ("query_source", {"query": "SigninLogs | where TimeGenerated >= datetime(2026-01-01)",
+                                       "purpose": "History"}) if n <= 2 else ("propose_verdict", {
+            "outcome": "benign", "confidence": 0.5, "summary": "s", "evidence": [], "category": "identity_access",
+            "source_update": {"comment": "c"}})
+        msg = {"role": "assistant", "content": None, "tool_calls": [{"id": f"s{n}", "type": "function",
+               "function": {"name": name, "arguments": json.dumps(args)}}]}
+        return httpx.Response(200, json={"choices": [{"message": msg}], "usage": {"prompt_tokens": 1, "completion_tokens": 1}})
+
+
+async def test_a_failed_query_says_why_and_a_table_failing_twice_is_left_alone(client, simulated):  # noqa: F811
+    w = await _setup(client)
+    assert await source_schema.refresh(w["k"], transport=Fakes().sim) == "ok"
+    run_id = (await client.post(f"/api/v1/alarms/{w['alarm']}/investigations")).json()["id"]
+    fakes = Stubborn()
+    assert await engine.run_analysis(uuid.UUID(run_id), transport=fakes) == "succeeded"
+    results = [json.loads(m["content"]) for m in fakes.sent[-1]["messages"] if m["role"] == "tool"]
+    first, second = results[0], results[1]
+    assert first["status"] == "failed" and "Simulated KQL subset" in first["message"]  # the source's own reason
+    assert "never send it again unchanged" in first["note"] and "failed twice" in second["note"]

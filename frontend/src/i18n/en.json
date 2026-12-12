@@ -1176,17 +1176,16 @@
     "new_occurrences_other": "{{count}} new occurrences after the verdict",
     "menu_start_again": "Start the investigation again",
     "mentis_question": "Question to Mentis",
-    "mentis_waiting": "Waiting for the answer of Mentis…",
     "out_running": "In progress",
     "kv_rationale": "Rationale",
     "kv_sources": "Sources",
     "mentis_final": "The whole picture before the verdict",
     "mentis_about": "New elements that emerged at step {{n}}",
-    "classification_reading": "First reading of the alarm in progress…",
-    "classification_waiting_mentis": "The model's first reading. Waiting for Mentis to complete it with the organization's context…",
     "provisional": "Provisional",
     "screening_after_classification": "Starts after the classification.",
-    "comment_missing": "Comment missing: write it before approving (Edit)."
+    "comment_missing": "Comment missing: write it before approving (Edit).",
+    "in_progress_tag": "In progress",
+    "out_failed": "Error"
   },
   "schema": {
     "title": "Source schema",

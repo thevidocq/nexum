@@ -1,5 +1,7 @@
 """Language model providers: the models a key can call are read from the provider; a wrong model is named as such."""
 
+import json
+
 import httpx
 
 from app.ai import llm
@@ -77,5 +79,37 @@ async def test_no_credit_has_its_own_error_code():
         await llm.chat(p, [{"role": "user", "content": "hi"}], [], transport=httpx.MockTransport(broke))
     except llm.LlmError as exc:
         assert exc.code == "llm_no_credit"
+    else:
+        raise AssertionError("expected an error")
+
+
+async def test_anthropic_caches_the_instructions_and_the_conversation():
+    """Prompt caching: the system prompt and the last block carry a cache breakpoint; cached input is counted."""
+    sent: list[dict] = []
+
+    def anthropic(request: httpx.Request) -> httpx.Response:
+        sent.append(json.loads(request.content))
+        return httpx.Response(200, json={"content": [{"type": "text", "text": "ok"}], "usage": {
+            "input_tokens": 10, "cache_creation_input_tokens": 100, "cache_read_input_tokens": 900, "output_tokens": 5}})
+    p = llm.ProviderAccess(None, "x", "anthropic", "claude", None, None, 200000, "sk-test")  # type: ignore[arg-type]
+    reply = await llm.chat(p, [{"role": "system", "content": "rules"}, {"role": "user", "content": "alarm"}], [],
+                           transport=httpx.MockTransport(anthropic))
+    body = sent[0]
+    assert body["system"] == [{"type": "text", "text": "rules", "cache_control": {"type": "ephemeral"}}]
+    assert body["messages"][-1]["content"][-1]["cache_control"] == {"type": "ephemeral"}
+    assert reply.input_tokens == 1010 and reply.cached_tokens == 900
+
+
+async def test_the_source_says_why_it_refused_a_query():
+    from app.connectors.http import ConnectorError, SourceHttp
+
+    def source(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(400, json={"error": {"code": "BadArgumentError", "message": "The query is invalid.",
+                                                   "innererror": {"message": "Failed to resolve column 'MfaDetail'"}}})
+    http = SourceHttp(httpx.AsyncClient(transport=httpx.MockTransport(source)))
+    try:
+        await http.post_json("https://api.loganalytics.io/v1/query", operation="query", json={})
+    except ConnectorError as exc:
+        assert "Failed to resolve column 'MfaDetail'" in str(exc) and exc.code == "invalid_response"
     else:
         raise AssertionError("expected an error")
