@@ -1181,7 +1181,11 @@
     "kv_rationale": "Motivazione",
     "kv_sources": "Fonti",
     "mentis_final": "Quadro completo prima del verdetto",
-    "mentis_about": "Elementi nuovi emersi al passo {{n}}"
+    "mentis_about": "Elementi nuovi emersi al passo {{n}}",
+    "classification_reading": "Prima lettura dell'allarme in corso…",
+    "classification_waiting_mentis": "Prima lettura del modello. In attesa di Mentis per completarla con il contesto dell'organizzazione…",
+    "provisional": "Provvisoria",
+    "screening_after_classification": "Inizia dopo la classificazione."
   },
   "schema": {
     "title": "Schema della sorgente",

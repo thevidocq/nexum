@@ -500,6 +500,9 @@ class InvestigationRunner(Runner):
             # knows of it, merged by the model into the classification that is stored and shown.
             draft = await self._classify(provider, language, org.name, context)
             known: dict[str, Any] | None = None
+            # With Mentis, the first reading is shown at once as provisional ('running') while Mentis is asked; the
+            # final classification takes its place.
+            provisional = await self.add_step("triage", draft, "running") if with_context else None
             if with_context:
                 question = mentis_questions.classification(alarm, entities, draft, org.name, language)
                 answer = await self._tool({"id": "triage-mentis", "name": "organization_context",
@@ -513,7 +516,9 @@ class InvestigationRunner(Runner):
                 if known and known["answer"] else draft
             if known:
                 final = {**final, "context": known}
-            triage = {"step": await self.add_step("triage", final), "data": final}
+            if provisional is not None:
+                await self.update_step(provisional, final, "ok")
+            triage = {"step": provisional or await self.add_step("triage", final), "data": final}
             self.triage = final
             messages.append({"role": "user", "content": "First-stage classification (step "
                              f"{triage['step']}" + (", with the organization's knowledge from Mentis in it: "
