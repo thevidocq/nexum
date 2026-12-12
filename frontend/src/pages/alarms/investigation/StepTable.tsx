@@ -1,34 +1,42 @@
 import { Fragment, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { Investigation, InvestigationStep } from "../../../api/types";
+import type { Investigation, InvestigationStep, Verdict } from "../../../api/types";
 import { Icon } from "../../../components/Icon";
 import { formatTime } from "../../../i18n";
 import type { InvestigationApi } from "../useInvestigation";
 import { StepDetail } from "./StepDetail";
-import { questionsByRow, rowSeq, type ScreeningRow } from "./steps";
+import { questionsByRow, rowSeq, type ScreeningPart } from "./steps";
 
-/** The screening of one run as a table: one row per action of the agent (action, source, objective, result, the
- *  questions it answers, time); the detail opens under the row. Held queries open by themselves, since they wait
- *  for the analyst; a step linked from the verdict opens and scrolls into view. */
-export function StepTable({ run, rows, inv, source, canAct, focus }: {
-  run: Investigation; rows: ScreeningRow[]; inv: InvestigationApi; source: string; canAct: boolean;
+/** The screening of one investigation as one table: one row per action of the agent (action, source, objective,
+ *  result, the questions it answers, time), and each analyst's request as a row of its own, marked, before the
+ *  actions that answer it; the detail opens under the row. Held queries open by themselves, since they wait for the
+ *  analyst; a step linked from the verdict opens and scrolls into view. `verdictRun`: the run whose verdict maps the
+ *  questions to the rows (the latest). */
+export function StepTable({ parts, verdictRun, inv, source, canAct, focus }: {
+  parts: ScreeningPart[]; verdictRun: Investigation; inv: InvestigationApi; source: string; canAct: boolean;
   focus?: { seq: number; at: number };
 }) {
   const { t } = useTranslation();
-  const [open, setOpen] = useState<Set<number>>(() => new Set(rows.filter((r) => r.step.status === "held").map((r) => r.step.seq)));
-  const questions = questionsByRow(run, rows);
+  const latest = parts[parts.length - 1]?.run;
+  const key = (p: ScreeningPart, seq: number) => `${p.run.id}:${seq}`;
+  const [open, setOpen] = useState<Set<string>>(() => new Set(parts.flatMap((p) =>
+    p.rows.filter((r) => r.step.status === "held").map((r) => key(p, r.step.seq)))));
+  const all = parts.flatMap((p) => p.rows);
+  const questions = questionsByRow(verdictRun, all);
   useEffect(() => {
-    const seq = focus && rowSeq(rows, focus.seq);
-    if (seq === undefined) return;
-    setOpen((o) => new Set(o).add(seq));
-    requestAnimationFrame(() => document.getElementById(`step-${seq}`)?.scrollIntoView({ behavior: "smooth", block: "center" }));
-  }, [focus, rows]);
-  const toggle = (seq: number) => setOpen((o) => {
+    if (!focus) return;
+    const p = [...parts].reverse().find((x) => rowSeq(x.rows, focus.seq) !== undefined);
+    const seq = p && rowSeq(p.rows, focus.seq);
+    if (!p || seq === undefined) return;
+    setOpen((o) => new Set(o).add(key(p, seq)));
+    requestAnimationFrame(() => document.getElementById(`step-${seq + p.offset}`)?.scrollIntoView({ behavior: "smooth", block: "center" }));
+  }, [focus, parts]);
+  const toggle = (k: string) => setOpen((o) => {
     const n = new Set(o);
-    if (n.has(seq)) n.delete(seq); else n.add(seq);
+    if (n.has(k)) n.delete(k); else n.add(k);
     return n;
   });
-  if (rows.length === 0) return <div className="empty">{t("investigation.no_steps")}</div>;
+  if (all.length === 0 && !parts.some((p) => p.request)) return <div className="empty">{t("investigation.no_steps")}</div>;
   return (
     <table className="tbl step-table">
       <colgroup>
@@ -41,32 +49,70 @@ export function StepTable({ run, rows, inv, source, canAct, focus }: {
         <th>{t("investigation.col_questions")}</th><th>{t("investigation.col_time")}</th>
       </tr></thead>
       <tbody>
-        {rows.map((row) => {
-          const s = row.step;
-          const isOpen = open.has(s.seq);
-          return (
-            <Fragment key={s.seq}>
-              <tr className={`step-row${isOpen ? " open" : ""}`} data-status={s.status} id={`step-${s.seq}`}
-                onClick={() => toggle(s.seq)} aria-expanded={isOpen}>
-                <td className="mono muted">{s.seq}</td>
-                <td><span className="step-type"><span className="chev"><Icon name="chevron" size={12} /></span>{t(`investigation.action_${action(s)}`)}</span></td>
-                <td className="mono step-src">{sourceOf(s, source, t)}</td>
-                <td className="step-goal">{objective(s, t)}</td>
-                <td>{result(s, t)}</td>
-                <td className="mono muted">{(questions.get(s.seq) ?? []).join(", ")}</td>
-                <td className="mono muted">{formatTime(s.created_at)}</td>
-              </tr>
-              {isOpen && (
-                <tr className="step-detail-row">
-                  <td colSpan={7}><StepDetail run={run} row={row} inv={inv} source={source} canAct={canAct} /></td>
-                </tr>
-              )}
-            </Fragment>
-          );
-        })}
+        {parts.map((p) => (
+          <Fragment key={p.run.id}>
+            {p.request && (() => {
+              const r = p.request;
+              const k = key(p, r.seq);
+              const isOpen = open.has(k);
+              return (
+                <Fragment>
+                  <tr className={`step-row request-row${isOpen ? " open" : ""}`} onClick={() => toggle(k)} aria-expanded={isOpen}>
+                    <td className="mono muted">{r.seq + p.offset}</td>
+                    <td><span className="step-type"><span className="chev"><Icon name="chevron" size={12} /></span>
+                      {t(r.data.rejection ? "investigation.action_rejection" : "investigation.action_request")}</span></td>
+                    <td className="step-src">{r.data.by}</td>
+                    <td className="step-goal">{r.data.text}</td>
+                    <td /><td />
+                    <td className="mono muted">{formatTime(r.created_at)}</td>
+                  </tr>
+                  {isOpen && (
+                    <tr className="step-detail-row"><td colSpan={7}>
+                      <div className="step-detail">
+                        <div className="step-reason"><span className="step-label">{t(r.data.rejection
+                          ? "investigation.rejected_request_by" : "investigation.request_by", { who: r.data.by })}</span>{r.data.text}</div>
+                        {p.before && <div className="hint">{t("investigation.verdict_then", { verdict: verdictLabel(p.before, t) })}</div>}
+                      </div>
+                    </td></tr>
+                  )}
+                </Fragment>
+              );
+            })()}
+            {p.rows.map((row) => {
+              const s = row.step;
+              const n = s.seq + p.offset;
+              const k = key(p, s.seq);
+              const isOpen = open.has(k);
+              return (
+                <Fragment key={k}>
+                  <tr className={`step-row${isOpen ? " open" : ""}`} data-status={s.status} id={`step-${n}`}
+                    onClick={() => toggle(k)} aria-expanded={isOpen}>
+                    <td className="mono muted">{n}</td>
+                    <td><span className="step-type"><span className="chev"><Icon name="chevron" size={12} /></span>{t(`investigation.action_${action(s)}`)}</span></td>
+                    <td className="mono step-src">{sourceOf(s, source, t)}</td>
+                    <td className="step-goal">{objective(s, t)}</td>
+                    <td>{result(s, t)}</td>
+                    <td className="mono muted">{(questions.get(s.seq) ?? []).join(", ")}</td>
+                    <td className="mono muted">{formatTime(s.created_at)}</td>
+                  </tr>
+                  {isOpen && (
+                    <tr className="step-detail-row">
+                      <td colSpan={7}><StepDetail run={p.run} row={row} inv={inv} source={source} canAct={canAct && p.run.id === latest?.id} /></td>
+                    </tr>
+                  )}
+                </Fragment>
+              );
+            })}
+          </Fragment>
+        ))}
       </tbody>
     </table>
   );
+}
+
+/** A verdict in short: outcome and confidence. */
+export function verdictLabel(v: Verdict, t: T): string {
+  return `${v.outcome ? t(`outcome.${v.outcome}`) : t("investigation.undetermined")} · ${Math.round(v.confidence * 100)}%`;
 }
 
 type T = (key: string, opts?: Record<string, unknown>) => string;

@@ -170,7 +170,9 @@ docker compose exec api python -m app.cli find-duplicates --hours 72
 
 Migration 0019 merges the state *In progress* into *In charge* (`acknowledged`); alarms without an owner in it go back to *New*. Nothing to do by hand.
 
-Migration 0022 removes the old AI assistant's feedback table (`ai_run_feedback`). and the settings no longer kept (AI mode, kind and iterations of automatic runs). Nothing to do by hand.
+Migration 0022 removes the old AI assistant's feedback table (`ai_run_feedback`) and the settings no longer kept (AI mode, kind and iterations of automatic runs). Nothing to do by hand.
+
+Migration 0023 links each investigation run to its investigation: an analyst's follow-up belongs to the latest investigation before it. Nothing to do by hand.
 
 Migration 0020 writes the analysts' analyses to the alarms' timelines as notes and drops the `analyses` table. Nothing to do by hand.
 

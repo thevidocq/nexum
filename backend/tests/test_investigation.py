@@ -199,6 +199,10 @@ async def test_review_held_query_follow_up_and_decision(client, simulated):
     assert await engine.run_analysis(uuid.UUID(r.json()["id"]), transport=fakes2) == "succeeded"
     latest = (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[0]
     assert latest["question"] == "Other hosts of a.ferri?" and latest["steps"][0]["kind"] == "request"
+    # One investigation: the follow-up belongs to it and numbers its steps after those before it.
+    first = (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[1]
+    assert latest["investigation_id"] == first["investigation_id"] == run_id
+    assert latest["steps"][0]["seq"] == max(x["seq"] for x in first["steps"]) + 1
     # The analyst's request joins the questions to answer; left unanswered, it sends the alarm to an analyst.
     qs = latest["result"]["verdict"]["questions"]
     assert [(q["source"], q["status"]) for q in qs] == [("classification", "confirmed"), ("analyst", "unverified")]
@@ -249,6 +253,32 @@ async def test_a_rejected_verdict_is_investigated_again_with_the_reason(client, 
                           json={"version": latest["version"], "reason": "Still wrong."})
     assert r.status_code == 204
     assert len((await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()) == 2
+
+
+async def test_starting_again_begins_a_new_investigation(client, simulated):
+    """A new investigation does not see the earlier one; its follow-ups see only it."""
+    w = world()
+    with owner_conn() as c:
+        c.execute("UPDATE connectors SET simulated = true, config = config || '{\"workspace_name\": \"bo-sentinel\"}' "
+                  "WHERE id = %s", (w["k"],))
+    await sign_in(client, "admin@acme.test")
+    pid = await _provider(client)
+    t = (await client.get("/api/v1/ai/settings")).json()
+    await client.patch("/api/v1/ai/settings", json={"version": t["version"], "sections": {"provider": {"provider_id": pid}}})
+    ids = []
+    for _ in range(2):
+        r = (await client.post(f"/api/v1/alarms/{w['alarm']}/investigations")).json()
+        assert r["investigation_id"] == r["id"]
+        assert await engine.run_analysis(uuid.UUID(r["id"]), transport=Fakes()) == "succeeded"
+        ids.append(r["id"])
+    r = (await client.post(f"/api/v1/alarms/{w['alarm']}/investigations", json={"request": "Other hosts?"})).json()
+    assert r["investigation_id"] == ids[1]
+    fakes = Fakes()
+    assert await engine.run_analysis(uuid.UUID(r["id"]), transport=fakes) == "succeeded"
+    so_far = [m for m in fakes.sent[0]["messages"] if m["role"] == "user"][-1]["content"]
+    second = (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[1]
+    assert second["id"] == ids[1] and '"step": ' in so_far
+    assert so_far.count("SigninLogs | summarize count() by ResultType") == 1  # the second investigation's query, not the first one's too
 
 
 class Wanderer(Fakes):

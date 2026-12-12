@@ -415,42 +415,52 @@ class InvestigationRunner(Runner):
                         + json.dumps({"answer": r["answer"], "sources": r["sources"]}, ensure_ascii=False)[:8000]})
         return out
 
+    @property
+    def investigation(self) -> Any:
+        return self.run.investigation_id or self.run.id
+
+    def _in_investigation(self) -> Any:
+        """The runs of this investigation up to this one (a follow-up sees what came before it, not after)."""
+        return (AiRun.investigation_id == self.investigation) & (AiRun.created_at <= self.run.created_at)
+
     async def _queries_used(self) -> int:
-        """Queries already run in this investigation: a new investigation has its own budget; a follow-up shares the
-        budget of the investigation it continues (that one and the follow-ups since)."""
+        """Queries already run in this investigation: its runs share one budget (a follow-up continues it); a new
+        investigation has its own."""
         async with session_scope("tenant", self.run.tenant_id) as db:
-            start = self.run.created_at
-            if self.run.question:
-                start = await db.scalar(select(func.max(AiRun.created_at)).where(
-                    AiRun.alarm_id == self.run.alarm_id, AiRun.kind == "investigation", AiRun.question.is_(None),
-                    AiRun.created_at <= self.run.created_at)) or start
             return await db.scalar(select(func.count()).select_from(InvestigationStep)
                                    .join(AiRun, AiRun.id == InvestigationStep.run_id).where(
-                InvestigationStep.alarm_id == self.run.alarm_id, InvestigationStep.kind == "query",
-                InvestigationStep.status == "ok", AiRun.created_at >= start,
-                AiRun.created_at <= self.run.created_at)) or 0
+                self._in_investigation(), InvestigationStep.kind == "query", InvestigationStep.status == "ok")) or 0
+
+    async def _continue_numbering(self) -> None:
+        """A follow-up numbers its steps after those of the investigation so far, so a step number means one step
+        across the investigation; the verdict may cite the earlier ones."""
+        async with session_scope("tenant", self.run.tenant_id) as db:
+            earlier = set((await db.scalars(select(InvestigationStep.seq).join(
+                AiRun, AiRun.id == InvestigationStep.run_id).where(
+                self._in_investigation(), InvestigationStep.run_id != self.run.id))).all())
+        self.seq = max(earlier, default=0)
+        self.seqs |= earlier
 
     async def _so_far(self, raw_logs: bool) -> str:
-        """Earlier investigation runs of the alarm, bounded: their requests, queries (results as the model may see
-        them, including queries an analyst approved later) and verdicts."""
+        """The earlier runs of this investigation, bounded: their requests, queries (results as the model may see
+        them, including queries an analyst approved later) and verdicts, with their step numbers."""
         async with session_scope("tenant", self.run.tenant_id) as db:
             steps = list((await db.scalars(
                 select(InvestigationStep).join(AiRun, AiRun.id == InvestigationStep.run_id)
-                .where(InvestigationStep.alarm_id == self.run.alarm_id, InvestigationStep.run_id != self.run.id,
-                       AiRun.created_at <= self.run.created_at)
+                .where(self._in_investigation(), InvestigationStep.run_id != self.run.id)
                 .order_by(AiRun.created_at, InvestigationStep.seq))).all())
         out: list[dict[str, Any]] = []
         for st in steps:
             d = st.data
             if st.kind == "query":
-                item = {"query": d.get("query"), "status": st.status, "row_count": d.get("row_count"),
+                item = {"step": st.seq, "query": d.get("query"), "status": st.status, "row_count": d.get("row_count"),
                         "approved_by": d.get("approved_by")}
                 if st.status == "ok":
                     item["result"] = ({"columns": d.get("columns"), "rows": (d.get("sample") or [])[:10]} if raw_logs
                                       else {"top_values": summarize_rows(d.get("columns") or [], d.get("sample") or [])})
                 out.append(item)
             elif st.kind in ("request", "verdict", "context"):
-                out.append({"kind": st.kind, **{k: d.get(k) for k in ("text", "summary", "outcome", "confidence",
+                out.append({"step": st.seq, "kind": st.kind, **{k: d.get(k) for k in ("text", "summary", "outcome", "confidence",
                                                                      "question", "answer") if d.get(k)}})
         return json.dumps(out, ensure_ascii=False, default=str)[-12000:]
 
@@ -527,6 +537,7 @@ class InvestigationRunner(Runner):
             self.mentis_conf = (mentis_url, conf.mentis_key, kb, org.name, language)
         if run.question:  # a follow-up: the analyst's request, with the investigation so far
             self.stage = "screening"
+            await self._continue_numbering()
             self.triage = await self._latest_triage()
             self.analyst_questions = await self._analyst_questions()
             rejection = await self._rejected_with(run.question)
@@ -538,6 +549,8 @@ class InvestigationRunner(Runner):
                    "evidence supports the analyst, keep it where it does not, and say which.") if rejection else (
                 "The analyst asks for a follow-up: " + run.question
                 + "\nInvestigate it, then propose the verdict again (updated if needed).")
+            ask += (" When the verdict changes, the comment for the source says so first: what it was, what it is now and "
+                    "why (it may replace a comment already on the incident).")
             messages.append({"role": "user", "content": "The investigation so far:\n" + await self._so_far(data["raw_logs"])
                              + "\n\n" + ask + " In the verdict, "
                              "answer every question: the classification's and the analyst's: "
@@ -750,8 +763,8 @@ class InvestigationRunner(Runner):
 
     async def _latest_triage(self) -> dict[str, Any] | None:
         async with session_scope("tenant", self.run.tenant_id) as db:
-            step = await db.scalar(select(InvestigationStep).where(
-                InvestigationStep.alarm_id == self.run.alarm_id, InvestigationStep.kind == "triage")
+            step = await db.scalar(select(InvestigationStep).join(AiRun, AiRun.id == InvestigationStep.run_id).where(
+                self._in_investigation(), InvestigationStep.kind == "triage")
                 .order_by(InvestigationStep.created_at.desc()).limit(1))
         return step.data if step else None
 
@@ -759,16 +772,14 @@ class InvestigationRunner(Runner):
         """Whether this run was started by rejecting the previous verdict: its text is that rejection's reason."""
         async with session_scope("tenant", self.run.tenant_id) as db:
             prev = (await db.execute(select(AiRun.review_state, AiRun.review_reason).where(
-                AiRun.alarm_id == self.run.alarm_id, AiRun.kind == "investigation", AiRun.id != self.run.id,
-                AiRun.created_at <= self.run.created_at).order_by(AiRun.created_at.desc()).limit(1))).first()
+                self._in_investigation(), AiRun.id != self.run.id).order_by(AiRun.created_at.desc()).limit(1))).first()
         return bool(prev and prev[0] == "rejected" and (prev[1] or "").strip() == text.strip())
 
     async def _analyst_questions(self) -> list[dict[str, Any]]:
         """The follow-up requests made on this alarm, this one included: they join the questions to answer."""
         async with session_scope("tenant", self.run.tenant_id) as db:
             runs = list((await db.execute(select(AiRun.question, AiRun.requested_label).where(
-                AiRun.alarm_id == self.run.alarm_id, AiRun.kind == "investigation", AiRun.question.is_not(None),
-                AiRun.created_at <= self.run.created_at).order_by(AiRun.created_at))).all())
+                self._in_investigation(), AiRun.question.is_not(None)).order_by(AiRun.created_at))).all())
         return [{"question": q[:1000], "source": "analyst", "by": by} for q, by in runs]
 
     def _asked(self) -> list[dict[str, Any]]:
