@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import type { Investigation } from "../../../api/types";
 import { formatDateTime } from "../../../i18n";
+import { Markdown } from "../../../components/Markdown";
 import type { CaseDetail } from "../../cases/api";
 import type { InvestigationApi } from "../useInvestigation";
 import { FollowUp } from "./FollowUp";
@@ -46,7 +47,7 @@ export function InvestigationTab({ runs, inv, source, canAct, focus, kase }: {
           </span>
         </div>
         {request && (
-          <div className="screening-request"><span className="muted">{t("investigation.request_by", { who: request.data.by })}</span> {request.data.text}</div>
+          <div className="screening-request"><span className="muted">{t(request.data.rejection ? "investigation.rejected_request_by" : "investigation.request_by", { who: request.data.by })}</span> {request.data.text}</div>
         )}
         {/* A run that ended before its first step (no credit, provider down): the reason is in the band; no
             empty sections. */}
@@ -55,7 +56,7 @@ export function InvestigationTab({ runs, inv, source, canAct, focus, kase }: {
         ) : <>
           <Classification run={run} />
           <section className="inv-sec">
-            <h3 className="inv-h">{t("investigation.phase_n", { n: 2, phase: t("investigation.phase_screening") })}
+            <h3 className="inv-h"><b className="inv-phase">{t("investigation.phase_screening")}</b>
               {!classifying && <span>{t("investigation.steps_count", { count: rows.length })}</span>}</h3>
             {classifying ? <p className="muted">{t("investigation.screening_after_classification")}</p>
               : <StepTable key={run.id} run={run} rows={rows} inv={inv} source={source} canAct={canAct && run.id === latest.id}
@@ -64,7 +65,7 @@ export function InvestigationTab({ runs, inv, source, canAct, focus, kase }: {
         </>}
         {isBusy(run) && (
           <section className="inv-sec">
-            <h3 className="inv-h">{t("investigation.phase_n", { n: 3, phase: t("investigation.phase_verdict") })}</h3>
+            <h3 className="inv-h"><b className="inv-phase">{t("investigation.phase_verdict")}</b></h3>
             <p className="muted">{t("investigation.verdict_pending")}</p>
           </section>
         )}
@@ -96,7 +97,7 @@ export function InvestigationTab({ runs, inv, source, canAct, focus, kase }: {
 function Classification({ run }: { run: Investigation }) {
   const { t } = useTranslation();
   const step = run.steps.find((s) => s.kind === "triage");
-  const title = t("investigation.phase_n", { n: 1, phase: t("investigation.phase_classification") });
+  const title = <b className="inv-phase">{t("investigation.phase_classification")}</b>;
   if (!step) {
     // The model's first reading is on its way (seconds): the section is there from the start. What is going on
     // now, and since when, is said once, in the AI band.
@@ -119,8 +120,8 @@ function Classification({ run }: { run: Investigation }) {
       <div className="kv-rows">
         <div className="kv-row"><span className="k">{t("investigation.kv_category")}</span><span className="v">{t(`category.${d.category}`)}</span></div>
         {d.severity && <div className="kv-row"><span className="k">{t("investigation.kv_severity")}</span><span className="v">{t(`severity.${d.severity}`)}</span></div>}
-        {d.hypothesis && <div className="kv-row"><span className="k">{t("investigation.kv_hypothesis")}</span><span className="v">{d.hypothesis}</span></div>}
-        {d.rationale && <div className="kv-row"><span className="k">{t("investigation.kv_rationale")}</span><span className="v">{d.rationale}</span></div>}
+        {d.hypothesis && <div className="kv-row"><span className="k">{t("investigation.kv_hypothesis")}</span><span className="v md-inline"><Markdown text={d.hypothesis} /></span></div>}
+        {d.rationale && <div className="kv-row"><span className="k">{t("investigation.kv_rationale")}</span><span className="v md-inline"><Markdown text={d.rationale} /></span></div>}
         {questions.length > 0 && (
           <div className="kv-row"><span className="k">{t("investigation.kv_questions")}</span>
             <span className="v"><ol className="inv-questions">{questions.map((q, i) => <li key={i}>{q}</li>)}</ol></span></div>

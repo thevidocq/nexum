@@ -80,12 +80,12 @@ async def _comments(w) -> list[str]:
     return [x["labelName"] for x in inc["properties"]["labels"]], [x["properties"]["message"] for x in comments]
 
 
-async def test_approval_sends_comment_and_labels_once(client, simulated):  # noqa: F811
+async def test_approval_sends_the_comment_once(client, simulated):  # noqa: F811
     w = await _setup(client)
     inv = await _investigate(client, w, _verdict_model("true_positive_malicious", 0.8))
     assert inv["source_update_policy"] == "approval" and inv["source_accepts_updates"] is True
     r = await client.post(f"/api/v1/alarms/{w['alarm']}/investigations/{inv['id']}/approve",
-                          json={"version": inv["version"], "tags": ["nexum", "tp"]})
+                          json={"version": inv["version"]})
     assert r.status_code == 204
     item = (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[0]["source_update"]
     assert item["status"] == "pending"
@@ -95,7 +95,7 @@ async def test_approval_sends_comment_and_labels_once(client, simulated):  # noq
     assert await outbox.deliver(uuid.UUID(item["id"]), transport=Source()) == "sent"
     assert await outbox.deliver(uuid.UUID(item["id"]), transport=Source()) == "skipped"  # a duplicate job
     labels, comments = await _comments(w)
-    assert labels == ["nexum", "tp"] and comments == ["Nexum: true_positive_malicious."]
+    assert labels == [] and comments == ["Nexum: true_positive_malicious."]  # no labels: the AI proposes none
     inv = (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[0]
     assert inv["source_update"]["status"] == "sent" and inv["source_update"]["attempts"] == 1
     journal = (await client.get(f"/api/v1/alarms/{w['alarm']}/journal")).json()

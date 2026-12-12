@@ -141,7 +141,7 @@ async def close_for(db: AsyncSession, alarm: Alarm, label: str, *, with_case: bo
         if send and await _accepts(db, d):
             from app.sync import outbox  # the outbox builds on the alarm models; imported where it is used
             await outbox.add(db, d, comment=f"Duplicate of {of}: closed by Nexum when the verdict of {of} was approved.",
-                             labels=["Duplicate"], created_label=label, close=f"Duplicate of {of}")
+                             labels=("Duplicate",), created_label=label, close=f"Duplicate of {of}")
         closed.append(d.id)
     if closed:
         emit("alarm.duplicate.closed", alarm_id=str(alarm.id), closed=len(closed))

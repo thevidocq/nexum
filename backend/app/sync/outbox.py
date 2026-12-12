@@ -56,11 +56,11 @@ def _label(alarm: Alarm) -> str:
     return ((alarm.external_ref or "") + " " + alarm.title[:200]).strip()
 
 
-async def add(db: AsyncSession, alarm: Alarm, *, comment: str | None, labels: list[str], created_label: str,
+async def add(db: AsyncSession, alarm: Alarm, *, comment: str | None, created_label: str, labels: tuple[str, ...] = (),
               run_id: uuid.UUID | None = None, close: str | None = None) -> OutboxItem:
     """An update of the alarm's source incident, in the caller's transaction. `close`: the reason the incident is
     closed (a duplicate), for sources that accept it."""
-    payload: dict = {"comment": comment or None, "labels": labels}
+    payload: dict = {"comment": comment or None, "labels": list(labels)}
     if close:
         payload["close"] = close[:1000]
     item = OutboxItem(tenant_id=alarm.tenant_id, alarm_id=alarm.id, connector_id=alarm.connector_id, run_id=run_id,

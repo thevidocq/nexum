@@ -1,9 +1,10 @@
-import { useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { Investigation, Verdict } from "../../api/types";
 import { ErrorAlert } from "../../components/Feedback";
 import { Icon } from "../../components/Icon";
 import { Markdown } from "../../components/Markdown";
+import { Modal } from "../../components/Modal";
 import { formatDateTime } from "../../i18n";
 import type { InvestigationApi } from "./useInvestigation";
 
@@ -25,10 +26,14 @@ export function VerdictCard({ run, inv, source, canDecide, onStep, scope, notice
 }) {
   const { t } = useTranslation();
   const v = run.result?.verdict;
-  const [mode, setMode] = useState<"view" | "edit" | "reject">("view");
+  const [mode, setMode] = useState<"view" | "edit">("view");
   const [comment, setComment] = useState(v?.source_update.comment ?? "");
-  const [tags, setTags] = useState((v?.source_update.tags ?? []).join(", "));
-  const [reason, setReason] = useState("");
+  const [full, setFull] = useState(false);
+  // A long comment shows its first lines, faded, until *Show all*; a short one shows whole, with no link.
+  const box = useRef<HTMLDivElement>(null);
+  const [long, setLong] = useState(false);
+  useLayoutEffect(() => { if (box.current && !full) setLong(box.current.scrollHeight > box.current.clientHeight + 1); });
+  const [rejecting, setRejecting] = useState(false);
   const [details, setDetails] = useState(false);
   if (!v) return null;
 
@@ -38,14 +43,17 @@ export function VerdictCard({ run, inv, source, canDecide, onStep, scope, notice
   const note = !run.source_accepts_updates ? "investigation.note_no_updates"
     : run.source_update_policy === "never" ? "investigation.note_manual" : "investigation.approve_note";
   const pct = Math.round(v.confidence * 100);
-  const submitEdit = () => inv.approve.mutate({ run, comment, tags: tags.split(",").map((x) => x.trim()).filter(Boolean) },
+  const submitEdit = () => inv.approve.mutate({ run, comment },
     { onSuccess: () => setMode("view") });
 
   const actions = recommendationList(v.recommendations);
 
   const expanded = details || mode !== "view";
   return (
-    <section className="vband" aria-label={t("investigation.verdict_title")}>
+    <>
+    {rejecting && <RejectDialog source={source} pending={inv.reject.isPending} error={inv.reject.error} onClose={() => setRejecting(false)}
+      onSubmit={(reason, again) => inv.reject.mutate({ run, reason, again }, { onSuccess: () => setRejecting(false) })} />}
+    <section className="vband verdict" aria-label={t("investigation.verdict_title")}>
       <div className="vband-top">
         <div className="vband-main">
           <div className="vband-label">
@@ -76,18 +84,17 @@ export function VerdictCard({ run, inv, source, canDecide, onStep, scope, notice
           </p>
           {mode === "view" && (
             <div className="vband-update">
-              <div className="vband-update-h">
-                <span>{t(run.review_state === "approved" ? "investigation.approved_update_title" : "investigation.update_title", { source })}</span>
-                {update.tags.map((x) => <span key={x} className="tag-chip mono">{x}</span>)}
-              </div>
-              {update.comment.trim() ? <div className="comment-box">{update.comment}</div>
-                : <div className="comment-box empty">{t("investigation.comment_missing")}</div>}
+              <div className="vband-update-title">{t(run.review_state === "approved" ? "investigation.approved_update_title" : "investigation.update_title", { source })}</div>
+              {update.comment.trim() ? <>
+                <div ref={box} className={`comment-box md${full ? "" : " clamp"}${long && !full ? " faded" : ""}`}><Markdown text={update.comment} /></div>
+                {(long || full) && <button type="button" className="link-btn" onClick={() => setFull((f) => !f)}>{t(full ? "common.show_less" : "common.show_all")}</button>}
+              </> : <span className="warn-text">{t("investigation.comment_missing")}</span>}
             </div>
           )}
         </div>
         <div className="vband-actions">
           {open && canDecide && mode === "view" && <>
-            <button className="btn" type="button" onClick={() => setMode("reject")}>{t("investigation.reject")}</button>
+            <button className="btn" type="button" onClick={() => setRejecting(true)}>{t("investigation.reject")}</button>
             <button className="btn" type="button" onClick={() => setMode("edit")}>{t("investigation.edit")}</button>
             <button className="btn primary" type="button" disabled={inv.approve.isPending}
               onClick={() => (update.comment.trim() ? inv.approve.mutate({ run }) : setMode("edit"))}>{t("investigation.approve")}</button>
@@ -153,15 +160,7 @@ export function VerdictCard({ run, inv, source, canDecide, onStep, scope, notice
               count={t("investigation.update_hint")} className="verdict-update">
               <label className="field"><span>{t("investigation.comment_label")}</span>
                 <textarea className="input" rows={7} value={comment} onChange={(e) => setComment(e.target.value)} /></label>
-              <label className="field"><span>{t("investigation.tags_label")}</span>
-                <input className="input mono" value={tags} onChange={(e) => setTags(e.target.value)} placeholder={t("investigation.tags_hint")} /></label>
             </Section>
-          )}
-          {mode === "reject" && (
-            <div className="verdict-reject">
-              <label className="field"><span>{t("investigation.reject_reason")}</span>
-                <textarea className="input" rows={3} value={reason} onChange={(e) => setReason(e.target.value)} autoFocus /></label>
-            </div>
           )}
           <div className="verdict-foot">
             {open ? <span className="muted">{t(note, { source })}</span>
@@ -176,18 +175,12 @@ export function VerdictCard({ run, inv, source, canDecide, onStep, scope, notice
                   {t("investigation.approve")}</button>
               </div>
             )}
-            {open && canDecide && mode === "reject" && (
-              <div className="actions">
-                <button className="btn" type="button" onClick={() => setMode("view")}>{t("common.cancel")}</button>
-                <button className="btn danger" type="button" disabled={inv.reject.isPending || !reason.trim()}
-                  onClick={() => inv.reject.mutate({ run, reason }, { onSuccess: () => setMode("view") })}>{t("investigation.confirm_reject")}</button>
-              </div>
-            )}
           </div>
           {extra}
         </div>
       )}
     </section>
+    </>
   );
 }
 
@@ -223,4 +216,31 @@ function Section({ title, count, className, children }: { title: string; count?:
 /** Recommended actions as a list; verdicts stored before 0.5 hold them as one text. */
 function recommendationList(value: Verdict["recommendations"]): string[] {
   return (Array.isArray(value) ? value : value ? [value] : []).filter((x) => x.trim());
+}
+
+/** Reject the verdict, with the reason. Nothing goes to the source. With *Start a new investigation* (on by default)
+ *  the investigation continues with the reason, which the AI verifies. */
+function RejectDialog({ source, pending, error, onSubmit, onClose }: {
+  source: string; pending: boolean; error: unknown; onSubmit: (reason: string, again: boolean) => void; onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const [reason, setReason] = useState("");
+  const [again, setAgain] = useState(true);
+  return (
+    <Modal title={t("investigation.reject_title")} onClose={onClose} footer={<>
+      <button className="btn" type="button" onClick={onClose}>{t("common.cancel")}</button>
+      <button className="btn primary" type="submit" form="reject-form" disabled={pending || !reason.trim()}>{t("investigation.confirm_reject")}</button>
+    </>}>
+      <form id="reject-form" onSubmit={(e) => { e.preventDefault(); onSubmit(reason.trim(), again); }} style={{ display: "contents" }}>
+        <ErrorAlert error={error} />
+        <p className="muted" style={{ margin: 0 }}>{t("investigation.reject_intro", { source })}</p>
+        <label className="field">
+          <span>{t("investigation.reject_reason")}</span>
+          <textarea className="input" rows={4} maxLength={2000} value={reason} onChange={(e) => setReason(e.target.value)}
+            placeholder={t("investigation.reject_placeholder")} />
+        </label>
+        <label className="check"><input type="checkbox" checked={again} onChange={(e) => setAgain(e.target.checked)} /> {t("investigation.reject_again")}</label>
+      </form>
+    </Modal>
+  );
 }

@@ -77,20 +77,17 @@ async def _decide(db: AsyncSession, run: AiRun, version: int, values: dict[str, 
 
 
 async def approve(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, run_id: uuid.UUID, version: int,
-                  comment: str | None, tags: list[str] | None) -> None:
+                  comment: str | None) -> None:
     """Approve the proposed verdict and source update, as proposed or as edited by the analyst."""
     alarm, run = await _latest(db, actor, alarm_id, run_id)
     verdict = (run.result or {}).get("verdict")
     if run.status != "succeeded" or not verdict:
         raise Invalid("investigation_no_verdict", "This investigation has no verdict to approve.")
     proposed = verdict.get("source_update") or {}
-    final = {"comment": (comment if comment is not None else proposed.get("comment") or "").strip()[:8000],
-             "tags": sorted({t.strip()[:60] for t in (tags if tags is not None else proposed.get("tags") or [])
-                             if t.strip()})[:10]}
+    final = {"comment": (comment if comment is not None else proposed.get("comment") or "").strip()[:8000]}
     if not final["comment"]:
         raise Invalid("investigation_comment_required", "The comment for the source is required.")
-    final["edited"] = final["comment"] != (proposed.get("comment") or "").strip() or \
-        final["tags"] != sorted(proposed.get("tags") or [])
+    final["edited"] = final["comment"] != (proposed.get("comment") or "").strip()
     await _decide(db, run, version, {"review_state": "approved", "reviewed_by": actor.user_id,
                                      "reviewed_label": actor.name or actor.label, "reviewed_at": now(),
                                      "approved_update": final})
@@ -99,7 +96,7 @@ async def approve(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, run_id: u
                        target_id=alarm.id, target_label=_label(alarm),
                        changes={"run_id": str(run.id), "outcome": verdict.get("outcome"),
                                 "confidence": verdict.get("confidence"), "edited": final["edited"],
-                                "comment": final["comment"], "tags": final["tags"], "sent_to_source": queued})
+                                "comment": final["comment"], "sent_to_source": queued})
 
 
 async def approval_policy(db: AsyncSession, alarm: Alarm) -> dict[str, Any]:
@@ -122,7 +119,7 @@ async def _queue_update(db: AsyncSession, alarm: Alarm, run_id: uuid.UUID, final
                                send=policy["source_updates"] != "never")
     if policy["source_updates"] == "never" or not await source_accepts_updates(db, alarm):
         return False
-    await outbox.add(db, alarm, comment=final["comment"], labels=final["tags"], created_label=label, run_id=run_id)
+    await outbox.add(db, alarm, comment=final["comment"], created_label=label, run_id=run_id)
     await _propagate_to_case(db, alarm, final, label)
     return True
 
@@ -141,7 +138,7 @@ async def _propagate_to_case(db: AsyncSession, alarm: Alarm, final: dict[str, An
     for other in others:
         if not await source_accepts_updates(db, other):
             continue
-        await outbox.add(db, other, comment=final["comment"], labels=final["tags"], created_label=label)
+        await outbox.add(db, other, comment=final["comment"], created_label=label)
         db.add(JournalEntry(tenant_id=other.tenant_id, alarm_id=other.id, author_label="Nexum", type="sync",
                             body=f"Update queued from the verdict approved on {alarm.external_ref or alarm.id} (same case).",
                             details={"event": "case_verdict", "from": alarm.external_ref or str(alarm.id)}))
@@ -163,8 +160,7 @@ async def auto_approve(db: AsyncSession, run_id: uuid.UUID, alarm_id: uuid.UUID,
     if policy["source_updates"] != "automatic" or verdict["confidence"] * 100 < policy["auto_min_confidence"]:
         return False
     proposed = verdict.get("source_update") or {}
-    final = {"comment": (proposed.get("comment") or "").strip(), "tags": sorted(proposed.get("tags") or []),
-             "edited": False, "automatic": True}
+    final = {"comment": (proposed.get("comment") or "").strip(), "edited": False, "automatic": True}
     if not final["comment"]:
         return False
     res = await db.execute(update(AiRun).where(AiRun.id == run_id, AiRun.review_state == "awaiting").values(
@@ -178,12 +174,14 @@ async def auto_approve(db: AsyncSession, run_id: uuid.UUID, alarm_id: uuid.UUID,
                        changes={"run_id": str(run_id), "outcome": verdict["outcome"],
                                 "confidence": verdict["confidence"], "automatic": True,
                                 "threshold": policy["auto_min_confidence"], "comment": final["comment"],
-                                "tags": final["tags"], "sent_to_source": queued})
+                                "sent_to_source": queued})
     return True
 
 
 async def reject(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, run_id: uuid.UUID, version: int,
-                 reason: str) -> None:
+                 reason: str, investigate_again: bool = False) -> AiRun | None:
+    """Reject the verdict with the reason; nothing goes to the source. With `investigate_again`, a new run continues
+    the investigation with the reason, which the agent verifies (it is the run's request)."""
     alarm, run = await _latest(db, actor, alarm_id, run_id)
     reason = reason.strip()[:2000]
     if not reason:
@@ -194,7 +192,9 @@ async def reject(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, run_id: uu
     verdict = (run.result or {}).get("verdict") or {}
     await audit.record(db, actor, "investigation.verdict.rejected", tenant_id=alarm.tenant_id, target_type="alarm",
                        target_id=alarm.id, target_label=_label(alarm),
-                       changes={"run_id": str(run.id), "outcome": verdict.get("outcome"), "reason": reason})
+                       changes={"run_id": str(run.id), "outcome": verdict.get("outcome"), "reason": reason,
+                                "investigate_again": investigate_again})
+    return await runs.request(db, actor, alarm_id, reason) if investigate_again else None
 
 
 async def _held_step(db: AsyncSession, run: AiRun, seq: int, version: int) -> InvestigationStep:

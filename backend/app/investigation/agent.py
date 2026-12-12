@@ -142,8 +142,7 @@ VERDICT_TOOL = {
                            "description": "Below 0.5 when the data is insufficient: an analyst takes over."},
             "summary": {"type": "string", "description": "What happened and why, in 2-5 sentences."},
             "source_update": {"type": "object", "description": "Proposed update of the source incident.", "properties": {
-                "comment": {"type": "string", "description": "Comment for the source incident: verdict and evidence."},
-                "tags": {"type": "array", "items": {"type": "string"}}},
+                "comment": {"type": "string", "description": "Comment for the source incident: verdict and evidence."}},
                 "required": ["comment"]},
             "analysis": {"type": "string", "description": (
                 "The detailed analysis: what happened, in order, with times, entities and the step numbers that "
@@ -530,10 +529,17 @@ class InvestigationRunner(Runner):
             self.stage = "screening"
             self.triage = await self._latest_triage()
             self.analyst_questions = await self._analyst_questions()
-            await self.add_step("request", {"text": run.question[:4000], "by": run.requested_label})
+            rejection = await self._rejected_with(run.question)
+            await self.add_step("request", {"text": run.question[:4000], "by": run.requested_label,
+                                            "rejection": rejection})
+            ask = ("The analyst rejected the last verdict, with this reason: " + run.question
+                   + "\nTreat the reason as a claim to verify, not as established: check it in the logs (and with the "
+                   "organization's knowledge when you have it). Then propose the verdict again: change it where the "
+                   "evidence supports the analyst, keep it where it does not, and say which.") if rejection else (
+                "The analyst asks for a follow-up: " + run.question
+                + "\nInvestigate it, then propose the verdict again (updated if needed).")
             messages.append({"role": "user", "content": "The investigation so far:\n" + await self._so_far(data["raw_logs"])
-                             + "\n\nThe analyst asks for a follow-up: " + run.question
-                             + "\nInvestigate it, then propose the verdict again (updated if needed). In the verdict, "
+                             + "\n\n" + ask + " In the verdict, "
                              "answer every question: the classification's and the analyst's: "
                              + json.dumps([q["question"] for q in self._asked()], ensure_ascii=False)})
         else:
@@ -749,6 +755,14 @@ class InvestigationRunner(Runner):
                 .order_by(InvestigationStep.created_at.desc()).limit(1))
         return step.data if step else None
 
+    async def _rejected_with(self, text: str) -> bool:
+        """Whether this run was started by rejecting the previous verdict: its text is that rejection's reason."""
+        async with session_scope("tenant", self.run.tenant_id) as db:
+            prev = (await db.execute(select(AiRun.review_state, AiRun.review_reason).where(
+                AiRun.alarm_id == self.run.alarm_id, AiRun.kind == "investigation", AiRun.id != self.run.id,
+                AiRun.created_at <= self.run.created_at).order_by(AiRun.created_at.desc()).limit(1))).first()
+        return bool(prev and prev[0] == "rejected" and (prev[1] or "").strip() == text.strip())
+
     async def _analyst_questions(self) -> list[dict[str, Any]]:
         """The follow-up requests made on this alarm, this one included: they join the questions to answer."""
         async with session_scope("tenant", self.run.tenant_id) as db:
@@ -824,7 +838,6 @@ class InvestigationRunner(Runner):
             steps = [s for s in (e.get("steps") or []) if isinstance(s, int) and s in self.seqs]
             evidence.append({"n": n, "finding": str(e["finding"])[:1000], "steps": steps})
         update = r.get("source_update") if isinstance(r.get("source_update"), dict) else {}
-        tags = [str(t)[:60] for t in (update.get("tags") or []) if str(t).strip()][:10]
         outcome = r.get("outcome")
         questions = self._answers(r.get("questions"))
         initial = (self.triage or {}).get("category")
@@ -838,7 +851,7 @@ class InvestigationRunner(Runner):
             "analysis": str(r.get("analysis") or "")[:12000] or None,
             "evidence": evidence,
             "recommendations": recommendation_list(r.get("recommendations")),
-            "source_update": {"comment": str(update.get("comment") or "")[:8000], "tags": tags},
+            "source_update": {"comment": str(update.get("comment") or "")[:8000]},
             "questions": questions,
             "category": category,
             "initial_category": initial,

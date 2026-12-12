@@ -403,7 +403,7 @@ export interface Verdict {
   recommendations: string[] | string | null;
   /** The organization's knowledge base (Mentis) sources the verdict cites as [n]. */
   sources?: string[];
-  source_update: { comment: string; tags: string[] };
+  source_update: { comment: string };
   needs_analyst: boolean;
   questions?: { question: string; source?: "classification" | "analyst"; by?: string | null; status: "confirmed" | "ruled_out" | "inconclusive" | "unverified"; answer: string | null; steps: number[] }[];
   category?: string | null;
@@ -441,7 +441,7 @@ export interface Investigation {
   reviewed_label: string | null;
   reviewed_at: string | null;
   review_reason: string | null;
-  approved_update: { comment: string; tags: string[]; edited: boolean; automatic?: boolean } | null;
+  approved_update: { comment: string; edited: boolean; automatic?: boolean } | null;
   version: number;
   steps: InvestigationStep[];
   source_update: SourceUpdate | null;

@@ -29,13 +29,13 @@ export function useInvestigations(alarmId: string, enabled = true, onStarted?: (
     onSuccess: () => { done(); onStarted?.(); },
   });
   const approve = useMutation({
-    mutationFn: (v: { run: Investigation; comment?: string; tags?: string[] }) =>
-      api.post(`${base}/${v.run.id}/approve`, { version: v.run.version, comment: v.comment, tags: v.tags }),
+    mutationFn: (v: { run: Investigation; comment?: string }) =>
+      api.post(`${base}/${v.run.id}/approve`, { version: v.run.version, comment: v.comment }),
     onSuccess: done,
   });
   const reject = useMutation({
-    mutationFn: (v: { run: Investigation; reason: string }) =>
-      api.post(`${base}/${v.run.id}/reject`, { version: v.run.version, reason: v.reason }),
+    mutationFn: (v: { run: Investigation; reason: string; again: boolean }) =>
+      api.post(`${base}/${v.run.id}/reject`, { version: v.run.version, reason: v.reason, investigate_again: v.again }),
     onSuccess: done,
   });
   const runHeld = useMutation({

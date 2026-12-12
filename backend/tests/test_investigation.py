@@ -189,7 +189,7 @@ async def test_review_held_query_follow_up_and_decision(client, simulated):
     assert late.status_code == 409
     inv = (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[0]
     assert inv["review_state"] == "approved" and inv["approved_update"]["edited"] is True
-    assert inv["approved_update"]["tags"] == ["nexum"]
+    assert "tags" not in inv["approved_update"]  # the AI proposes no labels for the source
     assert (await client.get("/api/v1/review/counts")).json()["approved_today"] == 1
 
     # A follow-up: a new run that starts with the analyst's request and sees the investigation so far.
@@ -213,6 +213,42 @@ async def test_review_held_query_follow_up_and_decision(client, simulated):
         actions = [a for (a,) in c.execute("SELECT action FROM audit_log WHERE action LIKE 'investigation.%%' "
                                            "OR action = 'source.query.run' ORDER BY id").fetchall()]
     assert actions == ["source.query.run", "source.query.run", "investigation.verdict.approved", "source.query.run"]
+
+
+async def test_a_rejected_verdict_is_investigated_again_with_the_reason(client, simulated):
+    """Rejecting with *investigate again*: a new run continues the investigation; the reason is a claim to verify."""
+    w = world()
+    with owner_conn() as c:
+        c.execute("UPDATE connectors SET simulated = true, config = config || '{\"workspace_name\": \"bo-sentinel\"}' "
+                  "WHERE id = %s", (w["k"],))
+    await sign_in(client, "admin@acme.test")
+    pid = await _provider(client)
+    t = (await client.get("/api/v1/ai/settings")).json()
+    await client.patch("/api/v1/ai/settings", json={"version": t["version"], "sections": {"provider": {"provider_id": pid}}})
+    run_id = (await client.post(f"/api/v1/alarms/{w['alarm']}/investigations")).json()["id"]
+    assert await engine.run_analysis(uuid.UUID(run_id), transport=Fakes()) == "succeeded"
+    inv = (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[0]
+    reason = "185.220.101.4 is the hospital's VPN egress: a.ferri was working remotely."
+    r = await client.post(f"/api/v1/alarms/{w['alarm']}/investigations/{run_id}/reject",
+                          json={"version": inv["version"], "reason": reason, "investigate_again": True})
+    assert r.status_code == 204, r.text
+    runs = (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()
+    assert [x["review_state"] for x in runs[1:]] == ["rejected"] and runs[1]["review_reason"] == reason
+    assert runs[0]["status"] == "queued" and runs[0]["question"] == reason
+    fakes = Fakes()
+    assert await engine.run_analysis(uuid.UUID(runs[0]["id"]), transport=fakes) == "succeeded"
+    latest = (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[0]
+    assert latest["steps"][0]["kind"] == "request" and latest["steps"][0]["data"]["rejection"] is True
+    asked = [m for m in fakes.sent[0]["messages"] if m["role"] == "user"][-1]["content"]
+    assert "rejected the last verdict" in asked and "claim to verify" in asked and reason in asked
+    with owner_conn() as c:
+        changes = c.execute("SELECT changes FROM audit_log WHERE action = 'investigation.verdict.rejected'").fetchone()[0]
+    assert changes["investigate_again"] is True and changes["reason"] == reason
+    # Rejected without it: no new run; a follow-up written by the analyst is not a rejection.
+    r = await client.post(f"/api/v1/alarms/{w['alarm']}/investigations/{latest['id']}/reject",
+                          json={"version": latest["version"], "reason": "Still wrong."})
+    assert r.status_code == 204
+    assert len((await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()) == 2
 
 
 class Wanderer(Fakes):
