@@ -7,6 +7,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ## [Unreleased]
 
 ### Fixed
+- **A new investigation started with its query budget already spent**: queries of earlier investigations of the alarm were counted. The budget is now per investigation (a follow-up shares the one it continues).
+- **The verdict was cut at the model's reply limit** (2,000 tokens), losing the comment for the source and making the model try again over and over, each time sending the whole conversation. Replies may now be up to 8,000 tokens, a reply cut at the limit is asked again shorter, and the comment comes first in the verdict's schema.
 - **An investigation that stopped before its first step** (no credit, provider down) no longer shows an empty *Screening, 0 steps* in the *Investigation* tab: one line points to the band with the reason and *Start again*; a failed investigation offers no follow-up request.
 - **Approving failed with "the comment for the source is required"**: the model could propose a verdict with an empty comment, and the comment was visible only under *Details*. A verdict without it is now sent back to the model; the band shows the update for the source (comment and tags) before the buttons, and with no comment *Approve* opens the edit.
 - **Text enlarged by Safari on iPhone** in the investigation's steps (blocks wider than the screen): text size adjustment is off for the app.

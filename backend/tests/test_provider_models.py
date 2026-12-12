@@ -113,3 +113,18 @@ async def test_the_source_says_why_it_refused_a_query():
         assert "Failed to resolve column 'MfaDetail'" in str(exc) and exc.code == "invalid_response"
     else:
         raise AssertionError("expected an error")
+
+
+async def test_a_reply_cut_at_the_length_limit_says_so():
+    def anthropic(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"content": [{"type": "text", "text": "…"}], "stop_reason": "max_tokens",
+                                         "usage": {"input_tokens": 1, "output_tokens": 8000}})
+
+    def openai(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"choices": [{"message": {"content": "…"}, "finish_reason": "length"}],
+                                         "usage": {"prompt_tokens": 1, "completion_tokens": 8000}})
+    a = llm.ProviderAccess(None, "x", "anthropic", "claude", None, None, 200000, "k")  # type: ignore[arg-type]
+    o = llm.ProviderAccess(None, "x", "openai", "gpt", None, None, 200000, "k")  # type: ignore[arg-type]
+    assert (await llm.chat(a, [{"role": "user", "content": "x"}], [], max_tokens=8000,
+                           transport=httpx.MockTransport(anthropic))).truncated
+    assert (await llm.chat(o, [{"role": "user", "content": "x"}], [], transport=httpx.MockTransport(openai))).truncated

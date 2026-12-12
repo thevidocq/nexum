@@ -46,6 +46,7 @@ class Reply:
     output_tokens: int = 0
     duration_ms: int = 0
     cached_tokens: int = 0  # input read from the provider's prompt cache (billed at a fraction)
+    truncated: bool = False  # the reply stopped at max_tokens: a tool call in it may be cut
 
 
 def _error(resp: httpx.Response) -> LlmError:
@@ -175,7 +176,8 @@ async def _openai(client: httpx.AsyncClient, p: ProviderAccess, messages, tools,
         raise _error(resp)
     data = resp.json()
     try:
-        msg = data["choices"][0]["message"]
+        choice = data["choices"][0]
+        msg = choice["message"]
     except (KeyError, IndexError, TypeError) as exc:
         raise LlmError("llm_bad_response", "Unexpected response from the model.") from exc
     calls = []
@@ -188,7 +190,7 @@ async def _openai(client: httpx.AsyncClient, p: ProviderAccess, messages, tools,
     usage = data.get("usage") or {}
     cached = (usage.get("prompt_tokens_details") or {}).get("cached_tokens", 0)  # automatic on OpenAI
     return Reply(msg.get("content"), calls, usage.get("prompt_tokens", 0), usage.get("completion_tokens", 0),
-                 cached_tokens=cached or 0)
+                 cached_tokens=cached or 0, truncated=choice.get("finish_reason") == "length")
 
 
 # --- Anthropic Messages -------------------------------------------------------------------
@@ -256,4 +258,5 @@ async def _anthropic(client: httpx.AsyncClient, p: ProviderAccess, messages, too
     usage = data.get("usage") or {}
     cached = usage.get("cache_read_input_tokens", 0) or 0
     total_in = (usage.get("input_tokens", 0) or 0) + (usage.get("cache_creation_input_tokens", 0) or 0) + cached
-    return Reply("\n".join(text_parts) or None, calls, total_in, usage.get("output_tokens", 0), cached_tokens=cached)
+    return Reply("\n".join(text_parts) or None, calls, total_in, usage.get("output_tokens", 0), cached_tokens=cached,
+                 truncated=data.get("stop_reason") == "max_tokens")
