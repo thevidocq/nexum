@@ -289,3 +289,67 @@ async def test_a_verdict_without_the_comment_is_sent_back(client, simulated):
     assert sent_back["missing"] == "source_update.comment"
     inv = (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[0]
     assert inv["result"]["verdict"]["source_update"]["comment"] == "Nexum: benign, a known admin."
+
+
+async def test_a_new_investigation_has_its_own_query_budget_a_follow_up_shares_it(client, simulated):
+    w = world()
+    with owner_conn() as c:
+        c.execute("UPDATE connectors SET simulated = true, config = config || '{\"workspace_name\": \"bo-sentinel\"}' "
+                  "WHERE id = %s", (w["k"],))
+    await sign_in(client, "admin@acme.test")
+    pid = await _provider(client)
+    t = (await client.get("/api/v1/ai/settings")).json()
+    assert (await client.patch("/api/v1/ai/settings", json={"version": t["version"], "sections": {
+        "mode": {"mode": "llm"}, "provider": {"provider_id": pid},
+        "queries": {"allowed_tables": [], "max_window_hours": 72, "max_rows": 1000, "max_queries": 1,
+                    "screening": False}}})).status_code == 200
+
+    def first_query(inv):
+        return next(s for s in inv["steps"] if s["kind"] == "query")
+
+    for _ in range(2):  # the second investigation is not held by the first one's query
+        run_id = (await client.post(f"/api/v1/alarms/{w['alarm']}/investigations")).json()["id"]
+        assert await engine.run_analysis(uuid.UUID(run_id), transport=Fakes()) == "succeeded"
+        inv = (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[0]
+        assert first_query(inv)["status"] == "ok"
+    run_id = (await client.post(f"/api/v1/alarms/{w['alarm']}/investigations",
+                                json={"request": "Other sign-ins of the account?"})).json()["id"]
+    assert await engine.run_analysis(uuid.UUID(run_id), transport=Fakes()) == "succeeded"
+    follow = (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[0]
+    assert first_query(follow)["data"]["reason"] == "query_budget_spent"  # shares the investigation's budget
+
+
+class CutOff(Fakes):
+    """A model whose first verdict is cut at the length limit."""
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        if request.url.host != "llm.local":
+            return await super().handle_async_request(request)
+        body = json.loads(request.content)
+        if triage := _triage(body):
+            return triage
+        self.sent.append(body)
+        args = {"outcome": "benign", "confidence": 0.9, "summary": "Known admin.", "evidence": [],
+                "category": "identity_access", "source_update": {"comment": "Nexum: benign."}}
+        cut = len(self.sent) == 1
+        msg = {"role": "assistant", "content": None, "tool_calls": [{"id": f"c{len(self.sent)}", "type": "function",
+               "function": {"name": "propose_verdict", "arguments": "{\"outcome\": \"ben" if cut else json.dumps(args)}}]}
+        return httpx.Response(200, json={"choices": [{"message": msg, "finish_reason": "length" if cut else "tool_calls"}],
+                                         "usage": {"prompt_tokens": 1, "completion_tokens": 1}})
+
+
+async def test_a_reply_cut_off_is_asked_again_shorter(client, simulated):
+    w = world()
+    await sign_in(client, "admin@acme.test")
+    pid = await _provider(client)
+    t = (await client.get("/api/v1/ai/settings")).json()
+    assert (await client.patch("/api/v1/ai/settings", json={"version": t["version"], "sections": {
+        "mode": {"mode": "llm"}, "provider": {"provider_id": pid}}})).status_code == 200
+    run_id = (await client.post(f"/api/v1/alarms/{w['alarm']}/investigations")).json()["id"]
+    fakes = CutOff()
+    assert await engine.run_analysis(uuid.UUID(run_id), transport=fakes) == "succeeded"
+    assert fakes.sent[0]["max_tokens"] == 8000
+    asked = fakes.sent[1]["messages"][-1]["content"]
+    assert "cut off at the length limit" in asked
+    inv = (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[0]
+    assert inv["result"]["verdict"]["source_update"]["comment"] == "Nexum: benign."

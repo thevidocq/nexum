@@ -58,6 +58,7 @@ from app.tuning import service as tuning_service
 MENTIS_ATTEMPTS = 4  # a question refused for too many requests is asked again, waiting longer each time
 MENTIS_BACKOFF_S = 15.0
 TOOL_RESULT_CHARS = 8000  # one tool result in the conversation: every later turn sends it again
+REPLY_TOKENS = 8000  # one reply of the model: a full verdict (evidence, questions, chain, comment) fits; billed as used
 MODEL_ROWS = 50  # rows given to the model when raw logs are allowed
 CELL_CHARS = 300
 TOP_VALUES = 5
@@ -140,6 +141,10 @@ VERDICT_TOOL = {
             "confidence": {"type": "number", "minimum": 0, "maximum": 1,
                            "description": "Below 0.5 when the data is insufficient: an analyst takes over."},
             "summary": {"type": "string", "description": "What happened and why, in 2-5 sentences."},
+            "source_update": {"type": "object", "description": "Proposed update of the source incident.", "properties": {
+                "comment": {"type": "string", "description": "Comment for the source incident: verdict and evidence."},
+                "tags": {"type": "array", "items": {"type": "string"}}},
+                "required": ["comment"]},
             "analysis": {"type": "string", "description": (
                 "The detailed analysis: what happened, in order, with times, entities and the step numbers that "
                 "show each point; what was ruled out and why; what remains unverified.")},
@@ -165,10 +170,6 @@ VERDICT_TOOL = {
                 "When the category differs from the classification's: why, with the steps that show it.")},
             "recommendations": {"type": "array", "items": {"type": "string"}, "description": (
                 "Checks or containment for the analyst, if any: one short imperative action per item.")},
-            "source_update": {"type": "object", "description": "Proposed update of the source incident.", "properties": {
-                "comment": {"type": "string", "description": "Comment for the source incident: verdict and evidence."},
-                "tags": {"type": "array", "items": {"type": "string"}}},
-                "required": ["comment"]},
         },
         "required": ["outcome", "confidence", "summary", "analysis", "evidence", "questions", "category",
                      "source_update"],
@@ -413,11 +414,19 @@ class InvestigationRunner(Runner):
         return out
 
     async def _queries_used(self) -> int:
-        """Queries already run on this alarm's investigation, this run and earlier ones (follow-ups)."""
+        """Queries already run in this investigation: a new investigation has its own budget; a follow-up shares the
+        budget of the investigation it continues (that one and the follow-ups since)."""
         async with session_scope("tenant", self.run.tenant_id) as db:
-            return await db.scalar(select(func.count()).select_from(InvestigationStep).where(
+            start = self.run.created_at
+            if self.run.question:
+                start = await db.scalar(select(func.max(AiRun.created_at)).where(
+                    AiRun.alarm_id == self.run.alarm_id, AiRun.kind == "investigation", AiRun.question.is_(None),
+                    AiRun.created_at <= self.run.created_at)) or start
+            return await db.scalar(select(func.count()).select_from(InvestigationStep)
+                                   .join(AiRun, AiRun.id == InvestigationStep.run_id).where(
                 InvestigationStep.alarm_id == self.run.alarm_id, InvestigationStep.kind == "query",
-                InvestigationStep.status == "ok")) or 0
+                InvestigationStep.status == "ok", AiRun.created_at >= start,
+                AiRun.created_at <= self.run.created_at)) or 0
 
     async def _so_far(self, raw_logs: bool) -> str:
         """Earlier investigation runs of the alarm, bounded: their requests, queries (results as the model may see
@@ -572,7 +581,14 @@ class InvestigationRunner(Runner):
         for i in range(turns + 1):
             last = i >= turns - 1
             reply = await self._chat(provider, messages, [verdict_tool(bool(self.candidates))] if last else tools,
-                                     force="propose_verdict" if last else None)
+                                     force="propose_verdict" if last else None, max_tokens=REPLY_TOKENS)
+            if reply.truncated:
+                # Cut at the length limit: a tool call in it is incomplete. Said as such, not as a missing field.
+                messages += [{"role": "assistant", "content": reply.text or ""},
+                             {"role": "user", "content": "Your reply was cut off at the length limit, so its tool call "
+                              "is incomplete. Send it again, shorter: summary in at most 5 sentences, at most 6 "
+                              "evidence items of one sentence each, the comment for the source first."}]
+                continue
             messages += self._mentis_arrived()
             if not reply.tool_calls:
                 messages += [{"role": "assistant", "content": reply.text or ""},

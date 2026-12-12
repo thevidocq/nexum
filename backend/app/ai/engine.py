@@ -342,10 +342,12 @@ class Runner:
             return own
         return tenant.default_language if tenant else "en"
 
-    async def _chat(self, provider: ProviderAccess, messages, tools, force: str | None = None) -> llm.Reply:
+    async def _chat(self, provider: ProviderAccess, messages, tools, force: str | None = None,
+                    max_tokens: int = 2000) -> llm.Reply:
         await run_control.set_activity(self.run.id, "model", provider.name)
         try:
-            reply = await llm.chat(provider, messages, tools, force=force, transport=self.transport)
+            reply = await llm.chat(provider, messages, tools, force=force, max_tokens=max_tokens,
+                                   transport=self.transport)
         except llm.LlmError as exc:
             await self.log("llm", "analysis", provider=provider, outcome="failed", error_code=exc.code)
             raise AnalysisFailed(exc.code, str(exc)) from exc
