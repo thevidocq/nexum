@@ -66,12 +66,6 @@ export function InvestigationTab({ runs, inv, source, canAct, focus, kase }: {
                 canAct={canAct && last.id === latest.id} focus={last.id === latest.id ? focus : undefined} />}
           </section>
         </>}
-        {isBusy(last) && (
-          <section className="inv-sec">
-            <h3 className="inv-h"><b className="inv-phase">{t("investigation.phase_verdict")}</b></h3>
-            <p className="muted">{t("investigation.verdict_pending")}</p>
-          </section>
-        )}
         {kase && chain.length > 1 && (
           <section className="inv-sec">
             <h3 className="inv-h">{t("investigation.chain_title")}<span>{chain.length}</span></h3>

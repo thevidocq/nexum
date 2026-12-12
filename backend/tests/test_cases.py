@@ -115,6 +115,8 @@ class Agent(Fakes):
         self.offered = context["chain_candidates"]["alarms"]
         args = {"outcome": "true_positive_malicious", "confidence": 0.85, "summary": "Account takeover.",
                 "analysis": "In order.", "evidence": [], "category": "identity_access",
+                "severity": {"value": "high", "reason": "r"},
+                "events": [{"title": "Sign-in", "status": "confirmed", "steps": [1, 2, 3]}],
                 "questions": [{"question": "Did the sign-in succeed?", "status": "confirmed", "answer": "Yes."}],
                 "source_update": {"comment": "Nexum: true positive.", "tags": ["nexum"]},
                 "chain": {"role": "Initial access to the account.",

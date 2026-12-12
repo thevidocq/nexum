@@ -198,7 +198,7 @@ VERDICT_TOOL = {
                     "required": ["title", "status", "steps"]}},
         },
         "required": ["outcome", "confidence", "summary", "analysis", "evidence", "questions", "category",
-                     "source_update"],
+                     "severity", "events", "source_update"],
     },
 }
 
@@ -632,8 +632,9 @@ class InvestigationRunner(Runner):
                       mentis_url, data, notes) -> dict[str, Any]:
         # Turns of the model: a guard against loops (the queries have their own budget). The closing turns offer only
         # the verdict and force it; a verdict sent to Mentis on a closing turn gets one more turn to be proposed again.
+        # Two turns are kept after the forced one, to complete a verdict that lacks a part.
         turns = min(limits["max_queries"] + 6, 40)
-        for i in range(turns + 1):
+        for i in range(turns + 2):
             last = i >= turns - 1
             reply = await self._chat(provider, messages, [verdict_tool(bool(self.candidates))] if last else tools,
                                      force="propose_verdict" if last else None, max_tokens=REPLY_TOKENS)
@@ -642,7 +643,8 @@ class InvestigationRunner(Runner):
                 messages += [{"role": "assistant", "content": reply.text or ""},
                              {"role": "user", "content": "Your reply was cut off at the length limit, so its tool call "
                               "is incomplete. Send it again, shorter: summary in at most 5 sentences, at most 6 "
-                              "evidence items of one sentence each, the comment for the source first."}]
+                              "evidence items of one sentence each, at most 8 events of one line each, the severity "
+                              "and the comment for the source first."}]
                 continue
             messages += self._mentis_arrived()
             if not reply.tool_calls:
@@ -675,14 +677,15 @@ class InvestigationRunner(Runner):
                                                  "call propose_verdict again."},
                                          ensure_ascii=False, default=str)[:16000]})
                     continue
-                if call["name"] == "propose_verdict" and i < turns and not _comment_of(call["arguments"]):
-                    # The comment for the source is what the analyst approves: a verdict without it is sent back.
+                missing = self._missing(call["arguments"]) if call["name"] == "propose_verdict" else {}
+                if missing and i <= turns:
+                    # A verdict lacking a part is sent back, also after the forced turn (two turns are kept for it):
+                    # the comment is what the analyst approves, the severity and the events what the band and the
+                    # attack graph show.
                     messages.append({"role": "tool", "tool_call_id": call["id"], "name": call["name"],
-                                     "content": json.dumps({"status": "incomplete", "missing": "source_update.comment",
-                                                            "note": "The comment for the source incident is empty: "
-                                                                    "call propose_verdict again with it (verdict and "
-                                                                    "key evidence, for the people who read the "
-                                                                    "incident)."})})
+                                     "content": json.dumps({"status": "incomplete", "missing": missing,
+                                                            "note": "Call propose_verdict again, complete: the same "
+                                                                    "verdict with what is missing."})})
                     continue
                 if call["name"] == "propose_verdict":
                     self.stage = "verdict"
@@ -905,6 +908,25 @@ class InvestigationRunner(Runner):
             "chain": self._chain(r.get("chain")),
             "events": self._events(r.get("events")),
         }
+
+    def _missing(self, args: dict[str, Any] | None) -> dict[str, str]:
+        """What a proposed verdict lacks, with what to give: the comment for the source, the severity, and the
+        events (each citing steps of the investigation; none only when nothing suspicious happened)."""
+        args = args or {}
+        out = {}
+        if not _comment_of(args):
+            out["source_update.comment"] = "The comment for the source incident (verdict and key evidence)."
+        if not (isinstance(args.get("severity"), dict) and args["severity"].get("value") in SEVERITIES):
+            out["severity"] = f"The severity the alarm should have: one of {', '.join(SEVERITIES)}, with the reason."
+        events = args.get("events")
+        if not isinstance(events, list):
+            out["events"] = "The events (an empty list only when nothing suspicious happened)."
+        elif not events and args.get("outcome") in ("true_positive_malicious", "true_positive_authorized"):
+            out["events"] = "A true positive has events: what the logs show happened, with the steps that show it."
+        elif events and not self._events(events):
+            out["events"] = (f"No event cites a step of this investigation: cite the steps by their number (steps "
+                             f"{', '.join(str(x) for x in sorted(self.seqs)[-30:])}).")
+        return out
 
     def _severity(self, given: Any) -> dict[str, Any] | None:
         """The severity the verdict gives the alarm, against the alarm's own: confirmed, raised or lowered (worked
