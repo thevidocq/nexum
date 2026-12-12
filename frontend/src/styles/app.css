@@ -979,3 +979,47 @@ pre.query { margin: 8px 0 0; padding: 10px 12px; border-radius: 6px; background:
 .comment-box.clamp { max-height: 9.5em; overflow: hidden; }
 .comment-box.faded { -webkit-mask-image: linear-gradient(#000 70%, transparent); mask-image: linear-gradient(#000 70%, transparent); }
 .inv-empty { padding: 20px 16px; margin: 0; }
+
+/* Attack graph (0.7): the events of the verdict hour by hour, arrows between events that share an entity. */
+.agraph-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px 16px; padding: 12px 16px; border-bottom: 1px solid var(--divider); background: var(--raised); border-radius: 10px 10px 0 0; }
+.agraph-head > div:first-child { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: baseline; }
+.agraph-head .muted { font-size: 13px; }
+.agraph-legend { display: flex; gap: 14px; font-size: 12px; }
+.agraph-key::before { content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 6px; vertical-align: -1px; border: 2px solid; }
+.agraph-key.confirmed::before { border-color: var(--danger); background: color-mix(in srgb, var(--danger) 25%, transparent); }
+.agraph-key.suspected::before { border-color: var(--warn); background: color-mix(in srgb, var(--warn) 20%, transparent); }
+.agraph-key.ruled_out::before { border-color: var(--muted); border-style: dashed; }
+.agraph-board { position: relative; display: grid; gap: 28px; padding: 16px 16px 22px; overflow-x: auto; justify-content: start; }
+.agraph-lines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+.agraph-line { fill: none; stroke-width: 1.6; }
+.agraph-line.confirmed { stroke: var(--danger); }
+.agraph-line.suspected { stroke: var(--warn); stroke-dasharray: 5 4; }
+.agraph-arrow.confirmed { fill: var(--danger); }
+.agraph-arrow.suspected { fill: var(--warn); }
+.agraph-col { display: flex; flex-direction: column; gap: 22px; }
+.agraph-hour { font-size: 12px; color: var(--muted); padding-bottom: 8px; border-bottom: 1px solid var(--divider); white-space: nowrap; }
+.agraph-col.quiet .agraph-hour { text-align: center; opacity: .7; }
+.agraph-col.quiet { background: linear-gradient(var(--divider), var(--divider)) center 44px / 1px calc(100% - 44px) no-repeat; }
+.agraph-event { position: relative; z-index: 1; background: var(--raised); border: 1px solid var(--border); border-left: 3px solid; border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
+.agraph-event.confirmed { border-left-color: var(--danger); }
+.agraph-event.suspected { border-left-color: var(--warn); }
+.agraph-event.ruled_out { border-left-color: var(--muted); border-style: dashed; opacity: .75; }
+.agraph-event-h, .agraph-event-f { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 11px; }
+.agraph-event-f .link-btn { font-size: 12px; margin-left: 8px; }
+.agraph-status.confirmed { color: var(--danger); }
+.agraph-status.suspected { color: var(--warn); }
+.agraph-status.ruled_out { color: var(--muted); }
+.agraph-title { font-size: 13px; font-weight: 500; line-height: 1.35; }
+.agraph-who { display: flex; flex-wrap: wrap; gap: 4px; }
+.agraph-chip { font-size: 11px; padding: 1px 6px; border-radius: 4px; background: var(--panel); border: 1px solid var(--border); }
+.agraph-ruled { padding: 4px 16px 16px; display: flex; flex-direction: column; gap: 8px; }
+.agraph-ruled .k, .agraph-foot .k { font-size: 12px; color: var(--muted); margin-right: 6px; }
+.agraph-ruled-list { display: flex; gap: 16px; flex-wrap: wrap; }
+.agraph-ruled-list .agraph-event { width: 240px; }
+.agraph-foot { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 12px 16px 16px; border-top: 1px solid var(--divider); }
+/* Phones: the hours stack, without arrows. */
+@media (max-width: 900px) {
+  .agraph-board { display: flex; flex-direction: column; gap: 16px; }
+  .agraph-col.quiet { background: none; }
+  .agraph-ruled-list .agraph-event { width: 100%; }
+}

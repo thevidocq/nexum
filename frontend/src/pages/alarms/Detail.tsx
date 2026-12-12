@@ -18,6 +18,7 @@ import { JournalTab } from "./JournalTab";
 import { useInvestigations } from "./useInvestigation";
 import { AlarmProperties } from "./AlarmProperties";
 import { Overview } from "./Overview";
+import { AttackGraphTab } from "./investigation/AttackGraphTab";
 import { RawPanel } from "./RawPanel";
 import { CaseOverview } from "../cases/CaseOverview";
 import { useCaseName } from "../cases/name";
@@ -26,9 +27,9 @@ import type { CaseDetail } from "../cases/api";
 // Three tabs, each thing in one place: the overview (the alarm, the assessment, the original event); with AI use, the
 // investigation (how the AI reached its verdict: classification, screening, the case's chain); the timeline (the
 // analyses, what analysts write and what the system records). The verdict is in the band above the tabs.
-type Tab = "overview" | "investigation" | "timeline";
-const TABS: Tab[] = ["overview", "investigation", "timeline"];
-const AI_TABS: Tab[] = ["investigation"];
+type Tab = "overview" | "investigation" | "attack_graph" | "timeline";
+const TABS: Tab[] = ["overview", "investigation", "attack_graph", "timeline"];
+const AI_TABS: Tab[] = ["investigation", "attack_graph"];
 // Links written before name the old tabs.
 const LEGACY: Record<string, Tab> = { verdict: "investigation", screening: "investigation", journal: "timeline", activity: "timeline", raw: "overview" };
 
@@ -179,6 +180,9 @@ export function AlarmPage({ id, kase }: { id: string; kase?: CaseDetail }) {
         )}
         {tab === "investigation" && !occurrence && (
           <InvestigationTab runs={runs} inv={inv} source={source} canAct={can("alarm.handle") && open} focus={focus} kase={kase} />
+        )}
+        {tab === "attack_graph" && !occurrence && (
+          <AttackGraphTab runs={runs} onStep={(seq) => { setFocus({ seq, at: Date.now() }); setTab("investigation"); }} />
         )}
         {tab === "timeline" && (
           <section className="panel">

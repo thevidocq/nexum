@@ -545,7 +545,8 @@
     "series_hint": "Stessa regola e stessa entità: seguono questa indagine e si chiudono con questo allarme.",
     "open_series": "Apri la serie",
     "series_first": "Primo allarme",
-    "assignment": "Assegnazione"
+    "assignment": "Assegnazione",
+    "tab_attack_graph": "Attack graph"
   },
   "journal": {
     "text": "Nota",
@@ -1278,5 +1279,38 @@
     "on_approval_text_dups": "Verdetto inviato alla sorgente per {{refs}}; {{dups}} chiusi come duplicati",
     "no_alarms": "Il caso non ha più allarmi.",
     "scope": "{{ref}} · {{count}} allarmi"
+  },
+  "attack_graph": {
+    "title": "Attack graph",
+    "summary": "dall'indagine del {{when}} · eventi: {{count}} · ipotesi escluse: {{ruled}}",
+    "status_confirmed": "Confermato",
+    "status_suspected": "Sospetto",
+    "status_ruled_out": "Escluso",
+    "ruled_out": "Ipotesi escluse",
+    "entities": "Entità coinvolte",
+    "step": "passo {{n}}",
+    "gap_one": "+{{count}} h",
+    "gap_other": "+{{count}} h",
+    "empty_none": "Nessuna indagine su questo allarme: l'attack graph si crea con il verdetto.",
+    "empty_running": "Indagine in corso: l'attack graph comparirà con il verdetto.",
+    "empty_no_verdict": "L'indagine non è arrivata a un verdetto: nessun attack graph.",
+    "empty_earlier": "Questa indagine è precedente all'attack graph: per vederlo, avvia di nuovo l'indagine.",
+    "empty_events": "Nessun evento sospetto o confermato in questa indagine."
+  },
+  "tactic": {
+    "reconnaissance": "Ricognizione",
+    "resource_development": "Preparazione delle risorse",
+    "initial_access": "Accesso iniziale",
+    "execution": "Esecuzione",
+    "persistence": "Persistenza",
+    "privilege_escalation": "Escalation dei privilegi",
+    "defense_evasion": "Elusione delle difese",
+    "credential_access": "Accesso alle credenziali",
+    "discovery": "Esplorazione",
+    "lateral_movement": "Movimento laterale",
+    "collection": "Raccolta",
+    "command_and_control": "Comando e controllo",
+    "exfiltration": "Esfiltrazione",
+    "impact": "Impatto"
   }
 }

@@ -545,7 +545,8 @@
     "series_hint": "Same rule and same entity: they follow this investigation and close with this alarm.",
     "open_series": "Open the series",
     "series_first": "First alarm",
-    "assignment": "Assignment"
+    "assignment": "Assignment",
+    "tab_attack_graph": "Attack graph"
   },
   "journal": {
     "text": "Note",
@@ -1278,5 +1279,38 @@
     "on_approval_text_dups": "Verdict sent to the source for {{refs}}; {{dups}} closed as duplicates",
     "no_alarms": "This case has no alarms left.",
     "scope": "{{ref}} · {{count}} alarms"
+  },
+  "attack_graph": {
+    "title": "Attack graph",
+    "summary": "from the investigation of {{when}} · events: {{count}} · hypotheses ruled out: {{ruled}}",
+    "status_confirmed": "Confirmed",
+    "status_suspected": "Suspected",
+    "status_ruled_out": "Ruled out",
+    "ruled_out": "Hypotheses ruled out",
+    "entities": "Entities involved",
+    "step": "step {{n}}",
+    "gap_one": "+{{count}} h",
+    "gap_other": "+{{count}} h",
+    "empty_none": "No investigation of this alarm: the attack graph comes with the verdict.",
+    "empty_running": "Investigation in progress: the attack graph will appear with the verdict.",
+    "empty_no_verdict": "The investigation did not reach a verdict: no attack graph.",
+    "empty_earlier": "This investigation predates the attack graph: to see it, start the investigation again.",
+    "empty_events": "No suspicious or confirmed events in this investigation."
+  },
+  "tactic": {
+    "reconnaissance": "Reconnaissance",
+    "resource_development": "Resource development",
+    "initial_access": "Initial access",
+    "execution": "Execution",
+    "persistence": "Persistence",
+    "privilege_escalation": "Privilege escalation",
+    "defense_evasion": "Defense evasion",
+    "credential_access": "Credential access",
+    "discovery": "Discovery",
+    "lateral_movement": "Lateral movement",
+    "collection": "Collection",
+    "command_and_control": "Command and control",
+    "exfiltration": "Exfiltration",
+    "impact": "Impact"
   }
 }
