@@ -112,13 +112,12 @@ async def start_investigations(body: BulkStartIn, s: Signed = Depends(require(Pe
 class ApproveIn(BaseModel):
     version: int
     comment: str | None = Field(None, max_length=8000)  # none: as proposed
-    tags: list[str] | None = Field(None, max_length=10)
 
 
 @router.post("/alarms/{alarm_id}/investigations/{run_id}/approve", status_code=204)
 async def approve(alarm_id: uuid.UUID, run_id: uuid.UUID, body: ApproveIn, s: Signed = Depends(HANDLE)) -> Response:
     _ai(s)
-    await review.approve(s.db, s.actor, alarm_id, run_id, body.version, body.comment, body.tags)
+    await review.approve(s.db, s.actor, alarm_id, run_id, body.version, body.comment)
     await s.db.commit()
     return Response(status_code=204)
 
@@ -126,13 +125,16 @@ async def approve(alarm_id: uuid.UUID, run_id: uuid.UUID, body: ApproveIn, s: Si
 class RejectIn(BaseModel):
     version: int
     reason: str = Field(max_length=2000)
+    investigate_again: bool = False
 
 
 @router.post("/alarms/{alarm_id}/investigations/{run_id}/reject", status_code=204)
 async def reject(alarm_id: uuid.UUID, run_id: uuid.UUID, body: RejectIn, s: Signed = Depends(HANDLE)) -> Response:
     _ai(s)
-    await review.reject(s.db, s.actor, alarm_id, run_id, body.version, body.reason)
+    again = await review.reject(s.db, s.actor, alarm_id, run_id, body.version, body.reason, body.investigate_again)
     await s.db.commit()
+    if again is not None:
+        await runs.enqueue(again.id)
     return Response(status_code=204)
 
 

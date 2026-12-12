@@ -151,6 +151,8 @@ export function AlarmPage({ id, kase }: { id: string; kase?: CaseDetail }) {
         </div>
       </PageHead>
 
+      <AlarmProperties alarm={a} kase={kase} />
+
       {occurrence && <SeriesBand alarm={a} />}
       {withAi && !occurrence && (
         <InvestigationBand alarmId={a.id} runs={runs} inv={inv} source={source} canDecide={can("alarm.handle") && open}
@@ -159,8 +161,6 @@ export function AlarmPage({ id, kase }: { id: string; kase?: CaseDetail }) {
           scope={kase ? t("cases.scope", { ref: kase.ref, count: kase.alarm_count }) : undefined}
           newOccurrences={a.series} />
       )}
-
-      <AlarmProperties alarm={a} kase={kase} />
 
       <div className="tabs page-tabs" role="tablist">
         {TABS.filter((x) => (withAi && !occurrence) || !AI_TABS.includes(x)).map((x) => (
