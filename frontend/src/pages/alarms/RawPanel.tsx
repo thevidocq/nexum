@@ -6,7 +6,7 @@ import { copyText } from "../../components/clipboard";
 import { ErrorAlert, useToast } from "../../components/Feedback";
 import { Icon } from "../../components/Icon";
 
-/** The original event as the source sent it, on the right of the page in the assistant's place (over it on phones):
+/** The original event as the source sent it, on the right of the page (over it on phones):
  *  read only when opened, with *Copy* and the link to the source. Closes with × or Escape. */
 export function RawPanel({ alarmId, reference, sourceUrl, source, onClose }: {
   alarmId: string; reference: string; sourceUrl: string | null; source: string; onClose: () => void;
@@ -16,16 +16,16 @@ export function RawPanel({ alarmId, reference, sourceUrl, source, onClose }: {
   const q = useQuery({ queryKey: ["alarm-raw", alarmId], queryFn: () => api.get<unknown>(`/api/v1/alarms/${alarmId}/raw`) });
   const text = q.data === undefined ? "" : JSON.stringify(q.data, null, 2);
   useEffect(() => {
-    document.documentElement.classList.add("assistant-open");
+    document.documentElement.classList.add("side-panel-open");
     const esc = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
     window.addEventListener("keydown", esc);
-    return () => { document.documentElement.classList.remove("assistant-open"); window.removeEventListener("keydown", esc); };
+    return () => { document.documentElement.classList.remove("side-panel-open"); window.removeEventListener("keydown", esc); };
   }, [onClose]);
 
   return (
-    <aside className="assistant raw-panel" aria-label={t("alarm.tab_raw")}>
-      <header className="assistant-head">
-        <div className="assistant-title">
+    <aside className="side-panel raw-panel" aria-label={t("alarm.tab_raw")}>
+      <header className="side-panel-head">
+        <div className="side-panel-title">
           <h2>{t("alarm.tab_raw")}</h2>
           {reference && <span className="muted mono">{reference}</span>}
         </div>
@@ -39,7 +39,7 @@ export function RawPanel({ alarmId, reference, sourceUrl, source, onClose }: {
         {sourceUrl && <a className="btn small" href={sourceUrl} target="_blank" rel="noopener noreferrer">
           {t("alarm.open_in_source_named", { source })}</a>}
       </div>
-      <div className="assistant-body">
+      <div className="side-panel-body">
         <ErrorAlert error={q.error} />
         {q.isLoading && <div className="muted">{t("common.loading")}</div>}
         {text && <pre className="raw">{text}</pre>}

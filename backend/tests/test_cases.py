@@ -147,7 +147,7 @@ async def test_investigation_builds_the_case_and_approval_closes_duplicates(clie
     pid = await _provider(client)
     t = (await client.get("/api/v1/ai/settings")).json()
     r = await client.patch("/api/v1/ai/settings", json={"version": t["version"], "sections": {
-        "provider": {"provider_id": pid}, "mode": {"mode": "llm"}}})
+        "provider": {"provider_id": pid}}})
     assert r.status_code == 200, r.text
 
     run_id = (await client.post(f"/api/v1/alarms/{w['alarm']}/investigations")).json()["id"]

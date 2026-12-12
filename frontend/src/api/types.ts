@@ -325,15 +325,13 @@ export interface PlatformStatus {
   tenants: { id: string; name: string; simulated: boolean; sources: number; healthy: number; degraded: number; failing: number; alarms_24h: number }[];
 }
 
-export type AiMode = "mentis" | "llm" | "hybrid";
 export type AiLevel = "platform" | "tenant" | "organization";
-export type AiSection = "mode" | "provider" | "mentis" | "knowledge_base" | "automatic" | "data" | "limits" | "queries" | "approval" | "investigation" | "correlation" | "tuning" | "playbooks" | "enforced";
+export type AiSection = "provider" | "mentis" | "knowledge_base" | "automatic" | "data" | "limits" | "queries" | "approval" | "investigation" | "correlation" | "tuning" | "playbooks" | "enforced";
 export type AiValues = {
-  mode: { mode: AiMode };
   provider: { provider_id: string | null };
   mentis: { url: string | null; answer_minutes: number; max_consultations: number };
   knowledge_base: { customer_id: string | null; name: string | null };
-  automatic: { enabled: boolean; min_severity: Severity; max_iterations: number; kind: "investigation" | "analysis" };
+  automatic: { enabled: boolean; min_severity: Severity };
   data: { raw_logs: boolean; exclude_llm: boolean };
   limits: { analyses_per_hour: number; tokens_per_day: number };
   queries: { allowed_tables: string[]; max_window_hours: number; max_rows: number; max_queries: number };
@@ -382,40 +380,6 @@ export interface ProviderKindInfo { kind: ProviderKind; default_endpoint: string
 export interface ProviderModels { ok: boolean; models: { id: string; label: string }[]; error_code: string | null; message: string | null }
 
 export interface AiTest { ok: boolean; error_code: string | null; message: string | null; duration_ms: number | null }
-
-export interface AiRunResult {
-  answer?: string;
-  sources?: string[];
-  hypothesis?: string;
-  evidence?: { finding: string; source: string }[];
-  impact?: string | null;
-  recommendations?: string;
-  proposed_outcome?: Outcome | null;
-  confidence?: number | null;
-  mode?: AiMode;
-  notes?: string[];
-  steps?: { tool: string; summary?: string }[];
-}
-
-export interface AiRun {
-  id: string;
-  kind: "analysis" | "question";
-  question: string | null;
-  mode: AiMode;
-  trigger: "manual" | "automatic";
-  status: "queued" | "running" | "succeeded" | "failed";
-  model: string | null;
-  result: AiRunResult | null;
-  error_code: string | null;
-  error_message: string | null;
-  input_tokens: number;
-  output_tokens: number;
-  requested_label: string;
-  created_at: string;
-  started_at: string | null;
-  finished_at: string | null;
-  feedback: 1 | -1 | null;
-}
 
 export interface AiUsage {
   services: { key: string; kind: "llm" | "mentis"; label: string; requests_24h: number; errors_24h: number;

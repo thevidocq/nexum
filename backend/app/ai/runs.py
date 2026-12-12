@@ -4,16 +4,15 @@ import uuid
 from datetime import UTC, datetime, timedelta
 
 from redis.exceptions import RedisError
-from sqlalchemy import delete, exists, select
-from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy import exists, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai import settings as ai_settings
-from app.core.errors import Conflict, Invalid, NotFound
+from app.core.errors import Conflict
 from app.core.logging import emit_error
 from app.core.redis import get_redis
 from app.ingestion import queue
-from app.models import AiRun, AiRunFeedback, AiSettings, Alarm
+from app.models import AiRun, AiSettings, Alarm
 from app.models.connectors import SEVERITIES
 from app.services import audit
 from app.services.alarm_queries import get_alarm
@@ -36,11 +35,9 @@ async def enqueue(run_id: uuid.UUID) -> None:
         emit_error("system.dependency.unavailable", exc, dependency="redis")
 
 
-async def request(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, question: str | None = None, *,
-                  kind: str | None = None) -> AiRun:
-    """An analysis of the alarm, (with `question`) an analyst's question in its AI assistant, or (kind
-    "investigation") an investigation by the agent."""
-    kind = kind or ("question" if question else "analysis")
+async def request(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, question: str | None = None) -> AiRun:
+    """An investigation of the alarm by the agent, or (with `question`) an analyst's follow-up request on it."""
+    kind = "investigation"
     alarm = await get_alarm(db, actor, alarm_id)
     busy = await db.scalar(select(AiRun.id).where(AiRun.alarm_id == alarm.id, AiRun.status.in_(("queued", "running"))))
     if busy:
@@ -48,7 +45,7 @@ async def request(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, question:
     conf = await ai_settings.resolve(db, alarm.tenant_id, alarm.organization_id)
     run = AiRun(tenant_id=alarm.tenant_id, organization_id=alarm.organization_id, alarm_id=alarm.id, mode=conf.mode,
                 trigger="manual", status="queued", requested_by=actor.user_id,
-                kind=kind, question=question if kind != "analysis" else None,
+                kind=kind, question=question,
                 requested_label=actor.name or actor.label or "user")
     db.add(run)
     await db.flush()
@@ -56,42 +53,6 @@ async def request(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, question:
                        target_id=alarm.id, target_label=(alarm.external_ref or "") + " " + alarm.title[:200],
                        changes={"mode": conf.mode, "run_id": str(run.id), "kind": run.kind})
     return run
-
-
-async def list_runs(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID) -> list[AiRun]:
-    """The alarm's analyses and questions (investigations: app.investigation.service), newest first; each carries
-    `feedback`, the requesting analyst's own judgement of it."""
-    alarm = await get_alarm(db, actor, alarm_id)
-    items = list((await db.scalars(select(AiRun).where(AiRun.alarm_id == alarm.id, AiRun.kind != "investigation")
-                                   .order_by(AiRun.created_at.desc()).limit(100))).all())
-    mine: dict[uuid.UUID, int] = {}
-    if items and actor.user_id:
-        mine = dict((await db.execute(select(AiRunFeedback.run_id, AiRunFeedback.value).where(
-            AiRunFeedback.user_id == actor.user_id, AiRunFeedback.run_id.in_([r.id for r in items])))).all())
-    for r in items:
-        r.feedback = mine.get(r.id)  # type: ignore[attr-defined]
-    return items
-
-
-async def set_feedback(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, run_id: uuid.UUID, value: int | None) -> None:
-    """The analyst's judgement of a finished reply: 1 helpful, -1 not helpful, None takes it back. One per analyst
-    and reply; an upsert, so two clicks at once leave one row."""
-    alarm = await get_alarm(db, actor, alarm_id)
-    run = await db.scalar(select(AiRun).where(AiRun.id == run_id, AiRun.alarm_id == alarm.id))
-    if run is None:
-        raise NotFound("ai_run_not_found", "AI reply not found.")
-    if run.status != "succeeded":
-        raise Invalid("ai_feedback_unfinished", "Only a finished reply can be rated.")
-    if value is None:
-        await db.execute(delete(AiRunFeedback).where(AiRunFeedback.run_id == run.id, AiRunFeedback.user_id == actor.user_id))
-    else:
-        stmt = insert(AiRunFeedback).values(id=uuid.uuid4(), tenant_id=alarm.tenant_id, run_id=run.id,
-                                            user_id=actor.user_id, value=value)
-        await db.execute(stmt.on_conflict_do_update(constraint="uq_ai_run_feedback_run_id_user_id",
-                                                    set_={"value": value, "updated_at": now()}))
-    await audit.record(db, actor, "ai.feedback.saved", tenant_id=alarm.tenant_id, target_type="alarm",
-                       target_id=alarm.id, target_label=(alarm.external_ref or "") + " " + alarm.title[:200],
-                       changes={"run_id": str(run.id), "value": value})
 
 
 async def queue_automatic(db: AsyncSession) -> dict:
@@ -114,7 +75,7 @@ async def queue_automatic(db: AsyncSession) -> dict:
         if not auto["enabled"] or SEVERITIES.index(severity) > SEVERITIES.index(auto["min_severity"]):
             continue
         run = AiRun(tenant_id=tenant_id, organization_id=org_id, alarm_id=alarm_id, mode=conf.mode,
-                    trigger="automatic", status="queued", requested_label="automatic", kind=auto["kind"])
+                    trigger="automatic", status="queued", requested_label="automatic", kind="investigation")
         db.add(run)
         await db.flush()
         created.append(run.id)

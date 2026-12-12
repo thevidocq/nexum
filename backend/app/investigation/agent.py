@@ -383,11 +383,13 @@ class InvestigationRunner(Runner):
                 sources.append(self.sources[n - 1])
         return re.sub(r"\[(\d+)\]", lambda m: f"[{numbers.get(m.group(1), m.group(1))}]", text), sources
 
-    async def _consult(self, question: str, about: int | None) -> dict[str, Any] | None:
-        """One question to Mentis in the screening: a step from the moment it is asked ('running'), completed with
-        the answer. None when Mentis could not answer (a question refused for too many requests gives its
-        consultation back)."""
-        step = {"question": question[:1000], "about_step": about, "final": about is None}
+    async def _consult(self, question: str, about: int | None, *, request: bool = False) -> dict[str, Any] | None:
+        """One question to Mentis in the screening: on what a step brought up (`about`), on the analyst's follow-up
+        request (`request`), or on the whole picture (neither). A step from the moment it is asked ('running'),
+        completed with the answer. None when Mentis could not answer (a question on new elements refused for too
+        many requests gives its consultation back)."""
+        step = {"question": question[:1000], "about_step": about, "request": request,
+                "final": about is None and not request}
         seq = await self.add_step("context", {**step, "answer": None, "sources": []}, "running")
         try:
             text, sources = await self._ask_mentis(question)
@@ -397,7 +399,7 @@ class InvestigationRunner(Runner):
             await self.update_step(seq, {**step, "answer": None, "sources": [], "error_code": exc.code}, "failed")
             return None
         await self.update_step(seq, {**step, "answer": text[:4000], "sources": sources}, "ok")
-        return {"step": seq, "about_step": about, "answer": text[:6000], "sources": sources}
+        return {"step": seq, "about_step": about, "request": request, "answer": text[:6000], "sources": sources}
 
     def _mentis_arrived(self) -> list[dict[str, Any]]:
         """The answers of Mentis that came since the last turn, as messages to the model."""
@@ -408,8 +410,9 @@ class InvestigationRunner(Runner):
             if task.cancelled() or task.exception() or not task.result():
                 continue
             r = task.result()
-            out.append({"role": "user", "content": "The organization's knowledge base (Mentis) on what emerged at "
-                        f"step {r['about_step']} (its answer is step {r['step']}; cite its sources by number):\n"
+            about = "the analyst's request" if r["request"] else f"what emerged at step {r['about_step']}"
+            out.append({"role": "user", "content": f"The organization's knowledge base (Mentis) on {about} (its "
+                        f"answer is step {r['step']}; cite its sources by number):\n"
                         + json.dumps({"answer": r["answer"], "sources": r["sources"]}, ensure_ascii=False)[:8000]})
         return out
 
@@ -567,6 +570,9 @@ class InvestigationRunner(Runner):
             self.mentis_known = {e.value.lower() for e in entities}  # the classification asked about these
             self.mentis_left = conf.values["mentis"]["max_consultations"]
         try:
+            if run.question and with_context:  # the request to Mentis too, while the model works on the logs
+                self.mentis_tasks.append(asyncio.create_task(self._consult(
+                    mentis_questions.request(org.name, alarm.title, run.question, language), None, request=True)))
             return await self._screen(provider, messages, tools, limits, with_context, alarm, entities, conf, kb,
                                       mentis_url, data, notes)
         finally:
@@ -651,7 +657,7 @@ class InvestigationRunner(Runner):
             return found or {"error": "unknown_table", "tables": source_schema.prompt_tables(self.schema_tables)}
         if call["name"] == "integration_lookup":
             return await self._lookup(args)
-        output = await self._tool(call, alarm, mentis_url, mentis_key, kb)
+        output = await self._tool(call, alarm)
         if call["name"] == "related_alarms":
             seq = await self.add_step("related", {"value": str(args.get("value", ""))[:300],
                                                   "count": len(output) if isinstance(output, list) else 0,

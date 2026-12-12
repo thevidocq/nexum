@@ -76,18 +76,14 @@ function kindOf(e: JournalEntry): string {
 }
 
 /** The alarm's timeline: what happened, newest first, in one list (import, source status, owner and state changes,
- *  AI investigations, the notes of the analysts), and a note to add (`prefill`: a reply of the assistant). Entries written before as actions or
+ *  AI investigations, the notes of the analysts), and a note to add. Entries written before as actions or
  *  communications to the organization show as notes. */
-export function JournalTab({ alarmId, canWrite, prefill }: { alarmId: string; canWrite: boolean;
-  prefill?: { text: string; at: number } | null }) {
+export function JournalTab({ alarmId, canWrite }: { alarmId: string; canWrite: boolean }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
   const [body, setBody] = useDraft(alarmId);
   const keyRef = useRef(newKey());
   useEffect(() => { keyRef.current = newKey(); }, [alarmId]);
-  // A reply of the assistant: added after what is already written; nothing is saved until *Add note*.
-  useEffect(() => { if (prefill) setBody(body.trim() ? `${body.trim()}\n\n${prefill.text}` : prefill.text); },
-    [prefill?.at]); // eslint-disable-line react-hooks/exhaustive-deps
   const q = useQuery({ queryKey: ["journal", alarmId], queryFn: () => api.get<JournalEntry[]>(`/api/v1/alarms/${alarmId}/journal`) });
 
   const add = useMutation({

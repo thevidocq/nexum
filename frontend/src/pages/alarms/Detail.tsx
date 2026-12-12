@@ -1,13 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useState } from "react";
-import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { api } from "../../api/client";
-import type { AiRunResult, Alarm, AlarmState } from "../../api/types";
+import type { Alarm, AlarmState } from "../../api/types";
 import { useAuth } from "../../auth/AuthContext";
 import { ErrorAlert, useToast } from "../../components/Feedback";
-import { Icon } from "../../components/Icon";
 import { Menu, type MenuItem } from "../../components/Menu";
 import { formatRelative } from "../../i18n";
 import { PageHead } from "../../layouts/Shell";
@@ -21,7 +19,6 @@ import { useInvestigations } from "./useInvestigation";
 import { AlarmProperties } from "./AlarmProperties";
 import { Overview } from "./Overview";
 import { RawPanel } from "./RawPanel";
-import { AssistantPanel } from "./AssistantPanel";
 import { CaseOverview } from "../cases/CaseOverview";
 import { useCaseName } from "../cases/name";
 import type { CaseDetail } from "../cases/api";
@@ -66,12 +63,9 @@ export function AlarmPage({ id, kase }: { id: string; kase?: CaseDetail }) {
   const [focus, setFocus] = useState<{ seq: number; at: number }>();
   const inv = useInvestigations(id, withAi, () => setTab("investigation"));
   const runs = inv.list.data ?? [];
-  // One panel on the right at a time: the assistant or the original event.
-  const [side, setSide] = useState<"assistant" | "raw" | null>(null);
-  const assistant = side === "assistant";
-  // A reply of the assistant to add as a note: the timeline's note field starts from it.
-  const [noteDraft, setNoteDraft] = useState<{ text: string; at: number } | null>(null);
-  const closeSide = useCallback(() => setSide(null), []);
+  // The original event, in a panel on the right.
+  const [raw, setRaw] = useState(false);
+  const closeRaw = useCallback(() => setRaw(false), []);
   const [dialog, setDialog] = useState<"close" | "assign" | "reopen" | AlarmState | null>(null);
   const q = useQuery({ queryKey: ["alarm", id], queryFn: () => api.get<Alarm>(`/api/v1/alarms/${id}`), refetchInterval: 30_000 });
   const a = q.data;
@@ -148,11 +142,6 @@ export function AlarmPage({ id, kase }: { id: string; kase?: CaseDetail }) {
         {!kase && a.case && <span>{t("alarms.in_case")} <Link className="mono" to={`/cases/${a.case.id}`} title={t("cases.open_case")}>{a.case.ref}</Link></span>}
         </div>}>
         <div className="head-actions">
-          {can("ai.use") && (
-            <button className="btn" type="button" aria-pressed={assistant} title={t("assistant.open")} onClick={() => setSide((o) => (o === "assistant" ? null : "assistant"))}>
-              <Icon name="spark" /> {t("assistant.ai")}
-            </button>
-          )}
           {more.length > 0 && <Menu label={t("alarm.more")} items={more} />}
           {!open && can("alarm.reopen") && <button className="btn primary" type="button" onClick={() => setDialog("reopen")}>{t("alarm.reopen")}</button>}
           {canTake && (
@@ -186,24 +175,20 @@ export function AlarmPage({ id, kase }: { id: string; kase?: CaseDetail }) {
           <CaseOverview kase={kase} lead={a} canWrite={can("alarm.handle")} runs={withAi ? runs : undefined} />
         )}
         {tab === "overview" && !kase && (
-          <Overview alarm={a} occurrence={params.get("occurrence")} onOpenRaw={() => setSide("raw")} />
+          <Overview alarm={a} occurrence={params.get("occurrence")} onOpenRaw={() => setRaw(true)} />
         )}
         {tab === "investigation" && !occurrence && (
           <InvestigationTab runs={runs} inv={inv} source={source} canAct={can("alarm.handle") && open} focus={focus} kase={kase} />
         )}
         {tab === "timeline" && (
           <section className="panel">
-            <JournalTab alarmId={a.id} canWrite={can("alarm.handle")} prefill={noteDraft} />
+            <JournalTab alarmId={a.id} canWrite={can("alarm.handle")} />
           </section>
         )}
       </div>
 
-      {assistant && (
-        <AssistantPanel alarmId={a.id} reference={a.external_ref ?? ""} canAsk={can("alarm.handle")} onClose={closeSide}
-          onUse={(r) => { setNoteDraft({ text: noteText(r, t), at: Date.now() }); setTab("timeline"); toast.success(t("ai.copied")); }} />
-      )}
-      {side === "raw" && <RawPanel alarmId={a.id} reference={a.external_ref ?? ""} sourceUrl={a.external_url}
-        source={source} onClose={closeSide} />}
+      {raw && <RawPanel alarmId={a.id} reference={a.external_ref ?? ""} sourceUrl={a.external_url}
+        source={source} onClose={closeRaw} />}
       {dialog === "close" && <CloseDialog alarm={a} pending={act.isPending} error={act.error}
         onSubmit={(body) => act.mutate({ path: "close", body })} onClose={() => setDialog(null)} />}
       {dialog === "reopen" && <NoteDialog title={t("alarm.reopen")} required pending={act.isPending} error={act.error}
@@ -217,14 +202,4 @@ export function AlarmPage({ id, kase }: { id: string; kase?: CaseDetail }) {
       )}
     </div>
   );
-}
-
-/** An AI reply as the text of a note: outcome and confidence, hypothesis, evidence, recommendations. */
-function noteText(r: AiRunResult, t: TFunction): string {
-  const head = [r.proposed_outcome ? t(`outcome.${r.proposed_outcome}`) : null,
-    r.confidence != null ? `${t("ai.confidence")} ${Math.round(r.confidence * 100)}%` : null].filter(Boolean).join(" · ");
-  return [head, r.hypothesis,
-    r.evidence?.length ? `${t("analysis.evidence")}:\n${r.evidence.map((e) => `- ${e.finding}`).join("\n")}` : null,
-    r.recommendations ? `${t("analysis.recommendations")}:\n${r.recommendations}` : null,
-  ].filter(Boolean).join("\n\n");
 }

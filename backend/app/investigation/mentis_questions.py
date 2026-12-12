@@ -40,6 +40,13 @@ FINAL = {
            "escalation?"),
 }
 
+REQUEST = {
+    "en": ("About an alarm of {org}: \"{title}\". The analyst asks: {request} What do our procedures, asset "
+           "inventory, accounts and past tickets say about it?"),
+    "it": ("Su un allarme di {org}: \"{title}\". L'analista chiede: {request} Cosa dicono in merito le nostre "
+           "procedure, l'inventario degli asset, gli account e i ticket passati?"),
+}
+
 NONE_LISTED = {"en": "none listed", "it": "nessuna indicata"}
 
 
@@ -65,3 +72,9 @@ def final(organization: str, title: str, draft: str, emerged: dict[str, list[str
     lang = language if language in FINAL else "en"
     items = "; ".join(f"{k}: {', '.join(v)}" for k, v in emerged.items()) or NONE_LISTED[lang]
     return FINAL[lang].format(org=organization, title=title, draft=draft.strip()[:1500] or "—", items=items)
+
+
+def request(organization: str, title: str, text: str, language: str) -> str:
+    """An analyst's follow-up request, as a question on what the organization knows."""
+    lang = language if language in REQUEST else "en"
+    return REQUEST[lang].format(org=organization, title=title, request=text.strip()[:1500])

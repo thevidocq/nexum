@@ -22,7 +22,7 @@ async def start(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID) -> AiRun:
     alarm = await get_alarm(db, actor, alarm_id)
     if alarm.duplicate_of is not None and alarm.state != "closed":
         raise Invalid("alarm_is_duplicate", "The alarm is an occurrence of another one: it follows that alarm's investigation.")
-    return await runs.request(db, actor, alarm_id, kind="investigation")
+    return await runs.request(db, actor, alarm_id)
 
 
 MAX_BULK = 100

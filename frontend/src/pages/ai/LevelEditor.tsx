@@ -57,19 +57,6 @@ export function LevelEditor({ view, endpoint, onSaved, providers, testMentis }: 
   return (
     <form onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate(); }} style={{ display: "flex", flexDirection: "column", gap: 16 }}>
       <ErrorAlert error={save.error} />
-      {has("mode") && (
-        <Section title={t("ai.mode_title")} head={head("mode")}>
-          <div className="mode-row">
-            <label className="field"><span>{t("ai.mode")}</span>
-              <select className="input" disabled={ro("mode")} value={value("mode").mode}
-                onChange={(e) => set("mode", { mode: e.target.value as AiValues["mode"]["mode"] })}>
-                {(["hybrid", "llm", "mentis"] as const).map((m) => <option key={m} value={m}>{t(`ai.mode_${m}`)}</option>)}
-              </select>
-            </label>
-            <p className="muted mode-hint">{t(`ai.mode_${value("mode").mode}_hint`)}</p>
-          </div>
-        </Section>
-      )}
       <div className="ai-grid">
         {has("provider") && (
           <Section title={t(view.level === "organization" ? "ai.provider_title_org" : "ai.provider_title")} head={head("provider")}>
@@ -138,16 +125,6 @@ export function LevelEditor({ view, endpoint, onSaved, providers, testMentis }: 
               </select>
               <span className="hint">{t("ai.min_severity_hint")}</span>
             </label>
-            <label className="field"><span>{t("ai.max_iterations")}</span>
-              <input className="input mono" type="number" min={1} max={20} disabled={ro("automatic")} value={value("automatic").max_iterations}
-                onChange={(e) => set("automatic", { max_iterations: Number(e.target.value) })} />
-              <span className="hint">{t("ai.max_iterations_hint")}</span>
-            </label>
-            <label className="field"><span>{t("ai.automatic_kind")}</span>
-              <select className="input" disabled={ro("automatic")} value={value("automatic").kind}
-                onChange={(e) => set("automatic", { kind: e.target.value as AiValues["automatic"]["kind"] })}>
-                {(["investigation", "analysis"] as const).map((x) => <option key={x} value={x}>{t(`ai.automatic_kind_${x}`)}</option>)}
-              </select></label>
           </Section>
         )}
         {has("data") && (

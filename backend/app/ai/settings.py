@@ -20,7 +20,6 @@ from app.models.connectors import SEVERITIES
 from app.services import audit
 from app.services.context import Actor
 
-MODES = ("mentis", "llm", "hybrid")
 # How long an analysis waits for one Mentis answer, in minutes. Mentis itself gives up on an answer
 # still being written after 15 minutes (an interrupted one), so waiting longer is pointless.
 MENTIS_MINUTES = (1, 15)
@@ -30,13 +29,11 @@ QUERY_BOUNDS = {"max_window_hours": (1, 24 * 90), "max_rows": (1, 50_000), "max_
 TABLE_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,99}")
 
 DEFAULTS: dict[str, dict[str, Any]] = {
-    "mode": {"mode": "hybrid"},
     "provider": {"provider_id": None},
     "mentis": {"url": None, "answer_minutes": 10, "max_consultations": 5},
     "knowledge_base": {"customer_id": None, "name": None},
-    # kind: what starts on its own for a new alarm: "investigation" (the investigation agent) or
-    # "analysis" (an analysis of the alarm alone).
-    "automatic": {"enabled": False, "min_severity": "high", "max_iterations": 6, "kind": "investigation"},
+    # An investigation starts on its own for a new alarm of at least `min_severity`.
+    "automatic": {"enabled": False, "min_severity": "high"},
     "data": {"raw_logs": False, "exclude_llm": False},
     "limits": {"analyses_per_hour": 30, "tokens_per_day": 2_000_000},
     # Queries the investigation may run on the organization's source (app.investigation.source_query).
@@ -68,11 +65,11 @@ DEFAULTS: dict[str, dict[str, Any]] = {
 
 # Which sections each level may customize.
 LEVEL_SECTIONS: dict[str, tuple[str, ...]] = {
-    "platform": ("mode", "provider", "mentis", "automatic", "data", "limits", "queries", "approval", "investigation",
+    "platform": ("provider", "mentis", "automatic", "data", "limits", "queries", "approval", "investigation",
                  "correlation", "tuning", "playbooks", "enforced"),
-    "tenant": ("mode", "provider", "mentis", "automatic", "data", "limits", "queries", "approval", "investigation",
+    "tenant": ("provider", "mentis", "automatic", "data", "limits", "queries", "approval", "investigation",
                "correlation", "tuning", "playbooks"),
-    "organization": ("mode", "provider", "knowledge_base", "automatic", "data", "limits", "queries", "approval",
+    "organization": ("provider", "knowledge_base", "automatic", "data", "limits", "queries", "approval",
                      "investigation", "correlation", "tuning", "playbooks"),
 }
 
@@ -88,7 +85,8 @@ class Resolved:
 
     @property
     def mode(self) -> str:
-        return self.values["mode"]["mode"]
+        """How an investigation runs: with the organization's knowledge (Mentis configured) or with the model alone."""
+        return "hybrid" if self.values["mentis"]["url"] else "llm"
 
 
 def _check(section: str, value: dict[str, Any]) -> dict[str, Any]:
@@ -131,15 +129,9 @@ def _check(section: str, value: dict[str, Any]) -> dict[str, Any]:
             raise Invalid("invalid_ai_setting", "From 2 to 100.", section=section, field="min_false_positives")
         if not 1 <= out["window_days"] <= 180:
             raise Invalid("invalid_ai_setting", "From 1 to 180 days.", section=section, field="window_days")
-    if section == "mode" and out["mode"] not in MODES:
-        raise Invalid("invalid_ai_setting", "Value not valid.", section=section, field="mode")
     if section == "automatic":
         if out["min_severity"] not in SEVERITIES:
             raise Invalid("invalid_ai_setting", "Value not valid.", section=section, field="min_severity")
-        if out["kind"] not in ("investigation", "analysis"):
-            raise Invalid("invalid_ai_setting", "Value not valid.", section=section, field="kind")
-        if not 1 <= out["max_iterations"] <= 20:
-            raise Invalid("invalid_ai_setting", "Value not valid.", section=section, field="max_iterations")
     if section == "provider" and out["provider_id"] is not None:
         try:
             out["provider_id"] = str(uuid.UUID(str(out["provider_id"])))
