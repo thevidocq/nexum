@@ -38,6 +38,7 @@ def _fake_agent(body: dict) -> dict:
             "evidence": [{"finding": "Failed sign-ins before a success.", "steps": [3, 99]}],
             "questions": [{"question": "Did the sign-in succeed?", "status": "confirmed", "answer": "Yes.", "steps": [3]}],
             "category": "identity_access",
+            "severity": {"value": "critical", "reason": "Privileged account."},
             "events": [
                 {"title": "Failed sign-ins, then a success", "time": "2026-01-10T08:01:00Z", "status": "confirmed",
                  "entities": ["a.ferri", "a.ferri"], "tactic": "initial_access", "steps": [3]},
@@ -72,7 +73,7 @@ def _triage(body: dict) -> httpx.Response | None:
     """The first stage: the model classifies the alarm (the only tool offered is classify_alarm)."""
     if [t["function"]["name"] for t in body.get("tools") or []] != ["classify_alarm"]:
         return None
-    args = {"category": "identity_access", "hypothesis": "Account takeover.", "severity": "high",
+    args = {"category": "identity_access", "hypothesis": "Account takeover.",
             "questions": ["Did the sign-in succeed?"], "screening": ["account_activity"]}
     msg = {"role": "assistant", "content": None, "tool_calls": [{"id": "t0", "type": "function", "function": {
         "name": "classify_alarm", "arguments": json.dumps(args)}}]}
@@ -128,6 +129,10 @@ async def test_investigation_end_to_end(client, simulated):
         ("Failed sign-ins, then a success", "confirmed", "2026-01-10T08:01:00+00:00", "initial_access"),
         ("Company VPN", "ruled_out", None, None)]
     assert verdict["events"][1]["entities"] == ["a.ferri"]
+    alarm_severity = (await client.get(f"/api/v1/alarms/{w['alarm']}")).json()["severity"]
+    assert verdict["severity"]["to"] == "critical" and verdict["severity"]["from"] == alarm_severity
+    assert verdict["severity"]["change"] == ("confirmed" if alarm_severity == "critical" else "raised")
+    assert "severity" not in steps[0]["data"]  # the classification no longer proposes one
     assert verdict["source_update"]["comment"].startswith("Nexum:") and not verdict["needs_analyst"]
     assert inv["result"]["queries"] == 1 and inv["result"]["held"] == 1
 

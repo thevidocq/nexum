@@ -1044,7 +1044,6 @@
     "triage_severity": "severità proposta {{severity}}",
     "triage_default": "Il modello non ha classificato l'allarme: classificazione predefinita.",
     "detailed_analysis": "Analisi di dettaglio",
-    "reclassified": "Classificazione rivista: da {{from}} a {{to}}",
     "questions_title": "Domande d'indagine",
     "q_confirmed": "Confermato",
     "q_unverified": "Non verificato",
@@ -1151,7 +1150,12 @@
     "comment_missing": "Commento mancante: scrivilo prima di approvare (Modifica).",
     "in_progress_tag": "In corso",
     "out_failed": "Errore",
-    "stopped_before_classification": "L'indagine si è fermata prima della classificazione: il motivo è nella fascia in alto, da cui puoi avviarla di nuovo."
+    "stopped_before_classification": "L'indagine si è fermata prima della classificazione: il motivo è nella fascia in alto, da cui puoi avviarla di nuovo.",
+    "severity_confirmed": "confermata",
+    "severity_raised": "aumentata",
+    "severity_lowered": "ridotta",
+    "why_category": "Categoria cambiata",
+    "why_severity": "Severità"
   },
   "schema": {
     "title": "Schema della sorgente",

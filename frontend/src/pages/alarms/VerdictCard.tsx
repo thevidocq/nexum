@@ -73,14 +73,19 @@ export function VerdictCard({ run, inv, source, canDecide, onStep, scope, notice
               <span className="muted">{t("investigation.questions_done", { done: answered(v), total: v.questions!.length })}</span>
             )}
           </div>
-          {changed && <div className="vband-changed">{changed}</div>}
-          {notice && <div className="vband-notice">{notice}</div>}
-          {v.reclassification_reason && v.category && (
-            <div className="reclassified">
-              {t("investigation.reclassified", { from: t(`category.${v.initial_category}`), to: t(`category.${v.category}`) })}
-              <span className="muted"> · {v.reclassification_reason}</span>
+          {(v.category || v.severity) && (
+            <div className="kv-pair vband-facts">
+              {v.category && <div><span className="k">{t("investigation.kv_category")}</span><span className="v">
+                {v.reclassification_reason && v.initial_category && v.initial_category !== v.category
+                  ? `${t(`category.${v.initial_category}`)} → ${t(`category.${v.category}`)}` : t(`category.${v.category}`)}</span></div>}
+              {v.severity && <div><span className="k">{t("investigation.kv_severity")}</span><span className="v">
+                {v.severity.from === v.severity.to ? t(`severity.${v.severity.to}`)
+                  : `${t(`severity.${v.severity.from}`)} → ${t(`severity.${v.severity.to}`)}`}
+                <span className={`sev-change ${v.severity.change}`}> · {t(`investigation.severity_${v.severity.change}`)}</span></span></div>}
             </div>
           )}
+          {changed && <div className="vband-changed">{changed}</div>}
+          {notice && <div className="vband-notice">{notice}</div>}
           <p className="vband-summary">{v.summary}{" "}
             <button type="button" className="link-btn" aria-expanded={expanded} onClick={() => setDetails((d) => !d)}
               disabled={mode !== "view"}>{expanded ? t("investigation.hide_details") : t("investigation.show_details")}</button>
@@ -111,6 +116,12 @@ export function VerdictCard({ run, inv, source, canDecide, onStep, scope, notice
       <ErrorAlert error={error} />
       {expanded && (
         <div className="vband-details">
+          {(v.reclassification_reason || v.severity?.reason) && (
+            <div className="kv-rows verdict-why">
+              {v.reclassification_reason && <div className="kv-row"><span className="k">{t("investigation.why_category")}</span><span className="v">{v.reclassification_reason}</span></div>}
+              {v.severity?.reason && <div className="kv-row"><span className="k">{t("investigation.why_severity")}</span><span className="v">{v.severity.reason}</span></div>}
+            </div>
+          )}
           {v.analysis && (
             <details className="verdict-analysis">
               <summary>{t("investigation.detailed_analysis")}</summary>

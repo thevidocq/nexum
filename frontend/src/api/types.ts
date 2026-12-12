@@ -407,6 +407,8 @@ export interface Verdict {
   needs_analyst: boolean;
   questions?: { question: string; source?: "classification" | "analyst"; by?: string | null; status: "confirmed" | "ruled_out" | "inconclusive" | "unverified"; answer: string | null; steps: number[] }[];
   category?: string | null;
+  /** The severity the verdict gives the alarm (0.7), against the alarm's own; shown only. */
+  severity?: { from: Severity; to: Severity; change: "confirmed" | "raised" | "lowered"; reason: string | null } | null;
   initial_category?: string | null;
   reclassification_reason?: string | null;
   /** The attack graph (0.7): what happened, as events citing their steps; absent on earlier verdicts. */
