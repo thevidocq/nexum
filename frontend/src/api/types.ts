@@ -409,6 +409,21 @@ export interface Verdict {
   category?: string | null;
   initial_category?: string | null;
   reclassification_reason?: string | null;
+  /** The attack graph (0.7): what happened, as events citing their steps; absent on earlier verdicts. */
+  events?: AttackEvent[];
+}
+
+export type AttackEventStatus = "confirmed" | "suspected" | "ruled_out";
+
+export interface AttackEvent {
+  title: string;
+  /** When (ISO); none for a ruled-out hypothesis. */
+  at: string | null;
+  status: AttackEventStatus;
+  steps: number[];
+  /** A MITRE ATT&CK tactic, as a label. */
+  tactic: string | null;
+  entities: string[];
 }
 
 export interface InvestigationStep {

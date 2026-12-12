@@ -106,6 +106,12 @@ def lookup_tool(available: list[tuple[Any, Any]]) -> dict[str, Any]:
 CATEGORIES = ("identity_access", "phishing_email", "malware_execution", "ransomware_impact", "lateral_movement",
               "exfiltration", "network_threat", "policy_violation", "other")
 SEVERITIES = ("informational", "low", "medium", "high", "critical")
+# MITRE ATT&CK tactics, as a label on the events of the attack graph.
+TACTICS = ("reconnaissance", "resource_development", "initial_access", "execution", "persistence",
+           "privilege_escalation", "defense_evasion", "credential_access", "discovery", "lateral_movement",
+           "collection", "command_and_control", "exfiltration", "impact")
+EVENT_STATUSES = ("confirmed", "suspected", "ruled_out")
+MAX_EVENTS = 20
 
 
 def classify_tool() -> dict[str, Any]:
@@ -169,6 +175,22 @@ VERDICT_TOOL = {
                 "When the category differs from the classification's: why, with the steps that show it.")},
             "recommendations": {"type": "array", "items": {"type": "string"}, "description": (
                 "Checks or containment for the analyst, if any: one short imperative action per item.")},
+            "events": {"type": "array", "description": (
+                "What happened, as events for the attack graph, in time order: each one thing the logs show (a "
+                "sign-in, a process run, a change, a connection), with the steps that show it. Also the hypotheses "
+                "the investigation ruled out (status ruled_out, no time). Only events from tool results; none "
+                "when nothing suspicious happened."),
+                "items": {"type": "object", "properties": {
+                    "title": {"type": "string", "description": "What happened, in a few words."},
+                    "time": {"type": "string", "description": "When, ISO 8601 UTC, from the logs (none if ruled out)."},
+                    "entities": {"type": "array", "items": {"type": "string"}, "description": (
+                        "Accounts, hosts, addresses, files or processes involved, as written in the logs.")},
+                    "tactic": {"type": "string", "enum": list(TACTICS)},
+                    "status": {"type": "string", "enum": list(EVENT_STATUSES), "description": (
+                        "confirmed: the logs show it; suspected: likely but not shown; ruled_out: checked and "
+                        "excluded.")},
+                    "steps": {"type": "array", "items": {"type": "integer"}}},
+                    "required": ["title", "status", "steps"]}},
         },
         "required": ["outcome", "confidence", "summary", "analysis", "evidence", "questions", "category",
                      "source_update"],
@@ -292,6 +314,7 @@ class InvestigationRunner(Runner):
         super().__init__(run, transport)
         self.seq = 0
         self.seqs: set[int] = set()
+        self.proven: set[int] = set()
         self.queries_ok = 0
         self.queries_held = 0
         self.schema_tables: list[dict[str, Any]] = []
@@ -656,6 +679,7 @@ class InvestigationRunner(Runner):
                     continue
                 if call["name"] == "propose_verdict":
                     self.stage = "verdict"
+                    self.proven = await self._proven_steps()
                     verdict = self._verdict(call["arguments"] or {})
                     await self.add_step("verdict", verdict)
                     return {"verdict": verdict, "mode": "hybrid" if with_context else "llm", "notes": notes,
@@ -872,7 +896,38 @@ class InvestigationRunner(Runner):
             # An analyst takes over below 0.5, without an outcome, or with a question left unanswered.
             "needs_analyst": confidence < 0.5 or outcome not in OUTCOMES or open_questions > 0,
             "chain": self._chain(r.get("chain")),
+            "events": self._events(r.get("events")),
         }
+
+    def _events(self, given: Any) -> list[dict[str, Any]]:
+        """The events of the attack graph, kept only when they cite a step of this investigation; an event is
+        confirmed only when one of its steps holds data (a query with rows, an answer of Mentis), else at most
+        suspected. Time order; ruled-out hypotheses carry no time."""
+        out = []
+        for e in [x for x in (given or []) if isinstance(x, dict)][:MAX_EVENTS]:
+            steps = sorted({s for s in (e.get("steps") or []) if isinstance(s, int) and s in self.seqs})
+            title = str(e.get("title") or "").strip()[:200]
+            status = e.get("status") if e.get("status") in EVENT_STATUSES else None
+            if not steps or not title or not status:
+                continue
+            if status == "confirmed" and not set(steps) & self.proven:
+                status = "suspected"
+            at = _when(e.get("time"), None) if status != "ruled_out" else None
+            out.append({"title": title, "at": at.isoformat() if at else None, "status": status, "steps": steps,
+                        "tactic": e.get("tactic") if e.get("tactic") in TACTICS else None,
+                        "entities": list(dict.fromkeys(str(x).strip()[:120] for x in (e.get("entities") or [])
+                                                       if str(x).strip()))[:8]})
+        return sorted(out, key=lambda x: (x["at"] is None, x["at"] or ""))
+
+    async def _proven_steps(self) -> set[int]:
+        """The steps of this investigation that hold data: queries that returned rows, answers of Mentis."""
+        async with session_scope("tenant", self.run.tenant_id) as db:
+            steps = (await db.execute(select(InvestigationStep.seq, InvestigationStep.kind, InvestigationStep.data)
+                                      .join(AiRun, AiRun.id == InvestigationStep.run_id).where(
+                self._in_investigation(), InvestigationStep.status == "ok",
+                InvestigationStep.kind.in_(("query", "context"))))).all()
+        return {seq for seq, kind, d in steps if (kind == "query" and (d or {}).get("row_count"))
+                or (kind == "context" and (d or {}).get("answer"))}
 
     def _chain(self, given: Any) -> dict[str, Any] | None:
         """The candidates the model linked, by their keys (unknown keys are dropped)."""

@@ -38,6 +38,13 @@ def _fake_agent(body: dict) -> dict:
             "evidence": [{"finding": "Failed sign-ins before a success.", "steps": [3, 99]}],
             "questions": [{"question": "Did the sign-in succeed?", "status": "confirmed", "answer": "Yes.", "steps": [3]}],
             "category": "identity_access",
+            "events": [
+                {"title": "Failed sign-ins, then a success", "time": "2026-01-10T08:01:00Z", "status": "confirmed",
+                 "entities": ["a.ferri", "a.ferri"], "tactic": "initial_access", "steps": [3]},
+                {"title": "Long history query", "time": "2026-01-10T07:00:00Z", "status": "confirmed",
+                 "tactic": "made_up", "steps": [4]},
+                {"title": "Made up", "status": "confirmed", "steps": [99]},
+                {"title": "Company VPN", "time": "2026-01-10T08:00:00Z", "status": "ruled_out", "steps": [3]}],
             "source_update": {"comment": "Nexum: compromise confirmed by sign-in logs.", "tags": ["nexum"]}}
     msg = {"role": "assistant", "content": content, "tool_calls": [
         {"id": f"call_{n}", "type": "function", "function": {"name": name, "arguments": json.dumps(args)}}]}
@@ -115,6 +122,12 @@ async def test_investigation_end_to_end(client, simulated):
     verdict = inv["result"]["verdict"]
     assert verdict["outcome"] == "true_positive_malicious" and verdict["confidence"] == 0.82
     assert verdict["evidence"][0]["steps"] == [3]  # a step that does not exist is dropped
+    # Attack graph: events cite steps; confirmed needs data (the held query has none); time order, ruled out last.
+    assert [(e["title"], e["status"], e["at"], e["tactic"]) for e in verdict["events"]] == [
+        ("Long history query", "suspected", "2026-01-10T07:00:00+00:00", None),
+        ("Failed sign-ins, then a success", "confirmed", "2026-01-10T08:01:00+00:00", "initial_access"),
+        ("Company VPN", "ruled_out", None, None)]
+    assert verdict["events"][1]["entities"] == ["a.ferri"]
     assert verdict["source_update"]["comment"].startswith("Nexum:") and not verdict["needs_analyst"]
     assert inv["result"]["queries"] == 1 and inv["result"]["held"] == 1
 
