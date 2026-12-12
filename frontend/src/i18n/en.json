@@ -906,7 +906,9 @@
     "tuning_hint": "Proposals will be shown in the Reports section; the analyst changes the rule in the SIEM.",
     "playbooks_title": "SOAR playbooks",
     "playbooks_enabled": "Analysts may start the organization's SOAR playbooks",
-    "playbooks_hint": "Off: the Verdict tab offers no playbooks, and a start already queued is not sent."
+    "playbooks_hint": "Off: the Verdict tab offers no playbooks, and a start already queued is not sent.",
+    "mentis_consultations": "Consultations during the screening",
+    "mentis_consultations_hint": "How many times, at most, an investigation asks Mentis about new elements that emerged from the logs (users, hosts, addresses), 0 to 20. One final question on the whole picture before the verdict always comes on top."
   },
   "assistant": {
     "open": "Ask AI",
@@ -1177,7 +1179,9 @@
     "mentis_waiting": "Waiting for the answer of Mentis…",
     "out_running": "In progress",
     "kv_rationale": "Rationale",
-    "kv_sources": "Sources"
+    "kv_sources": "Sources",
+    "mentis_final": "The whole picture before the verdict",
+    "mentis_about": "New elements that emerged at step {{n}}"
   },
   "schema": {
     "title": "Source schema",

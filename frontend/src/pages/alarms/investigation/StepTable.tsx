@@ -87,7 +87,8 @@ function sourceOf(s: InvestigationStep, source: string, t: T): string {
 
 function objective(s: InvestigationStep, t: T): string {
   const d = s.data;
-  if (s.kind === "context") return d.question ?? "";
+  if (s.kind === "context") return d.final ? t("investigation.mentis_final")
+    : d.about_step ? t("investigation.mentis_about", { n: d.about_step }) : d.question ?? "";
   if (s.kind === "related") return t("investigation.related_objective", { value: d.value });
   return d.purpose ?? firstLine(d.query ?? d.text ?? "");
 }

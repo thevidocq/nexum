@@ -906,7 +906,9 @@
     "tuning_hint": "Le proposte saranno mostrate nella sezione Report; la regola la modifica l'analista nel SIEM.",
     "playbooks_title": "Playbook SOAR",
     "playbooks_enabled": "Gli analisti possono avviare i playbook SOAR dell'organizzazione",
-    "playbooks_hint": "Spento: il Verdetto non propone playbook e un avvio già in coda non viene inviato."
+    "playbooks_hint": "Spento: il Verdetto non propone playbook e un avvio già in coda non viene inviato.",
+    "mentis_consultations": "Consultazioni durante lo screening",
+    "mentis_consultations_hint": "Quante volte, al massimo, un'indagine chiede a Mentis degli elementi nuovi emersi dai log (utenti, host, indirizzi), da 0 a 20. A queste si aggiunge sempre una domanda finale sul quadro completo prima del verdetto."
   },
   "assistant": {
     "open": "Chiedi all'AI",
@@ -1177,7 +1179,9 @@
     "mentis_waiting": "In attesa della risposta di Mentis…",
     "out_running": "In corso",
     "kv_rationale": "Motivazione",
-    "kv_sources": "Fonti"
+    "kv_sources": "Fonti",
+    "mentis_final": "Quadro completo prima del verdetto",
+    "mentis_about": "Elementi nuovi emersi al passo {{n}}"
   },
   "schema": {
     "title": "Schema della sorgente",
