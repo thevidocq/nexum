@@ -23,9 +23,13 @@ export function StepDetail({ run, row, inv, source, canAct }: {
       )}
       {step.kind === "query" && <QueryStep run={run} step={step} inv={inv} source={source} canAct={canAct} />}
       {step.kind === "context" && (
-        <>{d.answer ? <Markdown text={d.answer} /> : t(`errors.${d.error_code}`, { defaultValue: d.error_code ?? "" })}
-          {d.question && <div className="hint">{t("investigation.asked", { q: d.question })}</div>}
-          {d.sources?.length > 0 && <div className="hint">{t("investigation.sources", { list: d.sources.join(" · ") })}</div>}</>
+        <>
+          {d.question && <div className="step-reason"><span className="step-label">{t("investigation.mentis_question")}</span>{d.question}</div>}
+          {step.status === "running" ? <div className="muted">{t("investigation.mentis_waiting")}</div>
+            : d.answer ? <Markdown text={d.answer} />
+              : t(`errors.${d.error_code}`, { defaultValue: d.error_code ?? "" })}
+          {d.sources?.length > 0 && <div className="hint">{t("investigation.sources", { list: d.sources.join(" · ") })}</div>}
+        </>
       )}
       {step.kind === "lookup" && (
         <>

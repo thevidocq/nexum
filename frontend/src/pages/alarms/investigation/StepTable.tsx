@@ -94,6 +94,7 @@ function objective(s: InvestigationStep, t: T): string {
 
 function result(s: InvestigationStep, t: T) {
   const d = s.data;
+  if (s.status === "running") return <span className="muted"><span className="spinner" aria-hidden="true" /> {t("investigation.out_running")}</span>;
   if (s.status === "held") return <span className="warn-text">{t("investigation.out_held")}</span>;
   if (s.status === "dismissed") return <span className="muted">{t("investigation.out_dismissed")}</span>;
   if (s.status === "failed" || s.status === "refused") return <span className="danger-text">{t("investigation.out_refused")}</span>;

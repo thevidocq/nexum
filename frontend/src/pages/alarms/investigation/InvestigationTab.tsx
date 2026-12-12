@@ -6,7 +6,6 @@ import { formatDateTime } from "../../../i18n";
 import type { CaseDetail } from "../../cases/api";
 import type { InvestigationApi } from "../useInvestigation";
 import { FollowUp } from "./FollowUp";
-import { MentisBlock } from "./MentisBlock";
 import { StepTable } from "./StepTable";
 import { classificationContext, isBusy, screeningRows } from "./steps";
 
@@ -81,8 +80,9 @@ export function InvestigationTab({ runs, inv, source, canAct, focus, kase }: {
   );
 }
 
-/** 1 · Classification of this run: category, proposed severity, hypothesis, the questions to answer, and what Mentis
- *  said about the organization and the entities. A follow-up has none of its own. */
+/** 1 · Classification of this run: category, proposed severity, hypothesis and rationale (one reasoning that already
+ *  uses what the organization knows, citing it [1], [2]), the questions to answer, and the sources cited. A follow-up
+ *  has none of its own. */
 function Classification({ run }: { run: Investigation }) {
   const { t } = useTranslation();
   const step = run.steps.find((s) => s.kind === "triage");
@@ -98,13 +98,14 @@ function Classification({ run }: { run: Investigation }) {
         <div className="kv-row"><span className="k">{t("investigation.kv_category")}</span><span className="v">{t(`category.${d.category}`)}</span></div>
         {d.severity && <div className="kv-row"><span className="k">{t("investigation.kv_severity")}</span><span className="v">{t(`severity.${d.severity}`)}</span></div>}
         {d.hypothesis && <div className="kv-row"><span className="k">{t("investigation.kv_hypothesis")}</span><span className="v">{d.hypothesis}</span></div>}
+        {d.rationale && <div className="kv-row"><span className="k">{t("investigation.kv_rationale")}</span><span className="v">{d.rationale}</span></div>}
         {questions.length > 0 && (
           <div className="kv-row"><span className="k">{t("investigation.kv_questions")}</span>
             <span className="v"><ol className="inv-questions">{questions.map((q, i) => <li key={i}>{q}</li>)}</ol></span></div>
         )}
-        {mentis && (
-          <div className="kv-row"><span className="k">{t("investigation.kv_mentis")}</span>
-            <span className="v"><MentisBlock context={mentis} label={t("investigation.mentis_in_classification")} /></span></div>
+        {mentis?.sources && mentis.sources.length > 0 && (
+          <div className="kv-row"><span className="k">{t("investigation.kv_sources")}</span>
+            <span className="v"><ul className="inv-sources">{mentis.sources.map((s: string) => <li key={s}>{s}</li>)}</ul></span></div>
         )}
       </div>
     </section>

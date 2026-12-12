@@ -464,6 +464,7 @@ async def run_analysis(run_id: uuid.UUID, transport: httpx.AsyncBaseTransport | 
     async with session_scope("tenant", run.tenant_id) as db:
         await db.execute(update(AiRun).where(AiRun.id == run.id).values(
             **values, finished_at=now(), input_tokens=runner.input_tokens, output_tokens=runner.output_tokens))
+        await run_control.end_running_steps(db, run.id, values.get("error_code") or "interrupted")
         if values["status"] == "succeeded" and run.kind == "investigation":
             await _chain(db, run.alarm_id, values["result"]["verdict"])
         if values.get("review_state") == "awaiting":
