@@ -102,6 +102,6 @@ type Phase = (typeof PHASES)[number];
  *  own), then screening, then the verdict once it is being written. */
 function phaseOf(run: Investigation): Phase {
   if (run.steps.some((s) => s.kind === "verdict")) return "verdict";
-  if (run.steps.some((s) => s.kind === "triage") || run.question) return "screening";
+  if (run.steps.some((s) => s.kind === "triage" && s.status !== "running") || run.question) return "screening";
   return "classification";
 }

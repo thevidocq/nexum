@@ -24,6 +24,8 @@ export function InvestigationTab({ runs, inv, source, canAct, focus, kase }: {
   const run = runs.find((r) => r.id === selected) ?? latest;
   if (!run) return <section className="panel"><div className="empty">{t("investigation.none")}</div></section>;
   const rows = screeningRows(run);
+  // The screening starts once the classification is final (a follow-up has none of its own).
+  const classifying = isBusy(run) && !run.question && !run.steps.some((s) => s.kind === "triage" && s.status === "ok");
   const request = run.steps.find((s) => s.kind === "request");
   const chain = kase?.alarms.filter((a) => !a.duplicate_of) ?? [];
   return (
@@ -49,9 +51,10 @@ export function InvestigationTab({ runs, inv, source, canAct, focus, kase }: {
         <Classification run={run} />
         <section className="inv-sec">
           <h3 className="inv-h">{t("investigation.phase_n", { n: 2, phase: t("investigation.phase_screening") })}
-            <span>{t("investigation.steps_count", { count: rows.length })}</span></h3>
-          <StepTable key={run.id} run={run} rows={rows} inv={inv} source={source} canAct={canAct && run.id === latest.id}
-            focus={run.id === latest.id ? focus : undefined} />
+            {!classifying && <span>{t("investigation.steps_count", { count: rows.length })}</span>}</h3>
+          {classifying ? <p className="muted">{t("investigation.screening_after_classification")}</p>
+            : <StepTable key={run.id} run={run} rows={rows} inv={inv} source={source} canAct={canAct && run.id === latest.id}
+              focus={run.id === latest.id ? focus : undefined} />}
         </section>
         {isBusy(run) && (
           <section className="inv-sec">
@@ -86,14 +89,28 @@ export function InvestigationTab({ runs, inv, source, canAct, focus, kase }: {
 function Classification({ run }: { run: Investigation }) {
   const { t } = useTranslation();
   const step = run.steps.find((s) => s.kind === "triage");
-  if (!step) return null;
+  const title = t("investigation.phase_n", { n: 1, phase: t("investigation.phase_classification") });
+  if (!step) {
+    // The model's first reading is on its way (seconds): the section is there from the start.
+    return isBusy(run) && !run.question ? (
+      <section className="inv-sec">
+        <h3 className="inv-h">{title}</h3>
+        <p className="muted"><span className="spinner" aria-hidden="true" /> {t("investigation.classification_reading")}</p>
+      </section>
+    ) : null;
+  }
   const d = step.data;
   const mentis = classificationContext(run, step);
   const questions: string[] = d.questions ?? [];
+  // The first reading, shown while Mentis is asked; the final classification takes its place.
+  const provisional = step.status === "running";
   return (
     <section className="inv-sec">
-      <h3 className="inv-h">{t("investigation.phase_n", { n: 1, phase: t("investigation.phase_classification") })}
+      <h3 className="inv-h">{title}{provisional && <span className="tag">{t("investigation.provisional")}</span>}
         <span>{formatDateTime(step.created_at)}</span></h3>
+      {provisional && (
+        <p className="muted"><span className="spinner" aria-hidden="true" /> {t("investigation.classification_waiting_mentis")}</p>
+      )}
       <div className="kv-rows">
         <div className="kv-row"><span className="k">{t("investigation.kv_category")}</span><span className="v">{t(`category.${d.category}`)}</span></div>
         {d.severity && <div className="kv-row"><span className="k">{t("investigation.kv_severity")}</span><span className="v">{t(`severity.${d.severity}`)}</span></div>}
