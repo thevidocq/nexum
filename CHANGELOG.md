@@ -7,6 +7,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ## [Unreleased]
 
 ### Fixed
+- **An investigation that stopped before its first step** (no credit, provider down) no longer shows an empty *Screening, 0 steps* in the *Investigation* tab: one line points to the band with the reason and *Start again*; a failed investigation offers no follow-up request.
 - **Approving failed with "the comment for the source is required"**: the model could propose a verdict with an empty comment, and the comment was visible only under *Details*. A verdict without it is now sent back to the model; the band shows the update for the source (comment and tags) before the buttons, and with no comment *Approve* opens the edit.
 - **Text enlarged by Safari on iPhone** in the investigation's steps (blocks wider than the screen): text size adjustment is off for the app.
 - **Investigations failing with "the model did not conclude within the iteration limit"**: the closing turn offered only the verdict but did not force it (a reply in text ended the run), and a verdict sent to Mentis on the closing turn had no turn left to be proposed again. The closing turn now forces `propose_verdict` (`tool_choice`), with one more turn after the Mentis enrichment; the classification forces `classify_alarm`, the legacy analysis and the assistant their closing tool.
