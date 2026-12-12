@@ -34,6 +34,7 @@ class InvestigationOut(Out):
     status: str
     mode: str
     question: str | None
+    investigation_id: uuid.UUID
     result: dict[str, Any] | None
     error_code: str | None
     error_message: str | None

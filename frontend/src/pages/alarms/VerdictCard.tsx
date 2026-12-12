@@ -13,7 +13,7 @@ import type { InvestigationApi } from "./useInvestigation";
  *  and top to bottom, the answers to the questions, the evidence, the recommended actions and the update for the
  *  source. Closing the incident stays a separate action of the analyst. `scope`: the case's name and alarm count on
  *  a case page. `extra`: shown at the bottom of the details (the playbooks). */
-export function VerdictCard({ run, inv, source, canDecide, onStep, scope, notice, extra }: {
+export function VerdictCard({ run, inv, source, canDecide, onStep, scope, notice, extra, changed }: {
   run: Investigation;
   inv: InvestigationApi;
   source: string;
@@ -23,6 +23,8 @@ export function VerdictCard({ run, inv, source, canDecide, onStep, scope, notice
   /** A note beside the state (the occurrences of the series that came after the verdict). */
   notice?: string;
   extra?: ReactNode;
+  /** The verdict changed after the analyst's request or rejection: what it was before. */
+  changed?: string;
 }) {
   const { t } = useTranslation();
   const v = run.result?.verdict;
@@ -71,6 +73,7 @@ export function VerdictCard({ run, inv, source, canDecide, onStep, scope, notice
               <span className="muted">{t("investigation.questions_done", { done: answered(v), total: v.questions!.length })}</span>
             )}
           </div>
+          {changed && <div className="vband-changed">{changed}</div>}
           {notice && <div className="vband-notice">{notice}</div>}
           {v.reclassification_reason && v.category && (
             <div className="reclassified">

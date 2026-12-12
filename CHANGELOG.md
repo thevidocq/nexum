@@ -7,6 +7,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ## [Unreleased]
 
 ### Changed
+- **One investigation, not versions.** An analyst's follow-up request (and a rejection investigated again) continues the investigation instead of appearing as a new version: the *Investigation* tab shows the classification and one screening table, the request a row like the others, marked, opening on the text and the verdict at that point; step numbers run across the investigation. The band says when a follow-up changed the verdict and what it was. The selector lists only investigations begun by starting again, and a new investigation no longer sees the earlier one. Each run records its investigation (migration 0023).
 - **Rejecting a verdict opens a dialog** (as *Close with outcome*): the reason, required, and *Start a new investigation considering this reason*, on by default. With it, the investigation continues with the reason, which the AI verifies in the logs and with Mentis (a claim, not a fact) before proposing the verdict again; the trace shows *Verdict rejected by …*. Nothing goes to the source.
 - **Comment for the source, formatted.** The band shows *Comment for Microsoft Sentinel* as Sentinel shows it (bold, lists), the first lines of a long comment with *Show all*; *Edit* keeps the plain text.
 - **Alarm page:** the properties (state, owner, severity, outcome…) right under the title, then the AI band; a band with a verdict has a faint accent border and background.

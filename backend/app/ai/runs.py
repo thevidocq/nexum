@@ -43,9 +43,14 @@ async def request(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, question:
     if busy:
         raise Conflict("ai_analysis_running", "An AI analysis of this alarm is already running.")
     conf = await ai_settings.resolve(db, alarm.tenant_id, alarm.organization_id)
-    run = AiRun(tenant_id=alarm.tenant_id, organization_id=alarm.organization_id, alarm_id=alarm.id, mode=conf.mode,
-                trigger="manual", status="queued", requested_by=actor.user_id,
-                kind=kind, question=question,
+    # A follow-up continues the alarm's current investigation; without a question, a new investigation begins.
+    run_id = uuid.uuid4()
+    current = await db.scalar(select(AiRun.investigation_id).where(
+        AiRun.alarm_id == alarm.id, AiRun.kind == "investigation").order_by(AiRun.created_at.desc()).limit(1)) \
+        if question else None
+    run = AiRun(id=run_id, tenant_id=alarm.tenant_id, organization_id=alarm.organization_id, alarm_id=alarm.id,
+                mode=conf.mode, trigger="manual", status="queued", requested_by=actor.user_id,
+                kind=kind, question=question, investigation_id=current or run_id,
                 requested_label=actor.name or actor.label or "user")
     db.add(run)
     await db.flush()
@@ -74,8 +79,10 @@ async def queue_automatic(db: AsyncSession) -> dict:
         auto = conf.values["automatic"]
         if not auto["enabled"] or SEVERITIES.index(severity) > SEVERITIES.index(auto["min_severity"]):
             continue
-        run = AiRun(tenant_id=tenant_id, organization_id=org_id, alarm_id=alarm_id, mode=conf.mode,
-                    trigger="automatic", status="queued", requested_label="automatic", kind="investigation")
+        run_id = uuid.uuid4()
+        run = AiRun(id=run_id, tenant_id=tenant_id, organization_id=org_id, alarm_id=alarm_id, mode=conf.mode,
+                    trigger="automatic", status="queued", requested_label="automatic", kind="investigation",
+                    investigation_id=run_id)
         db.add(run)
         await db.flush()
         created.append(run.id)

@@ -97,6 +97,7 @@ class AiRun(Base):
         CheckConstraint("review_state IN ('awaiting', 'needs_analyst', 'approved', 'rejected')", name="review_state"),
         Index("ix_ai_runs_review", "tenant_id", "kind", "review_state", "created_at"),
         Index("ix_ai_runs_alarm", "alarm_id", "created_at"),
+        CheckConstraint("kind <> 'investigation' OR investigation_id IS NOT NULL", name="investigation"),
     )
 
     id: Mapped[uuid.UUID] = uuid_pk()
@@ -113,6 +114,10 @@ class AiRun(Base):
     # {"verdict", "mode", "notes", "queries"}; its steps in investigation_steps).
     kind: Mapped[str] = mapped_column(String(16), nullable=False, default="analysis", server_default="analysis")
     question: Mapped[str | None] = mapped_column(Text)
+    # Investigations: the investigation this run belongs to, i.e. its first run (that run's own id). An analyst's
+    # follow-up (or a rejection investigated again) continues an investigation; starting again begins a new one.
+    investigation_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("ai_runs.id", ondelete="CASCADE"), index=True)
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="queued")
     provider_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("llm_providers.id", ondelete="SET NULL"))
     model: Mapped[str | None] = mapped_column(String(120))

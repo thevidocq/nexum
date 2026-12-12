@@ -8,6 +8,7 @@ import type { InvestigationApi } from "../useInvestigation";
 import { VerdictCard } from "../VerdictCard";
 import { PlaybooksPanel } from "./PlaybooksPanel";
 import { isBusy } from "./steps";
+import { verdictLabel } from "./StepTable";
 
 /** The AI band under the alarm's title, on every tab: the one place that shows where the investigation stands.
  *  Running: its phases (classification, screening, verdict) with the one spinner, the time and Stop. Done: the
@@ -87,10 +88,19 @@ export function InvestigationBand({ alarmId, runs, inv, source, canDecide, canSt
   }
   // Occurrences of the series that came after the verdict: noted, not investigated again on their own (the analyst
   // starts the investigation again from *More* when they change the picture).
+  // A follow-up that changed the verdict: said in one line, with the verdict before it.
+  const v = latest.result.verdict;
+  const request = latest.steps.find((x) => x.kind === "request");
+  const before = request ? runs.slice(1).find((r) => r.investigation_id === latest.investigation_id && r.result?.verdict)
+    ?.result?.verdict : undefined;
+  const changed = before && (before.outcome !== v.outcome || Math.round(before.confidence * 100) !== Math.round(v.confidence * 100))
+    ? t(request?.data.rejection ? "investigation.updated_after_rejection" : "investigation.updated_after_request",
+      { who: request?.data.by ?? latest.requested_label, before: verdictLabel(before, t) })
+    : undefined;
   const after = newOccurrences.filter((o) => latest.finished_at && o.created_at > latest.finished_at).length;
   return (
     <VerdictCard key={`${latest.id}:${latest.version}`} run={latest} inv={inv} source={source} canDecide={canDecide}
-      onStep={onStep} scope={scope} notice={after ? t("investigation.new_occurrences", { count: after }) : undefined}
+      onStep={onStep} scope={scope} changed={changed} notice={after ? t("investigation.new_occurrences", { count: after }) : undefined}
       extra={<PlaybooksPanel alarmId={alarmId} canRun={canRunPlaybooks} />} />
   );
 }

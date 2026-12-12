@@ -8,7 +8,7 @@ import type { CaseDetail } from "../../cases/api";
 import type { InvestigationApi } from "../useInvestigation";
 import { FollowUp } from "./FollowUp";
 import { StepTable } from "./StepTable";
-import { classificationContext, isBusy, screeningRows } from "./steps";
+import { classificationContext, investigationsOf, isBusy, runsOf, screeningParts } from "./steps";
 
 /** How the AI reached its verdict, one run at a time (the latest by default, earlier ones from the selector), in
  *  the order of the work: 1 classification, 2 screening, then on a case page the chain of its alarms, and the
@@ -19,51 +19,54 @@ export function InvestigationTab({ runs, inv, source, canAct, focus, kase }: {
 }) {
   const { t } = useTranslation();
   const latest = runs[0];
-  const [selected, setSelected] = useState<string | undefined>(latest?.id);
-  // A new run (a follow-up just requested) is shown as soon as it exists; a link from the verdict shows the latest.
-  useEffect(() => setSelected(latest?.id), [latest?.id, focus]);
-  const run = runs.find((r) => r.id === selected) ?? latest;
+  // One investigation at a time: its first run and the analyst's follow-ups, as one. The selector lists the
+  // investigations (starting again begins a new one); a follow-up is never a version of its own.
+  const investigations = investigationsOf(runs);
+  const [selected, setSelected] = useState<string | undefined>(latest?.investigation_id);
+  // A new investigation is shown as soon as it exists; a link from the verdict shows the latest.
+  useEffect(() => setSelected(latest?.investigation_id), [latest?.investigation_id, focus]);
+  const id = investigations.some((r) => r.id === selected) ? selected! : latest?.investigation_id;
+  const group = id ? runsOf(runs, id) : [];
+  const run = group[0];
+  const last = group[group.length - 1];
   if (!run) return <section className="panel"><div className="empty">{t("investigation.none")}</div></section>;
-  const rows = screeningRows(run);
-  // The screening starts once the classification is final (a follow-up has none of its own).
-  const classifying = isBusy(run) && !run.question && !run.steps.some((s) => s.kind === "triage" && s.status === "ok");
-  const request = run.steps.find((s) => s.kind === "request");
+  const parts = screeningParts(group);
+  const steps = parts.reduce((n, p) => n + p.rows.length, 0);
+  // The screening starts once the classification is final.
+  const classifying = isBusy(run) && !run.steps.some((s) => s.kind === "triage" && s.status === "ok");
   const chain = kase?.alarms.filter((a) => !a.duplicate_of) ?? [];
   return (
     <div className="investigation">
       <section className="panel inv-trace">
         <div className="panel-head">
-          {isBusy(run) ? t("investigation.run_in_progress") : t("investigation.run_of", { when: formatDateTime(run.created_at) })}
+          {isBusy(last) ? t("investigation.run_in_progress") : t("investigation.run_of", { when: formatDateTime(run.created_at) })}
           <span className="muted inv-by">{run.trigger === "automatic" ? t("investigation.started_automatically") : run.requested_label}</span>
           <span className="ph-right">
-            {runs.length > 1 && (
+            {investigations.length > 1 && (
               <select className="input run-select" value={run.id} onChange={(e) => setSelected(e.target.value)}
                 aria-label={t("investigation.run_select")}>
-                {runs.map((r, i) => (
-                  <option key={r.id} value={r.id}>{runLabel(t, r, runs.length - i, runs.length)}</option>
+                {investigations.map((r, i) => (
+                  <option key={r.id} value={r.id}>{runLabel(t, r, investigations.length - i, investigations.length)}</option>
                 ))}
               </select>
             )}
           </span>
         </div>
-        {request && (
-          <div className="screening-request"><span className="muted">{t(request.data.rejection ? "investigation.rejected_request_by" : "investigation.request_by", { who: request.data.by })}</span> {request.data.text}</div>
-        )}
         {/* A run that ended before its first step (no credit, provider down): the reason is in the band; no
             empty sections. */}
-        {!isBusy(run) && run.steps.length === 0 ? (
+        {group.length === 1 && !isBusy(run) && run.steps.length === 0 ? (
           <p className="muted inv-empty">{t("investigation.stopped_before_classification")}</p>
         ) : <>
           <Classification run={run} />
           <section className="inv-sec">
             <h3 className="inv-h"><b className="inv-phase">{t("investigation.phase_screening")}</b>
-              {!classifying && <span>{t("investigation.steps_count", { count: rows.length })}</span>}</h3>
+              {!classifying && <span>{t("investigation.steps_count", { count: steps })}</span>}</h3>
             {classifying ? <p className="muted">{t("investigation.screening_after_classification")}</p>
-              : <StepTable key={run.id} run={run} rows={rows} inv={inv} source={source} canAct={canAct && run.id === latest.id}
-                focus={run.id === latest.id ? focus : undefined} />}
+              : <StepTable key={run.id} parts={parts} verdictRun={last} inv={inv} source={source}
+                canAct={canAct && last.id === latest.id} focus={last.id === latest.id ? focus : undefined} />}
           </section>
         </>}
-        {isBusy(run) && (
+        {isBusy(last) && (
           <section className="inv-sec">
             <h3 className="inv-h"><b className="inv-phase">{t("investigation.phase_verdict")}</b></h3>
             <p className="muted">{t("investigation.verdict_pending")}</p>
@@ -138,6 +141,5 @@ function Classification({ run }: { run: Investigation }) {
 type T = (key: string, opts?: Record<string, unknown>) => string;
 
 function runLabel(t: T, run: Investigation, n: number, total: number): string {
-  const kind = run.question ? t("investigation.run_kind_follow_up") : t("investigation.run_kind_first");
-  return t("investigation.run_label", { n, total, kind, when: formatDateTime(run.created_at) });
+  return t("investigation.run_label", { n, total, when: formatDateTime(run.created_at) });
 }

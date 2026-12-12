@@ -1,4 +1,4 @@
-import type { Investigation, InvestigationStep } from "../../../api/types";
+import type { Investigation, InvestigationStep, Verdict } from "../../../api/types";
 
 /** A row of the screening: an action of the agent (query, lookup, Mentis consultation, correlation) with the
  *  reasoning that led to it (the plan text the model wrote just before, if any; for Mentis, the question). */
@@ -61,4 +61,35 @@ export function classificationContext(run: Investigation, triage: InvestigationS
 
 export function isBusy(run?: Investigation): boolean {
   return !!run && (run.status === "queued" || run.status === "running");
+}
+
+/** The alarm's investigations, newest first, each as its first run (a follow-up continues an investigation; starting
+ *  again begins a new one). */
+export function investigationsOf(runs: Investigation[]): Investigation[] {
+  return runs.filter((r) => r.id === r.investigation_id);
+}
+
+/** The runs of one investigation, oldest first: its first run, then the follow-ups. */
+export function runsOf(runs: Investigation[], investigationId: string): Investigation[] {
+  return runs.filter((r) => r.investigation_id === investigationId).reverse();
+}
+
+/** A run's share of the investigation's screening: the analyst's request it answers (a follow-up), the verdict at
+ *  that point, and its rows. `offset` renumbers runs from before step numbers ran across an investigation. */
+export interface ScreeningPart {
+  run: Investigation; rows: ScreeningRow[]; request: InvestigationStep | null; before: Verdict | null; offset: number;
+}
+
+export function screeningParts(group: Investigation[]): ScreeningPart[] {
+  let last = 0;
+  let verdict: Verdict | null = null;
+  return group.map((run) => {
+    const request = run.steps.find((s) => s.kind === "request") ?? null;
+    const first = Math.min(...run.steps.map((s) => s.seq));
+    const offset = run.steps.length && first <= last ? last - first + 1 : 0;
+    last = Math.max(last, ...run.steps.map((s) => s.seq + offset));
+    const part = { run, rows: screeningRows(run), request, before: request ? verdict : null, offset };
+    verdict = run.result?.verdict ?? verdict;
+    return part;
+  });
 }
