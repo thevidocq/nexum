@@ -11,10 +11,8 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
-    SmallInteger,
     String,
     Text,
-    UniqueConstraint,
     text,
 )
 from sqlalchemy.dialects.postgresql import JSONB, UUID
@@ -49,7 +47,7 @@ class AiSettings(Base):
                                                         index=True)
     organization_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("organizations.id", ondelete="CASCADE"), index=True)
-    # {"mode": {...}, "mentis": {...}, "automatic": {...}, "data": {...}, "limits": {...}, "enforced": {...}}
+    # {"provider": {...}, "mentis": {...}, "automatic": {...}, "data": {...}, "limits": {...}, "enforced": {...}}
     data: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
     # Mentis API key of this level, encrypted; never returned.
     mentis_key_enc: Mapped[str | None] = mapped_column(Text)
@@ -166,25 +164,3 @@ class AiRequest(Base):
     outcome: Mapped[str] = mapped_column(String(16), nullable=False)
     error_code: Mapped[str | None] = mapped_column(String(60))
     created_at: Mapped[datetime] = created_at()
-
-
-class AiRunFeedback(Base):
-    """An analyst's judgement of one AI reply: helpful (1) or not helpful (-1). One per analyst and reply; taking
-    it back deletes the row."""
-
-    __tablename__ = "ai_run_feedback"
-    __table_args__ = (
-        CheckConstraint("value IN (-1, 1)", name="value"),
-        UniqueConstraint("run_id", "user_id"),
-    )
-
-    id: Mapped[uuid.UUID] = uuid_pk()
-    tenant_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("tenants.id", ondelete="CASCADE"),
-                                                 nullable=False, index=True)
-    run_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("ai_runs.id", ondelete="CASCADE"),
-                                              nullable=False)
-    user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"),
-                                               nullable=False)
-    value: Mapped[int] = mapped_column(SmallInteger, nullable=False)
-    created_at: Mapped[datetime] = created_at()
-    updated_at: Mapped[datetime] = updated_at()

@@ -137,7 +137,7 @@ async def test_the_investigation_reads_the_organizations_edr(client, plugins, si
     pid = await _provider(client)
     t = (await client.get("/api/v1/ai/settings")).json()
     await client.patch("/api/v1/ai/settings", json={"version": t["version"], "sections": {
-        "provider": {"provider_id": pid}, "mode": {"mode": "llm"}}})
+        "provider": {"provider_id": pid}}})
     run_id = (await client.post(f"/api/v1/alarms/{w['alarm']}/investigations")).json()["id"]
     model = LookupModel()
     assert await engine.run_analysis(uuid.UUID(run_id), transport=model) == "succeeded"

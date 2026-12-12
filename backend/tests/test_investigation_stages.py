@@ -63,7 +63,7 @@ async def _setup(client, mentis: bool = False) -> dict:
     await sign_in(client, "admin@acme.test")
     pid = await _provider(client)
     t = (await client.get("/api/v1/ai/settings")).json()
-    sections = {"provider": {"provider_id": pid}, "mode": {"mode": "hybrid" if mentis else "llm"},
+    sections = {"provider": {"provider_id": pid},
                 "investigation": {"instructions": "Sign-ins from Switzerland are normal for this customer."}}
     if mentis:
         sections["mentis"] = {"url": "https://mentis.test"}
@@ -221,8 +221,16 @@ async def test_a_follow_up_is_answered_in_the_language_it_is_written_in(client, 
     r = await client.post(f"/api/v1/alarms/{w['alarm']}/investigations",
                           json={"request": "Did a.ferri sign in from other hosts in the last 24 hours?"})
     fakes = Model()
-    await engine.run_analysis(uuid.UUID(r.json()["id"]), transport=fakes)
+    assert await engine.run_analysis(uuid.UUID(r.json()["id"]), transport=fakes) == "succeeded"
     assert "Write in English" in json.dumps(fakes.sent[0]["messages"])
+    # The request goes to Mentis too: what the organization knows about it reaches the model.
+    asked = fakes.mentis.mentis_questions[0]
+    assert "Did a.ferri sign in from other hosts" in asked and "Banca Orizzonte" in asked
+    inv = (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[0]
+    request = [s for s in inv["steps"] if s["kind"] == "context" and s["data"].get("request")]
+    assert len(request) == 1 and request[0]["status"] == "ok" and not request[0]["data"]["final"]
+    given = json.dumps([b["messages"] for b in fakes.sent])
+    assert "on the analyst's request" in given or '\\"request\\": true' in given
 
 
 class LateVerdict(Model):

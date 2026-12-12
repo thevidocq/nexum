@@ -2,20 +2,20 @@
 
 import uuid
 from datetime import UTC, datetime, timedelta
-from typing import Any, Literal
+from typing import Any
 
 from fastapi import APIRouter, Depends, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 
-from app.ai import llm, mentis, providers, runs
+from app.ai import llm, mentis, providers
 from app.ai import settings as ai_settings
 from app.api.deps import Signed, require, tenant_of
 from app.api.schemas import Out
 from app.core import crypto
 from app.core.errors import Invalid
 from app.core.permissions import Perm
-from app.models import AiRequest, AiRun, LlmProvider
+from app.models import AiRequest, LlmProvider
 from app.models.ai import PROVIDER_KINDS
 from app.services import tenancy
 
@@ -106,26 +106,6 @@ class TestOut(Out):
 class MentisTestIn(BaseModel):
     url: str | None = Field(None, max_length=300)
     key: str | None = Field(None, max_length=500)
-
-
-class RunOut(Out):
-    id: uuid.UUID
-    kind: str
-    question: str | None
-    mode: str
-    trigger: str
-    status: str
-    model: str | None
-    result: dict[str, Any] | None
-    error_code: str | None
-    error_message: str | None
-    input_tokens: int
-    output_tokens: int
-    requested_label: str
-    created_at: datetime
-    started_at: datetime | None
-    finished_at: datetime | None
-    feedback: int | None = None  # the requesting analyst's own: 1 helpful, -1 not helpful
 
 
 class ServiceUsageOut(Out):
@@ -419,37 +399,3 @@ async def usage(s: Signed = Depends(require(Perm.CONNECTOR_READ))) -> UsageOut:
         out["mentis:"] = ServiceUsageOut(key="mentis:", kind="mentis", label=conf.values["mentis"]["url"],
                                          requests_24h=0, errors_24h=0, p95_ms=None, tokens_today=0, tokens_limit=None)
     return UsageOut(services=sorted(out.values(), key=lambda x: (x.kind, x.label)))
-
-
-@router.get("/alarms/{alarm_id}/ai-runs", response_model=list[RunOut])
-async def alarm_runs(alarm_id: uuid.UUID, s: Signed = Depends(require(Perm.ALARM_READ))) -> list[AiRun]:
-    if not s.actor.can(Perm.AI_USE):
-        return []
-    return await runs.list_runs(s.db, s.actor, alarm_id)
-
-
-class RunIn(BaseModel):
-    question: str | None = Field(None, min_length=1, max_length=4000)
-
-
-@router.post("/alarms/{alarm_id}/ai-runs", response_model=RunOut, status_code=201)
-async def start_run(alarm_id: uuid.UUID, body: RunIn | None = None, s: Signed = Depends(require(Perm.AI_USE))) -> AiRun:
-    """An analysis of the alarm (no body), or a question in its AI assistant."""
-    question = body.question.strip() if body and body.question and body.question.strip() else None
-    run = await runs.request(s.db, s.actor, alarm_id, question)
-    await s.db.commit()
-    await runs.enqueue(run.id)
-    return run
-
-
-class FeedbackIn(BaseModel):
-    value: Literal[1, -1] | None
-
-
-@router.put("/alarms/{alarm_id}/ai-runs/{run_id}/feedback", status_code=204)
-async def run_feedback(alarm_id: uuid.UUID, run_id: uuid.UUID, body: FeedbackIn,
-                       s: Signed = Depends(require(Perm.AI_USE))) -> Response:
-    """The analyst marks a reply helpful or not helpful, or takes the mark back (null)."""
-    await runs.set_feedback(s.db, s.actor, alarm_id, run_id, body.value)
-    await s.db.commit()
-    return Response(status_code=204)

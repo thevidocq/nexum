@@ -55,7 +55,7 @@ async def _setup(client, policy: dict | None = None) -> dict:
     await sign_in(client, "admin@acme.test")
     pid = await _provider(client)
     t = (await client.get("/api/v1/ai/settings")).json()
-    sections = {"provider": {"provider_id": pid}, "mode": {"mode": "llm"}}
+    sections = {"provider": {"provider_id": pid}}
     if policy:
         sections["approval"] = {"source_updates": "approval", "auto_min_confidence": 90, "queries": "within_limits",
                                 **policy}

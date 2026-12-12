@@ -215,7 +215,7 @@ h2 { margin: 0; font-size: 14px; font-weight: 600; }
 .main { flex: 1 1 auto; min-width: 0; overflow-y: auto; padding: 20px 24px 32px; display: flex; flex-direction: column; gap: 14px; }
 /* The page scrolls; its blocks keep their height (a tab bar that scrolls sideways would otherwise shrink to nothing). */
 .main > * { flex-shrink: 0; }
-.main > :not(.modal-backdrop):not(.toast-stack):not(.assistant) { width: 100%; max-width: var(--page-max); margin-left: auto; margin-right: auto; }
+.main > :not(.modal-backdrop):not(.toast-stack):not(.side-panel) { width: 100%; max-width: var(--page-max); margin-left: auto; margin-right: auto; }
 .page-head { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding-bottom: 8px; }
 .page-head > div:first-child { margin-right: auto; min-width: 0; }
 .crumb { font-size: 13px; color: var(--muted); margin-bottom: 4px; }
@@ -617,52 +617,22 @@ a.related-row:hover .related-title { color: var(--text-strong); text-decoration:
 /* A stored secret, shown masked in its field */
 .input.secret-set::placeholder { color: var(--text-2); opacity: 1; letter-spacing: .04em; }
 
-/* AI assistant of an alarm: a panel on the right of the page (over it on phones), as in Equalizer. */
-:root { --assistant-w: 380px; }
-.assistant { position: fixed; z-index: 30; top: 0; right: 0; bottom: 0; width: var(--assistant-w); display: flex; flex-direction: column;
+/* A panel on the right of the page (over it on phones): the original event of an alarm. */
+:root { --side-panel-w: 380px; }
+.side-panel { position: fixed; z-index: 30; top: 0; right: 0; bottom: 0; width: var(--side-panel-w); display: flex; flex-direction: column;
   background: var(--panel); border-left: 1px solid var(--divider); box-shadow: -12px 0 32px rgba(0, 0, 0, .25); }
-.assistant-head { flex: 0 0 var(--head-h); display: flex; align-items: center; gap: 10px; padding: 0 12px 0 20px; border-bottom: 1px solid var(--divider); }
-.assistant-title { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; }
-.assistant-title svg { color: var(--accent); flex: none; }
-.assistant-title h2 { font-size: 14px; }
-.assistant-body { flex: 1; min-height: 0; overflow-y: auto; padding: 18px 20px; display: flex; flex-direction: column; gap: 18px; }
-.assistant-empty { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
-.assistant-empty p { margin: 0; }
-.assistant-foot { border-top: 1px solid var(--divider); padding: 14px 20px; display: flex; flex-direction: column; gap: 8px; }
-.assistant-foot p { margin: 0; }
-.composer { display: flex; align-items: flex-end; gap: 8px; }
-.composer textarea.input { flex: 1; min-height: 44px; resize: none; }
-.turn { display: flex; flex-direction: column; gap: 10px; }
-.msg { display: flex; flex-direction: column; gap: 6px; }
-.msg-text { white-space: pre-wrap; line-height: 1.55; overflow-wrap: anywhere; }
-/* A question on the right, a reply in a card; the actions under each message, as in Mentis. */
-.msg-user { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
-.msg-user .bubble { max-width: 88%; padding: 10px 14px; border-radius: 12px; background: var(--raised); white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.55; }
-.answer-wrap { display: flex; flex-direction: column; gap: 2px; }
-.answer-card { display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; border: 1px solid var(--divider); border-radius: 12px; background: var(--panel); }
-.answer-model { align-self: flex-end; font-size: 12px; font-style: italic; color: var(--muted); }
-.msg-foot { display: flex; align-items: center; gap: 2px; min-height: 30px; }
-.msg-user .msg-foot { margin-right: -6px; }
-.answer-wrap .msg-foot { margin-left: -6px; }
-.msg-foot .icon-btn { width: 30px; height: 30px; border: 0; color: var(--muted); }
-.msg-foot .icon-btn:disabled { opacity: .45; }
-/* Feedback given: the thumb itself takes the colour, no background (as in Mentis). */
-.msg-foot .icon-btn.on, .msg-foot .icon-btn.on:hover { color: var(--ok-text); background: transparent; }
-.msg-foot .icon-btn.down.on, .msg-foot .icon-btn.down.on:hover { color: var(--danger-text); background: transparent; }
-.msg-time { margin: 0 6px; font-size: 12px; color: var(--muted); white-space: nowrap; }
-.msg-verdict { font-weight: 600; }
-.msg-part { display: flex; flex-direction: column; gap: 2px; }
-.msg-label { font-size: 12px; font-weight: 600; color: var(--muted); }
-.answer-card ul { margin: 0; padding-left: 18px; line-height: 1.55; }
-.msg-sources { font-size: 12px; color: var(--muted); }
-.answer-card .link-btn { align-self: flex-start; font-size: 13px; }
+.side-panel-head { flex: 0 0 var(--head-h); display: flex; align-items: center; gap: 10px; padding: 0 12px 0 20px; border-bottom: 1px solid var(--divider); }
+.side-panel-title { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; }
+.side-panel-title svg { color: var(--accent); flex: none; }
+.side-panel-title h2 { font-size: 14px; }
+.side-panel-body { flex: 1; min-height: 0; overflow-y: auto; padding: 18px 20px; display: flex; flex-direction: column; gap: 18px; }
 @media (min-width: 901px) {
-  .assistant-open .main { margin-right: var(--assistant-w); }
+  .side-panel-open .main { margin-right: var(--side-panel-w); }
 }
 @media (max-width: 900px) {
-  .assistant { left: 0; width: auto; z-index: 45; border-left: 0; }
-  .assistant-head { flex-basis: 52px; padding: 0 8px 0 16px; }
-  .assistant-body, .assistant-foot { padding-left: 16px; padding-right: 16px; }
+  .side-panel { left: 0; width: auto; z-index: 45; border-left: 0; }
+  .side-panel-head { flex-basis: 52px; padding: 0 8px 0 16px; }
+  .side-panel-body { padding-left: 16px; padding-right: 16px; }
 }
 
 /* Entities tab: the value keeps a readable width; details wrap as text. */
@@ -976,7 +946,7 @@ pre.query { margin: 8px 0 0; padding: 10px 12px; border-radius: 6px; background:
 .note-field { flex: 1; min-width: 0; }
 .note-field textarea { width: 100%; min-height: 40px; resize: vertical; }
 
-/* The original event, in the assistant's place. */
+/* The original event. */
 .raw-actions { display: flex; gap: 8px; padding: 12px 20px; border-bottom: 1px solid var(--divider); }
 .raw-panel .raw { margin: 0; flex: 1; max-height: none; white-space: pre; overflow: auto; }
 

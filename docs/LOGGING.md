@@ -273,7 +273,6 @@ The catalogue lives in `backend/app/core/events.py`; `backend/tests/test_event_c
 | `ai.analysis.completed` | info | no | AI analysis finished with a proposal |
 | `ai.analysis.failed` | warning | no | AI analysis ended without a proposal |
 | `ai.run.interrupted` | warning | no | AI run lost by its worker (stopped or restarted mid-run) |
-| `ai.feedback.saved` | info | yes | An analyst marked an AI reply helpful or not helpful, or took the mark back |
 | `ai.settings.updated` | info | yes | AI analysis settings changed (platform, tenant or organization) |
 | `ai.provider.created` | info | yes | Language model provider added |
 | `ai.provider.updated` | info | yes | Language model provider changed |

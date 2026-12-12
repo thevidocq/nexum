@@ -255,7 +255,7 @@ async def follow_up(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, request
     request = request.strip()[:4000]
     if not request:
         raise Invalid("investigation_request_required", "Write what the agent should look into.")
-    return await runs.request(db, actor, alarm_id, request, kind="investigation")
+    return await runs.request(db, actor, alarm_id, request)
 
 
 # --- Review queue -------------------------------------------------------------------------------------------

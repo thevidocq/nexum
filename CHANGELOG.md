@@ -6,6 +6,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Removed
+- **The AI assistant panel and the old AI engine.** The *AI* button and the side panel of the alarm page are gone, with the engine behind them (pre-0.4 analyses and questions, `/alarms/{id}/ai-runs`), the feedback on replies (table `ai_run_feedback`, migration 0022; event `ai.feedback.saved`), the AI mode setting and the kind / iterations of automatic runs. Every AI run is an investigation; automatic investigations by severity are unchanged; earlier analyses stay in the *Timeline*. A run of an old kind still queued ends as *retired*.
+
 ### Fixed
 - **A new investigation started with its query budget already spent**: queries of earlier investigations of the alarm were counted. The budget is now per investigation (a follow-up shares the one it continues).
 - **The verdict was cut at the model's reply limit** (2,000 tokens), losing the comment for the source and making the model try again over and over, each time sending the whole conversation. Replies may now be up to 8,000 tokens, a reply cut at the limit is asked again shorter, and the comment comes first in the verdict's schema.
@@ -16,6 +19,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 - **Alarm page broke on the *Investigation* tab of an investigation that ended without a verdict** (failed, e.g. iteration limit, or stopped): it read the verdict's questions of a result that has none. The result type now says a verdict exists only on a succeeded run, so the compiler checks every use.
 
 ### Changed
+- **Asking the AI is in one place: *Request a follow-up* in the *Investigation* tab.** With Mentis the request also goes to Mentis (procedures, owners, assets of the organization), while the model works on the logs; the answer joins the reasoning and is a step *The analyst's request* in the trace.
 - **Investigations cost far less.** Prompt caching with Anthropic (instructions and conversation read from the cache at later turns); tool results in the conversation capped at 8,000 characters; a failed query gives the model the source's reason, and after two failures on the same table it is told to change course; *Max queries per investigation* defaults to 10 (still a setting). `cached_tokens` in `ai.analysis.completed`.
 - **Mentis one question at a time**, waiting out and retrying a refusal for too many requests (it no longer uses up a consultation); its sources are numbered from [1] across the whole investigation, classification included.
 - **Investigation tab while it runs:** the spinner and elapsed time only in the AI band; *In progress* / *Provisional* tags and plain *In progress* / *Error* in the trace (a failed step no longer reads *Refused*). Starting an investigation or a follow-up opens the *Investigation* tab.

@@ -93,7 +93,7 @@ async def test_investigation_end_to_end(client, simulated):
     pid = await _provider(client)
     t = (await client.get("/api/v1/ai/settings")).json()
     r = await client.patch("/api/v1/ai/settings", json={"version": t["version"], "sections": {
-        "mode": {"mode": "llm"}, "provider": {"provider_id": pid},
+        "provider": {"provider_id": pid},
         "queries": {"allowed_tables": [], "max_window_hours": 72, "max_rows": 1000, "max_queries": 10,
                     "screening": False}}})
     assert r.status_code == 200, r.text
@@ -124,8 +124,7 @@ async def test_investigation_end_to_end(client, simulated):
     first = json.loads(tool_results[0]["content"])
     assert first["step"] == 3 and "top_values" in first and "rows" not in first
 
-    # Investigations stay out of the analyses list; the verdict is in the journal; the query is audited.
-    assert (await client.get(f"/api/v1/alarms/{w['alarm']}/ai-runs")).json() == []
+    # The verdict is in the journal; the query is audited.
     journal = (await client.get(f"/api/v1/alarms/{w['alarm']}/journal")).json()
     assert journal[0]["details"]["event"] == "ai_investigation"
     with owner_conn() as c:
@@ -147,7 +146,7 @@ async def test_review_held_query_follow_up_and_decision(client, simulated):
     pid = await _provider(client)
     t = (await client.get("/api/v1/ai/settings")).json()
     await client.patch("/api/v1/ai/settings", json={"version": t["version"], "sections": {
-        "provider": {"provider_id": pid}, "mode": {"mode": "llm"},
+        "provider": {"provider_id": pid},
         "queries": {"allowed_tables": [], "max_window_hours": 72, "max_rows": 1000, "max_queries": 10,
                     "screening": False}}})
     run_id = (await client.post(f"/api/v1/alarms/{w['alarm']}/investigations")).json()["id"]
@@ -243,7 +242,7 @@ async def test_the_last_turn_forces_the_verdict(client, simulated):
     pid = await _provider(client)
     t = (await client.get("/api/v1/ai/settings")).json()
     r = await client.patch("/api/v1/ai/settings", json={"version": t["version"], "sections": {
-        "mode": {"mode": "llm"}, "provider": {"provider_id": pid},
+        "provider": {"provider_id": pid},
         "queries": {"allowed_tables": [], "max_window_hours": 72, "max_rows": 1000, "max_queries": 1,
                     "screening": False}}})
     assert r.status_code == 200, r.text
@@ -281,7 +280,7 @@ async def test_a_verdict_without_the_comment_is_sent_back(client, simulated):
     pid = await _provider(client)
     t = (await client.get("/api/v1/ai/settings")).json()
     assert (await client.patch("/api/v1/ai/settings", json={"version": t["version"], "sections": {
-        "mode": {"mode": "llm"}, "provider": {"provider_id": pid}}})).status_code == 200
+        "provider": {"provider_id": pid}}})).status_code == 200
     run_id = (await client.post(f"/api/v1/alarms/{w['alarm']}/investigations")).json()["id"]
     fakes = Forgetful()
     assert await engine.run_analysis(uuid.UUID(run_id), transport=fakes) == "succeeded"
@@ -300,7 +299,7 @@ async def test_a_new_investigation_has_its_own_query_budget_a_follow_up_shares_i
     pid = await _provider(client)
     t = (await client.get("/api/v1/ai/settings")).json()
     assert (await client.patch("/api/v1/ai/settings", json={"version": t["version"], "sections": {
-        "mode": {"mode": "llm"}, "provider": {"provider_id": pid},
+        "provider": {"provider_id": pid},
         "queries": {"allowed_tables": [], "max_window_hours": 72, "max_rows": 1000, "max_queries": 1,
                     "screening": False}}})).status_code == 200
 
@@ -344,7 +343,7 @@ async def test_a_reply_cut_off_is_asked_again_shorter(client, simulated):
     pid = await _provider(client)
     t = (await client.get("/api/v1/ai/settings")).json()
     assert (await client.patch("/api/v1/ai/settings", json={"version": t["version"], "sections": {
-        "mode": {"mode": "llm"}, "provider": {"provider_id": pid}}})).status_code == 200
+        "provider": {"provider_id": pid}}})).status_code == 200
     run_id = (await client.post(f"/api/v1/alarms/{w['alarm']}/investigations")).json()["id"]
     fakes = CutOff()
     assert await engine.run_analysis(uuid.UUID(run_id), transport=fakes) == "succeeded"
