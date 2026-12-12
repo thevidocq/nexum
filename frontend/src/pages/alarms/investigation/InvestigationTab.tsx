@@ -48,14 +48,20 @@ export function InvestigationTab({ runs, inv, source, canAct, focus, kase }: {
         {request && (
           <div className="screening-request"><span className="muted">{t("investigation.request_by", { who: request.data.by })}</span> {request.data.text}</div>
         )}
-        <Classification run={run} />
-        <section className="inv-sec">
-          <h3 className="inv-h">{t("investigation.phase_n", { n: 2, phase: t("investigation.phase_screening") })}
-            {!classifying && <span>{t("investigation.steps_count", { count: rows.length })}</span>}</h3>
-          {classifying ? <p className="muted">{t("investigation.screening_after_classification")}</p>
-            : <StepTable key={run.id} run={run} rows={rows} inv={inv} source={source} canAct={canAct && run.id === latest.id}
-              focus={run.id === latest.id ? focus : undefined} />}
-        </section>
+        {/* A run that ended before its first step (no credit, provider down): the reason is in the band; no
+            empty sections. */}
+        {!isBusy(run) && run.steps.length === 0 ? (
+          <p className="muted inv-empty">{t("investigation.stopped_before_classification")}</p>
+        ) : <>
+          <Classification run={run} />
+          <section className="inv-sec">
+            <h3 className="inv-h">{t("investigation.phase_n", { n: 2, phase: t("investigation.phase_screening") })}
+              {!classifying && <span>{t("investigation.steps_count", { count: rows.length })}</span>}</h3>
+            {classifying ? <p className="muted">{t("investigation.screening_after_classification")}</p>
+              : <StepTable key={run.id} run={run} rows={rows} inv={inv} source={source} canAct={canAct && run.id === latest.id}
+                focus={run.id === latest.id ? focus : undefined} />}
+          </section>
+        </>}
         {isBusy(run) && (
           <section className="inv-sec">
             <h3 className="inv-h">{t("investigation.phase_n", { n: 3, phase: t("investigation.phase_verdict") })}</h3>
@@ -78,7 +84,8 @@ export function InvestigationTab({ runs, inv, source, canAct, focus, kase }: {
           </section>
         )}
       </section>
-      <FollowUp inv={inv} busy={isBusy(latest)} />
+      {/* A follow-up builds on an investigation; a failed one starts again from the band. */}
+      {latest.status !== "failed" && <FollowUp inv={inv} busy={isBusy(latest)} />}
     </div>
   );
 }

@@ -989,3 +989,4 @@ pre.query { margin: 8px 0 0; padding: 10px 12px; border-radius: 6px; background:
 .vband-update { margin-top: 10px; }
 .vband-update-h { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: baseline; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
 .vband-update .comment-box.empty { color: var(--warn); background: none; padding: 0; text-align: left; }
+.inv-empty { padding: 20px 16px; margin: 0; }

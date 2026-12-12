@@ -1185,7 +1185,8 @@
     "screening_after_classification": "Inizia dopo la classificazione.",
     "comment_missing": "Commento mancante: scrivilo prima di approvare (Modifica).",
     "in_progress_tag": "In corso",
-    "out_failed": "Errore"
+    "out_failed": "Errore",
+    "stopped_before_classification": "L'indagine si è fermata prima della classificazione: il motivo è nella fascia in alto, da cui puoi avviarla di nuovo."
   },
   "schema": {
     "title": "Schema della sorgente",

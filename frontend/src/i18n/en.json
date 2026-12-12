@@ -1185,7 +1185,8 @@
     "screening_after_classification": "Starts after the classification.",
     "comment_missing": "Comment missing: write it before approving (Edit).",
     "in_progress_tag": "In progress",
-    "out_failed": "Error"
+    "out_failed": "Error",
+    "stopped_before_classification": "The investigation stopped before the classification: the reason is in the band at the top, where you can start it again."
   },
   "schema": {
     "title": "Source schema",
