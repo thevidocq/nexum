@@ -1185,7 +1185,8 @@
     "classification_reading": "First reading of the alarm in progress…",
     "classification_waiting_mentis": "The model's first reading. Waiting for Mentis to complete it with the organization's context…",
     "provisional": "Provisional",
-    "screening_after_classification": "Starts after the classification."
+    "screening_after_classification": "Starts after the classification.",
+    "comment_missing": "Comment missing: write it before approving (Edit)."
   },
   "schema": {
     "title": "Source schema",

@@ -255,3 +255,37 @@ async def test_the_last_turn_forces_the_verdict(client, simulated):
     assert all(f is None for f in forced[:-1]) and len(fakes.sent) == 7  # 1 query + 6 turns, the last forced
     inv = (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[0]
     assert inv["result"]["verdict"]["outcome"] == "benign"
+
+
+class Forgetful(Fakes):
+    """A model that first proposes its verdict without the comment for the source."""
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        if request.url.host != "llm.local":
+            return await super().handle_async_request(request)
+        body = json.loads(request.content)
+        if triage := _triage(body):
+            return triage
+        self.sent.append(body)
+        comment = "Nexum: benign, a known admin." if len(self.sent) > 1 else ""
+        args = {"outcome": "benign", "confidence": 0.9, "summary": "Known admin.", "evidence": [],
+                "category": "identity_access", "source_update": {"comment": comment}}
+        msg = {"role": "assistant", "content": None, "tool_calls": [{"id": f"f{len(self.sent)}", "type": "function",
+               "function": {"name": "propose_verdict", "arguments": json.dumps(args)}}]}
+        return httpx.Response(200, json={"choices": [{"message": msg}], "usage": {"prompt_tokens": 1, "completion_tokens": 1}})
+
+
+async def test_a_verdict_without_the_comment_is_sent_back(client, simulated):
+    w = world()
+    await sign_in(client, "admin@acme.test")
+    pid = await _provider(client)
+    t = (await client.get("/api/v1/ai/settings")).json()
+    assert (await client.patch("/api/v1/ai/settings", json={"version": t["version"], "sections": {
+        "mode": {"mode": "llm"}, "provider": {"provider_id": pid}}})).status_code == 200
+    run_id = (await client.post(f"/api/v1/alarms/{w['alarm']}/investigations")).json()["id"]
+    fakes = Forgetful()
+    assert await engine.run_analysis(uuid.UUID(run_id), transport=fakes) == "succeeded"
+    sent_back = json.loads([m for m in fakes.sent[1]["messages"] if m["role"] == "tool"][-1]["content"])
+    assert sent_back["missing"] == "source_update.comment"
+    inv = (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[0]
+    assert inv["result"]["verdict"]["source_update"]["comment"] == "Nexum: benign, a known admin."

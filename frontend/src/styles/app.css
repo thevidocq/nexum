@@ -141,6 +141,8 @@
 
 * { box-sizing: border-box; }
 html, body, #root { height: 100%; }
+/* Safari on iPhone enlarges the text of blocks wider than the screen (a wide table): the app sizes its own text. */
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--sans); font-size: 13px; line-height: 1.5; }
 a { color: var(--accent-text); text-decoration: none; }
 a:hover { color: var(--text-strong); }
@@ -982,3 +984,8 @@ pre.query { margin: 8px 0 0; padding: 10px 12px; border-radius: 6px; background:
 .step-detail { min-width: 0; overflow-wrap: anywhere; }
 .step-reason :is(h1, h2, h3, h4, h5, h6) { font-size: inherit; font-weight: 600; margin: 0 0 4px; }
 .inv-sources { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 2px; color: var(--text-2); font-size: 13px; }
+
+/* What goes to the source, in the band: seen before approving. */
+.vband-update { margin-top: 10px; }
+.vband-update-h { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: baseline; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+.vband-update .comment-box.empty { color: var(--warn); background: none; padding: 0; text-align: left; }

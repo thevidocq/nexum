@@ -1185,7 +1185,8 @@
     "classification_reading": "Prima lettura dell'allarme in corso…",
     "classification_waiting_mentis": "Prima lettura del modello. In attesa di Mentis per completarla con il contesto dell'organizzazione…",
     "provisional": "Provvisoria",
-    "screening_after_classification": "Inizia dopo la classificazione."
+    "screening_after_classification": "Inizia dopo la classificazione.",
+    "comment_missing": "Commento mancante: scrivilo prima di approvare (Modifica)."
   },
   "schema": {
     "title": "Schema della sorgente",
