@@ -463,7 +463,8 @@ export interface Investigation {
   status: "queued" | "running" | "succeeded" | "failed";
   mode: string;
   question: string | null;
-  result: { verdict: Verdict; mode: string; notes: string[]; queries: number; held: number } | null;
+  /** Succeeded: the verdict and the run's figures. Failed or stopped: what was done until then (no verdict). */
+  result: { verdict?: Verdict; mode?: string; notes?: string[]; queries?: number; held?: number } | null;
   error_code: string | null;
   error_message: string | null;
   requested_label: string;

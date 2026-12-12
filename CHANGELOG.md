@@ -8,6 +8,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Fixed
 - **Investigations failing with "the model did not conclude within the iteration limit"**: the closing turn offered only the verdict but did not force it (a reply in text ended the run), and a verdict sent to Mentis on the closing turn had no turn left to be proposed again. The closing turn now forces `propose_verdict` (`tool_choice`), with one more turn after the Mentis enrichment; the classification forces `classify_alarm`, the legacy analysis and the assistant their closing tool.
+- **Alarm page broke on the *Investigation* tab of an investigation that ended without a verdict** (failed, e.g. iteration limit, or stopped): it read the verdict's questions of a result that has none. The result type now says a verdict exists only on a succeeded run, so the compiler checks every use.
 
 ### Changed
 - **Original event in a side panel.** The overview's last section *Original event* is gone: *Original event* in *Detection* opens the event as the source sent it in a panel on the right, in the assistant's place (one at a time), with *Copy* and *Open in <source>*; Escape or × closes it. `RawSection` becomes `RawPanel`.
