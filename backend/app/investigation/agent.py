@@ -448,10 +448,13 @@ class InvestigationRunner(Runner):
                              + "):\n" + json.dumps(final, ensure_ascii=False)[:12000]
                              + _guidance(triage["data"]["category"], conf.values["investigation"]["instructions"])})
         self.stage = "screening"
-        iterations = min(limits["max_queries"] + 6, 40)
-        for i in range(iterations):
-            last = i == iterations - 1
-            reply = await self._chat(provider, messages, [verdict_tool(bool(self.candidates))] if last else tools)
+        # Turns of the model: a guard against loops (the queries have their own budget). The closing turns offer only
+        # the verdict and force it; a verdict sent to Mentis on a closing turn gets one more turn to be proposed again.
+        turns = min(limits["max_queries"] + 6, 40)
+        for i in range(turns + 1):
+            last = i >= turns - 1
+            reply = await self._chat(provider, messages, [verdict_tool(bool(self.candidates))] if last else tools,
+                                     force="propose_verdict" if last else None)
             if not reply.tool_calls:
                 messages += [{"role": "assistant", "content": reply.text or ""},
                              {"role": "user", "content": "Continue with the tools, or call propose_verdict."}]
@@ -573,7 +576,7 @@ class InvestigationRunner(Runner):
         ]
         args: dict[str, Any] | None = None
         for _ in range(2):
-            reply = await self._chat(provider, messages, [tool])
+            reply = await self._chat(provider, messages, [tool], force="classify_alarm")
             call = next((c for c in reply.tool_calls if c["name"] == "classify_alarm"), None)
             if call:
                 args = call["arguments"] or {}

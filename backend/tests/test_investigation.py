@@ -214,3 +214,44 @@ async def test_review_held_query_follow_up_and_decision(client, simulated):
         actions = [a for (a,) in c.execute("SELECT action FROM audit_log WHERE action LIKE 'investigation.%%' "
                                            "OR action = 'source.query.run' ORDER BY id").fetchall()]
     assert actions == ["source.query.run", "source.query.run", "investigation.verdict.approved", "source.query.run"]
+
+
+class Wanderer(Fakes):
+    """A model that keeps looking around and gives its verdict only when the turn forces it."""
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        if request.url.host != "llm.local":
+            return await super().handle_async_request(request)
+        body = json.loads(request.content)
+        if triage := _triage(body):
+            return triage
+        self.sent.append(body)
+        forced = (body.get("tool_choice") or {}).get("function", {}).get("name")
+        name, args = ("propose_verdict", {
+            "outcome": "benign", "confidence": 0.4, "summary": "Not enough evidence in the turns given.",
+            "evidence": [], "category": "identity_access", "source_update": {"comment": "Nexum: benign."}}) \
+            if forced == "propose_verdict" else ("related_alarms", {"value": "a.ferri@bancaorizzonte.it"})
+        msg = {"role": "assistant", "content": None, "tool_calls": [
+            {"id": f"w{len(self.sent)}", "type": "function", "function": {"name": name, "arguments": json.dumps(args)}}]}
+        return httpx.Response(200, json={"choices": [{"message": msg}], "usage": {"prompt_tokens": 1, "completion_tokens": 1}})
+
+
+async def test_the_last_turn_forces_the_verdict(client, simulated):
+    """Out of turns, the investigation still ends with a verdict: the closing turn forces it."""
+    w = world()
+    await sign_in(client, "admin@acme.test")
+    pid = await _provider(client)
+    t = (await client.get("/api/v1/ai/settings")).json()
+    r = await client.patch("/api/v1/ai/settings", json={"version": t["version"], "sections": {
+        "mode": {"mode": "llm"}, "provider": {"provider_id": pid},
+        "queries": {"allowed_tables": [], "max_window_hours": 72, "max_rows": 1000, "max_queries": 1,
+                    "screening": False}}})
+    assert r.status_code == 200, r.text
+    run_id = (await client.post(f"/api/v1/alarms/{w['alarm']}/investigations")).json()["id"]
+    fakes = Wanderer()
+    assert await engine.run_analysis(uuid.UUID(run_id), transport=fakes) == "succeeded"
+    forced = [b.get("tool_choice") for b in fakes.sent]
+    assert forced[-1] == {"type": "function", "function": {"name": "propose_verdict"}}
+    assert all(f is None for f in forced[:-1]) and len(fakes.sent) == 7  # 1 query + 6 turns, the last forced
+    inv = (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[0]
+    assert inv["result"]["verdict"]["outcome"] == "benign"
