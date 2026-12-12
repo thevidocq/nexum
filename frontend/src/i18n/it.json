@@ -1176,17 +1176,16 @@
     "new_occurrences_other": "{{count}} nuove occorrenze dopo il verdetto",
     "menu_start_again": "Avvia di nuovo l'indagine",
     "mentis_question": "Domanda a Mentis",
-    "mentis_waiting": "In attesa della risposta di Mentis…",
     "out_running": "In corso",
     "kv_rationale": "Motivazione",
     "kv_sources": "Fonti",
     "mentis_final": "Quadro completo prima del verdetto",
     "mentis_about": "Elementi nuovi emersi al passo {{n}}",
-    "classification_reading": "Prima lettura dell'allarme in corso…",
-    "classification_waiting_mentis": "Prima lettura del modello. In attesa di Mentis per completarla con il contesto dell'organizzazione…",
     "provisional": "Provvisoria",
     "screening_after_classification": "Inizia dopo la classificazione.",
-    "comment_missing": "Commento mancante: scrivilo prima di approvare (Modifica)."
+    "comment_missing": "Commento mancante: scrivilo prima di approvare (Modifica).",
+    "in_progress_tag": "In corso",
+    "out_failed": "Errore"
   },
   "schema": {
     "title": "Schema della sorgente",

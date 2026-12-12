@@ -91,11 +91,11 @@ function Classification({ run }: { run: Investigation }) {
   const step = run.steps.find((s) => s.kind === "triage");
   const title = t("investigation.phase_n", { n: 1, phase: t("investigation.phase_classification") });
   if (!step) {
-    // The model's first reading is on its way (seconds): the section is there from the start.
+    // The model's first reading is on its way (seconds): the section is there from the start. What is going on
+    // now, and since when, is said once, in the AI band.
     return isBusy(run) && !run.question ? (
       <section className="inv-sec">
-        <h3 className="inv-h">{title}</h3>
-        <p className="muted"><span className="spinner" aria-hidden="true" /> {t("investigation.classification_reading")}</p>
+        <h3 className="inv-h">{title}<span className="tag">{t("investigation.in_progress_tag")}</span></h3>
       </section>
     ) : null;
   }
@@ -108,9 +108,7 @@ function Classification({ run }: { run: Investigation }) {
     <section className="inv-sec">
       <h3 className="inv-h">{title}{provisional && <span className="tag">{t("investigation.provisional")}</span>}
         <span>{formatDateTime(step.created_at)}</span></h3>
-      {provisional && (
-        <p className="muted"><span className="spinner" aria-hidden="true" /> {t("investigation.classification_waiting_mentis")}</p>
-      )}
+
       <div className="kv-rows">
         <div className="kv-row"><span className="k">{t("investigation.kv_category")}</span><span className="v">{t(`category.${d.category}`)}</span></div>
         {d.severity && <div className="kv-row"><span className="k">{t("investigation.kv_severity")}</span><span className="v">{t(`severity.${d.severity}`)}</span></div>}

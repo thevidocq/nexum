@@ -55,6 +55,9 @@ from app.models import (
 from app.services.context import Actor, system_actor
 from app.tuning import service as tuning_service
 
+MENTIS_ATTEMPTS = 4  # a question refused for too many requests is asked again, waiting longer each time
+MENTIS_BACKOFF_S = 15.0
+TOOL_RESULT_CHARS = 8000  # one tool result in the conversation: every later turn sends it again
 MODEL_ROWS = 50  # rows given to the model when raw logs are allowed
 CELL_CHARS = 300
 TOP_VALUES = 5
@@ -303,6 +306,8 @@ class InvestigationRunner(Runner):
         self.mentis_left = 0
         self.mentis_tasks: list[asyncio.Task] = []
         self.sources: list[str] = []
+        self.mentis_lock = asyncio.Lock()  # one question to Mentis at a time: it refuses bursts
+        self.failures: Counter[str] = Counter()  # failed queries by table: after two, the model changes course
         self.integrations: list[tuple[Integration, Any]] = []  # the organization's usable integrations
         self.candidates: list[dict[str, Any]] = []  # alarms the verdict may link into a case (app.cases.chains)
 
@@ -340,23 +345,31 @@ class InvestigationRunner(Runner):
         question = mentis_questions.enrichment(org, found, language)
         self.mentis_tasks.append(asyncio.create_task(self._consult(question, about=data.get("seq"))))
 
-    async def _consult(self, question: str, about: int | None) -> dict[str, Any] | None:
-        """One question to Mentis: a step from the moment it is asked ('running'), completed with the answer, its
-        sources numbered across the screening ([n] in the answer follows). None when Mentis could not answer."""
+    async def _ask_mentis(self, question: str) -> tuple[str, list[str]]:
+        """One question to Mentis, one at a time; a refusal for too many requests is waited out and asked again.
+        Returns the answer with its sources numbered across the investigation ([n] in the text follows)."""
         assert self.mentis_conf
         url, key, kb, _, _ = self.mentis_conf
-        step = {"question": question[:1000], "about_step": about, "final": about is None}
-        seq = await self.add_step("context", {**step, "answer": None, "sources": []}, "running")
-        try:
-            answer, ms = await mentis.ask(url, key, kb, question, self.transport, self.mentis_wait_s)
-        except llm.LlmError as exc:
-            await self.log("mentis", "context", outcome="failed", error_code=exc.code)
-            await self.update_step(seq, {**step, "answer": None, "sources": [], "error_code": exc.code}, "failed")
-            return None
+        async with self.mentis_lock:
+            for attempt in range(MENTIS_ATTEMPTS):
+                await run_control.set_activity(self.run.id, "mentis")
+                try:
+                    answer, ms = await mentis.ask(url, key, kb, question, self.transport, self.mentis_wait_s)
+                    break
+                except llm.LlmError as exc:
+                    if exc.code != "mentis_rate_limited" or attempt == MENTIS_ATTEMPTS - 1:
+                        await self.log("mentis", "context", outcome="failed", error_code=exc.code)
+                        raise
+                    await asyncio.sleep(MENTIS_BACKOFF_S * (attempt + 1))
         await self.log("mentis", "context", ms=ms)
+        return self._renumber(answer["content"] or "", answer["citations"])
+
+    def _renumber(self, text: str, citations: list[dict[str, Any]]) -> tuple[str, list[str]]:
+        """Mentis's sources as the investigation's: numbered from 1 across the run (a document already cited keeps
+        its number), the answer's [n] rewritten to match."""
         numbers: dict[str, int] = {}
         sources: list[str] = []
-        for c in answer["citations"]:  # a document already cited keeps its number
+        for c in citations:
             unnumbered = [s.split("] ", 1)[-1] for s in self.sources]
             text_of = _numbered(c, 0).split("] ", 1)[-1]
             if text_of in unnumbered:
@@ -367,7 +380,21 @@ class InvestigationRunner(Runner):
             numbers[str(c.get("n"))] = n
             if self.sources[n - 1] not in sources:
                 sources.append(self.sources[n - 1])
-        text = re.sub(r"\[(\d+)\]", lambda m: f"[{numbers.get(m.group(1), m.group(1))}]", answer["content"] or "")
+        return re.sub(r"\[(\d+)\]", lambda m: f"[{numbers.get(m.group(1), m.group(1))}]", text), sources
+
+    async def _consult(self, question: str, about: int | None) -> dict[str, Any] | None:
+        """One question to Mentis in the screening: a step from the moment it is asked ('running'), completed with
+        the answer. None when Mentis could not answer (a question refused for too many requests gives its
+        consultation back)."""
+        step = {"question": question[:1000], "about_step": about, "final": about is None}
+        seq = await self.add_step("context", {**step, "answer": None, "sources": []}, "running")
+        try:
+            text, sources = await self._ask_mentis(question)
+        except llm.LlmError as exc:
+            if exc.code == "mentis_rate_limited" and about is not None:
+                self.mentis_left += 1
+            await self.update_step(seq, {**step, "answer": None, "sources": [], "error_code": exc.code}, "failed")
+            return None
         await self.update_step(seq, {**step, "answer": text[:4000], "sources": sources}, "ok")
         return {"step": seq, "about_step": about, "answer": text[:6000], "sources": sources}
 
@@ -485,6 +512,8 @@ class InvestigationRunner(Runner):
                                                   source_schema.prompt_tables(self.schema_tables), with_context)},
             {"role": "user", "content": "Alarm to investigate:\n" + json.dumps(context, ensure_ascii=False, indent=1)},
         ]
+        if with_context:
+            self.mentis_conf = (mentis_url, conf.mentis_key, kb, org.name, language)
         if run.question:  # a follow-up: the analyst's request, with the investigation so far
             self.stage = "screening"
             self.triage = await self._latest_triage()
@@ -505,13 +534,12 @@ class InvestigationRunner(Runner):
             provisional = await self.add_step("triage", draft, "running") if with_context else None
             if with_context:
                 question = mentis_questions.classification(alarm, entities, draft, org.name, language)
-                answer = await self._tool({"id": "triage-mentis", "name": "organization_context",
-                                           "arguments": {"question": question}},
-                                          alarm, mentis_url, conf.mentis_key, kb)
-                known = {"question": question[:1000],
-                         "answer": (answer.get("answer") or "")[:6000] or None if "error" not in answer else None,
-                         "sources": answer.get("sources", []) if "error" not in answer else [],
-                         "error_code": answer.get("error")}
+                try:
+                    text, sources = await self._ask_mentis(question)
+                    known = {"question": question[:1000], "answer": text[:6000] or None, "sources": sources,
+                             "error_code": None}
+                except llm.LlmError as exc:
+                    known = {"question": question[:1000], "answer": None, "sources": [], "error_code": exc.code}
             final = await self._classify(provider, language, org.name, context, draft, known) \
                 if known and known["answer"] else draft
             if known:
@@ -527,7 +555,6 @@ class InvestigationRunner(Runner):
                              + _guidance(triage["data"]["category"], conf.values["investigation"]["instructions"])})
         self.stage = "screening"
         if with_context:
-            self.mentis_conf = (mentis_url, conf.mentis_key, kb, org.name, language)
             self.mentis_known = {e.value.lower() for e in entities}  # the classification asked about these
             self.mentis_left = conf.values["mentis"]["max_consultations"]
         try:
@@ -595,7 +622,7 @@ class InvestigationRunner(Runner):
                 output = await self._investigation_tool(call, alarm, mentis_url, conf.mentis_key, kb,
                                                         data["raw_logs"])
                 messages.append({"role": "tool", "tool_call_id": call["id"], "name": call["name"],
-                                 "content": json.dumps(output, ensure_ascii=False, default=str)[:16000]})
+                                 "content": json.dumps(output, ensure_ascii=False, default=str)[:TOOL_RESULT_CHARS]})
         raise AnalysisFailed("no_result", "The model did not propose a verdict within the step limit.")
 
     async def _investigation_tool(self, call: dict[str, Any], alarm: Alarm, mentis_url: str | None,
@@ -739,8 +766,14 @@ class InvestigationRunner(Runner):
             if outcome.status == "held":
                 self.queries_held += 1
             seq = await self.add_step("query", step, outcome.status)
-            note = ("Held for an analyst's approval; do not repeat it." if outcome.status == "held"
-                    else "Not run.")
+            note = "Held for an analyst's approval; do not repeat it." if outcome.status == "held" else \
+                "Not run: read the message, correct the query or change approach; never send it again unchanged."
+            if outcome.status == "failed":
+                for table in outcome.tables or ["?"]:
+                    self.failures[table] += 1
+                if any(self.failures[t] >= 2 for t in outcome.tables or ["?"]):
+                    note = ("Queries on this table failed twice: the source does not take this form. Do not query "
+                            "it the same way again; use a simpler query, another table, or conclude without it.")
             return {"step": seq, "status": outcome.status, "reason": outcome.reason, "message": outcome.message,
                     "note": note}
         res = outcome.result

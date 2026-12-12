@@ -103,7 +103,7 @@ def _refused(reason: str, tables: list[str], message: str | None = None) -> Quer
 
 def _failed(exc: ConnectorError, tables: list[str]) -> QueryOutcome:
     emit("source.query.failed", error_code=exc.code, http_status=getattr(exc, "http_status", None), tables=tables)
-    return QueryOutcome("failed", exc.code, tables, message=str(exc)[:300])
+    return QueryOutcome("failed", exc.code, tables, message=str(exc)[:600])
 
 
 __all__ = ["QueryOutcome", "check_limits", "run_query"]

@@ -42,9 +42,10 @@ class LlmError(Exception):
 class Reply:
     text: str | None
     tool_calls: list[dict[str, Any]] = field(default_factory=list)
-    input_tokens: int = 0
+    input_tokens: int = 0  # every input token, cached ones included
     output_tokens: int = 0
     duration_ms: int = 0
+    cached_tokens: int = 0  # input read from the provider's prompt cache (billed at a fraction)
 
 
 def _error(resp: httpx.Response) -> LlmError:
@@ -185,7 +186,9 @@ async def _openai(client: httpx.AsyncClient, p: ProviderAccess, messages, tools,
             args = {}
         calls.append({"id": c.get("id") or c["function"]["name"], "name": c["function"]["name"], "arguments": args})
     usage = data.get("usage") or {}
-    return Reply(msg.get("content"), calls, usage.get("prompt_tokens", 0), usage.get("completion_tokens", 0))
+    cached = (usage.get("prompt_tokens_details") or {}).get("cached_tokens", 0)  # automatic on OpenAI
+    return Reply(msg.get("content"), calls, usage.get("prompt_tokens", 0), usage.get("completion_tokens", 0),
+                 cached_tokens=cached or 0)
 
 
 # --- Anthropic Messages -------------------------------------------------------------------
@@ -214,11 +217,29 @@ def _anthropic_messages(messages: list[dict[str, Any]]) -> tuple[str, list[dict[
     return system, out
 
 
+CACHE = {"type": "ephemeral"}
+
+
+def _cache_last(msgs: list[dict[str, Any]]) -> None:
+    """Prompt caching: a breakpoint on the last block of the conversation, so the next turn (which sends the same
+    conversation plus one exchange) reads it from the cache instead of paying it again."""
+    if not msgs:
+        return
+    last = msgs[-1]
+    if isinstance(last["content"], str):
+        last["content"] = [{"type": "text", "text": last["content"]}]
+    if last["content"]:
+        last["content"][-1] = {**last["content"][-1], "cache_control": CACHE}
+
+
 async def _anthropic(client: httpx.AsyncClient, p: ProviderAccess, messages, tools, max_tokens,
                      force: str | None = None) -> Reply:
     system, msgs = _anthropic_messages(messages)
-    body: dict[str, Any] = {"model": p.model, "max_tokens": max_tokens, "system": system, "messages": msgs,
-                            "temperature": 0.1}
+    # The instructions and the conversation so far are cached: each turn pays in full only what is new.
+    body: dict[str, Any] = {"model": p.model, "max_tokens": max_tokens,
+                            "system": [{"type": "text", "text": system, "cache_control": CACHE}] if system else [],
+                            "messages": msgs, "temperature": 0.1}
+    _cache_last(msgs)
     if tools:
         body["tools"] = [{"name": t["name"], "description": t["description"], "input_schema": t["parameters"]}
                          for t in tools]
@@ -233,4 +254,6 @@ async def _anthropic(client: httpx.AsyncClient, p: ProviderAccess, messages, too
     calls = [{"id": b["id"], "name": b["name"], "arguments": b.get("input") or {}}
              for b in data.get("content", []) if b.get("type") == "tool_use"]
     usage = data.get("usage") or {}
-    return Reply("\n".join(text_parts) or None, calls, usage.get("input_tokens", 0), usage.get("output_tokens", 0))
+    cached = usage.get("cache_read_input_tokens", 0) or 0
+    total_in = (usage.get("input_tokens", 0) or 0) + (usage.get("cache_creation_input_tokens", 0) or 0) + cached
+    return Reply("\n".join(text_parts) or None, calls, total_in, usage.get("output_tokens", 0), cached_tokens=cached)
