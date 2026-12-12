@@ -74,13 +74,23 @@ export function VerdictCard({ run, inv, source, canDecide, onStep, scope, notice
             <button type="button" className="link-btn" aria-expanded={expanded} onClick={() => setDetails((d) => !d)}
               disabled={mode !== "view"}>{expanded ? t("investigation.hide_details") : t("investigation.show_details")}</button>
           </p>
+          {mode === "view" && (
+            <div className="vband-update">
+              <div className="vband-update-h">
+                <span>{t(run.review_state === "approved" ? "investigation.approved_update_title" : "investigation.update_title", { source })}</span>
+                {update.tags.map((x) => <span key={x} className="tag-chip mono">{x}</span>)}
+              </div>
+              {update.comment.trim() ? <div className="comment-box">{update.comment}</div>
+                : <div className="comment-box empty">{t("investigation.comment_missing")}</div>}
+            </div>
+          )}
         </div>
         <div className="vband-actions">
           {open && canDecide && mode === "view" && <>
             <button className="btn" type="button" onClick={() => setMode("reject")}>{t("investigation.reject")}</button>
             <button className="btn" type="button" onClick={() => setMode("edit")}>{t("investigation.edit")}</button>
             <button className="btn primary" type="button" disabled={inv.approve.isPending}
-              onClick={() => inv.approve.mutate({ run })}>{t("investigation.approve")}</button>
+              onClick={() => (update.comment.trim() ? inv.approve.mutate({ run }) : setMode("edit"))}>{t("investigation.approve")}</button>
           </>}
           {run.source_update?.status === "dead" && canDecide && (
             <button className="btn" type="button" disabled={inv.resend.isPending}
@@ -138,20 +148,15 @@ export function VerdictCard({ run, inv, source, canDecide, onStep, scope, notice
               <ul className="inv-sources">{v.sources!.map((s) => <li key={s}>{s}</li>)}</ul>
             </Section>
           )}
-          <Section title={t(run.review_state === "approved" ? "investigation.approved_update_title" : "investigation.update_title", { source })}
-            count={t("investigation.update_hint")} className="verdict-update">
-            {mode === "edit"
-              ? <label className="field"><span>{t("investigation.comment_label")}</span>
-                  <textarea className="input" rows={7} value={comment} onChange={(e) => setComment(e.target.value)} /></label>
-              : <div className="comment-box">{update.comment}</div>}
-            {mode === "edit"
-              ? <label className="field"><span>{t("investigation.tags_label")}</span>
-                  <input className="input mono" value={tags} onChange={(e) => setTags(e.target.value)} placeholder={t("investigation.tags_hint")} /></label>
-              : update.tags.length > 0 && (
-                <div className="update-tags"><span className="muted">{t("investigation.tags_label")}</span>
-                  {update.tags.map((x) => <span key={x} className="tag-chip mono">{x}</span>)}</div>
-              )}
-          </Section>
+          {mode === "edit" && (
+            <Section title={t(run.review_state === "approved" ? "investigation.approved_update_title" : "investigation.update_title", { source })}
+              count={t("investigation.update_hint")} className="verdict-update">
+              <label className="field"><span>{t("investigation.comment_label")}</span>
+                <textarea className="input" rows={7} value={comment} onChange={(e) => setComment(e.target.value)} /></label>
+              <label className="field"><span>{t("investigation.tags_label")}</span>
+                <input className="input mono" value={tags} onChange={(e) => setTags(e.target.value)} placeholder={t("investigation.tags_hint")} /></label>
+            </Section>
+          )}
           {mode === "reject" && (
             <div className="verdict-reject">
               <label className="field"><span>{t("investigation.reject_reason")}</span>

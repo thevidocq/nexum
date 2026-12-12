@@ -577,6 +577,15 @@ class InvestigationRunner(Runner):
                                                  "call propose_verdict again."},
                                          ensure_ascii=False, default=str)[:16000]})
                     continue
+                if call["name"] == "propose_verdict" and i < turns and not _comment_of(call["arguments"]):
+                    # The comment for the source is what the analyst approves: a verdict without it is sent back.
+                    messages.append({"role": "tool", "tool_call_id": call["id"], "name": call["name"],
+                                     "content": json.dumps({"status": "incomplete", "missing": "source_update.comment",
+                                                            "note": "The comment for the source incident is empty: "
+                                                                    "call propose_verdict again with it (verdict and "
+                                                                    "key evidence, for the people who read the "
+                                                                    "incident)."})})
+                    continue
                 if call["name"] == "propose_verdict":
                     self.stage = "verdict"
                     verdict = self._verdict(call["arguments"] or {})
@@ -824,6 +833,12 @@ EMAIL = re.compile(r"\b[\w.+-]+@[\w-]+(?:\.[\w-]+)+\b")
 HOST_COLUMNS = {"devicename", "computer", "hostname", "host"}
 ACCOUNT_COLUMNS = {"accountname", "userprincipalname", "userid", "targetusername", "account"}
 EMERGED_MAX = 8
+
+
+def _comment_of(args: dict[str, Any] | None) -> str:
+    """The comment for the source in a proposed verdict ('' when missing)."""
+    update = (args or {}).get("source_update")
+    return str(update.get("comment") or "").strip() if isinstance(update, dict) else ""
 
 
 def _numbered(c: dict[str, Any], n: int) -> str:
