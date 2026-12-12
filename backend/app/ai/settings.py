@@ -24,13 +24,15 @@ MODES = ("mentis", "llm", "hybrid")
 # How long an analysis waits for one Mentis answer, in minutes. Mentis itself gives up on an answer
 # still being written after 15 minutes (an interrupted one), so waiting longer is pointless.
 MENTIS_MINUTES = (1, 15)
+# Questions to Mentis during one investigation's screening, on what the queries bring up (the final one aside).
+MENTIS_CONSULTATIONS = (0, 20)
 QUERY_BOUNDS = {"max_window_hours": (1, 24 * 90), "max_rows": (1, 50_000), "max_queries": (1, 200)}
 TABLE_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,99}")
 
 DEFAULTS: dict[str, dict[str, Any]] = {
     "mode": {"mode": "hybrid"},
     "provider": {"provider_id": None},
-    "mentis": {"url": None, "answer_minutes": 10},
+    "mentis": {"url": None, "answer_minutes": 10, "max_consultations": 5},
     "knowledge_base": {"customer_id": None, "name": None},
     # kind: what starts on its own for a new alarm: "investigation" (the investigation agent) or
     # "analysis" (an analysis of the alarm alone).
@@ -145,6 +147,8 @@ def _check(section: str, value: dict[str, Any]) -> dict[str, Any]:
             raise Invalid("invalid_ai_setting", "Value not valid.", section=section, field="provider_id") from exc
     if section == "mentis" and not MENTIS_MINUTES[0] <= out["answer_minutes"] <= MENTIS_MINUTES[1]:
         raise Invalid("invalid_ai_setting", "Value not valid.", section=section, field="answer_minutes")
+    if section == "mentis" and not MENTIS_CONSULTATIONS[0] <= out["max_consultations"] <= MENTIS_CONSULTATIONS[1]:
+        raise Invalid("invalid_ai_setting", "Value not valid.", section=section, field="max_consultations")
     if section == "mentis" and out["url"] is not None:
         url = str(out["url"]).strip().rstrip("/")
         if not url.startswith(("https://", "http://")) or len(url) > 300:

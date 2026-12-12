@@ -30,6 +30,16 @@ ENRICHMENT = {
            "se è noto o atteso, incidenti precedenti)?"),
 }
 
+FINAL = {
+    "en": ("Investigation of an alarm of {org}: \"{title}\". What the logs show: {draft} Elements involved: {items}. "
+           "On this whole picture, what do our procedures, asset inventory, accounts and past tickets say: is it known "
+           "or expected, who owns what is involved, what to do and whom to escalate to?"),
+    "it": ("Indagine su un allarme di {org}: \"{title}\". Cosa mostrano i log: {draft} Elementi coinvolti: {items}. "
+           "Su questo quadro complessivo, cosa dicono le nostre procedure, l'inventario degli asset, gli account e i "
+           "ticket passati: è noto o atteso, chi è responsabile di ciò che è coinvolto, cosa fare e a chi fare "
+           "escalation?"),
+}
+
 NONE_LISTED = {"en": "none listed", "it": "nessuna indicata"}
 
 
@@ -48,3 +58,10 @@ def enrichment(organization: str, emerged: dict[str, list[str]], language: str) 
     lang = language if language in ENRICHMENT else "en"
     items = "; ".join(f"{k}: {', '.join(v)}" for k, v in emerged.items())
     return ENRICHMENT[lang].format(org=organization, items=items)
+
+
+def final(organization: str, title: str, draft: str, emerged: dict[str, list[str]], language: str) -> str:
+    """Before the verdict is final: the whole picture (what the logs show, the elements involved)."""
+    lang = language if language in FINAL else "en"
+    items = "; ".join(f"{k}: {', '.join(v)}" for k, v in emerged.items()) or NONE_LISTED[lang]
+    return FINAL[lang].format(org=organization, title=title, draft=draft.strip()[:1500] or "—", items=items)

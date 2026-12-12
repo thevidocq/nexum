@@ -313,7 +313,7 @@ async def test_section_saved_before_a_new_field_reads_with_its_default(client):
                   (str(uuid.uuid4()), w["tid"], json.dumps({"mentis": {"url": "https://mentis.test", "old": 1}})))
     await sign_in(client, "admin@acme.test")
     t = (await client.get("/api/v1/ai/settings")).json()
-    assert t["own"]["mentis"] == {"url": "https://mentis.test", "answer_minutes": 10}
+    assert t["own"]["mentis"] == {"url": "https://mentis.test", "answer_minutes": 10, "max_consultations": 5}
     assert t["effective"]["mentis"]["answer_minutes"] == 10
 
 

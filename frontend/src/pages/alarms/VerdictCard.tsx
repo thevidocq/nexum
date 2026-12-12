@@ -133,6 +133,11 @@ export function VerdictCard({ run, inv, source, canDecide, onStep, scope, notice
               <ol className="recommend">{actions.map((a, i) => <li key={i}>{a}</li>)}</ol>
             </Section>
           )}
+          {(v.sources?.length ?? 0) > 0 && (
+            <Section title={t("investigation.kv_sources")} count={String(v.sources!.length)}>
+              <ul className="inv-sources">{v.sources!.map((s) => <li key={s}>{s}</li>)}</ul>
+            </Section>
+          )}
           <Section title={t(run.review_state === "approved" ? "investigation.approved_update_title" : "investigation.update_title", { source })}
             count={t("investigation.update_hint")} className="verdict-update">
             {mode === "edit"

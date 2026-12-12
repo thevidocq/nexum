@@ -93,7 +93,8 @@ export function LevelEditor({ view, endpoint, onSaved, providers, testMentis }: 
           <Section title="Mentis" head={head("mentis")}>
             {ro("mentis") ? (
               <dl className="props"><dt>{t("ai.endpoint")}</dt><dd className="mono">{value("mentis").url ?? "—"}</dd>
-                <dt>{t("ai.mentis_wait")}</dt><dd>{t("ai.minutes", { n: value("mentis").answer_minutes })}</dd></dl>
+                <dt>{t("ai.mentis_wait")}</dt><dd>{t("ai.minutes", { n: value("mentis").answer_minutes })}</dd>
+                <dt>{t("ai.mentis_consultations")}</dt><dd>{value("mentis").max_consultations}</dd></dl>
             ) : (
               <>
                 <label className="field"><span>{t("ai.endpoint")}</span>
@@ -110,6 +111,11 @@ export function LevelEditor({ view, endpoint, onSaved, providers, testMentis }: 
                   <input className="input mono" type="number" min={1} max={15} value={value("mentis").answer_minutes}
                     onChange={(e) => set("mentis", { answer_minutes: Number(e.target.value) })} />
                   <span className="hint">{t("ai.mentis_wait_hint")}</span>
+                </label>
+                <label className="field"><span>{t("ai.mentis_consultations")}</span>
+                  <input className="input mono" type="number" min={0} max={20} value={value("mentis").max_consultations}
+                    onChange={(e) => set("mentis", { max_consultations: Number(e.target.value) })} />
+                  <span className="hint">{t("ai.mentis_consultations_hint")}</span>
                 </label>
                 {testMentis && <TestButton endpoint={testMentis} body={{ url: value("mentis").url, key: key || null }} />}
               </>

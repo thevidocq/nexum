@@ -93,17 +93,27 @@ async def test_stages_with_mentis_schema_and_guidance(client, simulated):  # noq
     assert steps == [
         ("triage", "classification", "ok"),    # one classification: the model's, with Mentis's knowledge in it
         ("query", "screening", "ok"),
+        ("context", "screening", "ok"),        # what the query brought up, asked while the model goes on
         ("query", "screening", "refused"),     # a table the source does not have: never sent
-        ("context", "screening", "ok"),        # what emerged, through Mentis
+        ("context", "screening", "ok"),        # the whole picture, before the verdict is final
         ("verdict", "verdict", "ok"),
     ]
-    assert inv["steps"][2]["data"]["reason"] == "table_not_in_source"
+    follow, picture = inv["steps"][2]["data"], inv["steps"][4]["data"]
+    assert follow["about_step"] == 2 and not follow["final"] and picture["final"]
+    assert inv["result"]["verdict"]["sources"] == ["[1] Playbook.pdf (p. 3)"]  # one document, one number
+    # The answer reaches the model as soon as it comes, at the latest with the draft verdict (here: Mentis answered
+    # after the model's next turn).
+    given = " ".join(str(m.get("content")) for b in fakes.sent for m in b["messages"])
+    assert "on what emerged at step 2" in given or '"about_step": 2' in given
+    assert all(t["function"]["name"] != "organization_context" for b in fakes.sent for t in b.get("tools") or [])
+    assert inv["steps"][3]["data"]["reason"] == "table_not_in_source"
     known = inv["steps"][0]["data"]["context"]
     assert known["answer"] and known["sources"] and "classified as" in known["question"]
     assert inv["result"]["verdict"]["confidence"] == 0.9  # the verdict after the enrichment
-    q1, q2 = fakes.mentis.mentis_questions
+    q1, q2, q3 = fakes.mentis.mentis_questions
     assert "a.ferri" in q1
     assert "emerged from the logs" in q2 and "ip:" in q2  # the sign-in addresses found by the query
+    assert "whole picture" in q3 and "What the logs show" in q3
 
     draft, final = fakes.sent[0], fakes.sent[1]
     assert "Mentis" not in draft["messages"][-1]["content"]  # the first reading is the model's alone

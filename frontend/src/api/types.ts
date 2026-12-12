@@ -331,7 +331,7 @@ export type AiSection = "mode" | "provider" | "mentis" | "knowledge_base" | "aut
 export type AiValues = {
   mode: { mode: AiMode };
   provider: { provider_id: string | null };
-  mentis: { url: string | null; answer_minutes: number };
+  mentis: { url: string | null; answer_minutes: number; max_consultations: number };
   knowledge_base: { customer_id: string | null; name: string | null };
   automatic: { enabled: boolean; min_severity: Severity; max_iterations: number; kind: "investigation" | "analysis" };
   data: { raw_logs: boolean; exclude_llm: boolean };
@@ -437,6 +437,8 @@ export interface Verdict {
   evidence: { n: number; finding: string; steps: number[] }[];
   /** A list since 0.5; earlier verdicts hold one text. */
   recommendations: string[] | string | null;
+  /** The organization's knowledge base (Mentis) sources the verdict cites as [n]. */
+  sources?: string[];
   source_update: { comment: string; tags: string[] };
   needs_analyst: boolean;
   questions?: { question: string; source?: "classification" | "analyst"; by?: string | null; status: "confirmed" | "ruled_out" | "inconclusive" | "unverified"; answer: string | null; steps: number[] }[];
