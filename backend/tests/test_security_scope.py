@@ -141,3 +141,21 @@ async def test_a_series_stays_within_one_organization_and_one_level(client):
     assert (await close(w["a2"], w["a1"])).status_code == 200
     r = await close(w["a1"], w["a2"])  # a1 is the original of a2: it cannot itself become a duplicate
     assert r.status_code == 422 and r.json()["error"]["code"] in ("alarm_has_occurrences", "duplicate_of_occurrence")
+
+
+def test_internal_services_are_named_by_their_own_aliases():
+    """The guard names Nexum's services by aliases no other product uses: a plain name such as "web" can resolve
+    to Mentis's container on a network Nexum shares with it, which must stay reachable."""
+    from pathlib import Path
+
+    import yaml
+
+    compose = yaml.safe_load((Path(__file__).resolve().parents[2] / "docker-compose.yml").read_text())
+    aliases = set()
+    for svc in compose["services"].values():
+        nets = svc.get("networks") or {}
+        for conf in (nets.values() if isinstance(nets, dict) else []):
+            aliases.update((conf or {}).get("aliases") or [])
+    names = set(guard.INTERNAL_NAMES) - {"localhost"}
+    assert names <= aliases and all(n.startswith("nexum-") for n in names)
+    assert {"nexum-api", "nexum-postgres", "nexum-redis", "nexum-worker", "nexum-scheduler", "nexum-web"} <= names

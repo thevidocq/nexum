@@ -3,7 +3,8 @@
 Every request goes through `GuardedTransport`: the host is resolved once, every address it resolves to is checked
 and the connection goes to the checked address (with the right Host header and TLS name), so DNS rebinding cannot
 swap it afterwards. Refused whatever the settings: loopback, link-local (cloud metadata), multicast, reserved
-addresses and Nexum's own services (the same rule as the integrations' client, `app.integrations.http`). Private
+addresses and Nexum's own services, found by their `nexum-*` aliases in docker-compose.yml (the same rule as the
+integrations' client, `app.integrations.http`). Private
 networks stay allowed here: self-hosted models (Ollama, vLLM) and on-premise SIEMs live there. Redirects are never
 followed by the clients built here.
 """
