@@ -311,9 +311,12 @@ class Wanderer(Fakes):
             return triage
         self.sent.append(body)
         forced = (body.get("tool_choice") or {}).get("function", {}).get("name")
+        # Forced, it first gives the bare minimum (no severity, no events), then completes it when sent back.
+        complete = sum(1 for b in self.sent if (b.get("tool_choice") or {}).get("function")) > 1
         name, args = ("propose_verdict", {
             "outcome": "benign", "confidence": 0.4, "summary": "Not enough evidence in the turns given.",
-            "evidence": [], "category": "identity_access", "source_update": {"comment": "Nexum: benign."}}) \
+            "evidence": [], "category": "identity_access", "source_update": {"comment": "Nexum: benign."},
+            **({"severity": {"value": "low", "reason": "Nothing found."}, "events": []} if complete else {})}) \
             if forced == "propose_verdict" else ("related_alarms", {"value": "a.ferri@bancaorizzonte.it"})
         msg = {"role": "assistant", "content": None, "tool_calls": [
             {"id": f"w{len(self.sent)}", "type": "function", "function": {"name": name, "arguments": json.dumps(args)}}]}
@@ -335,10 +338,13 @@ async def test_the_last_turn_forces_the_verdict(client, simulated):
     fakes = Wanderer()
     assert await engine.run_analysis(uuid.UUID(run_id), transport=fakes) == "succeeded"
     forced = [b.get("tool_choice") for b in fakes.sent]
-    assert forced[-1] == {"type": "function", "function": {"name": "propose_verdict"}}
-    assert all(f is None for f in forced[:-1]) and len(fakes.sent) == 7  # 1 query + 6 turns, the last forced
+    assert forced[-2:] == [{"type": "function", "function": {"name": "propose_verdict"}}] * 2
+    assert all(f is None for f in forced[:-2]) and len(fakes.sent) == 8  # 1 query + 6 turns + 1 kept to complete
+    sent_back = json.loads([m for m in fakes.sent[-1]["messages"] if m["role"] == "tool"][-1]["content"])
+    assert sent_back["status"] == "incomplete" and set(sent_back["missing"]) == {"severity", "events"}
     inv = (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[0]
-    assert inv["result"]["verdict"]["outcome"] == "benign"
+    verdict = inv["result"]["verdict"]
+    assert verdict["outcome"] == "benign" and verdict["severity"]["to"] == "low" and verdict["events"] == []
 
 
 class Forgetful(Fakes):
@@ -353,7 +359,8 @@ class Forgetful(Fakes):
         self.sent.append(body)
         comment = "Nexum: benign, a known admin." if len(self.sent) > 1 else ""
         args = {"outcome": "benign", "confidence": 0.9, "summary": "Known admin.", "evidence": [],
-                "category": "identity_access", "source_update": {"comment": comment}}
+                "category": "identity_access", "severity": {"value": "low", "reason": "Admin."}, "events": [],
+                "source_update": {"comment": comment}}
         msg = {"role": "assistant", "content": None, "tool_calls": [{"id": f"f{len(self.sent)}", "type": "function",
                "function": {"name": "propose_verdict", "arguments": json.dumps(args)}}]}
         return httpx.Response(200, json={"choices": [{"message": msg}], "usage": {"prompt_tokens": 1, "completion_tokens": 1}})
@@ -370,7 +377,7 @@ async def test_a_verdict_without_the_comment_is_sent_back(client, simulated):
     fakes = Forgetful()
     assert await engine.run_analysis(uuid.UUID(run_id), transport=fakes) == "succeeded"
     sent_back = json.loads([m for m in fakes.sent[1]["messages"] if m["role"] == "tool"][-1]["content"])
-    assert sent_back["missing"] == "source_update.comment"
+    assert set(sent_back["missing"]) == {"source_update.comment"}
     inv = (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[0]
     assert inv["result"]["verdict"]["source_update"]["comment"] == "Nexum: benign, a known admin."
 

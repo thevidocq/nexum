@@ -22,7 +22,9 @@ def _verdict_model(outcome: str, confidence: float):
             "name": "propose_verdict", "arguments": json.dumps({
                 "outcome": outcome, "confidence": confidence, "summary": "Checked.", "evidence": [],
                 "questions": [{"question": "Did the sign-in succeed?", "status": "ruled_out", "answer": "No."}],
-                "source_update": {"comment": f"Nexum: {outcome}.", "tags": ["nexum"]}})}}]}
+                "severity": {"value": "high", "reason": "r"},
+                "events": [{"title": "Sign-in", "status": "confirmed", "steps": [1, 2, 3]}],
+                "source_update": {"comment": f"Nexum: {outcome}."}})}}]}
         return {"choices": [{"message": msg}], "usage": {"prompt_tokens": 10, "completion_tokens": 5}}
     return model
 

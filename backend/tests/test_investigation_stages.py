@@ -40,6 +40,8 @@ class Model(Fakes):
         n = sum(len(m.get("tool_calls") or []) for m in body["messages"] if m.get("role") == "assistant")
         verdict = {"outcome": "true_positive_malicious", "confidence": 0.8, "summary": "s", "analysis": "a",
                    "evidence": [], "source_update": {"comment": "c"}, "category": self.category,
+                   "severity": {"value": "high", "reason": "r"},
+                   "events": [{"title": "Sign-in", "status": "confirmed", "steps": [2, 3]}],
                    "reclassification_reason": "The sign-in came from a link in a mail (step 3).",
                    "questions": self.answers}
         name, args = [
@@ -330,7 +332,7 @@ class Stubborn(Fakes):
         name, args = ("query_source", {"query": "SigninLogs | where TimeGenerated >= datetime(2026-01-01)",
                                        "purpose": "History"}) if n <= 2 else ("propose_verdict", {
             "outcome": "benign", "confidence": 0.5, "summary": "s", "evidence": [], "category": "identity_access",
-            "source_update": {"comment": "c"}})
+            "severity": {"value": "low", "reason": "r"}, "events": [], "source_update": {"comment": "c"}})
         msg = {"role": "assistant", "content": None, "tool_calls": [{"id": f"s{n}", "type": "function",
                "function": {"name": name, "arguments": json.dumps(args)}}]}
         return httpx.Response(200, json={"choices": [{"message": msg}], "usage": {"prompt_tokens": 1, "completion_tokens": 1}})
