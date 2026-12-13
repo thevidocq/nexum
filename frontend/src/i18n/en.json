@@ -620,7 +620,9 @@
     "sentinel": "Microsoft Sentinel",
     "sentinel_permissions": "Minimum permissions on the workspace, for an Entra ID app registration with a client secret: Microsoft Sentinel Reader (incidents), Log Analytics Reader (investigation queries), Microsoft Sentinel Responder (approved updates: comments and tags).",
     "splunk": "Splunk Enterprise Security",
-    "splunk_permissions": "Minimum permissions, for a Splunk user with an authentication token: the ES role ess_analyst with the capability edit_notable_events (approved updates: comments and closing), search access to the notable index and to the indexes the investigation may read."
+    "splunk_permissions": "Minimum permissions, for a Splunk user with an authentication token: the ES role ess_analyst with the capability edit_notable_events (approved updates: comments and closing), search access to the notable index and to the indexes the investigation may read.",
+    "secops": "Google Security Operations (Chronicle)",
+    "secops_permissions": "Minimum permissions, for a Google Cloud service account with a JSON key on the SecOps project: Chronicle API Viewer (cases, entities, UDM search), plus chronicle.caseComments.update and chronicle.cases.update for the approved updates (comments and closing). The cases API needs SOAR on a customer-managed project with the Chronicle API enabled."
   },
   "connector_fields": {
     "sentinel": {
@@ -637,6 +639,13 @@
       "base_url": "REST address (https://host:8089)",
       "token": "Authentication token",
       "web_url": "Web address (links, optional)"
+    },
+    "secops": {
+      "region": "Region (e.g. us, eu, europe-west2)",
+      "project_id": "Google Cloud project ID",
+      "customer_id": "SecOps customer ID (instance)",
+      "service_account_json": "Service account key (JSON)",
+      "console_url": "SecOps console address (links, optional)"
     }
   },
   "connector_options": {

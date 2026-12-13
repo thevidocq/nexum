@@ -229,7 +229,9 @@ async def test_connectors_api_keeps_secrets_write_only(client, monkeypatch):
     make_user("admin@conn.test", "tenant_admin", tid)
     await sign_in(client, "admin@conn.test")
     types = (await client.get("/api/v1/connector-types")).json()
-    assert types[0]["type"] == "sentinel" and any(f["kind"] == "secret" for f in types[0]["fields"])
+    by_type = {t["type"]: t for t in types}
+    assert {"sentinel", "splunk", "secops"} <= set(by_type)
+    assert all(any(f["kind"] == "secret" for f in t["fields"]) for t in by_type.values())
     settings = {"cloud": "public", "tenant_id": "t", "client_id": "c", "client_secret": "top-secret",
                 "subscription_id": "s", "resource_group": "rg", "workspace_name": "ws"}
     r = await client.post("/api/v1/connectors", json={"type": "sentinel", "organization_id": str(cust), "name": "DL-PROD",

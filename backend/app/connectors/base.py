@@ -18,7 +18,7 @@ organization's query limits first) and `query_tables(text)`, the tables a query 
 """
 
 from abc import ABC, abstractmethod
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Literal
@@ -184,6 +184,9 @@ class ConnectorType:
     # The setting that names the scenario source in the simulator (Sentinel: the workspace name; Splunk: the
     # token). A simulated connector gets placeholders for the other settings.
     simulator_key: str | None = None
+    # Values for a simulated connector's settings that a plain placeholder cannot fill (e.g. a key file the plugin
+    # must be able to read); called when the simulated connector is created.
+    simulator_placeholders: Callable[[], dict[str, Any]] | None = None
 
     def secret_fields(self) -> set[str]:
         return {f.name for f in self.fields if f.kind == "secret"}

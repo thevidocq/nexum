@@ -30,15 +30,19 @@ ROLES = (("admin", "tenant_admin", "Demo Tenant Admin"), ("lead", "soc_lead", "D
          ("analyst", "analyst", "Demo Analyst"))
 
 
-
 def simulated_settings(type_id: str, source_key: str) -> dict[str, Any]:
-    """Settings of a simulated connector: the plugin's `simulator_key` names the scenario source; the other required
-    settings get placeholders the simulator ignores (a select its first option)."""
+    """Settings of a simulated connector: the plugin's `simulator_key` names the scenario source; the values of its
+    `simulator_placeholders` come next; the other required settings get placeholders the simulator ignores (a select
+    its default or first option)."""
     plugin = registry.get(type_id)
     if plugin is None or not plugin.simulator_key:
         raise SimError(f"connector type '{type_id}' has no simulator emulation")
     out: dict[str, Any] = {}
+    special = plugin.simulator_placeholders() if plugin.simulator_placeholders else {}
     for f in plugin.fields:
+        if f.name in special and f.name != plugin.simulator_key:
+            out[f.name] = special[f.name]
+            continue
         if f.name == plugin.simulator_key:
             out[f.name] = source_key
         elif f.kind == "select":
