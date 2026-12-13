@@ -921,9 +921,8 @@ pre.query { margin: 8px 0 0; padding: 10px 12px; border-radius: 6px; background:
 .vband-label { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; font-size: 11px; font-weight: 600; letter-spacing: .06em;
   text-transform: uppercase; color: var(--muted); }
 .vband-label .sep { margin: 0 2px; }
-.vband-label .send-state { text-transform: none; letter-spacing: 0; font-weight: 400; }
-.vband-label .send-state.sent { color: var(--ok-text); }
-.vband-label .send-state.dead { color: var(--danger-text); }
+/* Under the comment for the source: whether it was sent, and when (or why not). */
+.vband-update .send-state { font-size: 12px; }
 .vband-verdict { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px; }
 .vband-outcome { font-size: 16px; font-weight: 600; color: var(--text-strong); }
 .vband-outcome.true_positive_malicious { color: var(--danger-text); }
