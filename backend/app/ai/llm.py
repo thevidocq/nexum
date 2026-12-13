@@ -16,6 +16,7 @@ from typing import Any
 import httpx
 
 from app.ai.providers import ProviderAccess
+from app.core import outbound
 
 TIMEOUT = httpx.Timeout(connect=10, read=120, write=30, pool=10)
 ANTHROPIC_URL = "https://api.anthropic.com/v1"
@@ -113,7 +114,7 @@ async def chat(p: ProviderAccess, messages: list[dict[str, Any]], tools: list[di
     """One turn of the model. `force`: the name of the tool the model must call (the turn that closes a run)."""
     start = time.perf_counter()
     try:
-        async with httpx.AsyncClient(timeout=TIMEOUT, transport=transport) as client:
+        async with httpx.AsyncClient(timeout=TIMEOUT, transport=outbound.transport(transport)) as client:
             if p.kind == "anthropic":
                 reply = await _anthropic(client, p, messages, tools, max_tokens, force)
             else:
@@ -185,7 +186,7 @@ async def list_models(kind: str, endpoint: str | None, api_key: str | None, api_
     if not base:
         raise LlmError("endpoint_required", "The endpoint is required for this provider.")
     try:
-        async with httpx.AsyncClient(timeout=TIMEOUT, transport=transport) as client:
+        async with httpx.AsyncClient(timeout=TIMEOUT, transport=outbound.transport(transport)) as client:
             if kind == "anthropic":
                 return await _anthropic_models(client, base, api_key)
             if kind == "azure_openai":
@@ -220,7 +221,7 @@ async def model_limits(endpoint: str | None, model: str, *,
     if not base or not model:
         return {}
     try:
-        async with httpx.AsyncClient(timeout=10, transport=transport) as client:
+        async with httpx.AsyncClient(timeout=10, transport=outbound.transport(transport)) as client:
             resp = await client.post(f"{base}/api/show", json={"model": model})
         data = resp.json() if resp.status_code == 200 else {}
     except (httpx.HTTPError, ValueError):

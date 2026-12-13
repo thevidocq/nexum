@@ -141,7 +141,7 @@ Every log line is one JSON object (`docs/LOGGING.md`). Error messages in the UI 
 
 ## Reverse proxy
 
-Forward to `NEXUM_WEB_BIND:NEXUM_WEB_PORT` and pass `X-Forwarded-For` and `X-Forwarded-Proto`. Example (nginx on the host):
+Forward to `NEXUM_WEB_BIND:NEXUM_WEB_PORT` and pass `X-Forwarded-For` and `X-Forwarded-Proto`. Nexum believes `X-Forwarded-For` only from a proxy on the host or on a private network, and only its last untrusted entry (the address your proxy saw), so a client cannot choose the address used by the sign-in rate limit and the audit log. Behind a CDN (Cloudflare), have your proxy put the visitor's address in `X-Forwarded-For` (Cloudflare: `CF-Connecting-IP`, or nginx `real_ip` with the CDN's ranges); otherwise every visitor appears as the CDN. Example (nginx on the host):
 
 ```nginx
 location / {

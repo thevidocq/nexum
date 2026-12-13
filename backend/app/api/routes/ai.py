@@ -153,7 +153,7 @@ async def _models(s: Signed, tenant_id: uuid.UUID | None, body: ModelsIn) -> Mod
     key = body.api_key
     if not key and body.provider_id:
         p = await providers.get_own(s.db, tenant_id, body.provider_id)
-        key = crypto.decrypt(p.api_key_enc) if p.api_key_enc else None
+        key = providers.stored_key_for(p, body.kind, body.endpoint)
     try:
         found = await llm.list_models(body.kind, (body.endpoint or "").strip() or None, key, body.api_version)
     except llm.LlmError as exc:
@@ -190,10 +190,12 @@ async def _test_provider(s: Signed, tenant_id: uuid.UUID | None, provider_id: uu
 
 async def _test_mentis(s: Signed, tenant_id: uuid.UUID | None, body: MentisTestIn) -> TestOut:
     conf = await ai_settings.resolve(s.db, tenant_id)
-    url = (body.url or conf.values["mentis"]["url"] or "").strip().rstrip("/")
+    stored = (conf.values["mentis"]["url"] or "").strip().rstrip("/")
+    url = (body.url or stored or "").strip().rstrip("/")
     if not url:
         raise Invalid("mentis_not_configured", "Mentis is not configured.")
-    key = body.key or conf.mentis_key
+    # The stored key only with the stored address: an address typed for the test gets only the key typed with it.
+    key = body.key or (conf.mentis_key if url == stored else None)
     start = datetime.now(UTC)
     try:
         await mentis.me(url, key)

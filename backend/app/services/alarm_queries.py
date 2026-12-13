@@ -45,14 +45,18 @@ async def occurrence_counts(db: AsyncSession, ids: list[uuid.UUID]) -> dict[uuid
     """For the series among the given alarms: how many occurrences repeat each, and when the last one arrived."""
     if not ids:
         return {}
+    original = aliased(Alarm)
     rows = (await db.execute(select(Alarm.duplicate_of, func.count(Alarm.id), func.max(Alarm.created_at))
-                             .where(Alarm.duplicate_of.in_(ids)).group_by(Alarm.duplicate_of))).all()
+                             .join(original, original.id == Alarm.duplicate_of)
+                             .where(Alarm.duplicate_of.in_(ids), Alarm.organization_id == original.organization_id)
+                             .group_by(Alarm.duplicate_of))).all()
     return {r[0]: (int(r[1]), r[2]) for r in rows}
 
 
 async def occurrences(db: AsyncSession, alarm: Alarm) -> list[Alarm]:
     """The alarms that repeat this one, oldest first (the tenant and organization are the alarm's)."""
-    return list((await db.scalars(select(Alarm).where(Alarm.duplicate_of == alarm.id, Alarm.tenant_id == alarm.tenant_id)
+    return list((await db.scalars(select(Alarm).where(Alarm.duplicate_of == alarm.id, Alarm.tenant_id == alarm.tenant_id,
+                                                      Alarm.organization_id == alarm.organization_id)
                                   .order_by(Alarm.created_at))).all())
 
 

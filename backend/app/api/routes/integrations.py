@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, Response
 from pydantic import BaseModel, Field
 
 from app.api.deps import Signed, require, tenant_of
+from app.core.errors import NotFound
 from app.core.permissions import Perm
 from app.integrations import admin
 
@@ -60,14 +61,22 @@ class PlatformIn(BaseModel):
 BASE = "/organizations/{organization_id}/integrations"
 
 
+def _scoped(s: Signed, organization_id: uuid.UUID) -> uuid.UUID:
+    """The caller's tenant, when the organization is among those the caller may see (else: not found)."""
+    scope = s.actor.organization_scope()
+    if scope is not None and organization_id not in scope:
+        raise NotFound("organization_not_found", "Organization not found.")
+    return tenant_of(s)
+
+
 @router.get(BASE)
 async def list_integrations(organization_id: uuid.UUID, s: Signed = Depends(READ)) -> dict:
-    return await admin.list_for(s.db, tenant_of(s), organization_id)
+    return await admin.list_for(s.db, _scoped(s, organization_id), organization_id)
 
 
 @router.post(BASE, response_model=IntegrationOut, status_code=201)
 async def create_integration(organization_id: uuid.UUID, body: IntegrationIn, s: Signed = Depends(MANAGE)) -> dict:
-    inst = await admin.create(s.db, s.actor, tenant_of(s), organization_id, plugin=body.plugin, name=body.name,
+    inst = await admin.create(s.db, s.actor, _scoped(s, organization_id), organization_id, plugin=body.plugin, name=body.name,
                               config=body.config, enabled=body.enabled)
     out = await admin.view(s.db, inst)
     await s.db.commit()
@@ -77,7 +86,7 @@ async def create_integration(organization_id: uuid.UUID, body: IntegrationIn, s:
 @router.patch(BASE + "/{integration_id}", response_model=IntegrationOut)
 async def update_integration(organization_id: uuid.UUID, integration_id: uuid.UUID, body: IntegrationUpdateIn,
                              s: Signed = Depends(MANAGE)) -> dict:
-    inst = await admin.update(s.db, s.actor, tenant_of(s), organization_id, integration_id, version=body.version,
+    inst = await admin.update(s.db, s.actor, _scoped(s, organization_id), organization_id, integration_id, version=body.version,
                               name=body.name, config=body.config, enabled=body.enabled)
     out = await admin.view(s.db, inst)
     await s.db.commit()
@@ -87,14 +96,14 @@ async def update_integration(organization_id: uuid.UUID, integration_id: uuid.UU
 @router.delete(BASE + "/{integration_id}", status_code=204)
 async def delete_integration(organization_id: uuid.UUID, integration_id: uuid.UUID,
                              s: Signed = Depends(MANAGE)) -> Response:
-    await admin.delete(s.db, s.actor, tenant_of(s), organization_id, integration_id)
+    await admin.delete(s.db, s.actor, _scoped(s, organization_id), organization_id, integration_id)
     await s.db.commit()
     return Response(status_code=204)
 
 
 @router.post(BASE + "/{integration_id}/test")
 async def test_integration(organization_id: uuid.UUID, integration_id: uuid.UUID, s: Signed = Depends(MANAGE)) -> dict:
-    out = await admin.test(s.db, s.actor, tenant_of(s), organization_id, integration_id)
+    out = await admin.test(s.db, s.actor, _scoped(s, organization_id), organization_id, integration_id)
     await s.db.commit()
     return out
 
@@ -102,7 +111,7 @@ async def test_integration(organization_id: uuid.UUID, integration_id: uuid.UUID
 @router.post(BASE + "/{integration_id}/lookup")
 async def try_lookup(organization_id: uuid.UUID, integration_id: uuid.UUID, body: LookupIn,
                      s: Signed = Depends(MANAGE)) -> dict:
-    return await admin.try_lookup(s.db, tenant_of(s), organization_id, integration_id, body.operation, body.args)
+    return await admin.try_lookup(s.db, _scoped(s, organization_id), organization_id, integration_id, body.operation, body.args)
 
 
 @router.get("/platform/integrations")

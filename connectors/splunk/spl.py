@@ -34,6 +34,8 @@ def indexes(text: str) -> list[str]:
     for name in _COMMAND.findall(body):
         if name.lower() in FORBIDDEN:
             raise InvalidQuery(f"The command '{name}' is not allowed: only reads of the organization's indexes.")
+    if "`" in body:
+        raise InvalidQuery("Macros are not allowed: a macro can expand to any search. Write the search out.")
     if re.search(r"\[\s*search\b|\[\s*\|", body, re.I):
         raise InvalidQuery("Subsearches are not allowed: one search of named indexes.")
     names = [next(g for g in m.groups() if g) for m in _INDEX.finditer(body)]

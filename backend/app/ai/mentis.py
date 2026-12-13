@@ -16,6 +16,7 @@ from typing import Any
 import httpx
 
 from app.ai.llm import LlmError
+from app.core import outbound
 
 TIMEOUT = httpx.Timeout(connect=10, read=60, write=30, pool=10)
 POLL_EVERY = 2.0
@@ -45,7 +46,7 @@ async def _call(method: str, url: str, key: str | None, transport: httpx.AsyncBa
                 **kw: Any) -> Any:
     headers = {"authorization": f"Bearer {key or ''}", **kw.pop("headers", {})}
     try:
-        async with httpx.AsyncClient(timeout=TIMEOUT, transport=transport) as client:
+        async with httpx.AsyncClient(timeout=TIMEOUT, transport=outbound.transport(transport)) as client:
             resp = await client.request(method, url, headers=headers, **kw)
     except httpx.TimeoutException as exc:
         raise LlmError("mentis_timeout", "Mentis did not answer in time.") from exc
