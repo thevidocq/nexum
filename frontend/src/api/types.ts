@@ -450,6 +450,9 @@ export interface Investigation {
   status: "queued" | "running" | "succeeded" | "failed";
   mode: string;
   question: string | null;
+  /** The language model that answered: its provider's name then, and the model (none before it was recorded). */
+  provider_name?: string | null;
+  model?: string | null;
   /** The investigation this run belongs to: its first run's id (a follow-up continues it). */
   investigation_id: string;
   /** Succeeded: the verdict and the run's figures. Failed or stopped: what was done until then (no verdict). */

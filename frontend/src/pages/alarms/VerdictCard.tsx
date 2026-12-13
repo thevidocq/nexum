@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { Investigation, Verdict } from "../../api/types";
 import { ErrorAlert } from "../../components/Feedback";
+import { ModelLine } from "./investigation/ModelLine";
 import { ContextNotice } from "./investigation/ContextNotice";
 import { Icon } from "../../components/Icon";
 import { Markdown } from "../../components/Markdown";
@@ -91,6 +92,7 @@ export function VerdictCard({ run, inv, source, canDecide, onStep, scope, notice
             <button type="button" className="link-btn" aria-expanded={expanded} onClick={() => setDetails((d) => !d)}
               disabled={mode !== "view"}>{expanded ? t("investigation.hide_details") : t("investigation.show_details")}</button>
           </p>
+          <ModelLine runs={[run]} />
           {mode === "view" && (
             <div className="vband-update">
               <div className="vband-update-title">{t(run.review_state === "approved" ? "investigation.approved_update_title" : "investigation.update_title", { source })}</div>

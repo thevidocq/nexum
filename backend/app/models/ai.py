@@ -121,6 +121,9 @@ class AiRun(Base):
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="queued")
     provider_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("llm_providers.id", ondelete="SET NULL"))
     model: Mapped[str | None] = mapped_column(String(120))
+    # The language model that answered: provider_id and model, and the provider's name as it was then (shown with
+    # what the model wrote; a provider renamed or removed later does not change it).
+    provider_name: Mapped[str | None] = mapped_column(String(80))
     # {"hypothesis", "evidence": [{"finding", "source"}], "proposed_outcome", "confidence", "recommendations",
     #  "steps": [{"tool", "summary"}], "single_pass": bool}
     result: Mapped[dict | None] = mapped_column(JSONB)
