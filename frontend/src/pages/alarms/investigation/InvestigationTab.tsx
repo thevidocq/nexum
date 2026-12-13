@@ -5,6 +5,7 @@ import type { Investigation } from "../../../api/types";
 import { formatDateTime, formatDuration } from "../../../i18n";
 import { Icon } from "../../../components/Icon";
 import { ContextNotice } from "./ContextNotice";
+import { ModelLine } from "./ModelLine";
 import { Markdown } from "../../../components/Markdown";
 import type { CaseDetail } from "../../cases/api";
 import type { InvestigationApi } from "../useInvestigation";
@@ -69,6 +70,7 @@ export function InvestigationTab({ runs, inv, source, canAct, focus, kase }: {
             {classifying ? <p className="muted">{t("investigation.screening_after_classification")}</p>
               : <StepTable key={run.id} parts={parts} verdictRun={last} inv={inv} source={source}
                 canAct={canAct && last.id === latest.id} focus={last.id === latest.id ? focus : undefined} />}
+            {!classifying && <ModelLine runs={group} />}
           </section>
         </>}
         {kase && chain.length > 1 && (
@@ -131,6 +133,7 @@ function Classification({ run }: { run: Investigation }) {
             <span className="v"><ul className="inv-sources">{mentis.sources.map((s: string) => <li key={s}>{s}</li>)}</ul></span></div>
         )}
       </div>
+      <ModelLine runs={[run]} />
     </section>
   );
 }

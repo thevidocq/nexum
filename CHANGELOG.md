@@ -7,6 +7,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ## [Unreleased]
 
 ### Added
+- **The model that answered**, under what it wrote: *Model: provider · model* under the verdict in the AI band, under the classification and under the screening (each model once when follow-ups used another). Recorded on the run when the investigation starts (`provider_name`, `model`); migration 0024 fills existing runs from their language model requests.
 - **Context window of the model.** Nexum keeps each turn within the provider's *context window*: when the conversation would not fit, the oldest results are summarised (the AI band and the screening name the steps: the verdict rests on the summaries); when even that is not enough, the investigation stops with `context_exceeded` instead of the model reading a conversation cut short by its server. A reply that used the whole window is flagged too. Events `ai.context.shortened|exceeded|truncated`.
 - **Context window read from the provider** when the model is chosen (as in Mentis): from the model list (Anthropic, vLLM, SGLang) or from Ollama (`/api/show`: the context set on the model, or the model's maximum with a warning to enter the value Ollama uses); otherwise the default stays and the form says to check it.
 - **Investigation duration:** the *Investigation* tab shows how long the investigation worked, after its date (each run from start to end, follow-ups added; time in the queue and between requests not counted).

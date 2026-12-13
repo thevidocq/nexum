@@ -29,7 +29,7 @@ from sqlalchemy import func, select, update
 from app.ai import llm, mentis, run_control
 from app.ai import settings as ai_settings
 from app.ai.engine import LANG, OUTCOMES, RELATED_TOOL, AnalysisFailed, Runner, _alarm_context
-from app.ai.providers import access
+from app.ai.providers import ProviderAccess, access
 from app.cases import chains
 from app.cases import service as case_service
 from app.connectors import registry
@@ -460,6 +460,14 @@ class InvestigationRunner(Runner):
                                    .join(AiRun, AiRun.id == InvestigationStep.run_id).where(
                 self._in_investigation(), InvestigationStep.kind == "query", InvestigationStep.status == "ok")) or 0
 
+    async def _record_model(self, provider: ProviderAccess) -> None:
+        """The language model that answers this run, recorded before its first reply (shown while it runs too)."""
+        self.run.provider_id, self.run.provider_name, self.run.model = provider.id, provider.name, provider.model
+        async with session_scope("tenant", self.run.tenant_id) as db:
+            await db.execute(update(AiRun).where(AiRun.id == self.run.id).values(
+                provider_id=provider.id, provider_name=provider.name[:80], model=provider.model[:120]))
+            await db.commit()
+
     async def _continue_numbering(self) -> None:
         """A follow-up numbers its steps after those of the investigation so far, so a step number means one step
         across the investigation; the verdict may cite the earlier ones."""
@@ -521,6 +529,7 @@ class InvestigationRunner(Runner):
             raise AnalysisFailed("organization_excluded", "This organization is excluded from the language model.")
         if provider is None:
             raise AnalysisFailed("no_provider", "No language model is configured for this organization.")
+        await self._record_model(provider)
         mentis_url = conf.values["mentis"]["url"]
         self.mentis_wait_s = conf.values["mentis"]["answer_minutes"] * 60.0
         kb = conf.values["knowledge_base"]["customer_id"]
