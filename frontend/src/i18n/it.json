@@ -366,7 +366,8 @@
     "context_exceeded": "Indagine interrotta: la conversazione supera il contesto massimo del modello anche dopo la sintesi dei passi precedenti. Aumentare il contesto nel provider e in Ollama, oppure utilizzare un modello con un contesto più ampio.",
     "verdict_check_unacknowledged": "La verifica del verdetto ha riportato segnalazioni: confermare di averle esaminate per approvare.",
     "mentis_answer_failed": "Mentis non è riuscito a generare la risposta.",
-    "mentis_unavailable": "Mentis non è disponibile (errore del server)."
+    "mentis_unavailable": "Mentis non è disponibile (errore del server).",
+    "context_cut_by_server": "Indagine interrotta: il server del modello legge solo una parte della conversazione, perché usa un contesto più piccolo di quello impostato nel provider, e ne taglia l'inizio (istruzioni e strumenti). Impostare sul server il contesto indicato nel provider (per Ollama: OLLAMA_CONTEXT_LENGTH), oppure ridurre il valore nel provider."
   },
   "severity": {
     "critical": "Critica",

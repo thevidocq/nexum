@@ -279,6 +279,7 @@ The catalogue lives in `backend/app/core/events.py`; `backend/tests/test_event_c
 | `ai.model.retried` | warning | no | A model turn failed with a server or connection error and is asked again |
 | `ai.context.shortened` | warning | no | Oldest tool results shortened to fit the model's context window |
 | `ai.context.exceeded` | warning | no | AI run stopped: the conversation exceeds the model's context window |
+| `ai.context.cut_by_server` | warning | no | Run stopped: the model's server cuts the conversation (smaller context) |
 | `ai.context.truncated` | warning | no | The model read its whole context window: its server likely cut the conversation |
 | `ai.settings.updated` | info | yes | AI analysis settings changed (platform, tenant or organization) |
 | `ai.provider.created` | info | yes | Language model provider added |
