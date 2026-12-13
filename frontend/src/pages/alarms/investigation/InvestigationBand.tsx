@@ -41,6 +41,9 @@ export function InvestigationBand({ alarmId, runs, inv, source, canDecide, canSt
   }
   if (isBusy(latest)) {
     const phase = phaseOf(latest);
+    // Literal keys, so the i18n check sees them.
+    const label: Record<Phase, string> = { classification: t("investigation.phase_classification"),
+      screening: t("investigation.phase_screening"), verdict: t("investigation.phase_verdict") };
     return (
       <section className="vband">
         <div className="vband-top">
@@ -51,7 +54,7 @@ export function InvestigationBand({ alarmId, runs, inv, source, canDecide, canSt
               {PHASES.map((p, i) => (
                 <li key={p} className={i < PHASES.indexOf(phase) ? "done" : p === phase ? "now" : "wait"}>
                   {i < PHASES.indexOf(phase) && <Icon name="check" size={14} />}
-                  {t(`investigation.phase_${p}`)}
+                  {label[p]}
                 </li>
               ))}
             </ol>
@@ -107,6 +110,7 @@ export function InvestigationBand({ alarmId, runs, inv, source, canDecide, canSt
 
 const PHASES = ["classification", "screening", "verdict"] as const;
 type Phase = (typeof PHASES)[number];
+
 
 /** Where a running investigation is: classifying until the classification is stored (a follow-up has none of its
  *  own), then screening, then the verdict once it is being written. */

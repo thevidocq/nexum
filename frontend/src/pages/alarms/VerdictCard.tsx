@@ -62,7 +62,6 @@ export function VerdictCard({ run, inv, source, canDecide, onStep, scope, notice
           <div className="vband-label">
             {scope ? t("investigation.verdict_of_case", { scope }) : t("investigation.verdict_title")}
             <span className="sep">·</span>{t(`investigation.review_${run.review_state}`)}
-            <SendState run={run} source={source} />
           </div>
           <div className="vband-verdict">
             <span className={`vband-outcome ${v.outcome ?? "undetermined"}`}>{v.outcome ? t(`outcome.${v.outcome}`) : t("investigation.undetermined")}</span>
@@ -99,6 +98,7 @@ export function VerdictCard({ run, inv, source, canDecide, onStep, scope, notice
                 <div ref={box} className={`comment-box md${full ? "" : " clamp"}${long && !full ? " faded" : ""}`}><Markdown text={update.comment} /></div>
                 {(long || full) && <button type="button" className="link-btn" onClick={() => setFull((f) => !f)}>{t(full ? "common.show_less" : "common.show_all")}</button>}
               </> : <span className="warn-text">{t("investigation.comment_missing")}</span>}
+              <SendState run={run} source={source} />
             </div>
           )}
         </div>

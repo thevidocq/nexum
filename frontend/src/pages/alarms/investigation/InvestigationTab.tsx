@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import type { Investigation } from "../../../api/types";
-import { formatDateTime } from "../../../i18n";
+import { formatDateTime, formatDuration } from "../../../i18n";
+import { Icon } from "../../../components/Icon";
 import { ContextNotice } from "./ContextNotice";
 import { Markdown } from "../../../components/Markdown";
 import type { CaseDetail } from "../../cases/api";
@@ -41,6 +42,7 @@ export function InvestigationTab({ runs, inv, source, canAct, focus, kase }: {
       <section className="panel inv-trace">
         <div className="panel-head">
           {isBusy(last) ? t("investigation.run_in_progress") : t("investigation.run_of", { when: formatDateTime(run.created_at) })}
+          {!isBusy(last) && duration(group) !== null && <span className="muted inv-duration">{t("investigation.duration", { time: formatDuration(duration(group)) })}</span>}
           <span className="muted inv-by">{run.trigger === "automatic" ? t("investigation.started_automatically") : run.requested_label}</span>
           <span className="ph-right">
             {investigations.length > 1 && (
@@ -60,7 +62,8 @@ export function InvestigationTab({ runs, inv, source, canAct, focus, kase }: {
         ) : <>
           <Classification run={run} />
           <section className="inv-sec">
-            <h3 className="inv-h"><b className="inv-phase">{t("investigation.phase_screening")}</b>
+            <h3 className="inv-h"><span className="inv-h-l"><b className="inv-phase">{t("investigation.phase_screening")}</b>
+              {!classifying && !isBusy(last) && <PhaseMark state="done" />}</span>
               {!classifying && <span>{t("investigation.steps_count", { count: steps })}</span>}</h3>
             <ContextNotice result={last.result} full />
             {classifying ? <p className="muted">{t("investigation.screening_after_classification")}</p>
@@ -113,7 +116,7 @@ function Classification({ run }: { run: Investigation }) {
   const provisional = step.status === "running";
   return (
     <section className="inv-sec">
-      <h3 className="inv-h">{title}{provisional && <span className="tag">{t("investigation.provisional")}</span>}
+      <h3 className="inv-h"><span className="inv-h-l">{title}<PhaseMark state={provisional ? "provisional" : "done"} /></span>
         <span>{formatDateTime(step.created_at)}</span></h3>
 
       <div className="kv-rows">
@@ -136,4 +139,20 @@ type T = (key: string, opts?: Record<string, unknown>) => string;
 
 function runLabel(t: T, run: Investigation, n: number, total: number): string {
   return t("investigation.run_label", { n, total, when: formatDateTime(run.created_at) });
+}
+
+/** How long the investigation worked, from each run's start to its end, follow-ups added (the time in the queue and
+ *  between requests is not counted); none when no run has both times. */
+function duration(group: Investigation[]): number | null {
+  const timed = group.filter((r) => r.started_at && r.finished_at);
+  return timed.length ? timed.reduce((n, r) => n + (Date.parse(r.finished_at!) - Date.parse(r.started_at!)), 0) : null;
+}
+
+/** How far a phase is, as in Mentis's chat: a green check when it is done, a warning triangle while the
+ *  classification is provisional (the first reading, before Mentis's knowledge). */
+function PhaseMark({ state }: { state: "done" | "provisional" }) {
+  const { t } = useTranslation();
+  return state === "done"
+    ? <span className="phase-mark ok" title={t("investigation.phase_done")}><Icon name="check-circle" size={15} /></span>
+    : <span className="phase-mark warn"><Icon name="alert-triangle" size={15} />{t("investigation.provisional")}</span>;
 }

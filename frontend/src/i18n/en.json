@@ -1129,6 +1129,7 @@
     "band_title": "AI investigation",
     "phase_classification": "Classification",
     "phase_screening": "Screening",
+    "phase_verdict": "Verdict",
     "run_in_progress": "Investigation in progress",
     "run_of": "Investigation of {{when}}",
     "started_automatically": "started automatically",
@@ -1164,7 +1165,9 @@
     "context_shortened_other": "Model context running out (limit {{window}} tokens): the results of steps {{steps}} were summarised.",
     "context_shortened_full_one": "Model context running out (limit {{window}} tokens): to continue the analysis, the result of step {{steps}} was summarised. The verdict rests on the summary, not on the complete data.",
     "context_shortened_full_other": "Model context running out (limit {{window}} tokens): to continue the analysis, the results of steps {{steps}} were summarised. The verdict rests on the summaries, not on the complete data.",
-    "context_cut": "The model used its entire available context (limit {{window}} tokens): the model server may have truncated the conversation. Check that the context set in the provider matches the server's (for example Ollama)."
+    "context_cut": "The model used its entire available context (limit {{window}} tokens): the model server may have truncated the conversation. Check that the context set in the provider matches the server's (for example Ollama).",
+    "duration": "· took {{time}}",
+    "phase_done": "Done"
   },
   "schema": {
     "title": "Source schema",
