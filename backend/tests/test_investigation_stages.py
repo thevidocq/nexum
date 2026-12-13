@@ -348,3 +348,22 @@ async def test_a_failed_query_says_why_and_a_table_failing_twice_is_left_alone(c
     first, second = results[0], results[1]
     assert first["status"] == "failed" and "Simulated KQL subset" in first["message"]  # the source's own reason
     assert "never send it again unchanged" in first["note"] and "failed twice" in second["note"]
+
+
+def test_superseded_verdict_drafts_are_reduced_and_the_latest_kept():
+    """A verdict sent back is proposed again whole: the earlier drafts no longer fill the model's context."""
+    from app.investigation.agent import retire_drafts
+
+    def draft(n: int) -> dict:
+        return {"role": "assistant", "content": None, "tool_calls": [
+            {"id": f"v{n}", "name": "propose_verdict", "arguments": {"summary": f"Draft {n}. " + "x" * 2000,
+                                                                      "evidence": ["e"] * 20}}]}
+    query = {"role": "assistant", "content": None,
+             "tool_calls": [{"id": "q", "name": "query_source", "arguments": {"query": "SigninLogs"}}]}
+    messages = [{"role": "system", "content": "Instructions."}, query, draft(1), draft(2), draft(3)]
+    retire_drafts(messages)
+    args = [m["tool_calls"][0]["arguments"] for m in messages[2:]]
+    assert args[0] == {"superseded": True, "summary": ("Draft 1. " + "x" * 2000)[:300]}
+    assert args[1]["superseded"] and len(args[1]["summary"]) == 300
+    assert args[2]["evidence"] == ["e"] * 20 and "superseded" not in args[2]  # the latest is kept whole
+    assert messages[1]["tool_calls"][0]["arguments"] == {"query": "SigninLogs"}  # other calls untouched
