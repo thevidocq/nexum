@@ -1200,7 +1200,10 @@
     "check_ack_text": "The verdict check reported {{count}} issues. By approving, you confirm you have reviewed them.",
     "check_ack_confirm": "I have reviewed the issues: approve",
     "activity_check": "Checking the verdict ({{detail}})",
-    "mentis_unanswered_classification": "The classification rests on the model alone: Mentis did not provide the organization's context."
+    "mentis_unanswered_classification": "The classification rests on the model alone: Mentis did not provide the organization's context.",
+    "mentis_no_sources": "Mentis answered without citing any document.",
+    "mentis_answer_show": "Show Mentis's answer",
+    "mentis_answer_hide": "Hide Mentis's answer"
   },
   "schema": {
     "title": "Source schema",
