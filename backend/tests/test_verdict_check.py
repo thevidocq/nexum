@@ -122,3 +122,15 @@ async def test_a_checker_that_fails_does_not_fail_the_investigation(client, simu
     ok = await client.post(f"/api/v1/alarms/{w['alarm']}/investigations/{run_id}/approve",
                            json={"version": inv["version"]})
     assert ok.status_code == 204, ok.text
+
+
+def test_the_same_report_of_the_checker_is_shown_once():
+    """A small checker model repeated one statement four times: one issue, the others kept."""
+    from app.investigation import verdict_check
+
+    same = {"statement": "…su 40 host interni…", "reason": "Il MAIN ALARM non specifica quanti host."}
+    issues = verdict_check.judge_issues({"about_main_alarm": True, "unsupported": [
+        same, dict(same), {**same, "reason": " Il MAIN ALARM non  specifica quanti host. "},
+        {"statement": "server free esterno", "reason": "Non nei documenti."}, same]})
+    assert [i["text"] for i in issues] == ["«…su 40 host interni…»: Il MAIN ALARM non specifica quanti host.",
+                                           "«server free esterno»: Non nei documenti."]

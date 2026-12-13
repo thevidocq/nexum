@@ -153,11 +153,17 @@ def judge_issues(args: dict[str, Any] | None) -> list[dict[str, Any]]:
     if args.get("about_main_alarm") is False:
         note = str(args.get("main_alarm_note") or "").strip()
         issues.append({"level": 2, "code": "not_main_alarm", "text": note[:400]})
+    seen: set[str] = set()
     for u in args.get("unsupported") or []:
         if not isinstance(u, dict) or not str(u.get("statement") or "").strip():
             continue
         statement, reason = str(u["statement"]).strip()[:300], str(u.get("reason") or "").strip()[:300]
-        issues.append({"level": 2, "code": "unsupported", "text": f"«{statement}»: {reason}" if reason else statement})
+        text = f"«{statement}»: {reason}" if reason else statement
+        key = " ".join(text.casefold().split())
+        if key in seen:
+            continue  # a checker that reports the same statement more than once: shown once
+        seen.add(key)
+        issues.append({"level": 2, "code": "unsupported", "text": text})
     return issues[:MAX_ISSUES]
 
 
