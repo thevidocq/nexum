@@ -1,7 +1,8 @@
 # Organizations of an MSSP on different SIEMs: Banca Orizzonte on Microsoft Sentinel, Ospedale San Luca on
-# Splunk Enterprise Security. About 40 incidents a day, 48 hours of history at load. See docs/SIMULATOR.md.
+# Splunk Enterprise Security, Energia Nord on Google SecOps. About 55 incidents a day, 48 hours of history at load.
+# See docs/SIMULATOR.md.
 name: mssp-multi
-description: Organizations on different SIEMs (Microsoft Sentinel, Splunk ES), about 40 incidents a day
+description: Organizations on different SIEMs (Microsoft Sentinel, Splunk ES, Google SecOps), about 55 incidents a day
 seed: 20261213
 backlog_hours: 48
 
@@ -30,6 +31,17 @@ organizations:
         templates: [impossible_travel, anonymous_ip, brute_force, dns_beaconing, unsigned_binary,
                     ransomware_behavior, audit_policy_change, port_scan]
 
+  - code: ENN
+    name: Energia Nord
+    domain: energianord.it
+    network: 10.30.0.0/16
+    users: [c.rinaldi, d.galli, v.fontana, adm.rinaldi]
+    hosts: [ENN-WS-0301, ENN-SCADA-GW, ENN-DC01, ENN-HMI-04, ENN-JUMP01]
+    sources:
+      - name: ENN-SECOPS
+        type: secops
+        incidents_per_day: 15
+
 faults:
   - source: OSL-SPLUNK
     kind: rate_limited
@@ -38,3 +50,10 @@ faults:
   - source: OSL-SPLUNK
     kind: malformed
     every_incidents: 15
+  - source: ENN-SECOPS
+    kind: unavailable
+    every_hours: 12
+    minutes: 15
+  - source: ENN-SECOPS
+    kind: malformed
+    every_incidents: 12

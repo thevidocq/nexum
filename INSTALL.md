@@ -97,6 +97,13 @@ The worker container must reach `login.microsoftonline.com`, `management.azure.c
 
 The worker container must reach the REST port (8089) over HTTPS. Splunk ES notables have no tags: Nexum writes the approved comment and, for a duplicate, closes the notable (status 5, *Closed*).
 
+**Google Security Operations (Chronicle)**
+
+1. In the Google Cloud project bound to SecOps, create a service account and a **JSON key**. Grant it **Chronicle API Viewer** and, for approved updates (comments and closing; not needed if the organization's approval policy is *Never*), the permissions `chronicle.caseComments.update` and `chronicle.cases.update` (a custom role, or *Chronicle SOAR Admin*). Cases are read through the Chronicle API: SOAR must be on a customer-managed project with the Chronicle API enabled.
+2. In Nexum: **Organizations → the organization → Sources → Add source**, type *Google Security Operations*, and: **region** (the instance's location, e.g. `us`, `eu`, `europe-west2`), **project ID**, **customer ID** (*SIEM Settings › Profile*), the JSON key and, optionally, the **console address** (`https://<tenant>.backstory.chronicle.security`) for links to the cases. Save, then **Test connection**.
+
+The worker container must reach `oauth2.googleapis.com` and `<region>-chronicle.googleapis.com` over HTTPS. Nexum reads cases (with the involved entities of their alerts), queries events with UDM search, writes the approved comment and, for a duplicate, closes the case (reason *Not malicious*); tags are not written.
+
 Query limits and approval policy per organization: *Settings › AI analysis › Source queries* and *Approval policy* (tenant), or the organization's *AI analysis* tab.
 
 ## Integrations (ticketing, EDR, identity, threat intelligence, SOAR)

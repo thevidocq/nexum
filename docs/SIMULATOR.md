@@ -44,7 +44,7 @@ installation.**
   Mentis configured: the simulated tenant inherits *Platform › AI analysis* (or set its own in *Settings ›
   AI analysis*); map each simulated organization to a Mentis customer in its *AI analysis* tab.
 
-What is emulated today: **Microsoft Sentinel** (token, incidents with paging and `$filter`, entities, queries, schema, updates) and **Splunk Enterprise Security** (notables through the search API, the review history, SPL queries, indexes and fields, `notable_update`). Each new connector comes with its emulation (Google SecOps, CrowdStrike Falcon…); the scenario then uses `type: secops`, `type: crowdstrike` and so on.
+What is emulated today: **Microsoft Sentinel** (token, incidents with paging and `$filter`, entities, queries, schema, updates) **Splunk Enterprise Security** (notables through the search API, the review history, SPL queries, indexes and fields, `notable_update`) and **Google Security Operations** (service account token, cases with their involved entities, comments, closing, UDM search). Each new connector comes with its emulation (CrowdStrike Falcon…); the scenario then uses `type: crowdstrike` and so on.
 
 ## Start a simulation
 
@@ -128,7 +128,7 @@ Fewer alarms than incidents is expected: incidents already closed in the source 
 | Scenario | Content | Use |
 | --- | --- | --- |
 | `mssp-demo` | Banca Orizzonte, Ospedale San Luca, Energia Nord, each with its Sentinel workspace; about 60 incidents a day in total; 48 hours of history at load | Daily use, demos, trying the interface |
-| `mssp-multi` | Banca Orizzonte on Microsoft Sentinel, Ospedale San Luca on Splunk Enterprise Security; about 40 incidents a day; 48 hours of history | Trying the investigation and the updates on different SIEMs |
+| `mssp-multi` | Banca Orizzonte on Microsoft Sentinel, Ospedale San Luca on Splunk Enterprise Security, Energia Nord on Google SecOps; about 55 incidents a day; 48 hours of history | Trying the investigation and the updates on different SIEMs |
 | `load` | Five organizations, about 5,000 incidents a day, 72 hours of history (about 15,000 alarms at load); no faults | Load tests before a release |
 
 What `mssp-demo` contains:
@@ -210,7 +210,7 @@ organizations:
     hosts: [ACME-WS-01, ACME-DC01, ACME-FS01]
     sources:
       - name: ACME-SENTINEL       # connector name in Nexum; unique in the scenario
-        type: sentinel            # emulated types: sentinel, splunk
+        type: sentinel            # emulated types: sentinel, splunk, secops
         incidents_per_day: 30     # average; the daily count varies by ±25 %
         templates: all            # or a list, e.g. [impossible_travel, brute_force]
 
@@ -278,6 +278,14 @@ For the investigation (DESIGN.md, *Direction*), the Sentinel emulation answers t
 - `POST …/notable_update` (`ruleUIDs`, `comment`, `status`): kept in the writes as for Sentinel; status 5 closes the notable.
 - Same fault windows (429, 500, 503, 401); a malformed notable has no `urgency`.
 
+## Google Security Operations emulation
+
+`simulator/secops.py`. The token endpoint (`POST /secops/oauth`) accepts any signed JWT assertion; the Chronicle API is under `/secops/api/v1/projects/{project}/locations/{region}/instances/{customer_id}`, where the **customer ID is the source key** (e.g. `enn-secops`).
+
+- `GET …/cases` (newest created first, `pageSize`, `pageToken`), `GET …/cases/{id}`, `GET …/cases/{id}/caseAlerts/-/involvedEntities`, `GET`/`POST …/cases/{id}/caseComments`, `POST …/cases:executeBulkClose`.
+- `GET …:udmSearch` (`query`, `timeRange.startTime`, `timeRange.endTime`, `limit`): the log tables of `simulator/logs.py` as UDM events (`USER_LOGIN`, `PROCESS_LAUNCH`, `FILE_MODIFICATION`, `EMAIL_UNCATEGORIZED`) and a **subset of UDM search** (`simulator/udm.py`): `field = "value"` (also `nocase`), `!=`, `/regex/`, numbers and comparisons, `AND`, `OR`, `NOT`, parentheses; fields in snake_case as in the real search.
+- Same fault windows; a malformed case has no `priority`. A simulated SecOps connector gets a throw-away service account key, created when the scenario is loaded.
+
 ## Writes (approved updates)
 
 The Sentinel emulation accepts the updates Nexum sends: `PUT …/incidents/{name}/comments/{id}` (created or replaced under the client's id), `GET`/`PUT …/incidents/{name}` (labels; the etag must match, 412 otherwise; title, severity and status required), `GET …/incidents/{name}/comments`. Writes are kept apart from the generated incidents (`simulator/writes.py`, `writes.json` next to the state file), applied on read (labels, `lastModifiedTimeUtc`, etag), kept across restarts and cleared when the scenario stops.
@@ -290,8 +298,9 @@ The Sentinel emulation accepts the updates Nexum sends: `PUT …/incidents/{name
   `("login", "management")`); for a simulated connector the factory replaces them with
   `<NEXUM_SIMULATOR_URL>/<type>/<name>`. The plugin code is the same for real and simulated sources.
 - It also declares the setting that names the scenario source (`ConnectorType.simulator_key`: Sentinel
-  `workspace_name`, Splunk `token`); `sim load` sets it to the source key and fills the other required
-  settings with placeholders.
+  `workspace_name`, Splunk `token`, SecOps `customer_id`); `sim load` sets it to the source key and fills the
+  other required settings with placeholders, or with the values of `ConnectorType.simulator_placeholders` when a
+  plain placeholder will not do (SecOps: a service account key the plugin can sign with).
 - **Every new connector comes with its emulation** in `simulator/<type>.py`, registered in
   `simulator/app.py`, and its type added to `engine.SOURCE_TYPES`.
 - Tests: `backend/tests/test_simulator.py` runs the real connector against the simulator in process
