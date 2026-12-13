@@ -49,3 +49,22 @@ async def test_a_conversation_that_fits_is_left_alone():
     before = json.dumps(messages)
     assert await runner._fit(provider(200000), messages, [], 8000) == 8000
     assert json.dumps(messages) == before and runner.context() is None
+
+
+async def test_a_server_that_reads_less_than_the_conversation_stops_the_run():
+    """Ollama without OLLAMA_CONTEXT_LENGTH reads 4,096 tokens whatever is sent: the tokens read stop growing."""
+    runner = engine.Runner(AiRun(id=uuid.uuid4()))
+    p = provider(24576)
+    messages = [{"role": "system", "content": "Instructions."}]
+    runner._check_server_window(p, messages, [], 3900)
+    runner._check_server_window(p, messages + [{"role": "user", "content": "x" * 2000}], [], 4090)  # grows: fine
+    grown = messages + [{"role": "user", "content": "x" * 2000}, {"role": "tool", "content": "y" * 4800}]
+    with pytest.raises(engine.AnalysisFailed) as exc:
+        runner._check_server_window(p, grown, [], 4096)  # 1,600 tokens more sent, the same read
+    assert exc.value.code == "context_cut_by_server"
+    # No usage reported: not judged. A conversation shortened by Nexum resets the reference.
+    runner._check_server_window(p, grown, [], 0)
+    other = engine.Runner(AiRun(id=uuid.uuid4()))
+    other._check_server_window(p, grown, [], 4096)
+    other._check_server_window(p, messages, [], 1000)
+    other._check_server_window(p, grown, [], 4096)

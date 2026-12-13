@@ -1061,3 +1061,7 @@ pre.query { margin: 8px 0 0; padding: 10px 12px; border-radius: 6px; background:
 .check-issues ul { margin: 4px 0; padding-left: 18px; }
 .check-issues li { margin: 2px 0; }
 .check-issues .muted { color: var(--muted); }
+
+/* Mentis in the classification: its answer, readable on demand. */
+.mentis-toggle { display: block; margin-top: 4px; }
+.mentis-answer { margin-top: 6px; padding: 8px 12px; border-left: 3px solid var(--border); color: var(--text); }

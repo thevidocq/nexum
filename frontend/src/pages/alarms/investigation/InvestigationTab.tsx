@@ -65,7 +65,7 @@ export function InvestigationTab({ runs, inv, source, canAct, focus, kase }: {
           <Classification run={run} />
           <section className="inv-sec">
             <h3 className="inv-h"><span className="inv-h-l"><b className="inv-phase">{t("investigation.phase_screening")}</b>
-              {!classifying && !isBusy(last) && <PhaseMark state="done" />}</span>
+              {!classifying && last.status === "succeeded" && <PhaseMark state="done" />}</span>
               {!classifying && <span>{t("investigation.steps_count", { count: steps })}</span>}</h3>
             <ContextNotice result={last.result} full />
             {classifying ? <p className="muted">{t("investigation.screening_after_classification")}</p>
@@ -134,10 +134,7 @@ function Classification({ run }: { run: Investigation }) {
           <div className="kv-row"><span className="k">{t("investigation.kv_questions")}</span>
             <span className="v"><ol className="inv-questions">{questions.map((q, i) => <li key={i}>{q}</li>)}</ol></span></div>
         )}
-        {mentis?.sources && mentis.sources.length > 0 && (
-          <div className="kv-row"><span className="k">{t("investigation.kv_sources")}</span>
-            <span className="v"><ul className="inv-sources">{mentis.sources.map((s: string) => <li key={s}>{s}</li>)}</ul></span></div>
-        )}
+        {mentis?.answer && <MentisSources mentis={mentis} />}
       </div>
       <ModelLine runs={[run]} />
     </section>
@@ -165,3 +162,22 @@ function PhaseMark({ state }: { state: "done" | "provisional" }) {
     ? <span className="phase-mark ok" title={t("investigation.phase_done")}><Icon name="check-circle" size={15} /></span>
     : <span className="phase-mark warn"><Icon name="alert-triangle" size={15} />{t("investigation.provisional")}</span>;
 }
+
+/** What Mentis gave the classification: its sources, or that it cited none; its answer readable on demand. */
+function MentisSources({ mentis }: { mentis: { answer?: string | null; sources?: string[] } }) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const sources = mentis.sources ?? [];
+  return (
+    <div className="kv-row"><span className="k">{t("investigation.kv_sources")}</span>
+      <span className="v">
+        {sources.length > 0
+          ? <ul className="inv-sources">{sources.map((s) => <li key={s}>{s}</li>)}</ul>
+          : <span className="muted">{t("investigation.mentis_no_sources")}</span>}
+        <button type="button" className="link-btn mentis-toggle" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+          {open ? t("investigation.mentis_answer_hide") : t("investigation.mentis_answer_show")}</button>
+        {open && <div className="mentis-answer md"><Markdown text={mentis.answer ?? ""} /></div>}
+      </span></div>
+  );
+}
+

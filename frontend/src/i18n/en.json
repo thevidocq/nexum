@@ -366,7 +366,8 @@
     "context_exceeded": "Investigation stopped: the conversation exceeds the model's maximum context even after summarising the previous steps. Increase the context in the provider and in Ollama, or use a model with a larger context.",
     "verdict_check_unacknowledged": "The verdict check reported issues: confirm you have reviewed them to approve.",
     "mentis_answer_failed": "Mentis could not generate the answer.",
-    "mentis_unavailable": "Mentis is unavailable (server error)."
+    "mentis_unavailable": "Mentis is unavailable (server error).",
+    "context_cut_by_server": "Investigation stopped: the model's server reads only part of the conversation, as it uses a smaller context than the one set in the provider, and cuts its start (instructions and tools). Set on the server the context given in the provider (for Ollama: OLLAMA_CONTEXT_LENGTH), or lower the value in the provider."
   },
   "severity": {
     "critical": "Critical",
@@ -1207,7 +1208,10 @@
     "check_ack_text": "The verdict check reported {{count}} issues. By approving, you confirm you have reviewed them.",
     "check_ack_confirm": "I have reviewed the issues: approve",
     "activity_check": "Checking the verdict ({{detail}})",
-    "mentis_unanswered_classification": "The classification rests on the model alone: Mentis did not provide the organization's context."
+    "mentis_unanswered_classification": "The classification rests on the model alone: Mentis did not provide the organization's context.",
+    "mentis_no_sources": "Mentis answered without citing any document.",
+    "mentis_answer_show": "Show Mentis's answer",
+    "mentis_answer_hide": "Hide Mentis's answer"
   },
   "schema": {
     "title": "Source schema",

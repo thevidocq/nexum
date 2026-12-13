@@ -366,7 +366,8 @@
     "context_exceeded": "Indagine interrotta: la conversazione supera il contesto massimo del modello anche dopo la sintesi dei passi precedenti. Aumentare il contesto nel provider e in Ollama, oppure utilizzare un modello con un contesto più ampio.",
     "verdict_check_unacknowledged": "La verifica del verdetto ha riportato segnalazioni: confermare di averle esaminate per approvare.",
     "mentis_answer_failed": "Mentis non è riuscito a generare la risposta.",
-    "mentis_unavailable": "Mentis non è disponibile (errore del server)."
+    "mentis_unavailable": "Mentis non è disponibile (errore del server).",
+    "context_cut_by_server": "Indagine interrotta: il server del modello legge solo una parte della conversazione, perché usa un contesto più piccolo di quello impostato nel provider, e ne taglia l'inizio (istruzioni e strumenti). Impostare sul server il contesto indicato nel provider (per Ollama: OLLAMA_CONTEXT_LENGTH), oppure ridurre il valore nel provider."
   },
   "severity": {
     "critical": "Critica",
@@ -1207,7 +1208,10 @@
     "check_ack_text": "La verifica del verdetto ha riportato {{count}} segnalazioni. Approvando, confermi di averle esaminate.",
     "check_ack_confirm": "Ho esaminato le segnalazioni: approva",
     "activity_check": "Verifica del verdetto ({{detail}})",
-    "mentis_unanswered_classification": "La classificazione si basa solo sul modello: Mentis non ha fornito il contesto dell'organizzazione."
+    "mentis_unanswered_classification": "La classificazione si basa solo sul modello: Mentis non ha fornito il contesto dell'organizzazione.",
+    "mentis_no_sources": "Mentis ha risposto senza citare fonti dei documenti.",
+    "mentis_answer_show": "Mostra la risposta di Mentis",
+    "mentis_answer_hide": "Nascondi la risposta di Mentis"
   },
   "schema": {
     "title": "Schema della sorgente",
