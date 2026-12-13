@@ -115,12 +115,13 @@ async def start_investigations(body: BulkStartIn, s: Signed = Depends(require(Pe
 class ApproveIn(BaseModel):
     version: int
     comment: str | None = Field(None, max_length=8000)  # none: as proposed
+    acknowledge_check: bool = False  # the analyst has seen the issues of the verdict check (needed in block mode)
 
 
 @router.post("/alarms/{alarm_id}/investigations/{run_id}/approve", status_code=204)
 async def approve(alarm_id: uuid.UUID, run_id: uuid.UUID, body: ApproveIn, s: Signed = Depends(HANDLE)) -> Response:
     _ai(s)
-    await review.approve(s.db, s.actor, alarm_id, run_id, body.version, body.comment)
+    await review.approve(s.db, s.actor, alarm_id, run_id, body.version, body.comment, body.acknowledge_check)
     await s.db.commit()
     return Response(status_code=204)
 

@@ -70,8 +70,15 @@ class Fakes(httpx.AsyncBaseTransport):
 
 
 def _triage(body: dict) -> httpx.Response | None:
-    """The first stage: the model classifies the alarm (the only tool offered is classify_alarm)."""
-    if [t["function"]["name"] for t in body.get("tools") or []] != ["classify_alarm"]:
+    """The fixed stages: the model classifies the alarm (the only tool offered is classify_alarm), and the checker
+    finds the verdict sound (report_check)."""
+    tools = [t["function"]["name"] for t in body.get("tools") or []]
+    if tools == ["report_check"]:
+        msg = {"role": "assistant", "content": None, "tool_calls": [{"id": "c0", "type": "function", "function": {
+            "name": "report_check", "arguments": json.dumps({"about_main_alarm": True, "unsupported": []})}}]}
+        return httpx.Response(200, json={"choices": [{"message": msg}],
+                                         "usage": {"prompt_tokens": 50, "completion_tokens": 10}})
+    if tools != ["classify_alarm"]:
         return None
     args = {"category": "identity_access", "hypothesis": "Account takeover.",
             "questions": ["Did the sign-in succeed?"], "screening": ["account_activity"]}

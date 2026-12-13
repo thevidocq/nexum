@@ -59,6 +59,10 @@ DEFAULTS: dict[str, dict[str, Any]] = {
     "tuning": {"enabled": True, "min_false_positives": 5, "window_days": 30},
     # SOAR playbooks (app.soar): analysts may start the organization's playbooks on an alarm.
     "playbooks": {"enabled": True},
+    # Verdict check (app.investigation.verdict_check): "warn" shows the verdict with the issues, "block" sends a verdict
+    # with issues back to the model once and makes approving it need an acknowledgement, "off" keeps the rules only.
+    # `provider_id`: the checker model; none: the investigation's.
+    "verdict_check": {"mode": "warn", "provider_id": None},
     "enforced": {"no_raw_logs": False, "max_analyses_per_hour": 120,
                  "max_tokens_per_day": 10_000_000},
 }
@@ -66,11 +70,11 @@ DEFAULTS: dict[str, dict[str, Any]] = {
 # Which sections each level may customize.
 LEVEL_SECTIONS: dict[str, tuple[str, ...]] = {
     "platform": ("provider", "mentis", "automatic", "data", "limits", "queries", "approval", "investigation",
-                 "correlation", "tuning", "playbooks", "enforced"),
+                 "correlation", "tuning", "playbooks", "verdict_check", "enforced"),
     "tenant": ("provider", "mentis", "automatic", "data", "limits", "queries", "approval", "investigation",
-               "correlation", "tuning", "playbooks"),
+               "correlation", "tuning", "playbooks", "verdict_check"),
     "organization": ("provider", "knowledge_base", "automatic", "data", "limits", "queries", "approval",
-                     "investigation", "correlation", "tuning", "playbooks"),
+                     "investigation", "correlation", "tuning", "playbooks", "verdict_check"),
 }
 
 
@@ -132,7 +136,9 @@ def _check(section: str, value: dict[str, Any]) -> dict[str, Any]:
     if section == "automatic":
         if out["min_severity"] not in SEVERITIES:
             raise Invalid("invalid_ai_setting", "Value not valid.", section=section, field="min_severity")
-    if section == "provider" and out["provider_id"] is not None:
+    if section == "verdict_check" and out["mode"] not in ("warn", "block", "off"):
+        raise Invalid("invalid_ai_setting", "Value not valid.", section=section, field="mode")
+    if section in ("provider", "verdict_check") and out["provider_id"] is not None:
         try:
             out["provider_id"] = str(uuid.UUID(str(out["provider_id"])))
         except ValueError as exc:

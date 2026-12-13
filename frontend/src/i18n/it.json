@@ -363,7 +363,8 @@
     "playbooks_disabled": "L'avvio dei playbook è disattivato per questa organizzazione.",
     "alarm_is_duplicate": "L'allarme è un'occorrenza di un altro: segue la sua indagine.",
     "not_a_duplicate": "L'allarme non fa parte di una serie.",
-    "context_exceeded": "Indagine interrotta: la conversazione supera il contesto massimo del modello anche dopo la sintesi dei passi precedenti. Aumentare il contesto nel provider e in Ollama, oppure utilizzare un modello con un contesto più ampio."
+    "context_exceeded": "Indagine interrotta: la conversazione supera il contesto massimo del modello anche dopo la sintesi dei passi precedenti. Aumentare il contesto nel provider e in Ollama, oppure utilizzare un modello con un contesto più ampio.",
+    "verdict_check_unacknowledged": "La verifica del verdetto ha riportato segnalazioni: confermare di averle esaminate per approvare."
   },
   "severity": {
     "critical": "Critica",
@@ -893,7 +894,19 @@
     "context_ollama": "Valore letto da Ollama: contesto configurato per il modello.",
     "context_ollama_max": "Valore massimo del modello, letto da Ollama. Ollama potrebbe utilizzare un contesto inferiore (OLLAMA_CONTEXT_LENGTH): inserire il valore configurato in Ollama.",
     "context_unknown": "Il provider non comunica la finestra di contesto: verificare il valore predefinito o inserirlo manualmente.",
-    "context_manual": "Valore inserito manualmente."
+    "context_manual": "Valore inserito manualmente.",
+    "check_title": "Verifica del verdetto",
+    "check_mode": "Modalità",
+    "check_mode_warn": "Segnala",
+    "check_mode_block": "Blocca",
+    "check_mode_off": "Disattivata",
+    "check_hint": "Prima di mostrare il verdetto, Nexum controlla con regole fisse che riguardi l'allarme principale e che indirizzi, e-mail e hash citati esistano nei dati raccolti; poi un modello di verifica lo rilegge con i dati dello screening.",
+    "check_mode_warn_hint": "il verdetto è mostrato con le segnalazioni.",
+    "check_mode_block_hint": "un verdetto con segnalazioni è rimandato al modello una volta; se ne restano, l'approvazione richiede di confermarle e il verdetto non è mai approvato automaticamente.",
+    "check_mode_off_hint": "solo le regole fisse.",
+    "check_model": "Modello di verifica",
+    "check_model_same": "Stesso modello dell'indagine",
+    "check_model_hint": "Un modello diverso da quello che scrive il verdetto rende la verifica più indipendente. Su una GPU locale la verifica aggiunge circa 1–2 minuti per indagine."
   },
   "trend": {
     "title": "Andamento",
@@ -1169,7 +1182,22 @@
     "duration": "· durata {{time}}",
     "phase_done": "Completata",
     "model_line": "Modello:",
-    "start_short": "Avvia"
+    "start_short": "Avvia",
+    "check_issues_one": "Verifica del verdetto: {{count}} segnalazione",
+    "check_issues_other": "Verifica del verdetto: {{count}} segnalazioni",
+    "check_retried": "il verdetto è stato rimandato al modello una volta",
+    "check_ok": "Verifica del verdetto superata",
+    "check_rules_only": "Verifica del verdetto: solo regole fisse (modello di verifica non disponibile)",
+    "check_by": "Verificato da: {{checker}}",
+    "check_level_rule": "regola",
+    "check_level_judge": "modello di verifica",
+    "check_unknown_value": "Il valore {{value}} non compare né nell'allarme né nei passi dell'indagine.",
+    "check_main_alarm_absent": "Il verdetto non cita nessuna entità dell'allarme principale: potrebbe riguardare un altro allarme.",
+    "check_not_main_alarm": "Il verdetto non valuta l'allarme principale.",
+    "check_ack_title": "Approvazione con segnalazioni",
+    "check_ack_text": "La verifica del verdetto ha riportato {{count}} segnalazioni. Approvando, confermi di averle esaminate.",
+    "check_ack_confirm": "Ho esaminato le segnalazioni: approva",
+    "activity_check": "Verifica del verdetto ({{detail}})"
   },
   "schema": {
     "title": "Schema della sorgente",

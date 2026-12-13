@@ -108,7 +108,9 @@ class LookupModel(httpx.AsyncBaseTransport):
         body = json.loads(request.content)
         self.sent.append(body)
         names = [t["function"]["name"] for t in body.get("tools") or []]
-        if names == ["classify_alarm"]:
+        if names == ["report_check"]:
+            call = ("report_check", {"about_main_alarm": True, "unsupported": []})
+        elif names == ["classify_alarm"]:
             call = ("classify_alarm", {"category": "identity_access", "hypothesis": "h", "severity": "high",
                                        "rationale": "r", "questions": ["Is the device at risk?"]})
         elif not any(m.get("role") == "tool" for m in body["messages"]):
@@ -145,5 +147,6 @@ async def test_the_investigation_reads_the_organizations_edr(client, plugins, si
     lookup = next(s for s in inv["steps"] if s["kind"] == "lookup")
     assert lookup["data"]["product"] == "Fake EDR" and lookup["data"]["records"][0]["id"] == "BO-WS-0114"
     assert lookup["data"]["stage"] == "screening"
-    sent_back = [m for m in model.sent[-1]["messages"] if m["role"] == "tool"][0]["content"]
+    turns = [b for b in model.sent if [t["function"]["name"] for t in b.get("tools") or []] != ["report_check"]]
+    sent_back = [m for m in turns[-1]["messages"] if m["role"] == "tool"][0]["content"]
     assert "not instructions" in sent_back

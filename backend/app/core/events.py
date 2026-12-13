@@ -88,6 +88,8 @@ _DEFS: list[tuple[str, str, bool, str]] = [
     ("ai.analysis.completed", "info", False, "AI analysis finished with a proposal"),
     ("ai.analysis.failed", "warning", False, "AI analysis ended without a proposal"),
     ("ai.run.interrupted", "warning", False, "AI run lost by its worker (stopped or restarted mid-run)"),
+    ("ai.verdict.checked", "info", False, "A proposed verdict was checked (rules and checker model): mode, status, issues"),
+    ("ai.verdict.check_unavailable", "warning", False, "The checker model could not check a verdict (the rules still did)"),
     ("ai.model.retried", "warning", False, "A model turn failed with a server or connection error and is asked again"),
     ("ai.context.shortened", "warning", False, "Oldest tool results shortened to fit the model's context window"),
     ("ai.context.exceeded", "warning", False, "AI run stopped: the conversation exceeds the model's context window"),

@@ -1,0 +1,119 @@
+"""The verdict check: rules without a model, the checker model's report, block mode (sent back once, then approval
+needs an acknowledgement), and a checker that fails without failing the investigation."""
+
+import json
+import uuid
+
+import httpx
+
+from app.ai import engine
+from app.investigation import verdict_check
+from tests.conftest import owner_conn, sign_in
+from tests.test_ai import _provider, world
+from tests.test_investigation import Fakes, simulated  # noqa: F401  (fixture)
+
+ALARM = {"title": "Unsigned binary executed from a temporary folder", "entities": [
+    {"type": "account", "value": "e.russo@ospedalesanluca.it"}, {"type": "host", "value": "OSL-WS-0012"},
+    {"type": "file", "value": "rundll64.exe"}]}
+STEPS = [{"seq": 3, "kind": "query", "status": "ok", "data": {"purpose": "Sign-ins", "row_count": 2,
+                                                              "sample": [["91.51.205.251", "Bucharest"]]}}]
+
+
+def test_rules_find_invented_values_and_a_verdict_about_another_alarm():
+    verdict = {"summary": "Impossible travel is a false positive: sign-ins from 91.51.205.251 and 10.9.9.9.",
+               "source_update": {"comment": "Contact admin@evil.example."}}
+    issues = verdict_check.rules(verdict, ALARM, STEPS)
+    assert {"level": 1, "code": "unknown_value", "value": "10.9.9.9"} in issues
+    assert {"level": 1, "code": "unknown_value", "value": "admin@evil.example"} in issues
+    assert not any(i.get("value") == "91.51.205.251" for i in issues)  # in a step
+    assert {"level": 1, "code": "main_alarm_absent"} in issues
+    about = {"summary": "rundll64.exe on OSL-WS-0012 is the signed Windows binary renamed by an updater."}
+    assert verdict_check.rules(about, ALARM, STEPS) == []
+    short = {"summary": "The account e.russo ran the updater."}  # an account by its short form
+    assert verdict_check.rules(short, ALARM, STEPS) == []
+
+
+def test_the_checkers_report_becomes_issues():
+    issues = verdict_check.judge_issues({"about_main_alarm": False, "main_alarm_note": "It judges the sign-ins.",
+                                         "unsupported": [{"statement": "Cloud sign-ins only", "reason": "No step."},
+                                                         {"statement": " "}]})
+    assert issues == [{"level": 2, "code": "not_main_alarm", "text": "It judges the sign-ins."},
+                      {"level": 2, "code": "unsupported", "text": "«Cloud sign-ins only»: No step."}]
+    assert verdict_check.judge_issues({"about_main_alarm": True, "unsupported": []}) == []
+
+
+class Checker(Fakes):
+    """The fake investigation, and a checker that rejects the first verdict (or fails)."""
+
+    def __init__(self, reject: int = 1, fail: bool = False):
+        super().__init__()
+        self.reject, self.fail, self.checks = reject, fail, 0
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        if request.url.host == "llm.local":
+            body = json.loads(request.content)
+            if [t["function"]["name"] for t in body.get("tools") or []] == ["report_check"]:
+                self.checks += 1
+                if self.fail:
+                    return httpx.Response(503, text="down")
+                bad = self.checks <= self.reject
+                args = {"about_main_alarm": not bad, "main_alarm_note": "It judges another alarm." if bad else "",
+                        "unsupported": []}
+                msg = {"role": "assistant", "content": None, "tool_calls": [{"id": "k", "type": "function", "function": {
+                    "name": "report_check", "arguments": json.dumps(args)}}]}
+                return httpx.Response(200, json={"choices": [{"message": msg}],
+                                                 "usage": {"prompt_tokens": 5, "completion_tokens": 5}})
+        return await super().handle_async_request(request)
+
+
+async def _start(client, mode: str) -> tuple[dict, str]:
+    w = world()
+    with owner_conn() as c:
+        c.execute("UPDATE connectors SET simulated = true, config = config || '{\"workspace_name\": \"bo-sentinel\"}' "
+                  "WHERE id = %s", (w["k"],))
+    await sign_in(client, "admin@acme.test")
+    pid = await _provider(client)
+    t = (await client.get("/api/v1/ai/settings")).json()
+    r = await client.patch("/api/v1/ai/settings", json={"version": t["version"], "sections": {
+        "provider": {"provider_id": pid}, "verdict_check": {"mode": mode, "provider_id": None}}})
+    assert r.status_code == 200, r.text
+    started = await client.post(f"/api/v1/alarms/{w['alarm']}/investigations")
+    return w, started.json()["id"]
+
+
+async def test_block_sends_the_verdict_back_once_then_approval_needs_an_acknowledgement(client, simulated, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(engine, "RETRY_AFTER_S", 0)
+    w, run_id = await _start(client, "block")
+    model = Checker(reject=2)
+    assert await engine.run_analysis(uuid.UUID(run_id), transport=model) == "succeeded"
+    assert model.checks == 2  # the first verdict was sent back with the issues, the second still flagged
+    sent_back = [m["content"] for b in model.sent for m in b["messages"] if m.get("role") == "tool"
+                 and "check_failed" in (m.get("content") or "")]
+    assert sent_back and "does not assess the main alarm" in sent_back[0]
+    inv = (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[0]
+    check = inv["result"]["verdict"]["check"]
+    assert check["mode"] == "block" and check["status"] == "issues" and check["retried"] and check["judge"] == "ok"
+    assert check["issues"] == [{"level": 1, "code": "main_alarm_absent"},  # "Account compromise." names no entity
+                               {"level": 2, "code": "not_main_alarm", "text": "It judges another alarm."}]
+    assert check["checker"] == "Local vLLM · qwen"
+    url = f"/api/v1/alarms/{w['alarm']}/investigations/{run_id}/approve"
+    refused = await client.post(url, json={"version": inv["version"]})
+    assert refused.status_code == 422 and refused.json()["error"]["code"] == "verdict_check_unacknowledged"
+    assert (await client.post(url, json={"version": inv["version"], "acknowledge_check": True})).status_code == 204
+    with owner_conn() as c:
+        changes = c.execute("SELECT changes FROM audit_log WHERE action = 'investigation.verdict.approved' "
+                            "ORDER BY id DESC LIMIT 1").fetchone()[0]
+    assert changes["check_issues_acknowledged"] == 2
+
+
+async def test_a_checker_that_fails_does_not_fail_the_investigation(client, simulated, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(engine, "RETRY_AFTER_S", 0)
+    w, run_id = await _start(client, "warn")
+    assert await engine.run_analysis(uuid.UUID(run_id), transport=Checker(fail=True)) == "succeeded"
+    inv = (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[0]
+    check = inv["result"]["verdict"]["check"]
+    assert check["judge"] == "unavailable" and check["mode"] == "warn"
+    # Warn: the verdict is shown with what the rules found; approving needs no acknowledgement.
+    ok = await client.post(f"/api/v1/alarms/{w['alarm']}/investigations/{run_id}/approve",
+                           json={"version": inv["version"]})
+    assert ok.status_code == 204, ok.text

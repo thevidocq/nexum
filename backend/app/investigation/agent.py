@@ -35,8 +35,9 @@ from app.cases import service as case_service
 from app.connectors import registry
 from app.connectors.contract import SOAR
 from app.core.db import session_scope
+from app.core.logging import emit
 from app.integrations import instances as integration_instances
-from app.investigation import mentis_questions
+from app.investigation import mentis_questions, verdict_check
 from app.investigation import schema as source_schema
 from app.investigation.guidance import for_category
 from app.investigation.review import result_data
@@ -320,6 +321,11 @@ class InvestigationRunner(Runner):
         self.seq = 0
         self.seqs: set[int] = set()
         self.proven: set[int] = set()
+        self.check_retried = False
+        self.check_mode = "off"
+        self.checker: ProviderAccess | None = None
+        self.alarm_context: dict[str, Any] = {}
+        self.check_language = "English"
         self.alarm_severity: str | None = None
         self.queries_ok = 0
         self.queries_held = 0
@@ -515,6 +521,9 @@ class InvestigationRunner(Runner):
             # SOAR integrations start playbooks: an analyst's decision, never a tool of the model.
             self.integrations = [(i, c) for i, c in self.integrations if c.manifest.type != SOAR]
             provider = await access(db, run.tenant_id, conf.values["provider"]["provider_id"])
+            check_conf = conf.values["verdict_check"]
+            checker = (await access(db, run.tenant_id, check_conf["provider_id"])
+                       if check_conf["provider_id"] and check_conf["mode"] != "off" else None)
             case_context = await case_service.context_for(db, alarm) if alarm else None
             self.candidates = await chains.candidates(db, alarm) if alarm and alarm.duplicate_of is None else []
             known_fp = await tuning_service.known_false_positives(db, alarm) if alarm else []
@@ -530,6 +539,7 @@ class InvestigationRunner(Runner):
         if provider is None:
             raise AnalysisFailed("no_provider", "No language model is configured for this organization.")
         await self._record_model(provider)
+        self.check_mode, self.checker = check_conf["mode"], checker or provider
         mentis_url = conf.values["mentis"]["url"]
         self.mentis_wait_s = conf.values["mentis"]["answer_minutes"] * 60.0
         kb = conf.values["knowledge_base"]["customer_id"]
@@ -566,6 +576,7 @@ class InvestigationRunner(Runner):
                 "note": "Recent alarms of the same rule in this organization that analysts closed as false positive. If "
                         "this alarm matches one of them, say so and check what differs before concluding.",
                 "alarms": known_fp}
+        self.alarm_context, self.check_language = context, LANG.get(language, "English")
         messages: list[dict[str, Any]] = [
             {"role": "system", "content": _prompt(language, org.name, source_label, query_language, limits, names,
                                                   conf.values["approval"]["queries"] == "approval",
@@ -700,6 +711,19 @@ class InvestigationRunner(Runner):
                     self.stage = "verdict"
                     self.proven = await self._proven_steps()
                     verdict = self._verdict(call["arguments"] or {})
+                    check = await self._check_verdict(verdict)
+                    if check["status"] == "issues" and self.check_mode == "block" and not self.check_retried \
+                            and i <= turns:
+                        # Block: the verdict goes back to the model once with the issues; what remains is shown.
+                        self.check_retried = True
+                        messages.append({"role": "tool", "tool_call_id": call["id"], "name": call["name"],
+                                         "content": json.dumps({"status": "check_failed",
+                                                                "issues": verdict_check.feedback(check["issues"]),
+                                                                "note": "Call propose_verdict again with the verdict "
+                                                                        "revised: assess the main alarm and state only "
+                                                                        "what the steps show."})})
+                        continue
+                    verdict["check"] = {**check, "retried": self.check_retried}
                     await self.add_step("verdict", verdict)
                     return {"verdict": verdict, "mode": "hybrid" if with_context else "llm", "notes": notes,
                             "queries": self.queries_ok, "held": self.queries_held, "context": self.context()}
@@ -966,6 +990,42 @@ class InvestigationRunner(Runner):
                         "entities": list(dict.fromkeys(str(x).strip()[:120] for x in (e.get("entities") or [])
                                                        if str(x).strip()))[:8]})
         return sorted(out, key=lambda x: (x["at"] is None, x["at"] or ""))
+
+    async def _investigation_steps(self) -> list[dict[str, Any]]:
+        """The steps of this investigation so far (this run's and the earlier runs'), for the verdict check."""
+        async with session_scope("tenant", self.run.tenant_id) as db:
+            rows = (await db.execute(select(InvestigationStep.seq, InvestigationStep.kind, InvestigationStep.status,
+                                            InvestigationStep.data)
+                                     .join(AiRun, AiRun.id == InvestigationStep.run_id).where(
+                self._in_investigation(), InvestigationStep.kind.notin_(("verdict", "plan")))
+                .order_by(InvestigationStep.seq))).all()
+        return [{"seq": seq, "kind": kind, "status": status, "data": data or {}} for seq, kind, status, data in rows]
+
+    async def _check_verdict(self, verdict: dict[str, Any]) -> dict[str, Any]:
+        """Level 1 (rules), then level 2 (the checker model) unless off. The checker failing never fails the run."""
+        steps = await self._investigation_steps()
+        issues = verdict_check.rules(verdict, self.alarm_context, steps)
+        judge, checker = "off", None
+        if self.check_mode != "off":
+            try:
+                reply = await self._chat(self.checker, verdict_check.judge_messages(
+                    verdict, self.alarm_context, steps, self.check_language), [verdict_check.JUDGE_TOOL],
+                    force="report_check", max_tokens=1500, activity="check")
+                call = next((c for c in reply.tool_calls if c["name"] == "report_check"), None)
+                if call is None:
+                    judge = "unavailable"
+                else:
+                    issues += verdict_check.judge_issues(call["arguments"])
+                    judge = "ok"
+            except AnalysisFailed as exc:
+                judge = "unavailable"
+                emit("ai.verdict.check_unavailable", run_id=str(self.run.id), error_code=exc.code)
+            checker = f"{self.checker.name} · {self.checker.model}"
+        status = "issues" if issues else "ok"
+        emit("ai.verdict.checked", run_id=str(self.run.id), mode=self.check_mode, status=status, judge=judge,
+             issues=len(issues))
+        return {"mode": self.check_mode, "status": status, "judge": judge, "issues": issues[:verdict_check.MAX_ISSUES],
+                "checker": checker}
 
     async def _proven_steps(self) -> set[int]:
         """The steps of this investigation that hold data: queries that returned rows, answers of Mentis."""

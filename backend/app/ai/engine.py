@@ -175,9 +175,9 @@ class Runner:
         return reply
 
     async def _chat(self, provider: ProviderAccess, messages, tools, force: str | None = None,
-                    max_tokens: int = 2000) -> llm.Reply:
+                    max_tokens: int = 2000, activity: str = "model") -> llm.Reply:
         max_tokens = await self._fit(provider, messages, tools, max_tokens)
-        await run_control.set_activity(self.run.id, "model", provider.name)
+        await run_control.set_activity(self.run.id, activity, provider.name)
         for attempt in range(2):
             try:
                 reply = await llm.chat(provider, messages, tools, force=force, max_tokens=max_tokens,

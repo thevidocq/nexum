@@ -1055,3 +1055,9 @@ pre.query { margin: 8px 0 0; padding: 10px 12px; border-radius: 6px; background:
 .model-line { margin-top: 8px; font-size: 12px; color: var(--muted); }
 .model-line .model-name { color: var(--text); font-weight: 500; }
 .inv-sec > .model-line { margin-top: 10px; }
+
+/* The verdict check: a short line when it passed, a notice with the issues when it did not. */
+.check-ok { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 12px; color: color-mix(in srgb, var(--ok) 80%, var(--muted)); }
+.check-issues ul { margin: 4px 0; padding-left: 18px; }
+.check-issues li { margin: 2px 0; }
+.check-issues .muted { color: var(--muted); }

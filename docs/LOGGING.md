@@ -273,6 +273,8 @@ The catalogue lives in `backend/app/core/events.py`; `backend/tests/test_event_c
 | `ai.analysis.completed` | info | no | AI analysis finished with a proposal |
 | `ai.analysis.failed` | warning | no | AI analysis ended without a proposal |
 | `ai.run.interrupted` | warning | no | AI run lost by its worker (stopped or restarted mid-run) |
+| `ai.verdict.checked` | info | no | A proposed verdict was checked (rules and checker model): mode, status, issues |
+| `ai.verdict.check_unavailable` | warning | no | The checker model could not check a verdict (the rules still did) |
 | `ai.model.retried` | warning | no | A model turn failed with a server or connection error and is asked again |
 | `ai.context.shortened` | warning | no | Oldest tool results shortened to fit the model's context window |
 | `ai.context.exceeded` | warning | no | AI run stopped: the conversation exceeds the model's context window |

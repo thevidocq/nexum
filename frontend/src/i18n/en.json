@@ -363,7 +363,8 @@
     "playbooks_disabled": "Starting playbooks is turned off for this organization.",
     "alarm_is_duplicate": "The alarm is an occurrence of another one: it follows that alarm's investigation.",
     "not_a_duplicate": "The alarm is not part of a series.",
-    "context_exceeded": "Investigation stopped: the conversation exceeds the model's maximum context even after summarising the previous steps. Increase the context in the provider and in Ollama, or use a model with a larger context."
+    "context_exceeded": "Investigation stopped: the conversation exceeds the model's maximum context even after summarising the previous steps. Increase the context in the provider and in Ollama, or use a model with a larger context.",
+    "verdict_check_unacknowledged": "The verdict check reported issues: confirm you have reviewed them to approve."
   },
   "severity": {
     "critical": "Critical",
@@ -893,7 +894,19 @@
     "context_ollama": "Value read from Ollama: the context configured for the model.",
     "context_ollama_max": "The model's maximum, read from Ollama. Ollama may use a smaller context (OLLAMA_CONTEXT_LENGTH): enter the value configured in Ollama.",
     "context_unknown": "The provider does not report the context window: check the default value or enter it manually.",
-    "context_manual": "Value entered manually."
+    "context_manual": "Value entered manually.",
+    "check_title": "Verdict check",
+    "check_mode": "Mode",
+    "check_mode_warn": "Warn",
+    "check_mode_block": "Block",
+    "check_mode_off": "Off",
+    "check_hint": "Before the verdict is shown, Nexum checks with fixed rules that it concerns the main alarm and that the addresses, e-mails and hashes it cites exist in the collected data; then a checker model reads it again with the screening's data.",
+    "check_mode_warn_hint": "the verdict is shown with the issues.",
+    "check_mode_block_hint": "a verdict with issues is sent back to the model once; if issues remain, approving requires acknowledging them and the verdict is never approved automatically.",
+    "check_mode_off_hint": "fixed rules only.",
+    "check_model": "Checker model",
+    "check_model_same": "Same model as the investigation",
+    "check_model_hint": "A model other than the one writing the verdict makes the check more independent. On a local GPU the check adds about 1–2 minutes per investigation."
   },
   "trend": {
     "title": "Trend",
@@ -1169,7 +1182,22 @@
     "duration": "· took {{time}}",
     "phase_done": "Done",
     "model_line": "Model:",
-    "start_short": "Start"
+    "start_short": "Start",
+    "check_issues_one": "Verdict check: {{count}} issue",
+    "check_issues_other": "Verdict check: {{count}} issues",
+    "check_retried": "the verdict was sent back to the model once",
+    "check_ok": "Verdict check passed",
+    "check_rules_only": "Verdict check: fixed rules only (checker model unavailable)",
+    "check_by": "Checked by: {{checker}}",
+    "check_level_rule": "rule",
+    "check_level_judge": "checker model",
+    "check_unknown_value": "The value {{value}} appears neither in the alarm nor in the investigation's steps.",
+    "check_main_alarm_absent": "The verdict names none of the main alarm's entities: it may concern another alarm.",
+    "check_not_main_alarm": "The verdict does not assess the main alarm.",
+    "check_ack_title": "Approval with issues",
+    "check_ack_text": "The verdict check reported {{count}} issues. By approving, you confirm you have reviewed them.",
+    "check_ack_confirm": "I have reviewed the issues: approve",
+    "activity_check": "Checking the verdict ({{detail}})"
   },
   "schema": {
     "title": "Source schema",

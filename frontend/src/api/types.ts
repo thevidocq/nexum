@@ -326,7 +326,7 @@ export interface PlatformStatus {
 }
 
 export type AiLevel = "platform" | "tenant" | "organization";
-export type AiSection = "provider" | "mentis" | "knowledge_base" | "automatic" | "data" | "limits" | "queries" | "approval" | "investigation" | "correlation" | "tuning" | "playbooks" | "enforced";
+export type AiSection = "provider" | "mentis" | "knowledge_base" | "automatic" | "data" | "limits" | "queries" | "approval" | "investigation" | "correlation" | "tuning" | "playbooks" | "verdict_check" | "enforced";
 export type AiValues = {
   provider: { provider_id: string | null };
   mentis: { url: string | null; answer_minutes: number; max_consultations: number };
@@ -340,6 +340,7 @@ export type AiValues = {
   correlation: { enabled: boolean; window_hours: number; chains: boolean; apply_verdict_to_case: boolean };
   tuning: { enabled: boolean; min_false_positives: number; window_days: number };
   playbooks: { enabled: boolean };
+  verdict_check: { mode: "warn" | "block" | "off"; provider_id: string | null };
   enforced: { no_raw_logs: boolean; max_analyses_per_hour: number; max_tokens_per_day: number };
 };
 
@@ -397,7 +398,18 @@ export type ReviewView = "awaiting" | "needs_analyst" | "running" | "approved_to
 export type StepKind = "request" | "triage" | "plan" | "query" | "context" | "lookup" | "related" | "verdict";
 export type StepStatus = "ok" | "running" | "held" | "dismissed" | "refused" | "failed";
 
+/** The verdict check: rules (level 1) and the checker model (level 2). */
+export interface VerdictCheck {
+  mode: "warn" | "block" | "off";
+  status: "ok" | "issues";
+  judge: "ok" | "unavailable" | "off";
+  issues: { level: 1 | 2; code: "unknown_value" | "main_alarm_absent" | "not_main_alarm" | "unsupported"; value?: string; text?: string }[];
+  checker: string | null;
+  retried?: boolean;
+}
+
 export interface Verdict {
+  check?: VerdictCheck;
   outcome: Outcome | null;
   confidence: number;
   summary: string;

@@ -77,12 +77,17 @@ async def _decide(db: AsyncSession, run: AiRun, version: int, values: dict[str, 
 
 
 async def approve(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, run_id: uuid.UUID, version: int,
-                  comment: str | None) -> None:
-    """Approve the proposed verdict and source update, as proposed or as edited by the analyst."""
+                  comment: str | None, acknowledge_check: bool = False) -> None:
+    """Approve the proposed verdict and source update, as proposed or as edited by the analyst. A verdict the check
+    flagged in block mode needs the analyst to acknowledge the issues."""
     alarm, run = await _latest(db, actor, alarm_id, run_id)
     verdict = (run.result or {}).get("verdict")
     if run.status != "succeeded" or not verdict:
         raise Invalid("investigation_no_verdict", "This investigation has no verdict to approve.")
+    check = verdict.get("check") or {}
+    flagged = check.get("status") == "issues"
+    if flagged and check.get("mode") == "block" and not acknowledge_check:
+        raise Invalid("verdict_check_unacknowledged", "The verdict check reported issues: acknowledge them to approve.")
     proposed = verdict.get("source_update") or {}
     final = {"comment": (comment if comment is not None else proposed.get("comment") or "").strip()[:8000]}
     if not final["comment"]:
@@ -96,7 +101,8 @@ async def approve(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, run_id: u
                        target_id=alarm.id, target_label=_label(alarm),
                        changes={"run_id": str(run.id), "outcome": verdict.get("outcome"),
                                 "confidence": verdict.get("confidence"), "edited": final["edited"],
-                                "comment": final["comment"], "sent_to_source": queued})
+                                "comment": final["comment"], "sent_to_source": queued,
+                                **({"check_issues_acknowledged": len(check.get("issues") or [])} if flagged else {})})
 
 
 async def approval_policy(db: AsyncSession, alarm: Alarm) -> dict[str, Any]:
@@ -156,6 +162,8 @@ async def auto_approve(db: AsyncSession, run_id: uuid.UUID, alarm_id: uuid.UUID,
     alarm = await db.get(Alarm, alarm_id)
     if alarm is None or verdict.get("needs_analyst") or verdict.get("outcome") not in AUTO_OUTCOMES:
         return False
+    if (verdict.get("check") or {}).get("status") == "issues":
+        return False  # a verdict the check flagged is an analyst's to approve
     policy = await approval_policy(db, alarm)
     if policy["source_updates"] != "automatic" or verdict["confidence"] * 100 < policy["auto_min_confidence"]:
         return False

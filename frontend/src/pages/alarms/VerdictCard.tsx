@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import type { Investigation, Verdict } from "../../api/types";
 import { ErrorAlert } from "../../components/Feedback";
 import { ModelLine } from "./investigation/ModelLine";
+import { CheckAckDialog, CheckNotice } from "./investigation/VerdictCheck";
 import { ContextNotice } from "./investigation/ContextNotice";
 import { Icon } from "../../components/Icon";
 import { Markdown } from "../../components/Markdown";
@@ -38,6 +39,7 @@ export function VerdictCard({ run, inv, source, canDecide, onStep, scope, notice
   const [long, setLong] = useState(false);
   useLayoutEffect(() => { if (box.current && !full) setLong(box.current.scrollHeight > box.current.clientHeight + 1); });
   const [rejecting, setRejecting] = useState(false);
+  const [acking, setAcking] = useState<{ comment?: string } | null>(null);
   const [details, setDetails] = useState(false);
   if (!v) return null;
 
@@ -47,14 +49,20 @@ export function VerdictCard({ run, inv, source, canDecide, onStep, scope, notice
   const note = !run.source_accepts_updates ? "investigation.note_no_updates"
     : run.source_update_policy === "never" ? "investigation.note_manual" : "investigation.approve_note";
   const pct = Math.round(v.confidence * 100);
-  const submitEdit = () => inv.approve.mutate({ run, comment },
-    { onSuccess: () => setMode("view") });
+  // Block mode: a flagged verdict is approved only once the analyst confirms the issues were reviewed.
+  const needsAck = v.check?.status === "issues" && v.check.mode === "block";
+  const doApprove = (c: string | undefined, acknowledge = false) => inv.approve.mutate({ run, comment: c, acknowledge },
+    { onSuccess: () => { setMode("view"); setAcking(null); } });
+  const approveOrAsk = (c?: string) => (needsAck ? setAcking({ comment: c }) : doApprove(c));
+  const submitEdit = () => approveOrAsk(comment);
 
   const actions = recommendationList(v.recommendations);
 
   const expanded = details || mode !== "view";
   return (
     <>
+    {acking && <CheckAckDialog count={v.check?.issues.length ?? 0} pending={inv.approve.isPending} error={inv.approve.error}
+      onClose={() => setAcking(null)} onConfirm={() => doApprove(acking.comment, true)} />}
     {rejecting && <RejectDialog source={source} pending={inv.reject.isPending} error={inv.reject.error} onClose={() => setRejecting(false)}
       onSubmit={(reason, again) => inv.reject.mutate({ run, reason, again }, { onSuccess: () => setRejecting(false) })} />}
     <section className="vband verdict" aria-label={t("investigation.verdict_title")}>
@@ -93,6 +101,7 @@ export function VerdictCard({ run, inv, source, canDecide, onStep, scope, notice
               disabled={mode !== "view"}>{expanded ? t("investigation.hide_details") : t("investigation.show_details")}</button>
           </p>
           <ModelLine runs={[run]} />
+          <CheckNotice check={v.check} />
           {mode === "view" && (
             <div className="vband-update">
               <div className="vband-update-title">{t(run.review_state === "approved" ? "investigation.approved_update_title" : "investigation.update_title", { source })}</div>
@@ -109,7 +118,7 @@ export function VerdictCard({ run, inv, source, canDecide, onStep, scope, notice
             <button className="btn" type="button" onClick={() => setRejecting(true)}>{t("investigation.reject")}</button>
             <button className="btn" type="button" onClick={() => setMode("edit")}>{t("investigation.edit")}</button>
             <button className="btn primary" type="button" disabled={inv.approve.isPending}
-              onClick={() => (update.comment.trim() ? inv.approve.mutate({ run }) : setMode("edit"))}>{t("investigation.approve")}</button>
+              onClick={() => (update.comment.trim() ? approveOrAsk() : setMode("edit"))}>{t("investigation.approve")}</button>
           </>}
           {run.source_update?.status === "dead" && canDecide && (
             <button className="btn" type="button" disabled={inv.resend.isPending}

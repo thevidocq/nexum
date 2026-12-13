@@ -13,14 +13,14 @@ from app.investigation.source_query import check_limits
 from app.sync import outbox
 from tests.conftest import owner_conn, sign_in
 from tests.test_ai import _provider, world
-from tests.test_investigation import Fakes, simulated  # noqa: F401  (fixture)
+from tests.test_investigation import Fakes, _triage, simulated  # noqa: F401  (fixture)
 
 
 def _verdict_model(outcome: str, confidence: float):
     def model(body: dict) -> dict:
         msg = {"role": "assistant", "content": None, "tool_calls": [{"id": "c0", "type": "function", "function": {
             "name": "propose_verdict", "arguments": json.dumps({
-                "outcome": outcome, "confidence": confidence, "summary": "Checked.", "evidence": [],
+                "outcome": outcome, "confidence": confidence, "summary": "Checked the sign-ins of a.ferri.", "evidence": [],
                 "questions": [{"question": "Did the sign-in succeed?", "status": "ruled_out", "answer": "No."}],
                 "severity": {"value": "high", "reason": "r"},
                 "events": [{"title": "Sign-in", "status": "confirmed", "steps": [1, 2, 3]}],
@@ -38,7 +38,8 @@ class Source(Fakes):
 
     async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
         if request.url.host == "llm.local" and self.model:
-            return httpx.Response(200, json=self.model(json.loads(request.content)))
+            body = json.loads(request.content)
+            return _triage(body) or httpx.Response(200, json=self.model(body))
         if request.method == "PUT":
             self.writes += 1
             if self.fail:
