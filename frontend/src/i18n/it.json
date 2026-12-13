@@ -363,7 +363,9 @@
     "playbooks_disabled": "L'avvio dei playbook è disattivato per questa organizzazione.",
     "alarm_is_duplicate": "L'allarme è un'occorrenza di un altro: segue la sua indagine.",
     "not_a_duplicate": "L'allarme non fa parte di una serie.",
-    "context_exceeded": "Indagine interrotta: la conversazione supera il contesto massimo del modello anche dopo la sintesi dei passi precedenti. Aumentare il contesto nel provider e in Ollama, oppure utilizzare un modello con un contesto più ampio."
+    "context_exceeded": "Indagine interrotta: la conversazione supera il contesto massimo del modello anche dopo la sintesi dei passi precedenti. Aumentare il contesto nel provider e in Ollama, oppure utilizzare un modello con un contesto più ampio.",
+    "mentis_answer_failed": "Mentis non è riuscito a generare la risposta.",
+    "mentis_unavailable": "Mentis non è disponibile (errore del server)."
   },
   "severity": {
     "critical": "Critica",
@@ -1169,7 +1171,8 @@
     "duration": "· durata {{time}}",
     "phase_done": "Completata",
     "model_line": "Modello:",
-    "start_short": "Avvia"
+    "start_short": "Avvia",
+    "mentis_unanswered_classification": "La classificazione si basa solo sul modello: Mentis non ha fornito il contesto dell'organizzazione."
   },
   "schema": {
     "title": "Schema della sorgente",

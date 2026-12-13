@@ -363,7 +363,9 @@
     "playbooks_disabled": "Starting playbooks is turned off for this organization.",
     "alarm_is_duplicate": "The alarm is an occurrence of another one: it follows that alarm's investigation.",
     "not_a_duplicate": "The alarm is not part of a series.",
-    "context_exceeded": "Investigation stopped: the conversation exceeds the model's maximum context even after summarising the previous steps. Increase the context in the provider and in Ollama, or use a model with a larger context."
+    "context_exceeded": "Investigation stopped: the conversation exceeds the model's maximum context even after summarising the previous steps. Increase the context in the provider and in Ollama, or use a model with a larger context.",
+    "mentis_answer_failed": "Mentis could not generate the answer.",
+    "mentis_unavailable": "Mentis is unavailable (server error)."
   },
   "severity": {
     "critical": "Critical",
@@ -1169,7 +1171,8 @@
     "duration": "· took {{time}}",
     "phase_done": "Done",
     "model_line": "Model:",
-    "start_short": "Start"
+    "start_short": "Start",
+    "mentis_unanswered_classification": "The classification rests on the model alone: Mentis did not provide the organization's context."
   },
   "schema": {
     "title": "Source schema",
