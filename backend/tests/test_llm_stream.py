@@ -113,3 +113,23 @@ async def test_the_reasoning_setting_is_sent_as_reasoning_effort():
                            24576, None, reasoning)
         await llm.chat(p, [{"role": "user", "content": "hi"}], [], transport=httpx.MockTransport(server))
     assert seen == [None, "none", "low"]  # default sends nothing: the model's own behaviour
+
+
+def test_arguments_sent_as_text_are_read_as_their_schema_says():
+    """A small model sent the classification's questions as the JSON text of a list: shown one character a line."""
+    from app.ai.llm import as_schema
+
+    schema = {"type": "object", "properties": {
+        "questions": {"type": "array", "items": {"type": "string"}},
+        "evidence": {"type": "array", "items": {"type": "object", "properties": {
+            "steps": {"type": "array", "items": {"type": "integer"}}}}},
+        "summary": {"type": "string"}}}
+    args = {"questions": '["Chi ha avviato la scansione?", "È autorizzata?"]',
+            "evidence": '[{"text": "Scan", "steps": "[2, 3]"}]', "summary": "[not a list]"}
+    out = as_schema(args, schema)
+    assert out["questions"] == ["Chi ha avviato la scansione?", "È autorizzata?"]
+    assert out["evidence"] == [{"text": "Scan", "steps": [2, 3]}]
+    assert out["summary"] == "[not a list]"  # a string field stays as written
+    assert as_schema({"questions": "- First?\n- Second?\n"}, schema)["questions"] == ["First?", "Second?"]
+    assert as_schema('{"questions": ["A?"]}', schema) == {"questions": ["A?"]}
+    assert as_schema({"questions": ["A?"]}, schema) == {"questions": ["A?"]}  # well-formed: unchanged
