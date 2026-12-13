@@ -1200,7 +1200,10 @@
     "check_ack_text": "La verifica del verdetto ha riportato {{count}} segnalazioni. Approvando, confermi di averle esaminate.",
     "check_ack_confirm": "Ho esaminato le segnalazioni: approva",
     "activity_check": "Verifica del verdetto ({{detail}})",
-    "mentis_unanswered_classification": "La classificazione si basa solo sul modello: Mentis non ha fornito il contesto dell'organizzazione."
+    "mentis_unanswered_classification": "La classificazione si basa solo sul modello: Mentis non ha fornito il contesto dell'organizzazione.",
+    "mentis_no_sources": "Mentis ha risposto senza citare fonti dei documenti.",
+    "mentis_answer_show": "Mostra la risposta di Mentis",
+    "mentis_answer_hide": "Nascondi la risposta di Mentis"
   },
   "schema": {
     "title": "Schema della sorgente",
