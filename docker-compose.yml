@@ -169,7 +169,11 @@ services:
   redis:
     image: redis:7-alpine
     <<: *hardening
-    cap_add: [SETGID, SETUID]
+    # Runs as the image's redis user (uid 999, gid 1000) from the start. Started as root, the image's entrypoint
+    # first walks /data to chown it; without DAC_OVERRIDE (dropped by the hardening) it cannot enter the existing
+    # appendonlydir ("find: ./appendonlydir: Permission denied") and exits, so Redis never started again once the
+    # container was recreated over existing data.
+    user: "999:1000"
     command: ["redis-server", "--appendonly", "yes", "--save", "60", "1000"]
     volumes:
       - redisdata:/data
