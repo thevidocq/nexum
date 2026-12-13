@@ -76,6 +76,33 @@ export function LevelEditor({ view, endpoint, onSaved, providers, testMentis }: 
             )}
           </Section>
         )}
+        {has("verdict_check") && (
+          <Section title={t("ai.check_title")} head={head("verdict_check")}>
+            <label className="field"><span>{t("ai.check_mode")}</span>
+              <select className="input" disabled={ro("verdict_check")} value={value("verdict_check").mode}
+                onChange={(e) => set("verdict_check", { mode: e.target.value as AiValues["verdict_check"]["mode"] })}>
+                <option value="warn">{t("ai.check_mode_warn")}</option>
+                <option value="block">{t("ai.check_mode_block")}</option>
+                <option value="off">{t("ai.check_mode_off")}</option>
+              </select>
+              <span className="hint">{t("ai.check_hint")}<br /><b>{t("ai.check_mode_warn")}</b>: {t("ai.check_mode_warn_hint")}{" "}
+                <b>{t("ai.check_mode_block")}</b>: {t("ai.check_mode_block_hint")}{" "}
+                <b>{t("ai.check_mode_off")}</b>: {t("ai.check_mode_off_hint")}</span>
+            </label>
+            {value("verdict_check").mode !== "off" && (
+              <label className="field"><span>{t("ai.check_model")}</span>
+                <select className="input" disabled={ro("verdict_check")} value={value("verdict_check").provider_id ?? ""}
+                  onChange={(e) => set("verdict_check", { provider_id: e.target.value || null })}>
+                  <option value="">{t("ai.check_model_same")}</option>
+                  {providers.filter((p) => p.enabled).map((p) => (
+                    <option key={p.id} value={p.id}>{p.name} · {p.model}{p.scope === "platform" && !top ? ` (${t("ai.platform_provider")})` : ""}</option>
+                  ))}
+                </select>
+                <span className="hint">{t("ai.check_model_hint")}</span>
+              </label>
+            )}
+          </Section>
+        )}
         {has("mentis") && (
           <Section title="Mentis" head={head("mentis")}>
             {ro("mentis") ? (

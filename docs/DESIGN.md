@@ -90,6 +90,15 @@ alarm (source) ─▶ investigation agent ─▶ plan
 - Queries are read only by construction: Nexum uses read-only credentials and refuses text that is not a plain read of the source's own tables (KQL: control commands, `evaluate` plugins, `externaldata`, other workspaces or clusters).
 - Implemented in `backend/app/investigation/source_query.py` (`run_query`: outcome *ok*, *held*, *refused* or *failed*) on the connector capability `query` (`backend/app/connectors/base.py`). Each query that runs has an audit record (`source.query.run`: tables, window, rows, whether approved); the query text and the rows are never logged.
 
+### Verdict check (0.7)
+
+As Mentis's answer check, a proposed verdict is checked before an analyst reads it (`app/investigation/verdict_check.py`):
+
+- **Level 1, rules without a model**, always: an address (IP, MAC, URL, domain), an e-mail, a hash or a Windows path or registry key in the verdict that is in neither the alarm, the chain candidates nor the investigation's steps (`unknown_value`). Values are read and compared by Mentis's level-1 value check, copied unchanged (`check_values.py`, `check_units.py`): normalised, so a defanged address or an address with its port matches; times, dates, numbers and codes are not checked (written in many forms; a MITRE technique is the model's reading); a verdict that names none of the main alarm's entities, by full or short form (`main_alarm_absent`).
+- **Level 2, the checker model**: it reads the main alarm, the verdict and the steps, and reports whether the verdict assesses the main alarm (`not_main_alarm`, e.g. a verdict on a chained sign-in alarm when the main alarm is a file execution) and which statements no step supports (`unsupported`). Its failure never fails the investigation (`judge: "unavailable"`, the rules still apply).
+- **Setting** *AI analysis › Verdict check* (section `verdict_check`, every level): mode *Warn* (default: the verdict is shown with the issues), *Block* (a verdict with issues goes back to the model once with them; if issues remain, approving needs the analyst's acknowledgement, `acknowledge_check`, recorded in the audit record), *Off* (rules only); the checker model, by default the investigation's.
+- A verdict with issues is never approved automatically, in any mode. The result is stored in the verdict as `check` and shown under it (*Verdict check passed* or the issues, with *Checked by*). Events `ai.verdict.checked`, `ai.verdict.check_unavailable`; the run's activity reads *Checking the verdict*.
+
 ### Approval policy (per organization)
 
 | Rule | Options | Default |

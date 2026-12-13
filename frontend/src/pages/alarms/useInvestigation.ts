@@ -29,8 +29,9 @@ export function useInvestigations(alarmId: string, enabled = true, onStarted?: (
     onSuccess: () => { done(); onStarted?.(); },
   });
   const approve = useMutation({
-    mutationFn: (v: { run: Investigation; comment?: string }) =>
-      api.post(`${base}/${v.run.id}/approve`, { version: v.run.version, comment: v.comment }),
+    mutationFn: (v: { run: Investigation; comment?: string; acknowledge?: boolean }) =>
+      api.post(`${base}/${v.run.id}/approve`, { version: v.run.version, comment: v.comment,
+        acknowledge_check: v.acknowledge ?? false }),
     onSuccess: done,
   });
   const reject = useMutation({
