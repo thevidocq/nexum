@@ -49,13 +49,57 @@ class Reply:
     truncated: bool = False  # the reply stopped at max_tokens: a tool call in it may be cut
 
 
+def _page_title(text: str) -> str | None:
+    """An HTML error page (a proxy's: Cloudflare, nginx) reduced to its title, e.g. "504: Gateway time-out"."""
+    if "<html" not in text[:2000].lower():
+        return None
+    found = re.search(r"<title[^>]*>(.*?)</title>", text, re.IGNORECASE | re.DOTALL)
+    title = re.sub(r"\s+", " ", found.group(1)).strip() if found else ""
+    return f"HTML page: {title[:200]}" if title else "HTML page"
+
+
+async def _post(client: httpx.AsyncClient, url: str, body: dict[str, Any], headers: dict[str, str]
+                ) -> dict[str, Any] | list[dict[str, Any]]:
+    """The reply streamed (server-sent events), so it arrives as the model writes it: no proxy on the way (nginx,
+    Caddy, Cloudflare) closes a connection that would otherwise stay silent until a long reply ends, and the read
+    timeout counts from the last data received, not from the request. Returns the events, or the JSON body of a
+    server that answers without streaming."""
+    async with client.stream("POST", url, json=body, headers=headers) as resp:
+        if resp.status_code >= 400:
+            await resp.aread()
+            raise _error(resp)
+        if "text/event-stream" not in resp.headers.get("content-type", ""):
+            await resp.aread()
+            try:
+                return resp.json()
+            except ValueError as exc:
+                raise LlmError("llm_bad_response", "Unexpected response from the model.") from exc
+        events: list[dict[str, Any]] = []
+        async for line in resp.aiter_lines():
+            if not line.startswith("data:"):
+                continue
+            payload = line[5:].strip()
+            if not payload or payload == "[DONE]":
+                continue
+            try:
+                event = json.loads(payload)
+            except ValueError:
+                continue
+            if isinstance(event, dict) and (event.get("type") == "error" or event.get("error") and "choices" not in event):
+                err = event.get("error") or {}
+                message = err.get("message") if isinstance(err, dict) else str(err)
+                raise LlmError("llm_unavailable", f"Stream error: {str(message)[:300]}")
+            events.append(event)
+        return events
+
+
 def _error(resp: httpx.Response) -> LlmError:
     code = {401: "llm_auth_failed", 403: "llm_auth_failed", 404: "llm_not_found", 429: "llm_rate_limited"}.get(
         resp.status_code, "llm_unavailable" if resp.status_code >= 500 else "llm_request_rejected")
     try:
         detail = json.dumps(resp.json())[:300]
     except ValueError:
-        detail = resp.text[:300]
+        detail = _page_title(resp.text) or resp.text[:300]
     if BILLING_ERROR.search(detail):
         code = "llm_no_credit"
     elif resp.status_code in (400, 404) and MODEL_ERROR.search(detail):
@@ -210,10 +254,10 @@ async def _openai(client: httpx.AsyncClient, p: ProviderAccess, messages, tools,
         body["model"] = p.model
         if p.api_key:
             headers["authorization"] = f"Bearer {p.api_key}"
-    resp = await client.post(url, json=body, headers=headers)
-    if resp.status_code >= 400:
-        raise _error(resp)
-    data = resp.json()
+    body["stream"] = True
+    body["stream_options"] = {"include_usage": True}
+    got = await _post(client, url, body, headers)
+    data = _openai_joined(got) if isinstance(got, list) else got
     try:
         choice = data["choices"][0]
         msg = choice["message"]
@@ -230,6 +274,36 @@ async def _openai(client: httpx.AsyncClient, p: ProviderAccess, messages, tools,
     cached = (usage.get("prompt_tokens_details") or {}).get("cached_tokens", 0)  # automatic on OpenAI
     return Reply(msg.get("content"), calls, usage.get("prompt_tokens", 0), usage.get("completion_tokens", 0),
                  cached_tokens=cached or 0, truncated=choice.get("finish_reason") == "length")
+
+
+def _openai_joined(events: list[dict[str, Any]]) -> dict[str, Any]:
+    """Streamed chunks joined into the shape of a whole reply: content, tool calls (by index), finish reason, usage."""
+    content: list[str] = []
+    calls: dict[int, dict[str, Any]] = {}
+    finish = None
+    usage: dict[str, Any] = {}
+    for e in events:
+        if e.get("usage"):
+            usage = e["usage"]
+        for ch in e.get("choices") or []:
+            delta = ch.get("delta") or {}
+            if delta.get("content"):
+                content.append(delta["content"])
+            for c in delta.get("tool_calls") or []:
+                call = calls.setdefault(c.get("index", len(calls)), {"id": None, "function": {"name": "", "arguments": ""}})
+                if c.get("id"):
+                    call["id"] = c["id"]
+                fn = c.get("function") or {}
+                call["function"]["name"] += fn.get("name") or ""
+                call["function"]["arguments"] += fn.get("arguments") or ""
+            if ch.get("finish_reason"):
+                finish = ch["finish_reason"]
+    if not events:
+        return {}
+    msg: dict[str, Any] = {"content": "".join(content) or None}
+    if calls:
+        msg["tool_calls"] = [calls[i] for i in sorted(calls)]
+    return {"choices": [{"message": msg, "finish_reason": finish}], "usage": usage}
 
 
 # --- Anthropic Messages -------------------------------------------------------------------
@@ -287,10 +361,9 @@ async def _anthropic(client: httpx.AsyncClient, p: ProviderAccess, messages, too
         if force:
             body["tool_choice"] = {"type": "tool", "name": force}
     headers = {"x-api-key": p.api_key or "", "anthropic-version": "2023-06-01", "content-type": "application/json"}
-    resp = await client.post(f"{(p.endpoint or ANTHROPIC_URL).rstrip('/')}/messages", json=body, headers=headers)
-    if resp.status_code >= 400:
-        raise _error(resp)
-    data = resp.json()
+    body["stream"] = True
+    got = await _post(client, f"{(p.endpoint or ANTHROPIC_URL).rstrip('/')}/messages", body, headers)
+    data = _anthropic_joined(got) if isinstance(got, list) else got
     text_parts = [b["text"] for b in data.get("content", []) if b.get("type") == "text"]
     calls = [{"id": b["id"], "name": b["name"], "arguments": b.get("input") or {}}
              for b in data.get("content", []) if b.get("type") == "tool_use"]
@@ -299,3 +372,35 @@ async def _anthropic(client: httpx.AsyncClient, p: ProviderAccess, messages, too
     total_in = (usage.get("input_tokens", 0) or 0) + (usage.get("cache_creation_input_tokens", 0) or 0) + cached
     return Reply("\n".join(text_parts) or None, calls, total_in, usage.get("output_tokens", 0), cached_tokens=cached,
                  truncated=data.get("stop_reason") == "max_tokens")
+
+
+def _anthropic_joined(events: list[dict[str, Any]]) -> dict[str, Any]:
+    """Streamed events joined into the shape of a whole message: content blocks, stop reason, usage."""
+    blocks: dict[int, dict[str, Any]] = {}
+    partial: dict[int, list[str]] = {}
+    usage: dict[str, Any] = {}
+    stop = None
+    for e in events:
+        kind = e.get("type")
+        if kind == "message_start":
+            usage.update((e.get("message") or {}).get("usage") or {})
+        elif kind == "content_block_start":
+            blocks[e["index"]] = dict(e.get("content_block") or {})
+            if blocks[e["index"]].get("type") == "text":
+                blocks[e["index"]]["text"] = blocks[e["index"]].get("text") or ""
+        elif kind == "content_block_delta":
+            delta = e.get("delta") or {}
+            if delta.get("type") == "text_delta":
+                blocks.setdefault(e["index"], {"type": "text", "text": ""})["text"] += delta.get("text", "")
+            elif delta.get("type") == "input_json_delta":
+                partial.setdefault(e["index"], []).append(delta.get("partial_json", ""))
+        elif kind == "message_delta":
+            stop = (e.get("delta") or {}).get("stop_reason") or stop
+            usage.update({k: v for k, v in (e.get("usage") or {}).items() if v is not None})
+    for i, parts in partial.items():
+        try:
+            blocks[i]["input"] = json.loads("".join(parts) or "{}")
+        except (ValueError, KeyError):
+            blocks.setdefault(i, {})["input"] = {}
+    return {"content": [blocks[i] for i in sorted(blocks)], "usage": usage, "stop_reason": stop}
+

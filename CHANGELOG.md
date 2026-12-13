@@ -26,6 +26,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 - Trace: what Mentis said is shown inside the step it belongs to (closed by default, with question and sources): in the classification, in the screening step that raised the question, and the enrichment of what emerged inside the verdict.
 
 ### Changed
+- **Model replies streamed**: a long reply from a self-hosted model behind a proxy (nginx, Caddy, Cloudflare) no longer ends in *HTTP 504* (the connection was silent until the reply ended); Nexum's 120 s timeout now counts from the last data received. A server or connection error is asked again once before the investigation fails; a proxy's HTML error page is recorded as its title.
 - **AI band, no investigation yet:** the text and a short *Start* button (magnifying glass) on one line, on phones too, instead of a large button with an icon that looked like a loading indicator.
 - Professional wording in the model form (shared with tenants, stored key, provider descriptions).
 - **AI band:** whether the comment was sent to the source (sent and when, not sent and why, or nothing sent yet) is shown under the comment, where the analyst reads it, instead of on the band's title line.
