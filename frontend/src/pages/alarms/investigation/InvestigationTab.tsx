@@ -65,7 +65,7 @@ export function InvestigationTab({ runs, inv, source, canAct, focus, kase }: {
           <Classification run={run} />
           <section className="inv-sec">
             <h3 className="inv-h"><span className="inv-h-l"><b className="inv-phase">{t("investigation.phase_screening")}</b>
-              {!classifying && !isBusy(last) && <PhaseMark state="done" />}</span>
+              {!classifying && last.status === "succeeded" && <PhaseMark state="done" />}</span>
               {!classifying && <span>{t("investigation.steps_count", { count: steps })}</span>}</h3>
             <ContextNotice result={last.result} full />
             {classifying ? <p className="muted">{t("investigation.screening_after_classification")}</p>

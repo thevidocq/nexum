@@ -49,7 +49,12 @@ CONTEXT_USE = 0.9
 CHARS_PER_TOKEN = 3
 RETRYABLE = {"llm_unavailable", "llm_unreachable"}  # 5xx, a proxy's error, a dropped connection
 RETRY_AFTER_S = 5.0
-KEEP_RECENT = 2  # the latest tool results are never shortened
+KEEP_RECENT = 2
+# A server cutting the conversation: the tokens read grow by less than 2% while the conversation grows by at least
+# 1,500 tokens (several turns), for any provider that reports its usage.
+PLATEAU = 1.02
+PLATEAU_GROWTH = 1500
+MIN_SERVER_WINDOW = 1000  # the latest tool results are never shortened
 
 
 def _alarm_context(alarm: Alarm, entities: list[AlarmEntity], raw_logs: bool) -> dict[str, Any]:
@@ -75,6 +80,7 @@ class Runner:
         self.context_shortened: set[int] = set()  # steps whose results the model now sees shortened
         self.context_cut = False  # the model's server likely cut the conversation
         self.context_window = 0
+        self._server_read: dict[Any, tuple[int, int]] = {}  # provider -> (most tokens read, conversation size then)
         self.input_tokens = 0
         self.cached_tokens = 0  # of input_tokens, read from the provider's prompt cache
         self.output_tokens = 0
@@ -192,6 +198,7 @@ class Runner:
                     await asyncio.sleep(RETRY_AFTER_S)
                     continue
                 raise AnalysisFailed(exc.code, str(exc)) from exc
+        self._check_server_window(provider, messages, tools, reply.input_tokens)
         if reply.input_tokens >= provider.context_window * 0.98 and not self.context_cut:
             # The model read as much as its window holds: its server likely cut the conversation itself.
             self.context_cut = True
@@ -203,6 +210,24 @@ class Runner:
         await self.log("llm", "analysis", provider=provider, tokens=(reply.input_tokens, reply.output_tokens),
                        ms=reply.duration_ms)
         return reply
+
+    def _check_server_window(self, provider: ProviderAccess, messages, tools, read: int) -> None:  # noqa: ANN001
+        """Any provider whose server reads less than the conversation (a context smaller than the one set in the
+        provider, e.g. Ollama's default 4,096 when OLLAMA_CONTEXT_LENGTH is not set) cuts its start: the instructions
+        and the tools. Seen as the tokens the model reads that stop growing while the conversation grows: the run
+        stops with a reason instead of turning without tools until its step limit."""
+        if read < MIN_SERVER_WINDOW:
+            return  # no usage reported, or a figure no real context is (a test double, a proxy's placeholder)
+        sent = self._estimate(messages, tools)
+        peak, sent_at_peak = self._server_read.get(provider.id, (0, 0))
+        if read > peak * PLATEAU or sent < sent_at_peak:
+            self._server_read[provider.id] = (read, sent)  # still growing, or the conversation was shortened
+            return
+        if sent - sent_at_peak >= PLATEAU_GROWTH:
+            emit("ai.context.cut_by_server", run_id=str(self.run.id), window=provider.context_window, read=read)
+            raise AnalysisFailed("context_cut_by_server", f"The model's server reads at most about {read} tokens of "
+                                 f"the conversation (the provider is set to {provider.context_window}): it cuts the "
+                                 "start, the instructions and the tools.")
 
     def context(self) -> dict[str, Any] | None:
         """What the run's result says of the context window, when it mattered."""
