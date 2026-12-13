@@ -952,6 +952,11 @@ pre.query { margin: 8px 0 0; padding: 10px 12px; border-radius: 6px; background:
 .inv-phase { font-weight: 600; }
 /* The investigation's duration, right after its date. */
 .inv-duration { margin-left: 6px; font-weight: 400; }
+/* Done or provisional, after the phase name (as in Mentis's chat). */
+.inv-h .inv-h-l { display: inline-flex; align-items: center; gap: 8px; text-transform: inherit; letter-spacing: inherit; font-weight: inherit; }
+.phase-mark { display: inline-flex; align-items: center; gap: 5px; text-transform: none; letter-spacing: 0; font-weight: 500; font-size: 12px; }
+.phase-mark.ok { color: color-mix(in srgb, var(--ok) 80%, var(--muted)); }
+.phase-mark.warn { color: color-mix(in srgb, var(--warn) 80%, var(--muted)); }
 .inv-phase::before { content: ""; display: inline-block; width: 3px; height: .73em; margin-right: 5px; vertical-align: baseline; background: var(--accent); }
 .inv-h .tag { margin-right: auto; }
 .inv-questions { margin: 0; padding-left: 18px; line-height: 1.6; }

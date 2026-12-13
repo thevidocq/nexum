@@ -1123,6 +1123,7 @@
     "band_title": "AI investigation",
     "phase_classification": "Classification",
     "phase_screening": "Screening",
+    "phase_verdict": "Verdict",
     "run_in_progress": "Investigation in progress",
     "run_of": "Investigation of {{when}}",
     "started_automatically": "started automatically",
@@ -1154,7 +1155,8 @@
     "severity_lowered": "lowered",
     "why_category": "Category changed",
     "why_severity": "Severity",
-    "duration": "· took {{time}}"
+    "duration": "· took {{time}}",
+    "phase_done": "Done"
   },
   "schema": {
     "title": "Source schema",
