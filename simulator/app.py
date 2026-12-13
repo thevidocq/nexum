@@ -8,7 +8,7 @@ from fastapi import FastAPI
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
-from simulator import engine, sentinel, state
+from simulator import engine, sentinel, splunk, state
 
 log = logging.getLogger("nexum.simulator")
 
@@ -23,6 +23,7 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(title="Nexum source simulator", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
 app.include_router(sentinel.router)
+app.include_router(splunk.router)
 
 
 class StartRequest(BaseModel):

@@ -1,0 +1,40 @@
+# Organizations of an MSSP on different SIEMs: Banca Orizzonte on Microsoft Sentinel, Ospedale San Luca on
+# Splunk Enterprise Security. About 40 incidents a day, 48 hours of history at load. See docs/SIMULATOR.md.
+name: mssp-multi
+description: Organizations on different SIEMs (Microsoft Sentinel, Splunk ES), about 40 incidents a day
+seed: 20261213
+backlog_hours: 48
+
+organizations:
+  - code: BO
+    name: Banca Orizzonte
+    domain: bancaorizzonte.it
+    network: 10.10.0.0/16
+    users: [a.ferri, m.conti, l.greco, s.romano, f.esposito, adm.ferri, svc.backup]
+    hosts: [BO-WS-0114, BO-WS-0231, BO-LAP-AF22, BO-DC01, BO-FS02, BO-SQL01, BO-VPN01]
+    sources:
+      - name: BO-SENTINEL
+        type: sentinel
+        incidents_per_day: 22
+
+  - code: OSL
+    name: Ospedale San Luca
+    domain: ospedalesanluca.it
+    network: 10.20.0.0/16
+    users: [g.marino, e.russo, p.bianchi, r.colombo, adm.marino]
+    hosts: [OSL-WS-0012, OSL-WS-0087, OSL-PACS01, OSL-DC01, OSL-EHR02]
+    sources:
+      - name: OSL-SPLUNK
+        type: splunk
+        incidents_per_day: 18
+        templates: [impossible_travel, anonymous_ip, brute_force, dns_beaconing, unsigned_binary,
+                    ransomware_behavior, audit_policy_change, port_scan]
+
+faults:
+  - source: OSL-SPLUNK
+    kind: rate_limited
+    every_hours: 6
+    minutes: 4
+  - source: OSL-SPLUNK
+    kind: malformed
+    every_incidents: 15

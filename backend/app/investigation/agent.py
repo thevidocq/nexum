@@ -249,7 +249,7 @@ def _prompt(language: str, organization: str, source: str | None, query_language
             f"{allowed}; window up to {limits['max_window_hours']} hours; up to {limits['max_rows']} rows per query; "
             f"{limits['max_queries']} queries per investigation. A query beyond them is held for an analyst's "
             "approval: do not repeat it, continue with what you can verify. Prefer small, aggregated queries "
-            "(summarize, count by) over raw rows.")
+            "(counts by a field) over raw rows.")
         if tables:
             lines.append("Tables of this source that receive data (query only these; describe_table gives their "
                          f"columns): {', '.join(tables)}.")
