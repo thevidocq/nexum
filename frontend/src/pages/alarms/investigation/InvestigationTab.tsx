@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import type { Investigation } from "../../../api/types";
 import { formatDateTime } from "../../../i18n";
+import { Icon } from "../../../components/Icon";
 import { Markdown } from "../../../components/Markdown";
 import type { CaseDetail } from "../../cases/api";
 import type { InvestigationApi } from "../useInvestigation";
@@ -59,7 +60,8 @@ export function InvestigationTab({ runs, inv, source, canAct, focus, kase }: {
         ) : <>
           <Classification run={run} />
           <section className="inv-sec">
-            <h3 className="inv-h"><b className="inv-phase">{t("investigation.phase_screening")}</b>
+            <h3 className="inv-h"><span className="inv-h-l"><b className="inv-phase">{t("investigation.phase_screening")}</b>
+              {!classifying && !isBusy(last) && <PhaseMark state="done" />}</span>
               {!classifying && <span>{t("investigation.steps_count", { count: steps })}</span>}</h3>
             {classifying ? <p className="muted">{t("investigation.screening_after_classification")}</p>
               : <StepTable key={run.id} parts={parts} verdictRun={last} inv={inv} source={source}
@@ -111,7 +113,7 @@ function Classification({ run }: { run: Investigation }) {
   const provisional = step.status === "running";
   return (
     <section className="inv-sec">
-      <h3 className="inv-h">{title}{provisional && <span className="tag">{t("investigation.provisional")}</span>}
+      <h3 className="inv-h"><span className="inv-h-l">{title}<PhaseMark state={provisional ? "provisional" : "done"} /></span>
         <span>{formatDateTime(step.created_at)}</span></h3>
 
       <div className="kv-rows">
@@ -134,4 +136,13 @@ type T = (key: string, opts?: Record<string, unknown>) => string;
 
 function runLabel(t: T, run: Investigation, n: number, total: number): string {
   return t("investigation.run_label", { n, total, when: formatDateTime(run.created_at) });
+}
+
+/** How far a phase is, as in Mentis's chat: a green check when it is done, a warning triangle while the
+ *  classification is provisional (the first reading, before Mentis's knowledge). */
+function PhaseMark({ state }: { state: "done" | "provisional" }) {
+  const { t } = useTranslation();
+  return state === "done"
+    ? <span className="phase-mark ok" title={t("investigation.phase_done")}><Icon name="check-circle" size={15} /></span>
+    : <span className="phase-mark warn"><Icon name="alert-triangle" size={15} />{t("investigation.provisional")}</span>;
 }

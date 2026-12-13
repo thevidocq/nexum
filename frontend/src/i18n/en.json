@@ -1154,7 +1154,8 @@
     "severity_raised": "raised",
     "severity_lowered": "lowered",
     "why_category": "Category changed",
-    "why_severity": "Severity"
+    "why_severity": "Severity",
+    "phase_done": "Done"
   },
   "schema": {
     "title": "Source schema",
