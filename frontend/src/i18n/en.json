@@ -1167,7 +1167,8 @@
     "context_shortened_full_other": "Model context running out (limit {{window}} tokens): to continue the analysis, the results of steps {{steps}} were summarised. The verdict rests on the summaries, not on the complete data.",
     "context_cut": "The model used its entire available context (limit {{window}} tokens): the model server may have truncated the conversation. Check that the context set in the provider matches the server's (for example Ollama).",
     "duration": "· took {{time}}",
-    "phase_done": "Done"
+    "phase_done": "Done",
+    "start_short": "Start"
   },
   "schema": {
     "title": "Source schema",
