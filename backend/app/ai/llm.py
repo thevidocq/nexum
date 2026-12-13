@@ -123,7 +123,42 @@ async def chat(p: ProviderAccess, messages: list[dict[str, Any]], tools: list[di
     except httpx.HTTPError as exc:
         raise LlmError("llm_unreachable", f"{type(exc).__name__}") from exc
     reply.duration_ms = round((time.perf_counter() - start) * 1000)
+    schemas = {t["name"]: t.get("parameters") or {} for t in tools}
+    for call in reply.tool_calls:
+        call["arguments"] = as_schema(call.get("arguments") or {}, schemas.get(call["name"], {}))
     return reply
+
+
+def as_schema(value: Any, schema: dict[str, Any]) -> Any:
+    """A tool call's arguments in the shape its schema declares. Some models (small local ones especially) send an
+    array or an object as text: the JSON text of it (`"[\"Q1\", \"Q2\"]"`) or, for a list, one item per line.
+    Read as the schema says, so no caller iterates a string character by character."""
+    kind = schema.get("type")
+    if kind == "array":
+        if isinstance(value, str):
+            value = _decoded(value, list)
+            if isinstance(value, str):
+                value = [line.strip().lstrip("-*•").strip() for line in value.splitlines()]
+                value = [line for line in value if line]
+        if isinstance(value, list):
+            return [as_schema(v, schema.get("items") or {}) for v in value]
+        return value
+    if kind == "object":
+        if isinstance(value, str):
+            value = _decoded(value, dict)
+        if isinstance(value, dict):
+            props = schema.get("properties") or {}
+            return {k: as_schema(v, props.get(k) or {}) for k, v in value.items()}
+    return value
+
+
+def _decoded(text: str, kind: type) -> Any:
+    """`text` as JSON when it is the JSON of `kind`, else unchanged."""
+    try:
+        data = json.loads(text)
+    except ValueError:
+        return text
+    return data if isinstance(data, kind) else text
 
 
 @dataclass
