@@ -1123,6 +1123,7 @@
     "band_title": "AI investigation",
     "phase_classification": "Classification",
     "phase_screening": "Screening",
+    "phase_verdict": "Verdict",
     "run_in_progress": "Investigation in progress",
     "run_of": "Investigation of {{when}}",
     "started_automatically": "started automatically",
