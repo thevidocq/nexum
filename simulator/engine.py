@@ -23,7 +23,7 @@ import yaml
 from simulator.templates import APPS, BAD_DOMAINS, BY_KEY, COUNTRIES, PROCESSES, TEMPLATES, Template
 
 SCENARIO_DIR = Path(__file__).parent / "scenarios"
-SOURCE_TYPES = ("sentinel",)
+SOURCE_TYPES = ("sentinel", "splunk")
 FAULT_KINDS = ("rate_limited", "server_error", "unavailable", "auth_failed", "malformed")
 DAY = timedelta(days=1)
 

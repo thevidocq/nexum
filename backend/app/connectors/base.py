@@ -181,6 +181,9 @@ class ConnectorType:
     # Names of the base URLs the plugin calls (e.g. "login", "management"). The source simulator serves
     # each of them under /<type_id>/<name>; a plugin without names cannot run against the simulator.
     endpoints: tuple[str, ...] = ()
+    # The setting that names the scenario source in the simulator (Sentinel: the workspace name; Splunk: the
+    # token). A simulated connector gets placeholders for the other settings.
+    simulator_key: str | None = None
 
     def secret_fields(self) -> set[str]:
         return {f.name for f in self.fields if f.kind == "secret"}

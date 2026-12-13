@@ -618,7 +618,9 @@
   },
   "connector_types": {
     "sentinel": "Microsoft Sentinel",
-    "sentinel_permissions": "Permessi minimi sul workspace, per una registrazione app Entra ID con client secret: Microsoft Sentinel Reader (incidenti), Log Analytics Reader (query dell'indagine), Microsoft Sentinel Responder (aggiornamenti approvati: commenti e tag)."
+    "sentinel_permissions": "Permessi minimi sul workspace, per una registrazione app Entra ID con client secret: Microsoft Sentinel Reader (incidenti), Log Analytics Reader (query dell'indagine), Microsoft Sentinel Responder (aggiornamenti approvati: commenti e tag).",
+    "splunk": "Splunk Enterprise Security",
+    "splunk_permissions": "Permessi minimi, per un utente Splunk con token di autenticazione: ruolo ES ess_analyst con la capability edit_notable_events (aggiornamenti approvati: commenti e chiusura), accesso in ricerca all'indice notable e agli indici che l'indagine può leggere."
   },
   "connector_fields": {
     "sentinel": {
@@ -630,6 +632,11 @@
       "resource_group": "Gruppo di risorse",
       "workspace_name": "Workspace Log Analytics",
       "workspace_id": "ID workspace (per le query)"
+    },
+    "splunk": {
+      "base_url": "Indirizzo REST (https://host:8089)",
+      "token": "Token di autenticazione",
+      "web_url": "Indirizzo web (collegamenti, facoltativo)"
     }
   },
   "connector_options": {

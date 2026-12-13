@@ -17,6 +17,7 @@ import httpx
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import create_async_engine
 
+from app.connectors import registry
 from app.core import security
 from app.core.config import get_settings
 from app.core.db import session_scope
@@ -28,10 +29,23 @@ from app.services.context import system_actor
 ROLES = (("admin", "tenant_admin", "Demo Tenant Admin"), ("lead", "soc_lead", "Demo SOC Lead"),
          ("analyst", "analyst", "Demo Analyst"))
 
-# Placeholders for the Sentinel settings of a simulated connector: the simulator ignores them, the
-# workspace name selects the scenario source.
-SENTINEL_SETTINGS = {"cloud": "public", "tenant_id": "simulator", "client_id": "nexum-simulator",
-                     "client_secret": "simulator", "subscription_id": "simulator", "resource_group": "simulator"}
+
+
+def simulated_settings(type_id: str, source_key: str) -> dict[str, Any]:
+    """Settings of a simulated connector: the plugin's `simulator_key` names the scenario source; the other required
+    settings get placeholders the simulator ignores (a select its first option)."""
+    plugin = registry.get(type_id)
+    if plugin is None or not plugin.simulator_key:
+        raise SimError(f"connector type '{type_id}' has no simulator emulation")
+    out: dict[str, Any] = {}
+    for f in plugin.fields:
+        if f.name == plugin.simulator_key:
+            out[f.name] = source_key
+        elif f.kind == "select":
+            out[f.name] = f.default if f.default is not None else f.options[0]
+        elif f.required:
+            out[f.name] = "https://simulator.invalid" if f.name.endswith("_url") else "simulator"
+    return out
 
 
 class SimError(Exception):
@@ -136,7 +150,7 @@ async def _create(scenario: dict[str, Any], language: str) -> LoadResult:
         for s in scenario["sources"]:
             await connectors.create(
                 db, actor, tenant.id, type=s["type"], organization_id=organization_ids[s["organization"]], name=s["name"],
-                settings={**SENTINEL_SETTINGS, "workspace_name": s["key"]}, poll_interval_s=60, min_severity="low",
+                settings=simulated_settings(s["type"], s["key"]), poll_interval_s=60, min_severity="low",
                 severity_map=None, import_closed=False, initial_lookback_hours=lookback, enabled=True,
                 simulated=True)
         await audit.record(db, actor, "simulator.loaded", tenant_id=None, target_type="tenant", target_id=tenant.id,

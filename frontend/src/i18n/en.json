@@ -618,7 +618,9 @@
   },
   "connector_types": {
     "sentinel": "Microsoft Sentinel",
-    "sentinel_permissions": "Minimum permissions on the workspace, for an Entra ID app registration with a client secret: Microsoft Sentinel Reader (incidents), Log Analytics Reader (investigation queries), Microsoft Sentinel Responder (approved updates: comments and tags)."
+    "sentinel_permissions": "Minimum permissions on the workspace, for an Entra ID app registration with a client secret: Microsoft Sentinel Reader (incidents), Log Analytics Reader (investigation queries), Microsoft Sentinel Responder (approved updates: comments and tags).",
+    "splunk": "Splunk Enterprise Security",
+    "splunk_permissions": "Minimum permissions, for a Splunk user with an authentication token: the ES role ess_analyst with the capability edit_notable_events (approved updates: comments and closing), search access to the notable index and to the indexes the investigation may read."
   },
   "connector_fields": {
     "sentinel": {
@@ -630,6 +632,11 @@
       "resource_group": "Resource group",
       "workspace_name": "Log Analytics workspace",
       "workspace_id": "Workspace ID (for queries)"
+    },
+    "splunk": {
+      "base_url": "REST address (https://host:8089)",
+      "token": "Authentication token",
+      "web_url": "Web address (links, optional)"
     }
   },
   "connector_options": {

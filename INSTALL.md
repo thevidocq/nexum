@@ -90,6 +90,13 @@ production installation.
 
 The worker container must reach `login.microsoftonline.com`, `management.azure.com` and `api.loganalytics.io` (or the US Government / China equivalents) over HTTPS.
 
+**Splunk Enterprise Security**
+
+1. In Splunk, create a user with the ES role **ess_analyst** and the capability **edit_notable_events** (approved updates: comments and closing; not needed if the organization's approval policy is *Never*), with search access to the notable index and to the indexes the investigation may read. Create an **authentication token** for it (*Settings › Tokens*).
+2. In Nexum: **Organizations → the organization → Sources → Add source**, type *Splunk Enterprise Security*, and: **REST address** (`https://<host>:8089`; Splunk Cloud: `https://<stack>.splunkcloud.com:8089`), the token and, optionally, the **web address** (`https://<host>:8000`) for the links to Incident Review and to the searches. Save, then **Test connection**.
+
+The worker container must reach the REST port (8089) over HTTPS. Splunk ES notables have no tags: Nexum writes the approved comment and, for a duplicate, closes the notable (status 5, *Closed*).
+
 Query limits and approval policy per organization: *Settings › AI analysis › Source queries* and *Approval policy* (tenant), or the organization's *AI analysis* tab.
 
 ## Integrations (ticketing, EDR, identity, threat intelligence, SOAR)
