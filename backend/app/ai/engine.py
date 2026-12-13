@@ -47,6 +47,8 @@ LANG = {"it": "Italian", "en": "English"}
 # side for JSON and Italian).
 CONTEXT_USE = 0.9
 CHARS_PER_TOKEN = 3
+RETRYABLE = {"llm_unavailable", "llm_unreachable"}  # 5xx, a proxy's error, a dropped connection
+RETRY_AFTER_S = 5.0
 KEEP_RECENT = 2  # the latest tool results are never shortened
 
 
@@ -176,12 +178,20 @@ class Runner:
                     max_tokens: int = 2000) -> llm.Reply:
         max_tokens = await self._fit(provider, messages, tools, max_tokens)
         await run_control.set_activity(self.run.id, "model", provider.name)
-        try:
-            reply = await llm.chat(provider, messages, tools, force=force, max_tokens=max_tokens,
-                                   transport=self.transport)
-        except llm.LlmError as exc:
-            await self.log("llm", "analysis", provider=provider, outcome="failed", error_code=exc.code)
-            raise AnalysisFailed(exc.code, str(exc)) from exc
+        for attempt in range(2):
+            try:
+                reply = await llm.chat(provider, messages, tools, force=force, max_tokens=max_tokens,
+                                       transport=self.transport)
+                break
+            except llm.LlmError as exc:
+                await self.log("llm", "analysis", provider=provider, outcome="failed", error_code=exc.code)
+                # A server or proxy error, or a dropped connection, is often momentary: the same turn is asked
+                # once more before the investigation fails (its work so far is kept).
+                if attempt == 0 and exc.code in RETRYABLE:
+                    emit("ai.model.retried", run_id=str(self.run.id), error_code=exc.code)
+                    await asyncio.sleep(RETRY_AFTER_S)
+                    continue
+                raise AnalysisFailed(exc.code, str(exc)) from exc
         if reply.input_tokens >= provider.context_window * 0.98 and not self.context_cut:
             # The model read as much as its window holds: its server likely cut the conversation itself.
             self.context_cut = True
