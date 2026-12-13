@@ -965,8 +965,12 @@ pre.query { margin: 8px 0 0; padding: 10px 12px; border-radius: 6px; background:
 .inv-chain li:last-child { border-bottom: 0; }
 .inv-chain-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .inv-sec .trace, .inv-sec .table-wrap { margin: 0 -16px; }
+/* No investigation yet: the text and a short Start button on one line, on phones too. */
+.vband-top.vband-start { flex-wrap: nowrap; align-items: center; }
+.vband-start .vband-main { flex: 1 1 0; }
 @media (max-width: 900px) {
   .vband-actions { margin-left: 0; width: 100%; }
+  .vband-start .vband-actions { margin-left: auto; width: auto; }
   .inv-chain li { grid-template-columns: 1fr; gap: 2px; }
 }
 
