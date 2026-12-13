@@ -40,6 +40,7 @@ class ProviderIn(BaseModel):
     endpoint: str | None = Field(None, max_length=300)
     api_version: str | None = Field(None, max_length=40)
     context_window: int = Field(128000, ge=1000, le=10_000_000)
+    reasoning: str = "default"
     api_key: str | None = Field(None, max_length=500)
     shared: bool = False
     enabled: bool = True
@@ -59,6 +60,7 @@ class ProviderOut(Out):
     endpoint: str | None
     api_version: str | None
     context_window: int
+    reasoning: str
     key_set: bool
     key_hint: str | None = None
     shared: bool
@@ -136,7 +138,7 @@ class UsageOut(Out):
 def _provider_out(p: LlmProvider, *, hide: bool = False) -> ProviderOut:
     return ProviderOut(id=p.id, scope="platform" if p.tenant_id is None else "tenant", name=p.name, kind=p.kind,
                        model=p.model, endpoint=None if hide else p.endpoint, api_version=p.api_version,
-                       context_window=p.context_window, key_set=bool(p.api_key_enc), shared=p.shared,
+                       context_window=p.context_window, reasoning=p.reasoning, key_set=bool(p.api_key_enc), shared=p.shared,
                        key_hint=None if hide or not p.api_key_enc else crypto.hint(crypto.decrypt(p.api_key_enc)),
                        enabled=p.enabled, version=p.version)
 

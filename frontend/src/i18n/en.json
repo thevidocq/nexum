@@ -909,7 +909,14 @@
     "check_mode_off_hint": "fixed rules only.",
     "check_model": "Checker model",
     "check_model_same": "Same model as the investigation",
-    "check_model_hint": "A model other than the one writing the verdict makes the check more independent. On a local GPU the check adds about 1–2 minutes per investigation."
+    "check_model_hint": "A model other than the one writing the verdict makes the check more independent. On a local GPU the check adds about 1–2 minutes per investigation.",
+    "reasoning": "Reasoning",
+    "reasoning_default": "Model default",
+    "reasoning_off": "Off",
+    "reasoning_low": "Low",
+    "reasoning_medium": "Medium",
+    "reasoning_high": "High",
+    "reasoning_hint": "How much the model reasons before answering (\"thinking\"). For a local model (for example Qwen3.5 on Ollama) set Off: it answers at once, without thousands of reasoning tokens that slow the investigation and can use up the reply's tokens. Model default: no parameter is sent."
   },
   "trend": {
     "title": "Trend",

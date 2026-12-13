@@ -100,3 +100,16 @@ async def test_a_server_error_is_asked_again_once(monkeypatch):
     with pytest.raises(engine.AnalysisFailed) as exc:
         await always._chat(provider(), [{"role": "user", "content": "hi"}], [])
     assert exc.value.code == "llm_unavailable" and len(calls) == 2
+
+
+async def test_the_reasoning_setting_is_sent_as_reasoning_effort():
+    seen = []
+
+    def server(request: httpx.Request) -> httpx.Response:
+        seen.append(json.loads(request.content).get("reasoning_effort"))
+        return httpx.Response(200, json={"choices": [{"message": {"content": "ok"}, "finish_reason": "stop"}]})
+    for reasoning in ("default", "off", "low"):
+        p = ProviderAccess(uuid.uuid4(), "Local", "openai_compatible", "qwen3.5:9b", "http://ollama:11434/v1", None,
+                           24576, None, reasoning)
+        await llm.chat(p, [{"role": "user", "content": "hi"}], [], transport=httpx.MockTransport(server))
+    assert seen == [None, "none", "low"]  # default sends nothing: the model's own behaviour

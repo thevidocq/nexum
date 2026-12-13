@@ -909,7 +909,14 @@
     "check_mode_off_hint": "solo le regole fisse.",
     "check_model": "Modello di verifica",
     "check_model_same": "Stesso modello dell'indagine",
-    "check_model_hint": "Un modello diverso da quello che scrive il verdetto rende la verifica più indipendente. Su una GPU locale la verifica aggiunge circa 1–2 minuti per indagine."
+    "check_model_hint": "Un modello diverso da quello che scrive il verdetto rende la verifica più indipendente. Su una GPU locale la verifica aggiunge circa 1–2 minuti per indagine.",
+    "reasoning": "Ragionamento",
+    "reasoning_default": "Predefinito del modello",
+    "reasoning_off": "Disattivato",
+    "reasoning_low": "Basso",
+    "reasoning_medium": "Medio",
+    "reasoning_high": "Alto",
+    "reasoning_hint": "Quanto il modello ragiona prima di rispondere (\"thinking\"). Per un modello locale (per esempio Qwen3.5 su Ollama) impostare Disattivato: risponde subito, senza migliaia di token di ragionamento che rallentano l'indagine e possono esaurire i token della risposta. Predefinito: non viene inviato alcun parametro."
   },
   "trend": {
     "title": "Andamento",

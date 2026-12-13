@@ -19,6 +19,10 @@ from app.services import audit
 from app.services.context import Actor
 
 NEEDS_ENDPOINT = ("azure_openai", "openai_compatible")
+# How much the model reasons before it answers ("thinking"): "default" sends nothing (the model's own behaviour);
+# "off", "low", "medium", "high" are sent as the API's reasoning setting (llm.py). Off makes a local reasoning model
+# (Qwen3.5 on Ollama) answer at once instead of writing thousands of tokens of thinking first.
+REASONING = ("default", "off", "low", "medium", "high")
 
 
 @dataclass
@@ -33,9 +37,13 @@ class ProviderAccess:
     api_version: str | None
     context_window: int
     api_key: str | None
+    reasoning: str = "default"
 
 
-def _validate(kind: str, model: str, endpoint: str | None, api_key: str | None, creating: bool) -> str | None:
+def _validate(kind: str, model: str, endpoint: str | None, api_key: str | None, creating: bool,
+              reasoning: str = "default") -> str | None:
+    if reasoning not in REASONING:
+        raise Invalid("invalid_provider", "Value not valid.", field="reasoning")
     if kind not in PROVIDER_KINDS:
         raise Invalid("invalid_provider", "Unknown provider type.", field="kind")
     if not model.strip():
@@ -64,11 +72,11 @@ async def list_shared() -> list[LlmProvider]:
 
 async def create(db: AsyncSession, actor: Actor, tenant_id: uuid.UUID | None, *, name: str, kind: str, model: str,
                  endpoint: str | None, api_version: str | None, context_window: int, api_key: str | None,
-                 shared: bool = False, enabled: bool = True) -> LlmProvider:
-    endpoint = _validate(kind, model, endpoint, api_key, True)
+                 shared: bool = False, enabled: bool = True, reasoning: str = "default") -> LlmProvider:
+    endpoint = _validate(kind, model, endpoint, api_key, True, reasoning)
     p = LlmProvider(tenant_id=tenant_id, name=name.strip(), kind=kind, model=model.strip(), endpoint=endpoint,
                     api_version=(api_version or "").strip() or None, context_window=context_window,
-                    api_key_enc=crypto.encrypt(api_key) if api_key else None,
+                    reasoning=reasoning, api_key_enc=crypto.encrypt(api_key) if api_key else None,
                     shared=bool(shared and tenant_id is None), enabled=enabled)
     db.add(p)
     try:
@@ -91,14 +99,15 @@ async def get_own(db: AsyncSession, tenant_id: uuid.UUID | None, provider_id: uu
 
 async def update_one(db: AsyncSession, actor: Actor, tenant_id: uuid.UUID | None, provider_id: uuid.UUID, *,
                      version: int, name: str, model: str, endpoint: str | None, api_version: str | None,
-                     context_window: int, api_key: str | None, shared: bool, enabled: bool) -> LlmProvider:
+                     context_window: int, api_key: str | None, shared: bool, enabled: bool,
+                     reasoning: str = "default") -> LlmProvider:
     p = await get_own(db, tenant_id, provider_id)
-    endpoint = _validate(p.kind, model, endpoint, api_key, False)
+    endpoint = _validate(p.kind, model, endpoint, api_key, False, reasoning)
     before = {"name": p.name, "model": p.model, "endpoint": p.endpoint, "api_version": p.api_version,
-              "context_window": p.context_window, "shared": p.shared, "enabled": p.enabled}
+              "context_window": p.context_window, "reasoning": p.reasoning, "shared": p.shared, "enabled": p.enabled}
     values = {"name": name.strip(), "model": model.strip(), "endpoint": endpoint,
               "api_version": (api_version or "").strip() or None, "context_window": context_window,
-              "shared": bool(shared and tenant_id is None), "enabled": enabled}
+              "reasoning": reasoning, "shared": bool(shared and tenant_id is None), "enabled": enabled}
     if api_key:
         values["api_key_enc"] = crypto.encrypt(api_key)
     try:
@@ -139,4 +148,4 @@ async def access(db: AsyncSession, tenant_id: uuid.UUID | None, provider_id: str
     if p is None or (p.tenant_id is not None and p.tenant_id != tenant_id):
         return None
     return ProviderAccess(p.id, p.name, p.kind, p.model, p.endpoint, p.api_version, p.context_window,
-                          crypto.decrypt(p.api_key_enc) if p.api_key_enc else None)
+                          crypto.decrypt(p.api_key_enc) if p.api_key_enc else None, p.reasoning)

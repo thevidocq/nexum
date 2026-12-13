@@ -240,6 +240,9 @@ def _openai_messages(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
 async def _openai(client: httpx.AsyncClient, p: ProviderAccess, messages, tools, max_tokens,
                   force: str | None = None) -> Reply:
     body: dict[str, Any] = {"messages": _openai_messages(messages), "max_tokens": max_tokens, "temperature": 0.1}
+    if p.reasoning != "default":
+        # The OpenAI field, also read by Ollama, llama.cpp and vLLM; "none" turns thinking off.
+        body["reasoning_effort"] = "none" if p.reasoning == "off" else p.reasoning
     if tools:
         body["tools"] = [{"type": "function", "function": {"name": t["name"], "description": t["description"],
                                                            "parameters": t["parameters"]}} for t in tools]

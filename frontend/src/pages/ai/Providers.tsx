@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../../api/client";
-import type { AiProvider, ModelLimits, ProviderKind, ProviderKindInfo } from "../../api/types";
+import type { AiProvider, ModelLimits, ProviderKind, ProviderKindInfo, Reasoning } from "../../api/types";
 import { ErrorAlert, useToast } from "../../components/Feedback";
 import { Icon } from "../../components/Icon";
 import { Modal } from "../../components/Modal";
@@ -69,6 +69,7 @@ function ProviderForm({ base, provider, platform, queryKey, onClose }: {
   const [f, setF] = useState({
     name: provider?.name ?? "", kind: provider?.kind ?? "anthropic" as ProviderKind, model: provider?.model ?? "",
     endpoint: provider?.endpoint ?? "", api_version: provider?.api_version ?? "", context_window: provider?.context_window ?? 128000,
+    reasoning: provider?.reasoning ?? "default" as Reasoning,
     api_key: "", shared: provider?.shared ?? false, enabled: provider?.enabled ?? true,
   });
   const set = (patch: Partial<typeof f>) => setF((x) => ({ ...x, ...patch }));
@@ -163,6 +164,19 @@ function ProviderForm({ base, provider, platform, queryKey, onClose }: {
         </label>
         {ctxSource === "ollama_max" && (
           <div className="ctx-warn inv-ctx" role="note"><Icon name="alert-triangle" size={14} /><div><p>{t("ai.context_ollama_max")}</p></div></div>
+        )}
+        {f.kind !== "anthropic" && (
+          <label className="field"><span>{t("ai.reasoning")}</span>
+            <select className="input" style={{ maxWidth: 260 }} value={f.reasoning}
+              onChange={(e) => set({ reasoning: e.target.value as Reasoning })}>
+              <option value="default">{t("ai.reasoning_default")}</option>
+              <option value="off">{t("ai.reasoning_off")}</option>
+              <option value="low">{t("ai.reasoning_low")}</option>
+              <option value="medium">{t("ai.reasoning_medium")}</option>
+              <option value="high">{t("ai.reasoning_high")}</option>
+            </select>
+            <span className="hint">{t("ai.reasoning_hint")}</span>
+          </label>
         )}
         {platform && <label className="check"><input type="checkbox" checked={f.shared} onChange={(e) => set({ shared: e.target.checked })} /> {t("ai.shared_label")}</label>}
         <label className="check"><input type="checkbox" checked={f.enabled} onChange={(e) => set({ enabled: e.target.checked })} /> {t("ai.enabled")}</label>
