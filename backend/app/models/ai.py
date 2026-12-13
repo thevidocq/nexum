@@ -61,6 +61,7 @@ class LlmProvider(Base):
     __tablename__ = "llm_providers"
     __table_args__ = (
         CheckConstraint("kind IN ('anthropic', 'openai', 'azure_openai', 'openai_compatible')", name="kind"),
+        CheckConstraint("reasoning IN ('default', 'off', 'low', 'medium', 'high')", name="reasoning"),
         Index("uq_llm_providers_owner_name", text("coalesce(tenant_id, '00000000-0000-0000-0000-000000000000'::uuid)"),
               text("lower(name)"), unique=True),
     )
@@ -74,6 +75,8 @@ class LlmProvider(Base):
     endpoint: Mapped[str | None] = mapped_column(String(300))
     api_version: Mapped[str | None] = mapped_column(String(40))
     context_window: Mapped[int] = mapped_column(Integer, nullable=False, default=128000)
+    # default | off | low | medium | high: how much the model reasons before answering (app.ai.providers.REASONING)
+    reasoning: Mapped[str] = mapped_column(String(10), nullable=False, default="default", server_default="default")
     api_key_enc: Mapped[str | None] = mapped_column(Text)
     # Platform providers only: offered to tenants (their key stays hidden).
     shared: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)

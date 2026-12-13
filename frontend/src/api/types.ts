@@ -369,6 +369,7 @@ export interface AiProvider {
   endpoint: string | null;
   api_version: string | null;
   context_window: number;
+  reasoning: Reasoning;
   key_set: boolean;
   key_hint?: string | null;
   shared: boolean;
@@ -377,6 +378,9 @@ export interface AiProvider {
 }
 
 export interface ProviderKindInfo { kind: ProviderKind; default_endpoint: string | null }
+
+/** How much a model reasons before it answers: "default" sends nothing (the model's own behaviour). */
+export type Reasoning = "default" | "off" | "low" | "medium" | "high";
 
 export interface ProviderModels { ok: boolean; models: { id: string; label: string; context_window?: number | null }[]; error_code: string | null; message: string | null }
 

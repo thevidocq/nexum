@@ -294,3 +294,18 @@ async def test_queue_trend_counts_received_and_open(client):
     # (the last two hours: the alarm is 2 minutes old, so in the first minutes of an hour it is in the previous one)
     assert sum(d["open_by_severity"].values()) >= 1 and d["closed_24h"] == 0
     assert w["alarm"]
+
+
+async def test_a_provider_keeps_its_reasoning_setting(client):
+    world()
+    await sign_in(client, "admin@acme.test")
+    r = await client.post("/api/v1/ai/providers", json={"name": "Local", "kind": "openai_compatible", "model": "qwen",
+                                                       "endpoint": "http://llm.local/v1", "reasoning": "off"})
+    assert r.status_code == 201 and r.json()["reasoning"] == "off", r.text
+    p = r.json()
+    r = await client.patch(f"/api/v1/ai/providers/{p['id']}", json={**{k: p[k] for k in (
+        "name", "model", "endpoint", "api_version", "context_window", "enabled", "version")}, "reasoning": "high"})
+    assert r.status_code == 200 and r.json()["reasoning"] == "high", r.text
+    bad = await client.post("/api/v1/ai/providers", json={"name": "X", "kind": "openai_compatible", "model": "q",
+                                                         "endpoint": "http://llm.local/v1", "reasoning": "maximum"})
+    assert bad.status_code == 422
