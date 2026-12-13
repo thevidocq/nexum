@@ -1,8 +1,10 @@
 """Verdict check (as Mentis's answer check): is the verdict about the alarm, and is what it says in the data?
 
 Level 1 always runs, without a model, and checks what rules check exactly:
-- `unknown_value`: an address, an e-mail or a hash in the verdict that is nowhere in the alarm, the chain candidates
-  or the investigation's steps (an invented or mistyped value);
+- `unknown_value`: an address (IP, MAC, URL, domain), an e-mail, a hash or a Windows path or registry key in the
+  verdict that is nowhere in the alarm, the chain candidates or the investigation's steps (an invented or mistyped
+  value). Values are read and compared by Mentis's value check (check_values, copied from Mentis): normalised, so
+  "10[.]0[.]0[.]1" is 10.0.0.1 and an address with its port is the address;
 - `main_alarm_absent`: the verdict names none of the main alarm's entities (it may be about another alarm).
 Level 2: a model (the checker: the setting's model, or the investigation's) reads the verdict with the alarm and the
 investigation's steps and says whether the verdict assesses the main alarm and which statements the data does not
@@ -20,16 +22,18 @@ Stored in the verdict as `check`: {"mode", "status": "ok" | "issues", "judge": "
 """
 
 import json
-import re
 from typing import Any
+
+from app.investigation import check_values
 
 MODES = ("warn", "block", "off")
 MAX_ISSUES = 10
 EVIDENCE_CHARS = 24_000
 
-IPV4 = re.compile(r"\b(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)\b")
-EMAIL = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
-HASH = re.compile(r"\b(?:[A-Fa-f0-9]{64}|[A-Fa-f0-9]{40}|[A-Fa-f0-9]{32})\b")
+# The kinds of value whose absence from the data means the model made them up. Times, dates, durations and numbers
+# are left out (written in many forms across logs and prose), and so are codes (a MITRE technique is the model's
+# reading, not a value of the data).
+CHECKED_KINDS = {"ip", "email", "hash", "url", "domain", "path", "mac"}
 
 JUDGE_TOOL = {
     "name": "report_check",
@@ -68,19 +72,39 @@ def _text(verdict: dict[str, Any]) -> str:
     return "\n".join(str(p) for p in parts if p)
 
 
+def _flat(data: Any) -> str:
+    """A step's data (or the alarm) as plain text, one value per line, as written (no JSON escaping of paths)."""
+    out: list[str] = []
+
+    def walk(x: Any) -> None:
+        if isinstance(x, dict):
+            for v in x.values():
+                walk(v)
+        elif isinstance(x, (list, tuple)):
+            for v in x:
+                walk(v)
+        elif x is not None:
+            out.append(str(x))
+    walk(data)
+    return "\n".join(out)
+
+
 def rules(verdict: dict[str, Any], alarm_context: dict[str, Any], steps: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Level 1: exact checks, no model."""
     said = _text(verdict)
-    known = (json.dumps(alarm_context, ensure_ascii=False, default=str) + "\n"
-             + json.dumps(steps, ensure_ascii=False, default=str)).lower()
+    passages = [_flat(alarm_context), *(_flat(s.get("data") or {}) for s in steps)]
+    corpus = "\n".join(passages).lower()
     issues: list[dict[str, Any]] = []
     seen: set[str] = set()
-    for pattern in (IPV4, EMAIL, HASH):
-        for value in pattern.findall(said):
-            v = value.lower()
-            if v not in seen and v not in known:
-                seen.add(v)
-                issues.append({"level": 1, "code": "unknown_value", "value": value})
+    for found in check_values.check(said, {}, passages):
+        value = str(found.get("text") or "")
+        if found.get("value_kind") not in CHECKED_KINDS or found.get("elsewhere") or value.lower() in seen:
+            continue
+        # Written as in the data (an account's short form read as a domain, "e.russo"): not invented.
+        if value.lower() in corpus:
+            continue
+        seen.add(value.lower())
+        issues.append({"level": 1, "code": "unknown_value", "value": value})
     # An entity named in full or by its short form (an account without its domain, a host without its domain).
     values = {f for e in alarm_context.get("entities") or [] for v in [str(e.get("value") or "").lower()]
               for f in (v, v.split("@")[0], v.split("\\")[-1]) if len(f) >= 3}

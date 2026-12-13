@@ -27,6 +27,11 @@ def test_rules_find_invented_values_and_a_verdict_about_another_alarm():
     assert {"level": 1, "code": "unknown_value", "value": "admin@evil.example"} in issues
     assert not any(i.get("value") == "91.51.205.251" for i in issues)  # in a step
     assert {"level": 1, "code": "main_alarm_absent"} in issues
+    # Read as Mentis reads values: an address with its port, a defanged address, a Windows path, a domain.
+    steps = [{"seq": 4, "data": {"sample": [["91.51.205.251:443", "C:\\Users\\e.russo\\AppData\\Local\\Temp\\rundll64.exe"]]}}]
+    known = {"summary": "OSL-WS-0012 ran C:\\Users\\e.russo\\AppData\\Local\\Temp\\rundll64.exe; e.russo signed in "
+                        "from 91[.]51[.]205[.]251, then beaconed to evil-c2.net."}
+    assert verdict_check.rules(known, ALARM, steps) == [{"level": 1, "code": "unknown_value", "value": "evil-c2.net"}]
     about = {"summary": "rundll64.exe on OSL-WS-0012 is the signed Windows binary renamed by an updater."}
     assert verdict_check.rules(about, ALARM, STEPS) == []
     short = {"summary": "The account e.russo ran the updater."}  # an account by its short form
