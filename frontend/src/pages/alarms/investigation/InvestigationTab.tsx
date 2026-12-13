@@ -6,6 +6,7 @@ import { formatDateTime, formatDuration } from "../../../i18n";
 import { Icon } from "../../../components/Icon";
 import { ContextNotice } from "./ContextNotice";
 import { ModelLine } from "./ModelLine";
+import { MentisFailure } from "./StepDetail";
 import { Markdown } from "../../../components/Markdown";
 import type { CaseDetail } from "../../cases/api";
 import type { InvestigationApi } from "../useInvestigation";
@@ -121,6 +122,11 @@ function Classification({ run }: { run: Investigation }) {
       <h3 className="inv-h"><span className="inv-h-l">{title}<PhaseMark state={provisional ? "provisional" : "done"} /></span>
         <span>{formatDateTime(step.created_at)}</span></h3>
 
+      {mentis?.error_code && (
+        <div className="ctx-warn inv-ctx" role="note"><Icon name="alert-triangle" size={14} />
+          <div><p>{t("investigation.mentis_unanswered_classification")}{" "}
+            <MentisFailure code={mentis.error_code} detail={mentis.error_detail} plain /></p></div></div>
+      )}
       <div className="kv-rows">
         {d.hypothesis && <div className="kv-row"><span className="k">{t("investigation.kv_hypothesis")}</span><span className="v md-inline"><Markdown text={d.hypothesis} /></span></div>}
         {d.rationale && <div className="kv-row"><span className="k">{t("investigation.kv_rationale")}</span><span className="v md-inline"><Markdown text={d.rationale} /></span></div>}

@@ -28,6 +28,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 - Trace: what Mentis said is shown inside the step it belongs to (closed by default, with question and sources): in the classification, in the screening step that raised the question, and the enrichment of what emerged inside the verdict.
 
 ### Changed
+- **Mentis without an answer says why**: a notice at the top of the classification (the classification rests on the model alone) and in a failed consultation, with Mentis's own reason; codes `mentis_answer_failed` (Mentis could not generate the answer) and `mentis_unavailable` (server error); the request log records the real duration; event `ai.mentis.failed`.
 - **Model replies streamed**: a long reply from a self-hosted model behind a proxy (nginx, Caddy, Cloudflare) no longer ends in *HTTP 504* (the connection was silent until the reply ended); Nexum's 120 s timeout now counts from the last data received. A server or connection error is asked again once before the investigation fails; a proxy's HTML error page is recorded as its title.
 - **AI band, no investigation yet:** the text and a short *Start* button (magnifying glass) on one line, on phones too, instead of a large button with an icon that looked like a loading indicator.
 - Professional wording in the model form (shared with tenants, stored key, provider descriptions).

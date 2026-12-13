@@ -27,7 +27,7 @@ export function StepDetail({ run, row, inv, source, canAct }: {
           {d.question && <div className="step-reason"><span className="step-label">{t("investigation.mentis_question")}</span>{d.question}</div>}
           {step.status === "running" ? null
             : d.answer ? <Markdown text={d.answer} />
-              : t(`errors.${d.error_code}`, { defaultValue: d.error_code ?? "" })}
+              : <MentisFailure code={d.error_code} detail={d.error_detail} />}
           {d.sources?.length > 0 && <div className="hint">{t("investigation.sources", { list: d.sources.join(" · ") })}</div>}
         </>
       )}
@@ -98,3 +98,11 @@ export function QueryStep({ run, step, inv, source, canAct }: {
     </>
   );
 }
+
+/** Why Mentis gave no answer: the code's text and, when Mentis said it, its reason. */
+export function MentisFailure({ code, detail, plain }: { code?: string | null; detail?: string | null; plain?: boolean }) {
+  const { t } = useTranslation();
+  const text = t(`errors.${code}`, { defaultValue: code ?? "" });
+  return <span className={plain ? undefined : "warn-text"}>{text}{detail && detail !== text ? <span className="muted"> ({detail})</span> : null}</span>;
+}
+

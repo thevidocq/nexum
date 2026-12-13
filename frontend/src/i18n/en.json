@@ -364,7 +364,9 @@
     "alarm_is_duplicate": "The alarm is an occurrence of another one: it follows that alarm's investigation.",
     "not_a_duplicate": "The alarm is not part of a series.",
     "context_exceeded": "Investigation stopped: the conversation exceeds the model's maximum context even after summarising the previous steps. Increase the context in the provider and in Ollama, or use a model with a larger context.",
-    "verdict_check_unacknowledged": "The verdict check reported issues: confirm you have reviewed them to approve."
+    "verdict_check_unacknowledged": "The verdict check reported issues: confirm you have reviewed them to approve.",
+    "mentis_answer_failed": "Mentis could not generate the answer.",
+    "mentis_unavailable": "Mentis is unavailable (server error)."
   },
   "severity": {
     "critical": "Critical",
@@ -1197,7 +1199,8 @@
     "check_ack_title": "Approval with issues",
     "check_ack_text": "The verdict check reported {{count}} issues. By approving, you confirm you have reviewed them.",
     "check_ack_confirm": "I have reviewed the issues: approve",
-    "activity_check": "Checking the verdict ({{detail}})"
+    "activity_check": "Checking the verdict ({{detail}})",
+    "mentis_unanswered_classification": "The classification rests on the model alone: Mentis did not provide the organization's context."
   },
   "schema": {
     "title": "Source schema",

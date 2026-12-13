@@ -254,6 +254,25 @@ async def test_mentis_ask_waits_as_long_as_set(monkeypatch):
         assert exc.code == "mentis_timeout"
 
 
+async def test_mentis_says_why_it_could_not_answer():
+    from app.ai import llm, mentis
+
+    def failing(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(202, json={"chat": {"id": "c1"}, "answer": {
+            "id": "m1", "status": "error", "content": "The answer could not be generated: the model did not answer"}})
+    try:
+        await mentis.ask("https://mentis.test", "k", CUSTOMER, "q", httpx.MockTransport(failing))
+        raise AssertionError("expected an error")
+    except llm.LlmError as exc:
+        assert exc.code == "mentis_answer_failed" and "the model did not answer" in str(exc)
+    down = httpx.MockTransport(lambda r: httpx.Response(502, text="Bad gateway"))
+    try:
+        await mentis.ask("https://mentis.test", "k", CUSTOMER, "q", down)
+        raise AssertionError("expected an error")
+    except llm.LlmError as exc:
+        assert exc.code == "mentis_unavailable"
+
+
 async def test_section_saved_before_a_new_field_reads_with_its_default(client):
     w = world()
     with owner_conn() as c:

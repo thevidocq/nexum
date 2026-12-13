@@ -18,6 +18,7 @@ to the source here: the proposed update waits for an analyst.
 import asyncio
 import json
 import re
+import time
 from collections import Counter
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
@@ -388,12 +389,16 @@ class InvestigationRunner(Runner):
         async with self.mentis_lock:
             for attempt in range(MENTIS_ATTEMPTS):
                 await run_control.set_activity(self.run.id, "mentis")
+                start = time.perf_counter()
                 try:
                     answer, ms = await mentis.ask(url, key, kb, question, self.transport, self.mentis_wait_s)
                     break
                 except llm.LlmError as exc:
                     if exc.code != "mentis_rate_limited" or attempt == MENTIS_ATTEMPTS - 1:
-                        await self.log("mentis", "context", outcome="failed", error_code=exc.code)
+                        ms = round((time.perf_counter() - start) * 1000)
+                        await self.log("mentis", "context", ms=ms, outcome="failed", error_code=exc.code)
+                        emit("ai.mentis.failed", run_id=str(self.run.id), error_code=exc.code, reason=str(exc)[:300],
+                             duration_ms=ms)
                         raise
                     await asyncio.sleep(MENTIS_BACKOFF_S * (attempt + 1))
         await self.log("mentis", "context", ms=ms)
@@ -430,7 +435,8 @@ class InvestigationRunner(Runner):
         except llm.LlmError as exc:
             if exc.code == "mentis_rate_limited" and about is not None:
                 self.mentis_left += 1
-            await self.update_step(seq, {**step, "answer": None, "sources": [], "error_code": exc.code}, "failed")
+            await self.update_step(seq, {**step, "answer": None, "sources": [], "error_code": exc.code,
+                                         "error_detail": str(exc)[:300]}, "failed")
             return None
         await self.update_step(seq, {**step, "answer": text[:4000], "sources": sources}, "ok")
         return {"step": seq, "about_step": about, "request": request, "answer": text[:6000], "sources": sources}
@@ -620,7 +626,8 @@ class InvestigationRunner(Runner):
                     known = {"question": question[:1000], "answer": text[:6000] or None, "sources": sources,
                              "error_code": None}
                 except llm.LlmError as exc:
-                    known = {"question": question[:1000], "answer": None, "sources": [], "error_code": exc.code}
+                    known = {"question": question[:1000], "answer": None, "sources": [], "error_code": exc.code,
+                             "error_detail": str(exc)[:300]}
             final = await self._classify(provider, language, org.name, context, draft, known) \
                 if known and known["answer"] else draft
             if known:
