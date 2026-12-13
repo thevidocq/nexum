@@ -45,6 +45,7 @@ from app.services.alarm_queries import (
     occurrence_counts,
     occurrences,
     related,
+    scoped,
     severity_counts,
     trend,
     view_counts,
@@ -69,7 +70,7 @@ async def duplicate_refs(s: Signed, alarms: list[Alarm]) -> dict[uuid.UUID, Alar
     ids = {a.duplicate_of for a in alarms if a.duplicate_of}
     if not ids:
         return {}
-    rows = (await s.db.execute(select(Alarm.id, Alarm.external_ref).where(Alarm.id.in_(ids)))).all()
+    rows = (await s.db.execute(scoped(s.actor, select(Alarm.id, Alarm.external_ref).where(Alarm.id.in_(ids))))).all()
     return {r.id: AlarmRef(id=r.id, ref=r.external_ref) for r in rows}
 
 

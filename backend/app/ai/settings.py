@@ -186,6 +186,7 @@ def resolve_rows(platform: AiSettings | None, tenant: AiSettings | None, org: Ai
     source = {k: "default" for k in DEFAULTS}
     mentis_key: str | None = None
     mentis_key_source: str | None = None
+    keys: list[tuple[str, str | None, str]] = []  # (level, the URL the key was saved with, encrypted key)
     for level, row in (("platform", platform), ("tenant", tenant), ("organization", org)):
         if row is None:
             continue
@@ -194,7 +195,14 @@ def resolve_rows(platform: AiSettings | None, tenant: AiSettings | None, org: Ai
                 values[section] = _stored(section, row.data[section])
                 source[section] = level
         if row.mentis_key_enc and "mentis" in row.data:
-            mentis_key, mentis_key_source = crypto.decrypt(row.mentis_key_enc), level
+            keys.append((level, _stored("mentis", row.data["mentis"])["url"], row.mentis_key_enc))
+    # A Mentis key goes only to the URL it was saved with: a level that sets another URL without its own key gets
+    # no key, so a lower level can never send a higher level's key to an address of its choice.
+    url = values["mentis"]["url"]
+    for level, key_url, enc in reversed(keys):
+        if url and key_url == url:
+            mentis_key, mentis_key_source = crypto.decrypt(enc), level
+            break
     enforced = values["enforced"]
     notes: list[str] = []
     data, limits = values["data"], values["limits"]
@@ -260,6 +268,12 @@ async def save_level(db: AsyncSession, actor: Actor, level: str, tenant_id: uuid
             data[section] = _check(section, value)
     if level != "platform":
         await _check_limits(data)
+    old_url = ((before.get("mentis") or {}).get("url"))
+    new_url = ((data.get("mentis") or {}).get("url"))
+    if row is not None and row.mentis_key_enc and mentis_key is None and new_url and new_url != old_url:
+        # The stored key was given for the old address: a new address needs the key again (or none).
+        raise Invalid("mentis_key_required", "Enter the Mentis API key again for the new address.",
+                      field="mentis_key")
     key_change: dict[str, Any] = {}
     if row is None:
         if version != 0:

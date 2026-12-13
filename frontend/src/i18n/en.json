@@ -367,7 +367,12 @@
     "verdict_check_unacknowledged": "The verdict check reported issues: confirm you have reviewed them to approve.",
     "mentis_answer_failed": "Mentis could not generate the answer.",
     "mentis_unavailable": "Mentis is unavailable (server error).",
-    "context_cut_by_server": "Investigation stopped: the model's server reads only part of the conversation, as it uses a smaller context than the one set in the provider, and cuts its start (instructions and tools). Set on the server the context given in the provider (for Ollama: OLLAMA_CONTEXT_LENGTH), or lower the value in the provider."
+    "context_cut_by_server": "Investigation stopped: the model's server reads only part of the conversation, as it uses a smaller context than the one set in the provider, and cuts its start (instructions and tools). Set on the server the context given in the provider (for Ollama: OLLAMA_CONTEXT_LENGTH), or lower the value in the provider.",
+    "mentis_key_required": "Enter the Mentis API key again: the stored key belongs to the previous address.",
+    "provider_key_required": "Enter the API key again: the stored key belongs to the previous endpoint.",
+    "duplicate_other_organization": "The alarm it duplicates belongs to another organization.",
+    "duplicate_of_occurrence": "That alarm repeats another one: choose the original of the series.",
+    "alarm_has_occurrences": "Other alarms repeat this one: it cannot be closed as a duplicate."
   },
   "severity": {
     "critical": "Critical",

@@ -11,7 +11,8 @@ workers = int(os.environ.get("NEXUM_API_WORKERS", "4"))
 timeout = 60
 graceful_timeout = 30
 keepalive = 5
-# Client IPs come from the reverse proxy (nginx in the "web" container).
+# Client IPs come from the reverse proxy (nginx in the "web" container), which sends exactly one address in
+# X-Forwarded-For (the client as it established it), never a header the client wrote. The API publishes no port.
 forwarded_allow_ips = os.environ.get("NEXUM_TRUSTED_PROXIES", "*")
 accesslog = None  # the application logs every request itself (http.request.completed)
 errorlog = "-"

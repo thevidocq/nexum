@@ -97,12 +97,22 @@ async def get_own(db: AsyncSession, tenant_id: uuid.UUID | None, provider_id: uu
     return p
 
 
+def stored_key_for(p: LlmProvider, kind: str, endpoint: str | None) -> str | None:
+    """The provider's stored key, only for the provider's own kind and endpoint (a key is never sent elsewhere)."""
+    if not p.api_key_enc or kind != p.kind or ((endpoint or "").strip().rstrip("/") or None) != p.endpoint:
+        return None
+    return crypto.decrypt(p.api_key_enc)
+
+
 async def update_one(db: AsyncSession, actor: Actor, tenant_id: uuid.UUID | None, provider_id: uuid.UUID, *,
                      version: int, name: str, model: str, endpoint: str | None, api_version: str | None,
                      context_window: int, api_key: str | None, shared: bool, enabled: bool,
                      reasoning: str = "default") -> LlmProvider:
     p = await get_own(db, tenant_id, provider_id)
     endpoint = _validate(p.kind, model, endpoint, api_key, False, reasoning)
+    if endpoint != p.endpoint and p.api_key_enc and not api_key:
+        # The stored key was given for the old address: it is never sent to a new one without being typed again.
+        raise Invalid("provider_key_required", "Enter the API key again for the new endpoint.", field="api_key")
     before = {"name": p.name, "model": p.model, "endpoint": p.endpoint, "api_version": p.api_version,
               "context_window": p.context_window, "reasoning": p.reasoning, "shared": p.shared, "enabled": p.enabled}
     values = {"name": name.strip(), "model": model.strip(), "endpoint": endpoint,

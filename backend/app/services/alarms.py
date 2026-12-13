@@ -194,7 +194,16 @@ async def close(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, outcome: st
     if outcome == "duplicate":
         if duplicate_of is None or duplicate_of == alarm.id:
             raise Invalid("duplicate_of_required", "Choose the alarm this one duplicates.")
-        await get_alarm(db, actor, duplicate_of)
+        original = await get_alarm(db, actor, duplicate_of)
+        # A series is one organization's, one level deep: never another customer's alarm, never an occurrence
+        # (which would also allow cycles), never an alarm that is itself the original of a series.
+        if original.organization_id != alarm.organization_id:
+            raise Invalid("duplicate_other_organization", "The alarm this one duplicates belongs to another "
+                          "organization.")
+        if original.duplicate_of is not None:
+            raise Invalid("duplicate_of_occurrence", "That alarm repeats another: choose the series' original.")
+        if await db.scalar(select(Alarm.id).where(Alarm.duplicate_of == alarm.id).limit(1)):
+            raise Invalid("alarm_has_occurrences", "Other alarms repeat this one: it cannot be closed as a duplicate.")
     elif duplicate_of is not None:
         raise Invalid("duplicate_of_not_allowed", "Only a duplicate refers to another alarm.")
     before = (alarm.state, alarm.owner_id)

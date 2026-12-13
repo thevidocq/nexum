@@ -14,6 +14,8 @@ from typing import Any
 
 import httpx
 
+from app.core import outbound
+
 RETRYABLE = {"rate_limited", "timeout", "server_error", "network"}
 MAX_RETRY_AFTER = 300
 
@@ -174,5 +176,5 @@ def _json(resp: httpx.Response, operation: str, url: str) -> Any:
 
 
 def new_client(transport: httpx.AsyncBaseTransport | None = None) -> httpx.AsyncClient:
-    return httpx.AsyncClient(timeout=httpx.Timeout(30.0, connect=5.0), transport=transport,
+    return httpx.AsyncClient(timeout=httpx.Timeout(30.0, connect=5.0), transport=outbound.transport(transport),
                              headers={"User-Agent": "Nexum"}, follow_redirects=False)

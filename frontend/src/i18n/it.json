@@ -367,7 +367,12 @@
     "verdict_check_unacknowledged": "La verifica del verdetto ha riportato segnalazioni: confermare di averle esaminate per approvare.",
     "mentis_answer_failed": "Mentis non è riuscito a generare la risposta.",
     "mentis_unavailable": "Mentis non è disponibile (errore del server).",
-    "context_cut_by_server": "Indagine interrotta: il server del modello legge solo una parte della conversazione, perché usa un contesto più piccolo di quello impostato nel provider, e ne taglia l'inizio (istruzioni e strumenti). Impostare sul server il contesto indicato nel provider (per Ollama: OLLAMA_CONTEXT_LENGTH), oppure ridurre il valore nel provider."
+    "context_cut_by_server": "Indagine interrotta: il server del modello legge solo una parte della conversazione, perché usa un contesto più piccolo di quello impostato nel provider, e ne taglia l'inizio (istruzioni e strumenti). Impostare sul server il contesto indicato nel provider (per Ollama: OLLAMA_CONTEXT_LENGTH), oppure ridurre il valore nel provider.",
+    "mentis_key_required": "Inserire di nuovo la chiave API di Mentis: la chiave salvata appartiene all'indirizzo precedente.",
+    "provider_key_required": "Inserire di nuovo la chiave API: la chiave salvata appartiene all'endpoint precedente.",
+    "duplicate_other_organization": "L'allarme di cui è duplicato appartiene a un'altra organizzazione.",
+    "duplicate_of_occurrence": "Quell'allarme ripete un altro allarme: scegliere l'originale della serie.",
+    "alarm_has_occurrences": "Altri allarmi ripetono questo: non può essere chiuso come duplicato."
   },
   "severity": {
     "critical": "Critica",

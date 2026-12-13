@@ -19,7 +19,6 @@ API (api-version 2024-03-01):
 
 import base64
 import gzip
-import re
 import time
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
@@ -34,7 +33,6 @@ from app.connectors.base import (
     ConnectorType,
     Entity,
     FieldSpec,
-    InvalidQuery,
     InvalidRecord,
     NormalizedAlarm,
     Page,
@@ -43,6 +41,7 @@ from app.connectors.base import (
     TableSchema,
 )
 from app.connectors.http import ConnectorError
+from connectors.sentinel import kql
 
 API_VERSION = "2024-03-01"
 PAGE_SIZE = 100
@@ -314,36 +313,9 @@ class SentinelConnector(Connector):
                 f"timespan/{quote(_iso(start) + '/' + _iso(end), safe='')}")
 
 
-# KQL that is not a plain read of this workspace: control commands, calls out, other workspaces or clusters.
-_KQL_FORBIDDEN = re.compile(r"(?im)^\s*\.|\b(externaldata|evaluate|http_request|http_request_post|workspace|"
-                            r"app|resource|cluster|database|adx)\s*\(|\bexternaldata\b|\bevaluate\b")
-_KQL_SOURCES = re.compile(r"\b(?:union|join|lookup)\b(?:\s+(?:kind|withsource)\s*=\s*\w+)*\s*\(?\s*([A-Za-z_]\w*)")
-
-
 def kql_tables(text: str) -> list[str]:
-    """Tables read by a KQL query; refuses anything but a read of the workspace's own tables."""
-    body = "\n".join(line.split("//", 1)[0] for line in text.splitlines()).strip()
-    if not body:
-        raise InvalidQuery("The query is empty.")
-    if _KQL_FORBIDDEN.search(body):
-        raise InvalidQuery("Only queries on the workspace's own tables are allowed (no commands, plugins or "
-                           "other workspaces).")
-    head = re.match(r"([A-Za-z_]\w*)", body)
-    if not head or head.group(1) in ("let", "set", "declare", "print", "range", "datatable"):
-        raise InvalidQuery("The query must start with a table.")
-    rest = body[head.end():].lstrip()
-    if head.group(1) != "union" and rest and not rest.startswith("|"):
-        # A KQL query is a table and its operators after "|": anything else after the first word (SQL's
-        # "SELECT a, b FROM T", a sentence) is not KQL, and saying "table 'select' not in this source" would mislead.
-        raise InvalidQuery(f"Not a KQL query: '{head.group(1)} {rest[:30]}…' is not KQL. A KQL query starts with "
-                           "a table name and continues with operators after '|'. Write the query in KQL, not SQL.")
-    tables = [head.group(1)]
-    for m in _KQL_SOURCES.finditer(body):
-        tables.append(m.group(1))
-    union = re.search(r"\bunion\b([^|]*)", body)
-    if union:
-        tables += re.findall(r"\b([A-Za-z_]\w*)\b", re.sub(r"\w+\s*=\s*\w+", "", union.group(1)))
-    return sorted({t for t in tables if t not in ("union", "join", "lookup", "kind", "withsource")})
+    """Tables read by a KQL query; refuses anything but a read of the workspace's own tables (`kql.tables`)."""
+    return kql.tables(text)
 
 
 PLUGIN = ConnectorType(
