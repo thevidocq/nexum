@@ -1168,6 +1168,7 @@
     "context_cut": "Il modello ha utilizzato l'intero contesto disponibile (limite {{window}} token): il server del modello potrebbe aver troncato la conversazione. Verificare che il contesto impostato nel provider corrisponda a quello del server (ad esempio Ollama).",
     "duration": "· durata {{time}}",
     "phase_done": "Completata",
+    "model_line": "Modello:",
     "start_short": "Avvia"
   },
   "schema": {

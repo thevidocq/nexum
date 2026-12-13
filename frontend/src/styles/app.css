@@ -1050,3 +1050,8 @@ pre.query { margin: 8px 0 0; padding: 10px 12px; border-radius: 6px; background:
 .ctx-warn p { margin: 0; }
 .ctx-warn p + p { margin-top: 4px; }
 .inv-ctx { margin: 0 0 10px; padding: 8px 12px; border: 1px solid color-mix(in srgb, var(--warn) 35%, var(--border)); border-radius: 8px; background: color-mix(in srgb, var(--warn) 6%, transparent); }
+
+/* The language model that answered, under what it wrote. */
+.model-line { margin-top: 8px; font-size: 12px; color: var(--muted); }
+.model-line .model-name { color: var(--text); font-weight: 500; }
+.inv-sec > .model-line { margin-top: 10px; }

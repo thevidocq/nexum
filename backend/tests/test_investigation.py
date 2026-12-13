@@ -116,6 +116,7 @@ async def test_investigation_end_to_end(client, simulated):
     assert [(s["seq"], s["kind"], s["status"]) for s in steps] == [
         (1, "triage", "ok"), (2, "plan", "ok"), (3, "query", "ok"), (4, "query", "held"), (5, "related", "ok"),
         (6, "verdict", "ok")]
+    assert (inv["provider_name"], inv["model"]) == ("Local vLLM", "qwen")  # the model that answered, shown with it
     assert steps[0]["data"]["category"] == "identity_access" and steps[0]["data"]["classified"]
     q = steps[2]["data"]
     assert q["tables"] == ["SigninLogs"] and q["columns"] == ["ResultType", "count_"] and q["row_count"] > 0
