@@ -37,7 +37,8 @@ def _raise_for(resp: httpx.Response) -> None:
     if resp.status_code == 429:
         raise LlmError("mentis_rate_limited", "Mentis rate limit reached.", 429)
     if resp.status_code >= 400:
-        raise LlmError("mentis_error", f"HTTP {resp.status_code}", resp.status_code)
+        raise LlmError("mentis_unavailable" if resp.status_code >= 500 else "mentis_error",
+                       f"HTTP {resp.status_code}", resp.status_code)
 
 
 async def _call(method: str, url: str, key: str | None, transport: httpx.AsyncBaseTransport | None,
@@ -94,7 +95,8 @@ async def ask(url: str, key: str | None, customer_id: str | None, question: str,
         answer = await _call("GET", f"{base}/chats/{chat_id}/messages/{answer['id']}", key, transport)
     ms = round((time.perf_counter() - start) * 1000)
     if answer.get("status") == "error":
-        raise LlmError("mentis_error", "Mentis could not answer.")
+        # Mentis says why in the answer ("The answer could not be generated: <reason>"): kept for the trace.
+        raise LlmError("mentis_answer_failed", str(answer.get("content") or "Mentis could not answer.")[:300])
     cites = [{"n": c.get("n"), "document": c.get("document") or c.get("integration"), "page": c.get("page"),
               "heading": c.get("heading"), "text": str(c.get("text") or "")[:1500]}
              for c in answer.get("citations") or [] if isinstance(c, dict)]
