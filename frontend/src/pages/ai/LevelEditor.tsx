@@ -174,7 +174,7 @@ export function LevelEditor({ view, endpoint, onSaved, providers, testMentis }: 
                 {!top && <span className="hint">{t("ai.platform_max", { n: enforced.max_analyses_per_hour.toLocaleString() })}</span>}
               </label>
               <label className="field"><span>{t("ai.tokens_per_day")}</span>
-                <input className="input mono" type="number" min={0} step={1000} disabled={ro("limits")} value={value("limits").tokens_per_day}
+                <input className="input mono" type="number" min={0} step={1} disabled={ro("limits")} value={value("limits").tokens_per_day}
                   onChange={(e) => set("limits", { tokens_per_day: Number(e.target.value) })} />
                 {!top && <span className="hint">{t("ai.platform_max", { n: enforced.max_tokens_per_day.toLocaleString() })}</span>}
               </label>
@@ -187,13 +187,13 @@ export function LevelEditor({ view, endpoint, onSaved, providers, testMentis }: 
             <p className="muted" style={{ margin: 0, fontSize: 12 }}>{t("ai.queries_hint")}</p>
             <div className="grid-2">
               <label className="field"><span>{t("ai.max_window_hours")}</span>
-                <input className="input mono" type="number" min={1} disabled={ro("queries")} value={value("queries").max_window_hours}
+                <input className="input mono" type="number" min={1} max={2160} step={1} disabled={ro("queries")} value={value("queries").max_window_hours}
                   onChange={(e) => set("queries", { max_window_hours: Number(e.target.value) })} /></label>
               <label className="field"><span>{t("ai.max_rows")}</span>
-                <input className="input mono" type="number" min={1} step={100} disabled={ro("queries")} value={value("queries").max_rows}
+                <input className="input mono" type="number" min={1} max={50000} step={1} disabled={ro("queries")} value={value("queries").max_rows}
                   onChange={(e) => set("queries", { max_rows: Number(e.target.value) })} /></label>
               <label className="field"><span>{t("ai.max_queries")}</span>
-                <input className="input mono" type="number" min={1} disabled={ro("queries")} value={value("queries").max_queries}
+                <input className="input mono" type="number" min={1} max={200} step={1} disabled={ro("queries")} value={value("queries").max_queries}
                   onChange={(e) => set("queries", { max_queries: Number(e.target.value) })} /></label>
             </div>
             <label className="field"><span>{t("ai.allowed_tables")}</span>
@@ -279,7 +279,7 @@ export function LevelEditor({ view, endpoint, onSaved, providers, testMentis }: 
                 <input className="input mono" type="number" min={0} value={value("enforced").max_analyses_per_hour}
                   onChange={(e) => set("enforced", { max_analyses_per_hour: Number(e.target.value) })} /></label>
               <label className="field"><span>{t("ai.max_tokens_per_day")}</span>
-                <input className="input mono" type="number" min={0} step={1000} value={value("enforced").max_tokens_per_day}
+                <input className="input mono" type="number" min={0} step={1} value={value("enforced").max_tokens_per_day}
                   onChange={(e) => set("enforced", { max_tokens_per_day: Number(e.target.value) })} /></label>
             </div>
           </Section>
