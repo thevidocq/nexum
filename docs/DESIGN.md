@@ -88,7 +88,7 @@ alarm (source) ─▶ investigation agent ─▶ plan
 - Allowed tables or indexes, maximum time window, maximum rows per query, maximum queries per investigation (maximum query cost per day: 0.6).
 - Stored as the section `queries` of the AI settings (`backend/app/ai/settings.py`), on the three levels platform → tenant → organization; defaults: any table, 168 hours, 5,000 rows, 20 queries. Edited in *Settings › AI analysis › Source queries*.
 - A query outside the limits is not run: it is *held* with the reason (`table_not_allowed`, `window_too_long`, `query_budget_spent`), shown to the analyst as *Approval required*, and runs only after *Run*.
-- Queries are read only by construction: Nexum uses read-only credentials and refuses text that is not a plain read of the source's own tables (KQL: control commands, `evaluate` plugins, `externaldata`, other workspaces or clusters).
+- Queries are read only by construction: Nexum uses read-only credentials and refuses text that is not a plain read of the source's own tables (KQL: control commands, `evaluate` plugins, `externaldata`, other workspaces or clusters). A text that is not KQL (a table name, then operators after `|`; SQL's `SELECT … FROM` for instance) is refused as *not a KQL query*, with that reason for the model, not as an unknown table.
 - Implemented in `backend/app/investigation/source_query.py` (`run_query`: outcome *ok*, *held*, *refused* or *failed*) on the connector capability `query` (`backend/app/connectors/base.py`). Each query that runs has an audit record (`source.query.run`: tables, window, rows, whether approved); the query text and the rows are never logged.
 
 ### Verdict check (0.7)
