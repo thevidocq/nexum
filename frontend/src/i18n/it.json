@@ -1153,7 +1153,8 @@
     "severity_raised": "aumentata",
     "severity_lowered": "ridotta",
     "why_category": "Categoria cambiata",
-    "why_severity": "Severità"
+    "why_severity": "Severità",
+    "phase_done": "Completata"
   },
   "schema": {
     "title": "Schema della sorgente",
