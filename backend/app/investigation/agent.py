@@ -242,7 +242,10 @@ def _prompt(language: str, organization: str, source: str | None, query_language
     if query_language:
         allowed = ", ".join(limits["allowed_tables"]) or "any table of the source"
         lines.append(
-            f"The source is {source}; query it in {query_language.upper()} with query_source. Limits: tables: "
+            f"The source is {source}. Its query language is {query_language.upper()}: every query you send with "
+            f"query_source must be written in {query_language.upper()}, the language of this source. Do not write "
+            f"queries in SQL or in any other query language: they are not {query_language.upper()} and the source "
+            "refuses them. Limits: tables: "
             f"{allowed}; window up to {limits['max_window_hours']} hours; up to {limits['max_rows']} rows per query; "
             f"{limits['max_queries']} queries per investigation. A query beyond them is held for an analyst's "
             "approval: do not repeat it, continue with what you can verify. Prefer small, aggregated queries "
@@ -563,8 +566,10 @@ class InvestigationRunner(Runner):
         self.schema_tables = stored_schema.tables if stored_schema and query_language else []
         if query_language and not self.schema_tables:
             notes.append("schema_unknown")
-        tools = [*([QUERY_TOOL | {"description": f"Run one read-only {query_language.upper()} query on the "
-                                                  f"organization's source {source_label}."}] if query_language else []),
+        query_tool = QUERY_TOOL | {"description": f"Run one read-only query on the organization's source {source_label}, "
+                                                  f"written in {(query_language or '').upper()} (the source's query "
+                                                  "language; not SQL or any other language)."}
+        tools = [*([query_tool] if query_language else []),
                  *([DESCRIBE_TOOL] if self.schema_tables else []),
                  *([lookup_tool(self.integrations)] if self.integrations else []), RELATED_TOOL,
                  verdict_tool(bool(self.candidates))]

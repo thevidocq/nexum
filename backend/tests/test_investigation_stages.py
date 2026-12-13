@@ -367,3 +367,15 @@ def test_superseded_verdict_drafts_are_reduced_and_the_latest_kept():
     assert args[1]["superseded"] and len(args[1]["summary"]) == 300
     assert args[2]["evidence"] == ["e"] * 20 and "superseded" not in args[2]  # the latest is kept whole
     assert messages[1]["tool_calls"][0]["arguments"] == {"query": "SigninLogs"}  # other calls untouched
+
+
+def test_the_prompt_insists_on_the_source_query_language():
+    """A small model wrote SQL for Sentinel: the instructions say the source has its own language, and only that."""
+    from app.investigation.agent import _prompt
+
+    limits = {"allowed_tables": [], "max_window_hours": 72, "max_rows": 100, "max_queries": 10}
+    text = _prompt("it", "Org", "Microsoft Sentinel", "kql", limits, ["query_source"])
+    assert "Its query language is KQL" in text and "must be written in KQL" in text
+    assert "Do not write queries in SQL or in any other query language" in text
+    splunk = _prompt("it", "Org", "Splunk", "spl", limits, ["query_source"])
+    assert "must be written in SPL" in splunk and "KQL" not in splunk
