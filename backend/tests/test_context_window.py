@@ -68,3 +68,32 @@ async def test_a_server_that_reads_less_than_the_conversation_stops_the_run():
     other._check_server_window(p, grown, [], 4096)
     other._check_server_window(p, messages, [], 1000)
     other._check_server_window(p, grown, [], 4096)
+
+
+async def test_the_size_is_corrected_by_what_the_model_read():
+    """The text estimate is on the safe side; once the model reports what it read, the run uses its count: a
+    conversation the estimate would stop still runs when the model's tokenizer says it fits (any provider)."""
+    p = provider(24576)
+    messages = conversation()
+    estimate = engine.Runner(AiRun(id=uuid.uuid4()))._estimate(messages, [])
+    budget = int(24576 * engine.CONTEXT_USE) - 2000
+    # Nothing that could be shortened, and an estimate a little over the budget.
+    big = [{"role": "system", "content": "Instructions."}, {"role": "user", "content": "y" * (3 * budget + 3000)}]
+    guessed = engine.Runner(AiRun(id=uuid.uuid4()))
+    with pytest.raises(engine.AnalysisFailed):
+        await guessed._fit(p, json.loads(json.dumps(big)), [], 2000)
+    learned = engine.Runner(AiRun(id=uuid.uuid4()))
+    learned._learn_scale(p, messages, [], int(estimate * 0.75))  # the model read a quarter less than estimated
+    sent = json.loads(json.dumps(big))
+    assert await learned._fit(p, sent, [], 2000) == 2000 and not learned.context_shortened
+
+
+async def test_a_server_cut_does_not_shrink_the_size_below_half():
+    """A server that cuts the conversation reports far less than it was sent: the correction stops at half."""
+    runner = engine.Runner(AiRun(id=uuid.uuid4()))
+    p = provider(24576)
+    messages = conversation()
+    runner._learn_scale(p, messages, [], 1200)
+    assert runner._tokens(p, messages, []) == int(runner._estimate(messages, []) * engine.SCALE_LIMITS[0])
+    runner._learn_scale(p, messages, [], 10)  # no usage reported: the correction is kept
+    assert runner._scale[p.id] == engine.SCALE_LIMITS[0]

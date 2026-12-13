@@ -44,9 +44,12 @@ RELATED_TOOL = {
 LANG = {"it": "Italian", "en": "English"}
 # The model's context window (the provider's setting): a turn is kept within CONTEXT_USE of it, its reply included;
 # a reply takes at most a quarter of it. Tokens are estimated from the text (about 3 characters each, on the safe
-# side for JSON and Italian).
+# side for JSON and Italian) until the model has answered once; from then on the estimate is corrected by what the
+# model reported it read (its tokenizer), within SCALE_LIMITS: a server that cuts the conversation reports less
+# than it was sent, and that is caught by _check_server_window, not taken as the model's tokenizer.
 CONTEXT_USE = 0.9
 CHARS_PER_TOKEN = 3
+SCALE_LIMITS = (0.5, 2.0)
 RETRYABLE = {"llm_unavailable", "llm_unreachable"}  # 5xx, a proxy's error, a dropped connection
 RETRY_AFTER_S = 5.0
 KEEP_RECENT = 2
@@ -80,6 +83,7 @@ class Runner:
         self.context_shortened: set[int] = set()  # steps whose results the model now sees shortened
         self.context_cut = False  # the model's server likely cut the conversation
         self.context_window = 0
+        self._scale: dict[Any, float] = {}  # provider -> tokens the model read per estimated token
         self._server_read: dict[Any, tuple[int, int]] = {}  # provider -> (most tokens read, conversation size then)
         self.input_tokens = 0
         self.cached_tokens = 0  # of input_tokens, read from the provider's prompt cache
@@ -152,6 +156,18 @@ class Runner:
     def _estimate(self, messages: list[dict[str, Any]], tools: list[dict[str, Any]]) -> int:
         return len(json.dumps([messages, tools], ensure_ascii=False, default=str)) // CHARS_PER_TOKEN
 
+    def _tokens(self, provider: ProviderAccess, messages: list[dict[str, Any]], tools: list[dict[str, Any]]) -> int:
+        """The conversation's size in the model's tokens: the estimate, corrected by the model's own count."""
+        return int(self._estimate(messages, tools) * self._scale.get(provider.id, 1.0))
+
+    def _learn_scale(self, provider: ProviderAccess, messages, tools, read: int) -> None:  # noqa: ANN001
+        """What the model reported it read, against the estimate of what was sent: the correction for next turns."""
+        sent = self._estimate(messages, tools)
+        if read < MIN_SERVER_WINDOW or sent <= 0:
+            return  # no usage reported, or a figure no real conversation is (a test double, a proxy's placeholder)
+        low, high = SCALE_LIMITS
+        self._scale[provider.id] = min(high, max(low, read / sent))
+
     async def _fit(self, provider: ProviderAccess, messages: list[dict[str, Any]], tools: list[dict[str, Any]],
                    max_tokens: int) -> int:
         """Keeps the conversation within the model's context window: when it would not fit, the oldest tool results
@@ -161,7 +177,7 @@ class Runner:
         window = self.context_window = provider.context_window
         reply = min(max_tokens, window // 4)
         budget = int(window * CONTEXT_USE) - reply
-        if self._estimate(messages, tools) <= budget:
+        if self._tokens(provider, messages, tools) <= budget:
             return reply
         results = [m for m in messages if m.get("role") == "tool" and not m.get("shortened")]
         shortened = []
@@ -169,12 +185,12 @@ class Runner:
             step = _shorten(m)
             if step is not None:
                 shortened.append(step)
-            if self._estimate(messages, tools) <= budget:
+            if self._tokens(provider, messages, tools) <= budget:
                 break
         if shortened:
             self.context_shortened.update(shortened)
             emit("ai.context.shortened", run_id=str(self.run.id), steps=len(shortened), window=window)
-        if self._estimate(messages, tools) > budget:
+        if self._tokens(provider, messages, tools) > budget:
             emit("ai.context.exceeded", run_id=str(self.run.id), window=window)
             raise AnalysisFailed("context_exceeded", f"The conversation exceeds the model's context window ({window} "
                                  "tokens) even with the oldest results shortened.")
@@ -199,6 +215,7 @@ class Runner:
                     continue
                 raise AnalysisFailed(exc.code, str(exc)) from exc
         self._check_server_window(provider, messages, tools, reply.input_tokens)
+        self._learn_scale(provider, messages, tools, reply.input_tokens)
         if reply.input_tokens >= provider.context_window * 0.98 and not self.context_cut:
             # The model read as much as its window holds: its server likely cut the conversation itself.
             self.context_cut = True
