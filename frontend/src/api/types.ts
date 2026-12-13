@@ -377,7 +377,11 @@ export interface AiProvider {
 
 export interface ProviderKindInfo { kind: ProviderKind; default_endpoint: string | null }
 
-export interface ProviderModels { ok: boolean; models: { id: string; label: string }[]; error_code: string | null; message: string | null }
+export interface ProviderModels { ok: boolean; models: { id: string; label: string; context_window?: number | null }[]; error_code: string | null; message: string | null }
+
+/** A model's context window as its server says it: "ollama" a num_ctx set on the model, "ollama_max" the model's
+ *  maximum (Ollama may serve it with less). Empty when the provider does not say it. */
+export interface ModelLimits { context_window?: number | null; source?: "provider" | "ollama" | "ollama_max" }
 
 export interface AiTest { ok: boolean; error_code: string | null; message: string | null; duration_ms: number | null }
 

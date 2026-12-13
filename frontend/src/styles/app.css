@@ -1039,3 +1039,10 @@ pre.query { margin: 8px 0 0; padding: 10px 12px; border-radius: 6px; background:
   .agraph-col.quiet { background: none; }
   .agraph-ruled-list .agraph-event { width: 100%; }
 }
+
+/* The model's context window running out */
+.ctx-warn { display: flex; align-items: flex-start; gap: 6px; margin-top: 8px; font-size: 13px; color: color-mix(in srgb, var(--warn) 85%, var(--text)); }
+.ctx-warn svg { flex: none; margin-top: 2px; color: var(--warn); }
+.ctx-warn p { margin: 0; }
+.ctx-warn p + p { margin-top: 4px; }
+.inv-ctx { margin: 0 0 10px; padding: 8px 12px; border: 1px solid color-mix(in srgb, var(--warn) 35%, var(--border)); border-radius: 8px; background: color-mix(in srgb, var(--warn) 6%, transparent); }

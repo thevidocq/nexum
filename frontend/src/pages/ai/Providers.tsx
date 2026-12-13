@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../../api/client";
-import type { AiProvider, ProviderKind, ProviderKindInfo } from "../../api/types";
+import type { AiProvider, ModelLimits, ProviderKind, ProviderKindInfo } from "../../api/types";
 import { ErrorAlert, useToast } from "../../components/Feedback";
 import { Icon } from "../../components/Icon";
 import { Modal } from "../../components/Modal";
@@ -58,6 +58,8 @@ export function ProvidersPanel({ base, own, shared, queryKey }: {
   );
 }
 
+type ContextSource = "provider" | "ollama" | "ollama_max" | "unknown" | "manual";
+
 function ProviderForm({ base, provider, platform, queryKey, onClose }: {
   base: string; provider: AiProvider | null; platform: boolean; queryKey: unknown[]; onClose: () => void;
 }) {
@@ -99,6 +101,20 @@ function ProviderForm({ base, provider, platform, queryKey, onClose }: {
   const [probe, setProbe] = useState<ModelProbe>(commit);
   useEffect(() => setProbe(commit()), [f.kind]); // eslint-disable-line react-hooks/exhaustive-deps
   const recommit = () => setProbe(commit());
+  // The context window: read from the provider when the model is chosen (as in Mentis), typed when it does not say.
+  const [ctxSource, setCtxSource] = useState<ContextSource | null>(null);
+  const chooseModel = (model: string, label: string, listed: number | null) => {
+    set({ model, name: f.name || label });
+    if (listed) { set({ context_window: listed }); setCtxSource("provider"); return; }
+    setCtxSource(null);
+    api.post<ModelLimits>(`${base}/model-limits`, { ...probe, endpoint: probe.endpoint || null,
+      api_version: probe.api_version || null, api_key: probe.api_key || null, model })
+      .then((r) => {
+        if (r.context_window) { set({ context_window: r.context_window }); setCtxSource(r.source ?? "provider"); }
+        else setCtxSource("unknown");
+      })
+      .catch(() => setCtxSource("unknown"));
+  };
   const ready = !!probe.endpoint && (!!probe.api_key || !!provider?.key_set || probe.kind === "openai_compatible");
 
   return (
@@ -138,11 +154,16 @@ function ProviderForm({ base, provider, platform, queryKey, onClose }: {
             hint={provider?.key_set ? provider.key_hint ?? t("ai.key_kept") : null} onChange={(e) => set({ api_key: e.target.value })} />
           <span className="hint">{t("ai.key_hint")}</span></label>
         <ModelPicker base={base} probe={probe} ready={ready} value={f.model}
-          onChange={(model, label) => set({ model, name: f.name || label })} />
-        <div className="grid-2">
-          <label className="field"><span>{t("ai.context_window")}</span>
-            <input className="input mono" type="number" min={1000} value={f.context_window} onChange={(e) => set({ context_window: Number(e.target.value) })} /></label>
-        </div>
+          onChange={chooseModel} />
+        <label className="field"><span>{t("ai.context_window")}</span>
+          <input className="input mono" type="number" min={1000} required value={f.context_window} style={{ maxWidth: 220 }}
+            onChange={(e) => { set({ context_window: Number(e.target.value) }); setCtxSource("manual"); }} />
+          {ctxSource && ctxSource !== "ollama_max" && <span className="hint">{{ provider: t("ai.context_provider"),
+            ollama: t("ai.context_ollama"), unknown: t("ai.context_unknown"), manual: t("ai.context_manual") }[ctxSource]}</span>}
+        </label>
+        {ctxSource === "ollama_max" && (
+          <div className="ctx-warn inv-ctx" role="note"><Icon name="alert-triangle" size={14} /><div><p>{t("ai.context_ollama_max")}</p></div></div>
+        )}
         {platform && <label className="check"><input type="checkbox" checked={f.shared} onChange={(e) => set({ shared: e.target.checked })} /> {t("ai.shared_label")}</label>}
         <label className="check"><input type="checkbox" checked={f.enabled} onChange={(e) => set({ enabled: e.target.checked })} /> {t("ai.enabled")}</label>
         {provider && <TestButton endpoint={`${base}/${provider.id}/test`} />}

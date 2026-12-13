@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { Investigation, Verdict } from "../../api/types";
 import { ErrorAlert } from "../../components/Feedback";
+import { ContextNotice } from "./investigation/ContextNotice";
 import { Icon } from "../../components/Icon";
 import { Markdown } from "../../components/Markdown";
 import { Modal } from "../../components/Modal";
@@ -85,6 +86,7 @@ export function VerdictCard({ run, inv, source, canDecide, onStep, scope, notice
           )}
           {changed && <div className="vband-changed">{changed}</div>}
           {notice && <div className="vband-notice">{notice}</div>}
+          <ContextNotice result={run.result} />
           <p className="vband-summary">{v.summary}{" "}
             <button type="button" className="link-btn" aria-expanded={expanded} onClick={() => setDetails((d) => !d)}
               disabled={mode !== "view"}>{expanded ? t("investigation.hide_details") : t("investigation.show_details")}</button>

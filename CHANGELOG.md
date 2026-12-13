@@ -7,6 +7,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ## [Unreleased]
 
 ### Added
+- **Context window of the model.** Nexum keeps each turn within the provider's *context window*: when the conversation would not fit, the oldest results are summarised (the AI band and the screening name the steps: the verdict rests on the summaries); when even that is not enough, the investigation stops with `context_exceeded` instead of the model reading a conversation cut short by its server. A reply that used the whole window is flagged too. Events `ai.context.shortened|exceeded|truncated`.
+- **Context window read from the provider** when the model is chosen (as in Mentis): from the model list (Anthropic, vLLM, SGLang) or from Ollama (`/api/show`: the context set on the model, or the model's maximum with a warning to enter the value Ollama uses); otherwise the default stays and the form says to check it.
 - **Investigation duration:** the *Investigation* tab shows how long the investigation worked, after its date (each run from start to end, follow-ups added; time in the queue and between requests not counted).
 - **Investigation tab:** a green check next to *Classification* and *Screening* when they are done, and a warning triangle with *Provisional* while the classification is the first reading (the icons of Mentis's chat).
 - **Severity in the verdict.** The verdict says whether the alarm's severity is confirmed, raised or lowered, and why; shown with the category in the AI band (the alarm's severity does not change). The classification no longer proposes a severity.
@@ -24,6 +26,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 - Trace: what Mentis said is shown inside the step it belongs to (closed by default, with question and sources): in the classification, in the screening step that raised the question, and the enrichment of what emerged inside the verdict.
 
 ### Changed
+- Professional wording in the model form (shared with tenants, stored key, provider descriptions).
 - **AI band:** whether the comment was sent to the source (sent and when, not sent and why, or nothing sent yet) is shown under the comment, where the analyst reads it, instead of on the band's title line.
 - **Classification:** each section's name above its text (more room on phones); category and severity moved to the verdict.
 - **One investigation, not versions.** An analyst's follow-up request (and a rejection investigated again) continues the investigation instead of appearing as a new version: the *Investigation* tab shows the classification and one screening table, the request a row like the others, marked, opening on the text and the verdict at that point; step numbers run across the investigation. The band says when a follow-up changed the verdict and what it was. The selector lists only investigations begun by starting again, and a new investigation no longer sees the earlier one. Each run records its investigation (migration 0023).

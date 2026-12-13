@@ -51,14 +51,15 @@ async def test_models_route_uses_the_typed_or_stored_key(client, monkeypatch):
 
     async def fake(kind, endpoint, key, api_version=None, **_):
         seen.append((kind, endpoint, key))
-        return [llm.Model("claude-sonnet-5-5", "Claude Sonnet 5.5")]
+        return [llm.Model("claude-sonnet-5-5", "Claude Sonnet 5.5", 1000000)]
     monkeypatch.setattr(llm, "list_models", fake)
 
     kinds = (await client.get("/api/v1/ai/provider-kinds")).json()
     assert {k["kind"]: k["default_endpoint"] for k in kinds}["anthropic"] == "https://api.anthropic.com/v1"
 
     r = await client.post("/api/v1/ai/providers/models", json={"kind": "anthropic", "api_key": "sk-typed"})
-    assert r.json() == {"ok": True, "models": [{"id": "claude-sonnet-5-5", "label": "Claude Sonnet 5.5"}],
+    assert r.json() == {"ok": True, "models": [{"id": "claude-sonnet-5-5", "label": "Claude Sonnet 5.5",
+                                                         "context_window": 1000000}],
                         "error_code": None, "message": None}
     p = (await client.post("/api/v1/ai/providers", json={"name": "Claude", "kind": "anthropic", "model": "Haiku",
                                                           "api_key": "sk-stored"})).json()
@@ -128,3 +129,24 @@ async def test_a_reply_cut_at_the_length_limit_says_so():
     assert (await llm.chat(a, [{"role": "user", "content": "x"}], [], max_tokens=8000,
                            transport=httpx.MockTransport(anthropic))).truncated
     assert (await llm.chat(o, [{"role": "user", "content": "x"}], [], transport=httpx.MockTransport(openai))).truncated
+
+
+async def test_the_context_window_is_read_from_the_model_list():
+    def vllm(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"data": [{"id": "gpt-oss-120b", "max_model_len": 131072}, {"id": "other"}]})
+    found = await llm.list_models("openai_compatible", "http://vllm:8000/v1", None, transport=httpx.MockTransport(vllm))
+    assert {m.id: m.context_window for m in found} == {"gpt-oss-120b": 131072, "other": None}
+
+
+async def test_ollama_says_the_context_set_on_the_model_or_its_maximum():
+    def ollama(parameters: str):
+        def answer(request: httpx.Request) -> httpx.Response:
+            assert request.url.path == "/api/show" and json.loads(request.content) == {"model": "qwen3.5:9b"}
+            return httpx.Response(200, json={"parameters": parameters, "model_info": {"qwen35.context_length": 262144}})
+        return httpx.MockTransport(answer)
+    set_on_model = await llm.model_limits("http://ollama:11434/v1", "qwen3.5:9b", transport=ollama("num_ctx 24576\n"))
+    assert set_on_model == {"context_window": 24576, "source": "ollama"}
+    maximum = await llm.model_limits("http://ollama:11434/v1", "qwen3.5:9b", transport=ollama("temperature 0.6"))
+    assert maximum == {"context_window": 262144, "source": "ollama_max"}
+    silent = httpx.MockTransport(lambda r: httpx.Response(404))
+    assert await llm.model_limits("http://vllm:8000/v1", "qwen3.5:9b", transport=silent) == {}
