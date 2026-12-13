@@ -23,9 +23,14 @@ def test_kql_guard_allows_reads_of_own_tables_only():
     assert kql_tables("// comment\nSigninLogs\n| join kind=inner (DeviceLogonEvents) on AccountName") == [
         "DeviceLogonEvents", "SigninLogs"]
     assert kql_tables("union SigninLogs, OfficeActivity | count") == ["OfficeActivity", "SigninLogs"]
+    assert kql_tables("SigninLogs") == ["SigninLogs"] and kql_tables("SigninLogs\n\n| take 5") == ["SigninLogs"]
+    with pytest.raises(InvalidQuery, match="Not a KQL query"):  # the reason the model reads: the language
+        kql_tables("SELECT TimeGenerated, RemoteIP FROM DeviceLogonEvents")
     for bad in (".drop table SigninLogs", "SigninLogs | evaluate bag_unpack(x)",
                 "externaldata(x:string) [@'https://evil'] | take 1", "workspace('other').SigninLogs",
-                "let x = 1; SigninLogs", "print 1", ""):
+                "let x = 1; SigninLogs", "print 1", "",
+                "SELECT TimeGenerated, DeviceName FROM DeviceLogonEvents WHERE RemoteIP = '10.20.94.223'",
+                "select * from SigninLogs", "SigninLogs where ResultType != 0"):
         with pytest.raises(InvalidQuery):
             kql_tables(bad)
 
