@@ -368,6 +368,51 @@ async def test_the_verdict_has_its_own_turns_whatever_the_query_limit(client, si
     assert inv["result"]["verdict"]["outcome"] == "benign"
 
 
+class Stubborn(Fakes):
+    """A model whose server ignores the forced tool (as Ollama does): on a closing turn it calls a query once more."""
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        if request.url.host != "llm.local":
+            return await super().handle_async_request(request)
+        body = json.loads(request.content)
+        if triage := _triage(body):
+            return triage
+        self.sent.append(body)
+        offered = {t["function"]["name"] for t in body.get("tools") or []}
+        if "query_source" in offered or len(self.sent) == 1 or self.sent[-2].get("tools") != body.get("tools"):
+            name, args = "query_source", {"query": "SigninLogs | take 5", "purpose": "Look again."}
+        else:
+            name, args = "propose_verdict", {
+                "outcome": "benign", "confidence": 0.6, "summary": "Nothing unusual.", "evidence": [],
+                "category": "identity_access", "severity": {"value": "low", "reason": "Nothing found."},
+                "events": [], "source_update": {"comment": "Nexum: benign."}}
+        msg = {"role": "assistant", "content": None, "tool_calls": [{"id": f"s{len(self.sent)}", "type": "function",
+               "function": {"name": name, "arguments": json.dumps(args)}}]}
+        return httpx.Response(200, json={"choices": [{"message": msg}], "usage": {"prompt_tokens": 1, "completion_tokens": 1}})
+
+
+async def test_a_closing_turn_runs_no_tool_but_the_verdict(client, simulated):
+    """On the verdict's turns only propose_verdict runs: a query called anyway is not run and the model is told
+    to give the verdict, which it then does."""
+    w = world()
+    await sign_in(client, "admin@acme.test")
+    pid = await _provider(client)
+    t = (await client.get("/api/v1/ai/settings")).json()
+    await client.patch("/api/v1/ai/settings", json={"version": t["version"], "sections": {
+        "provider": {"provider_id": pid},
+        "queries": {"allowed_tables": [], "max_window_hours": 72, "max_rows": 1000, "max_queries": 1,
+                    "screening": False}}})
+    run_id = (await client.post(f"/api/v1/alarms/{w['alarm']}/investigations")).json()["id"]
+    fakes = Stubborn()
+    assert await engine.run_analysis(uuid.UUID(run_id), transport=fakes) == "succeeded"
+    closing = [b for b in fakes.sent if (b.get("tool_choice") or {}).get("function")]
+    refused = [json.loads(m["content"]) for m in closing[-1]["messages"] if m["role"] == "tool"]
+    assert any(r.get("status") == "not_run" for r in refused)
+    inv = (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[0]
+    assert inv["result"]["verdict"]["outcome"] == "benign"
+    assert sum(1 for s in inv["steps"] if s["kind"] == "query") <= 7  # nothing run on the closing turns
+
+
 async def test_the_last_turn_forces_the_verdict(client, simulated):
     """Out of turns, the investigation still ends with a verdict: the closing turn forces it."""
     w = world()
