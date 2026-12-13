@@ -87,6 +87,16 @@ class ModelsIn(BaseModel):
 class ModelOut(Out):
     id: str
     label: str
+    context_window: int | None = None
+
+
+class LimitsIn(ModelsIn):
+    model: str = Field(..., min_length=1, max_length=200)
+
+
+class LimitsOut(Out):
+    context_window: int | None = None
+    source: str | None = None  # "ollama": set on the model; "ollama_max": the model's maximum
 
 
 class ModelsOut(Out):
@@ -146,7 +156,15 @@ async def _models(s: Signed, tenant_id: uuid.UUID | None, body: ModelsIn) -> Mod
         found = await llm.list_models(body.kind, (body.endpoint or "").strip() or None, key, body.api_version)
     except llm.LlmError as exc:
         return ModelsOut(ok=False, error_code=exc.code, message=str(exc)[:300])
-    return ModelsOut(ok=True, models=[ModelOut(id=m.id, label=m.label) for m in found])
+    return ModelsOut(ok=True, models=[ModelOut(id=m.id, label=m.label, context_window=m.context_window)
+                                      for m in found])
+
+
+async def _limits(body: LimitsIn) -> LimitsOut:
+    """A model's context window when the model list does not give it: only OpenAI-compatible servers (Ollama)."""
+    if body.kind != "openai_compatible":
+        return LimitsOut()
+    return LimitsOut(**await llm.model_limits((body.endpoint or "").strip() or None, body.model))
 
 
 async def _test_provider(s: Signed, tenant_id: uuid.UUID | None, provider_id: uuid.UUID) -> TestOut:
@@ -214,6 +232,11 @@ async def tenant_provider_kinds(s: Signed = Depends(TENANT)) -> list[ProviderKin
 @router.post("/ai/providers/models", response_model=ModelsOut)
 async def tenant_provider_models(body: ModelsIn, s: Signed = Depends(TENANT)) -> ModelsOut:
     return await _models(s, tenant_of(s), body)
+
+
+@router.post("/ai/providers/model-limits", response_model=LimitsOut)
+async def tenant_model_limits(body: LimitsIn, s: Signed = Depends(TENANT)) -> LimitsOut:
+    return await _limits(body)
 
 
 @router.post("/ai/providers", response_model=ProviderOut, status_code=201)
@@ -329,6 +352,11 @@ async def platform_provider_kinds(s: Signed = Depends(PLATFORM)) -> list[Provide
 @router.post("/platform/ai/providers/models", response_model=ModelsOut)
 async def platform_provider_models(body: ModelsIn, s: Signed = Depends(PLATFORM)) -> ModelsOut:
     return await _models(s, None, body)
+
+
+@router.post("/platform/ai/providers/model-limits", response_model=LimitsOut)
+async def platform_model_limits(body: LimitsIn, s: Signed = Depends(PLATFORM)) -> LimitsOut:
+    return await _limits(body)
 
 
 @router.post("/platform/ai/providers", response_model=ProviderOut, status_code=201)

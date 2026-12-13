@@ -16,7 +16,7 @@ export interface ModelProbe {
 /** The model field of a provider: the models the key can call, read from the provider (Azure: its deployments).
  *  Falls back to a text field when the provider does not list them. */
 export function ModelPicker({ base, probe, ready, value, onChange }: {
-  base: string; probe: ModelProbe; ready: boolean; value: string; onChange: (id: string, label: string) => void;
+  base: string; probe: ModelProbe; ready: boolean; value: string; onChange: (id: string, label: string, contextWindow: number | null) => void;
 }) {
   const { t } = useTranslation();
   const list = useQuery({
@@ -39,7 +39,7 @@ export function ModelPicker({ base, probe, ready, value, onChange }: {
     return (
       <label className="field"><span>{label}</span>
         <div className="field-row">
-          <input className="input mono" required value={value} onChange={(e) => onChange(e.target.value, e.target.value)} />
+          <input className="input mono" required value={value} onChange={(e) => onChange(e.target.value, e.target.value, null)} />
           {reload}
         </div>
         <span className="hint">{r.ok ? t("ai.models_none")
@@ -52,7 +52,10 @@ export function ModelPicker({ base, probe, ready, value, onChange }: {
     <label className="field"><span>{label}</span>
       <div className="field-row">
         <select className="input mono" required disabled={!r} value={value}
-          onChange={(e) => onChange(e.target.value, models.find((m) => m.id === e.target.value)?.label ?? e.target.value)}>
+          onChange={(e) => {
+            const m = models.find((x) => x.id === e.target.value);
+            onChange(e.target.value, m?.label ?? e.target.value, m?.context_window ?? null);
+          }}>
           {!r && <option value={value}>{ready ? t("ai.models_loading") : t("ai.models_need_key")}</option>}
           {r && <option value="" disabled>{t("ai.model_pick", { n: models.length })}</option>}
           {r && value && !known && <option value={value}>{t("ai.model_unavailable", { id: value })}</option>}

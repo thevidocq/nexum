@@ -86,6 +86,17 @@ async def chat(p: ProviderAccess, messages: list[dict[str, Any]], tools: list[di
 class Model:
     id: str
     label: str
+    context_window: int | None = None  # when the provider says it
+
+
+def _window(m: dict[str, Any]) -> int | None:
+    """A model's context window as its listing says it: Anthropic `max_input_tokens`, vLLM and SGLang
+    `max_model_len`, some servers `context_length` (as in Mentis)."""
+    for k in ("max_input_tokens", "max_model_len", "context_length"):
+        v = m.get(k)
+        if isinstance(v, int) and not isinstance(v, bool) and v > 0:
+            return v
+    return None
 
 
 async def list_models(kind: str, endpoint: str | None, api_key: str | None, api_version: str | None = None,
@@ -109,14 +120,42 @@ async def list_models(kind: str, endpoint: str | None, api_key: str | None, api_
             resp = await client.get(f"{base}/models", headers=headers)
             if resp.status_code >= 400:
                 raise _error(resp)
-            ids = sorted({str(m["id"]) for m in resp.json().get("data", []) if m.get("id")}, reverse=True)
-            return [Model(i, i) for i in ids if kind != "openai" or not NOT_CHAT.search(i)]
+            listed = {str(m["id"]): _window(m) for m in resp.json().get("data", []) if m.get("id")}
+            return [Model(i, i, listed[i]) for i in sorted(listed, reverse=True)
+                    if kind != "openai" or not NOT_CHAT.search(i)]
     except httpx.TimeoutException as exc:
         raise LlmError("llm_timeout", "The provider did not answer in time.") from exc
     except httpx.HTTPError as exc:
         raise LlmError("llm_unreachable", f"{type(exc).__name__}") from exc
     except (ValueError, KeyError, AttributeError) as exc:
         raise LlmError("llm_bad_response", "Unexpected model list from the provider.") from exc
+
+
+async def model_limits(endpoint: str | None, model: str, *,
+                       transport: httpx.AsyncBaseTransport | None = None) -> dict[str, Any]:
+    """The context window of a model served by Ollama, when the model list does not give it (as in Mentis):
+    `/api/show` gives a `num_ctx` set on the model ("ollama"), else the model's maximum ("ollama_max"), which
+    Ollama may serve with less (OLLAMA_CONTEXT_LENGTH). Empty when the server does not say it."""
+    base = (endpoint or "").rstrip("/")
+    base = base[:-3] if base.endswith("/v1") else base
+    if not base or not model:
+        return {}
+    try:
+        async with httpx.AsyncClient(timeout=10, transport=transport) as client:
+            resp = await client.post(f"{base}/api/show", json={"model": model})
+        data = resp.json() if resp.status_code == 200 else {}
+    except (httpx.HTTPError, ValueError):
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    found = re.search(r"(?m)^\s*num_ctx\s+(\d+)", str(data.get("parameters") or ""))
+    if found and int(found.group(1)) > 0:
+        return {"context_window": int(found.group(1)), "source": "ollama"}
+    info = data.get("model_info")
+    for k, v in info.items() if isinstance(info, dict) else ():
+        if k.endswith(".context_length") and isinstance(v, int) and not isinstance(v, bool) and v > 0:
+            return {"context_window": v, "source": "ollama_max"}
+    return {}
 
 
 async def _anthropic_models(client: httpx.AsyncClient, base: str, api_key: str | None) -> list[Model]:
@@ -128,7 +167,7 @@ async def _anthropic_models(client: httpx.AsyncClient, base: str, api_key: str |
         if resp.status_code >= 400:
             raise _error(resp)
         page = resp.json()
-        models += [Model(m["id"], m.get("display_name") or m["id"]) for m in page.get("data", [])]
+        models += [Model(m["id"], m.get("display_name") or m["id"], _window(m)) for m in page.get("data", [])]
         if not page.get("has_more"):
             break
         params["after_id"] = page.get("last_id")
