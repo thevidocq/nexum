@@ -1123,6 +1123,7 @@
     "band_title": "Indagine AI",
     "phase_classification": "Classificazione",
     "phase_screening": "Screening",
+    "phase_verdict": "Verdetto",
     "run_in_progress": "Indagine in corso",
     "run_of": "Indagine del {{when}}",
     "started_automatically": "avviata automaticamente",
@@ -1153,7 +1154,9 @@
     "severity_raised": "aumentata",
     "severity_lowered": "ridotta",
     "why_category": "Categoria cambiata",
-    "why_severity": "Severità"
+    "why_severity": "Severità",
+    "duration": "· durata {{time}}",
+    "phase_done": "Completata"
   },
   "schema": {
     "title": "Schema della sorgente",
