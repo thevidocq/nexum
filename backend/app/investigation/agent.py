@@ -681,6 +681,7 @@ class InvestigationRunner(Runner):
             if reply.text and reply.text.strip():
                 await self.add_step("plan", {"text": reply.text.strip()[:4000]})
             messages.append({"role": "assistant", "content": reply.text, "tool_calls": reply.tool_calls})
+            retire_drafts(messages)
             for call in reply.tool_calls:
                 if call["name"] == "propose_verdict" and with_context and not self.enriched:
                     # Before the verdict is final: the answers still on their way, then one question on the whole
@@ -1154,3 +1155,13 @@ def journal_text(r: dict[str, Any]) -> str:
     return "\n\n".join(p for p in parts if p)[:20000]
 
 
+def retire_drafts(messages: list[dict[str, Any]]) -> None:
+    """A verdict sent back (a draft before Mentis, one lacking a part, one that failed the check) is proposed again
+    whole: the earlier drafts are reduced, in place, to the start of their summary, so the drafts do not fill the
+    model's context window. The latest draft is kept whole: it is the one the model completes."""
+    drafts = [c for m in messages if m.get("role") == "assistant"
+              for c in m.get("tool_calls") or [] if c.get("name") == "propose_verdict"]
+    for call in drafts[:-1]:
+        args = call.get("arguments") or {}
+        if not args.get("superseded"):
+            call["arguments"] = {"superseded": True, "summary": str(args.get("summary") or "")[:300]}
