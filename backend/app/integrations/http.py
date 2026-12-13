@@ -29,13 +29,18 @@ MAX_BYTES = 2_000_000
 MAX_REQUESTS = 12
 DEADLINE = 30.0  # seconds for one plugin call, all its requests together
 
-# Nexum's own services on its Docker networks: never a destination, whatever the settings.
-INTERNAL_NAMES = ("postgres", "redis", "web", "api", "worker", "scheduler", "migrate", "localhost")
+# Nexum's own services: never a destination, whatever the settings. They are found by the aliases docker-compose.yml
+# gives them, which are Nexum's alone: the plain service names (web, api, postgres…) can also name another product's
+# containers on a network Nexum shares with it (Mentis has the same service names), which must stay reachable.
+INTERNAL_NAMES = ("nexum-web", "nexum-api", "nexum-worker", "nexum-scheduler", "nexum-postgres", "nexum-redis",
+                  "localhost")
+INTERNAL_TTL = 60.0  # seconds: a recreated container gets a new address
 _SHARED = ipaddress.ip_network("100.64.0.0/10")  # carrier-grade NAT, treated as private
 
 _transport: httpx.BaseTransport | None = None
 _resolver = None          # tests: host -> list of IP strings
 _internal: set | None = None
+_internal_at = 0.0
 
 
 def set_transport(transport: httpx.BaseTransport | None) -> None:
@@ -66,8 +71,9 @@ def _resolve(host: str, port: int) -> list[str]:
 
 
 def _internal_ips() -> set:
-    global _internal
-    if _internal is None:
+    global _internal, _internal_at
+    if _internal is None or time.monotonic() - _internal_at > INTERNAL_TTL:
+        _internal_at = time.monotonic()
         ips = set()
         for name in INTERNAL_NAMES:
             for ip in _resolve(name, 80) if _resolver is None else []:
