@@ -11,6 +11,7 @@ from simulator import state
 
 from app.ai import engine
 from app.core.config import get_settings
+from app.investigation import agent
 from app.investigation.agent import summarize_rows
 from tests.conftest import owner_conn, sign_in
 from tests.test_ai import _provider, world
@@ -331,6 +332,42 @@ class Wanderer(Fakes):
         return httpx.Response(200, json={"choices": [{"message": msg}], "usage": {"prompt_tokens": 1, "completion_tokens": 1}})
 
 
+class LateVerdict(Fakes):
+    """A model that never gives a complete verdict until the very last closing turn."""
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        if request.url.host != "llm.local":
+            return await super().handle_async_request(request)
+        body = json.loads(request.content)
+        if triage := _triage(body):
+            return triage
+        self.sent.append(body)
+        args = {"outcome": "benign", "confidence": 0.4, "summary": "Little evidence.", "evidence": [],
+                "category": "identity_access", "source_update": {"comment": "Nexum: benign."}}
+        msg = {"role": "assistant", "content": None, "tool_calls": [{"id": f"l{len(self.sent)}", "type": "function",
+               "function": {"name": "propose_verdict", "arguments": json.dumps(args)}}]}
+        return httpx.Response(200, json={"choices": [{"message": msg}], "usage": {"prompt_tokens": 1, "completion_tokens": 1}})
+
+
+async def test_the_verdict_has_its_own_turns_whatever_the_query_limit(client, simulated):
+    """A model that keeps proposing an incomplete verdict: it is sent back while closing turns are left, then the
+    last one is taken as it is. The run ends with a verdict, never "no result", even with one query allowed."""
+    w = world()
+    await sign_in(client, "admin@acme.test")
+    pid = await _provider(client)
+    t = (await client.get("/api/v1/ai/settings")).json()
+    await client.patch("/api/v1/ai/settings", json={"version": t["version"], "sections": {
+        "provider": {"provider_id": pid},
+        "queries": {"allowed_tables": [], "max_window_hours": 72, "max_rows": 1000, "max_queries": 1,
+                    "screening": False}}})
+    run_id = (await client.post(f"/api/v1/alarms/{w['alarm']}/investigations")).json()["id"]
+    fakes = LateVerdict()
+    assert await engine.run_analysis(uuid.UUID(run_id), transport=fakes) == "succeeded"
+    assert len(fakes.sent) == agent.VERDICT_TURNS  # proposed at once: the closing turns start there
+    inv = (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[0]
+    assert inv["result"]["verdict"]["outcome"] == "benign"
+
+
 async def test_the_last_turn_forces_the_verdict(client, simulated):
     """Out of turns, the investigation still ends with a verdict: the closing turn forces it."""
     w = world()
@@ -347,7 +384,8 @@ async def test_the_last_turn_forces_the_verdict(client, simulated):
     assert await engine.run_analysis(uuid.UUID(run_id), transport=fakes) == "succeeded"
     forced = [b.get("tool_choice") for b in fakes.sent]
     assert forced[-2:] == [{"type": "function", "function": {"name": "propose_verdict"}}] * 2
-    assert all(f is None for f in forced[:-2]) and len(fakes.sent) == 8  # 1 query + 6 turns + 1 kept to complete
+    # 1 query + 6 screening turns, then the verdict's own turns: the forced draft, sent back, completed.
+    assert all(f is None for f in forced[:-2]) and len(fakes.sent) == 9
     sent_back = json.loads([m for m in fakes.sent[-1]["messages"] if m["role"] == "tool"][-1]["content"])
     assert sent_back["status"] == "incomplete" and set(sent_back["missing"]) == {"severity", "events"}
     inv = (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[0]

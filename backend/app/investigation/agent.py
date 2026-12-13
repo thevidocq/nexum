@@ -60,6 +60,7 @@ from app.tuning import service as tuning_service
 MENTIS_ATTEMPTS = 4  # a question refused for too many requests is asked again, waiting longer each time
 MENTIS_BACKOFF_S = 15.0
 TOOL_RESULT_CHARS = 8000  # one tool result in the conversation: every later turn sends it again
+VERDICT_TURNS = 4  # turns reserved for the verdict: draft, revision with Mentis, completion (see _screen)
 REPLY_TOKENS = 8000  # one reply of the model: a full verdict (evidence, questions, chain, comment) fits; billed as used
 MODEL_ROWS = 50  # rows given to the model when raw logs are allowed
 CELL_CHARS = 300
@@ -662,14 +663,24 @@ class InvestigationRunner(Runner):
 
     async def _screen(self, provider, messages, tools, limits, with_context, alarm, entities, conf, kb,  # noqa: ANN001, PLR0913
                       mentis_url, data, notes) -> dict[str, Any]:
-        # Turns of the model: a guard against loops (the queries have their own budget). The closing turns offer only
-        # the verdict and force it; a verdict sent to Mentis on a closing turn gets one more turn to be proposed again.
-        # Two turns are kept after the forced one, to complete a verdict that lacks a part.
-        turns = min(limits["max_queries"] + 6, 40)
-        for i in range(turns + 2):
-            last = i >= turns - 1
-            reply = await self._chat(provider, messages, [verdict_tool(bool(self.candidates))] if last else tools,
-                                     force="propose_verdict" if last else None, max_tokens=REPLY_TOKENS)
+        # Turns of the model. Screening: a guard against loops (the queries have their own budget). Closing: once the
+        # model proposes a verdict, the screening turns run out or the query budget is spent, VERDICT_TURNS more turns
+        # are reserved for the verdict alone (forced): the draft, its revision with Mentis's whole picture, and the
+        # completion of a part that is missing. These never depend on the query limit. On the last of them the
+        # verdict is taken as it is (no further Mentis question, no sending back), so a verdict is never thrown away.
+        screen_turns = min(limits["max_queries"] + 6, 40)
+        closing_from: int | None = None
+        i = -1
+        while True:
+            i += 1
+            if closing_from is None and i >= screen_turns:
+                closing_from = i
+            if closing_from is not None and i >= closing_from + VERDICT_TURNS:
+                break
+            closing = closing_from is not None
+            final_turn = closing and i == closing_from + VERDICT_TURNS - 1
+            reply = await self._chat(provider, messages, [verdict_tool(bool(self.candidates))] if closing else tools,
+                                     force="propose_verdict" if closing else None, max_tokens=REPLY_TOKENS)
             if reply.truncated:
                 # Cut at the length limit: a tool call in it is incomplete. Said as such, not as a missing field.
                 messages += [{"role": "assistant", "content": reply.text or ""},
@@ -688,7 +699,9 @@ class InvestigationRunner(Runner):
             messages.append({"role": "assistant", "content": reply.text, "tool_calls": reply.tool_calls})
             retire_drafts(messages)
             for call in reply.tool_calls:
-                if call["name"] == "propose_verdict" and with_context and not self.enriched:
+                if call["name"] == "propose_verdict" and closing_from is None:
+                    closing_from = i  # from here, the turns are the verdict's
+                if call["name"] == "propose_verdict" and with_context and not self.enriched and not final_turn:
                     # Before the verdict is final: the answers still on their way, then one question on the whole
                     # picture; the model gives the final verdict with all of it.
                     self.enriched = True
@@ -711,8 +724,8 @@ class InvestigationRunner(Runner):
                                          ensure_ascii=False, default=str)[:16000]})
                     continue
                 missing = self._missing(call["arguments"]) if call["name"] == "propose_verdict" else {}
-                if missing and i <= turns:
-                    # A verdict lacking a part is sent back, also after the forced turn (two turns are kept for it):
+                if missing and not final_turn:
+                    # A verdict lacking a part is sent back while a closing turn is left:
                     # the comment is what the analyst approves, the severity and the events what the band and the
                     # attack graph show.
                     messages.append({"role": "tool", "tool_call_id": call["id"], "name": call["name"],
@@ -726,7 +739,7 @@ class InvestigationRunner(Runner):
                     verdict = self._verdict(call["arguments"] or {})
                     check = await self._check_verdict(verdict)
                     if check["status"] == "issues" and self.check_mode == "block" and not self.check_retried \
-                            and i <= turns:
+                            and not final_turn:
                         # Block: the verdict goes back to the model once with the issues; what remains is shown.
                         self.check_retried = True
                         messages.append({"role": "tool", "tool_call_id": call["id"], "name": call["name"],
@@ -744,6 +757,8 @@ class InvestigationRunner(Runner):
                                                         data["raw_logs"])
                 messages.append({"role": "tool", "tool_call_id": call["id"], "name": call["name"],
                                  "content": json.dumps(output, ensure_ascii=False, default=str)[:TOOL_RESULT_CHARS]})
+                if closing_from is None and isinstance(output, dict) and output.get("reason") == "query_budget_spent":
+                    closing_from = i  # nothing left to query: the next turns are the verdict's
         raise AnalysisFailed("no_result", "The model did not propose a verdict within the step limit.")
 
     async def _investigation_tool(self, call: dict[str, Any], alarm: Alarm, mentis_url: str | None,
