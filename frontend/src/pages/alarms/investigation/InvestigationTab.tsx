@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import type { Investigation } from "../../../api/types";
-import { formatDateTime } from "../../../i18n";
+import { formatDateTime, formatDuration } from "../../../i18n";
 import { Markdown } from "../../../components/Markdown";
 import type { CaseDetail } from "../../cases/api";
 import type { InvestigationApi } from "../useInvestigation";
@@ -40,6 +40,7 @@ export function InvestigationTab({ runs, inv, source, canAct, focus, kase }: {
       <section className="panel inv-trace">
         <div className="panel-head">
           {isBusy(last) ? t("investigation.run_in_progress") : t("investigation.run_of", { when: formatDateTime(run.created_at) })}
+          {!isBusy(last) && duration(group) !== null && <span className="muted inv-duration">{t("investigation.duration", { time: formatDuration(duration(group)) })}</span>}
           <span className="muted inv-by">{run.trigger === "automatic" ? t("investigation.started_automatically") : run.requested_label}</span>
           <span className="ph-right">
             {investigations.length > 1 && (
@@ -134,4 +135,11 @@ type T = (key: string, opts?: Record<string, unknown>) => string;
 
 function runLabel(t: T, run: Investigation, n: number, total: number): string {
   return t("investigation.run_label", { n, total, when: formatDateTime(run.created_at) });
+}
+
+/** How long the investigation worked, from each run's start to its end, follow-ups added (the time in the queue and
+ *  between requests is not counted); none when no run has both times. */
+function duration(group: Investigation[]): number | null {
+  const timed = group.filter((r) => r.started_at && r.finished_at);
+  return timed.length ? timed.reduce((n, r) => n + (Date.parse(r.finished_at!) - Date.parse(r.started_at!)), 0) : null;
 }
