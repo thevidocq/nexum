@@ -107,7 +107,7 @@ The worker and the API must reach each system's address over HTTPS.
 
 1. **Mentis (0.11 or later):** in Mentis, *Tenant Admin › API keys › New API key*: permission **Ask questions**, the Mentis customers Nexum serves, a duration. Copy the key.
 2. In Nexum, as Tenant Admin, *Settings › AI analysis*:
-   - **Models › Add model:** Anthropic, OpenAI, Azure OpenAI (endpoint, deployment, API version) or an OpenAI-compatible endpoint you host (vLLM, Ollama). The endpoint is filled in with the provider's default; enter the API key and choose the model from the list Nexum reads from the provider. Then **Test connection**.
+   - **Models › Add model:** Anthropic, OpenAI, Azure OpenAI (endpoint, deployment, API version) or an OpenAI-compatible endpoint you host (vLLM, Ollama). The endpoint is filled in with the provider's default; enter the API key and choose the model from the list Nexum reads from the provider. Then **Test connection**. Set **Context window** to the model's context as its server runs it: for Ollama, the value of `OLLAMA_CONTEXT_LENGTH` (Ollama's own default is much smaller than the model's maximum, and it silently drops the start of a longer conversation). Nexum keeps each investigation turn within this value.
    - **Default model:** the model just added. **Mentis:** its address (e.g. `https://mentis.example.com`) and the key; **Test connection**. **Wait for an answer** (default 10 minutes, up to 15): Mentis on a small server can take several minutes on a long triage question.
    - **Analysis mode:** *Hybrid* (recommended). **Automatic analysis** and **Data protection** as needed.
 3. For each organization: *Organizations → the organization → AI analysis → Mentis knowledge base*: its Mentis customer.

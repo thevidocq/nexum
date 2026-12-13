@@ -31,6 +31,7 @@ const PATHS: Record<string, string> = {
   help: "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01",
   "check-circle": "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M8 12l3 3 5-6",
   "minus-circle": "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M8 12h8",
+  "alert-triangle": "M12 3l9 16H3zM12 10v4M12 17h.01",
   "alert-circle": "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M12 8v5M12 16v.5",
 };
 

@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import type { Investigation } from "../../../api/types";
 import { formatDateTime } from "../../../i18n";
+import { ContextNotice } from "./ContextNotice";
 import { Markdown } from "../../../components/Markdown";
 import type { CaseDetail } from "../../cases/api";
 import type { InvestigationApi } from "../useInvestigation";
@@ -61,6 +62,7 @@ export function InvestigationTab({ runs, inv, source, canAct, focus, kase }: {
           <section className="inv-sec">
             <h3 className="inv-h"><b className="inv-phase">{t("investigation.phase_screening")}</b>
               {!classifying && <span>{t("investigation.steps_count", { count: steps })}</span>}</h3>
+            <ContextNotice result={last.result} full />
             {classifying ? <p className="muted">{t("investigation.screening_after_classification")}</p>
               : <StepTable key={run.id} parts={parts} verdictRun={last} inv={inv} source={source}
                 canAct={canAct && last.id === latest.id} focus={last.id === latest.id ? focus : undefined} />}

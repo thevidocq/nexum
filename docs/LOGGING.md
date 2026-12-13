@@ -273,6 +273,9 @@ The catalogue lives in `backend/app/core/events.py`; `backend/tests/test_event_c
 | `ai.analysis.completed` | info | no | AI analysis finished with a proposal |
 | `ai.analysis.failed` | warning | no | AI analysis ended without a proposal |
 | `ai.run.interrupted` | warning | no | AI run lost by its worker (stopped or restarted mid-run) |
+| `ai.context.shortened` | warning | no | Oldest tool results shortened to fit the model's context window |
+| `ai.context.exceeded` | warning | no | AI run stopped: the conversation exceeds the model's context window |
+| `ai.context.truncated` | warning | no | The model read its whole context window: its server likely cut the conversation |
 | `ai.settings.updated` | info | yes | AI analysis settings changed (platform, tenant or organization) |
 | `ai.provider.created` | info | yes | Language model provider added |
 | `ai.provider.updated` | info | yes | Language model provider changed |

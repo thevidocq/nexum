@@ -42,6 +42,12 @@ RELATED_TOOL = {
     "parameters": {"type": "object", "properties": {"value": {"type": "string"}}, "required": ["value"]},
 }
 LANG = {"it": "Italian", "en": "English"}
+# The model's context window (the provider's setting): a turn is kept within CONTEXT_USE of it, its reply included;
+# a reply takes at most a quarter of it. Tokens are estimated from the text (about 3 characters each, on the safe
+# side for JSON and Italian).
+CONTEXT_USE = 0.9
+CHARS_PER_TOKEN = 3
+KEEP_RECENT = 2  # the latest tool results are never shortened
 
 
 def _alarm_context(alarm: Alarm, entities: list[AlarmEntity], raw_logs: bool) -> dict[str, Any]:
@@ -64,6 +70,9 @@ class Runner:
         self.run = run
         self.transport = transport
         self.steps: list[dict[str, Any]] = []
+        self.context_shortened: set[int] = set()  # steps whose results the model now sees shortened
+        self.context_cut = False  # the model's server likely cut the conversation
+        self.context_window = 0
         self.input_tokens = 0
         self.cached_tokens = 0  # of input_tokens, read from the provider's prompt cache
         self.output_tokens = 0
@@ -132,8 +141,40 @@ class Runner:
             return own
         return tenant.default_language if tenant else "en"
 
+    def _estimate(self, messages: list[dict[str, Any]], tools: list[dict[str, Any]]) -> int:
+        return len(json.dumps([messages, tools], ensure_ascii=False, default=str)) // CHARS_PER_TOKEN
+
+    async def _fit(self, provider: ProviderAccess, messages: list[dict[str, Any]], tools: list[dict[str, Any]],
+                   max_tokens: int) -> int:
+        """Keeps the conversation within the model's context window: when it would not fit, the oldest tool results
+        (not the instructions, not the latest results) are shortened to what they found, in place, and the steps
+        recorded; when even that is not enough, the run fails with `context_exceeded` rather than the model reading
+        a conversation cut short by its server. Returns the reply's token limit."""
+        window = self.context_window = provider.context_window
+        reply = min(max_tokens, window // 4)
+        budget = int(window * CONTEXT_USE) - reply
+        if self._estimate(messages, tools) <= budget:
+            return reply
+        results = [m for m in messages if m.get("role") == "tool" and not m.get("shortened")]
+        shortened = []
+        for m in results[:-KEEP_RECENT] if len(results) > KEEP_RECENT else []:
+            step = _shorten(m)
+            if step is not None:
+                shortened.append(step)
+            if self._estimate(messages, tools) <= budget:
+                break
+        if shortened:
+            self.context_shortened.update(shortened)
+            emit("ai.context.shortened", run_id=str(self.run.id), steps=len(shortened), window=window)
+        if self._estimate(messages, tools) > budget:
+            emit("ai.context.exceeded", run_id=str(self.run.id), window=window)
+            raise AnalysisFailed("context_exceeded", f"The conversation exceeds the model's context window ({window} "
+                                 "tokens) even with the oldest results shortened.")
+        return reply
+
     async def _chat(self, provider: ProviderAccess, messages, tools, force: str | None = None,
                     max_tokens: int = 2000) -> llm.Reply:
+        max_tokens = await self._fit(provider, messages, tools, max_tokens)
         await run_control.set_activity(self.run.id, "model", provider.name)
         try:
             reply = await llm.chat(provider, messages, tools, force=force, max_tokens=max_tokens,
@@ -141,12 +182,23 @@ class Runner:
         except llm.LlmError as exc:
             await self.log("llm", "analysis", provider=provider, outcome="failed", error_code=exc.code)
             raise AnalysisFailed(exc.code, str(exc)) from exc
+        if reply.input_tokens >= provider.context_window * 0.98 and not self.context_cut:
+            # The model read as much as its window holds: its server likely cut the conversation itself.
+            self.context_cut = True
+            emit("ai.context.truncated", run_id=str(self.run.id), window=provider.context_window,
+                 input_tokens=reply.input_tokens)
         self.input_tokens += reply.input_tokens
         self.output_tokens += reply.output_tokens
         self.cached_tokens += reply.cached_tokens
         await self.log("llm", "analysis", provider=provider, tokens=(reply.input_tokens, reply.output_tokens),
                        ms=reply.duration_ms)
         return reply
+
+    def context(self) -> dict[str, Any] | None:
+        """What the run's result says of the context window, when it mattered."""
+        if not self.context_shortened and not self.context_cut:
+            return None
+        return {"shortened": sorted(self.context_shortened), "cut": self.context_cut, "window": self.context_window}
 
     async def _tool(self, call: dict[str, Any], alarm: Alarm) -> Any:
         args = call["arguments"] or {}
@@ -258,3 +310,28 @@ async def _until_stopped(run_id: uuid.UUID, work: Coroutine[Any, Any, dict[str, 
     finally:
         if not task.done():
             task.cancel()
+
+
+def _shorten(message: dict[str, Any]) -> int | None:
+    """A tool result reduced to what it found (status, rows, columns, the first rows), in place; its step number."""
+    try:
+        data = json.loads(message.get("content") or "")
+    except (TypeError, ValueError):
+        data = None
+    message["shortened"] = True
+    if not isinstance(data, dict):
+        message["content"] = json.dumps({"shortened": True, "note": "Result shortened to fit the context window."})
+        return None
+    keep = {k: data[k] for k in ("step", "status", "reason", "message", "row_count", "columns", "top_values")
+            if k in data}
+    for k in ("rows", "records", "alarms"):
+        if isinstance(data.get(k), list):
+            keep[k] = data[k][:3]
+    if "answer" in data:
+        keep["answer"] = str(data["answer"])[:400]
+    keep["shortened"] = True
+    keep["note"] = "Shortened to fit the context window: what it found is above; the full result is in the trace."
+    message["content"] = json.dumps(keep, ensure_ascii=False, default=str)[:2000]
+    step = data.get("step")
+    return step if isinstance(step, int) else None
+

@@ -362,7 +362,8 @@
     "llm_no_credit": "The provider account has no credit or quota left: top it up on the provider's billing page.",
     "playbooks_disabled": "Starting playbooks is turned off for this organization.",
     "alarm_is_duplicate": "The alarm is an occurrence of another one: it follows that alarm's investigation.",
-    "not_a_duplicate": "The alarm is not part of a series."
+    "not_a_duplicate": "The alarm is not part of a series.",
+    "context_exceeded": "Investigation stopped: the conversation exceeds the model's maximum context even after summarising the previous steps. Increase the context in the provider and in Ollama, or use a model with a larger context."
   },
   "severity": {
     "critical": "Critical",
@@ -1153,7 +1154,12 @@
     "severity_raised": "raised",
     "severity_lowered": "lowered",
     "why_category": "Category changed",
-    "why_severity": "Severity"
+    "why_severity": "Severity",
+    "context_shortened_one": "Model context running out (limit {{window}} tokens): the result of step {{steps}} was summarised.",
+    "context_shortened_other": "Model context running out (limit {{window}} tokens): the results of steps {{steps}} were summarised.",
+    "context_shortened_full_one": "Model context running out (limit {{window}} tokens): to continue the analysis, the result of step {{steps}} was summarised. The verdict rests on the summary, not on the complete data.",
+    "context_shortened_full_other": "Model context running out (limit {{window}} tokens): to continue the analysis, the results of steps {{steps}} were summarised. The verdict rests on the summaries, not on the complete data.",
+    "context_cut": "The model used its entire available context (limit {{window}} tokens): the model server may have truncated the conversation. Check that the context set in the provider matches the server's (for example Ollama)."
   },
   "schema": {
     "title": "Source schema",

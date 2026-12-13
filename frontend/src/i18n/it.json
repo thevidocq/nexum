@@ -362,7 +362,8 @@
     "llm_no_credit": "L'account del fornitore non ha credito o quota: ricaricalo nella pagina di fatturazione del fornitore.",
     "playbooks_disabled": "L'avvio dei playbook è disattivato per questa organizzazione.",
     "alarm_is_duplicate": "L'allarme è un'occorrenza di un altro: segue la sua indagine.",
-    "not_a_duplicate": "L'allarme non fa parte di una serie."
+    "not_a_duplicate": "L'allarme non fa parte di una serie.",
+    "context_exceeded": "Indagine interrotta: la conversazione supera il contesto massimo del modello anche dopo la sintesi dei passi precedenti. Aumentare il contesto nel provider e in Ollama, oppure utilizzare un modello con un contesto più ampio."
   },
   "severity": {
     "critical": "Critica",
@@ -1153,7 +1154,12 @@
     "severity_raised": "aumentata",
     "severity_lowered": "ridotta",
     "why_category": "Categoria cambiata",
-    "why_severity": "Severità"
+    "why_severity": "Severità",
+    "context_shortened_one": "Contesto del modello in esaurimento (limite {{window}} token): il risultato del passo {{steps}} è stato sintetizzato.",
+    "context_shortened_other": "Contesto del modello in esaurimento (limite {{window}} token): i risultati dei passi {{steps}} sono stati sintetizzati.",
+    "context_shortened_full_one": "Contesto del modello in esaurimento (limite {{window}} token): per proseguire l'analisi, il risultato del passo {{steps}} è stato sintetizzato. Il verdetto si basa sulla sintesi, non sui dati completi.",
+    "context_shortened_full_other": "Contesto del modello in esaurimento (limite {{window}} token): per proseguire l'analisi, i risultati dei passi {{steps}} sono stati sintetizzati. Il verdetto si basa sulle sintesi, non sui dati completi.",
+    "context_cut": "Il modello ha utilizzato l'intero contesto disponibile (limite {{window}} token): il server del modello potrebbe aver troncato la conversazione. Verificare che il contesto impostato nel provider corrisponda a quello del server (ad esempio Ollama)."
   },
   "schema": {
     "title": "Schema della sorgente",

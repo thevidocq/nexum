@@ -693,7 +693,7 @@ class InvestigationRunner(Runner):
                     verdict = self._verdict(call["arguments"] or {})
                     await self.add_step("verdict", verdict)
                     return {"verdict": verdict, "mode": "hybrid" if with_context else "llm", "notes": notes,
-                            "queries": self.queries_ok, "held": self.queries_held}
+                            "queries": self.queries_ok, "held": self.queries_held, "context": self.context()}
                 output = await self._investigation_tool(call, alarm, mentis_url, conf.mentis_key, kb,
                                                         data["raw_logs"])
                 messages.append({"role": "tool", "tool_call_id": call["id"], "name": call["name"],
