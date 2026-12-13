@@ -1155,6 +1155,7 @@
     "severity_lowered": "ridotta",
     "why_category": "Categoria cambiata",
     "why_severity": "Severità",
+    "duration": "· durata {{time}}",
     "phase_done": "Completata"
   },
   "schema": {

@@ -7,6 +7,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ## [Unreleased]
 
 ### Added
+- **Investigation duration:** the *Investigation* tab shows how long the investigation worked, after its date (each run from start to end, follow-ups added; time in the queue and between requests not counted).
 - **Investigation tab:** a green check next to *Classification* and *Screening* when they are done, and a warning triangle with *Provisional* while the classification is the first reading (the icons of Mentis's chat).
 - **Severity in the verdict.** The verdict says whether the alarm's severity is confirmed, raised or lowered, and why; shown with the category in the AI band (the alarm's severity does not change). The classification no longer proposes a severity.
 - **Attack graph.** A tab between *Investigation* and *Timeline*: what happened, hour by hour, as events of the verdict (confirmed, suspected, hypotheses ruled out), each linking to the step that shows it, with arrows between events that share an account, host or address. Events must cite a step; *confirmed* only with data. When there is nothing to draw, the tab says why.
