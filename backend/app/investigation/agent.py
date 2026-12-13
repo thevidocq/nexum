@@ -692,13 +692,22 @@ class InvestigationRunner(Runner):
             messages += self._mentis_arrived()
             if not reply.tool_calls:
                 messages += [{"role": "assistant", "content": reply.text or ""},
-                             {"role": "user", "content": "Continue with the tools, or call propose_verdict."}]
+                             {"role": "user", "content": "Call propose_verdict now, with what the steps show." if closing
+                              else "Continue with the tools, or call propose_verdict."}]
                 continue
             if reply.text and reply.text.strip():
                 await self.add_step("plan", {"text": reply.text.strip()[:4000]})
             messages.append({"role": "assistant", "content": reply.text, "tool_calls": reply.tool_calls})
             retire_drafts(messages)
             for call in reply.tool_calls:
+                if closing and call["name"] != "propose_verdict":
+                    # Closing turns offer only the verdict. Some servers (Ollama) do not enforce the forced tool, and a
+                    # model may still call a tool it saw earlier: it is not run (no query outside the budget, no turn
+                    # spent on it), and the model is told to give the verdict.
+                    messages.append({"role": "tool", "tool_call_id": call["id"], "name": call["name"],
+                                     "content": json.dumps({"status": "not_run", "note": "No more tools: call "
+                                                            "propose_verdict now, with what the steps show."})})
+                    continue
                 if call["name"] == "propose_verdict" and closing_from is None:
                     closing_from = i  # from here, the turns are the verdict's
                 if call["name"] == "propose_verdict" and with_context and not self.enriched and not final_turn:
