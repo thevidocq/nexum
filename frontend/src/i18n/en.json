@@ -1168,7 +1168,8 @@
     "context_cut": "The model used its entire available context (limit {{window}} tokens): the model server may have truncated the conversation. Check that the context set in the provider matches the server's (for example Ollama).",
     "duration": "· took {{time}}",
     "phase_done": "Done",
-    "model_line": "Model:"
+    "model_line": "Model:",
+    "start_short": "Start"
   },
   "schema": {
     "title": "Source schema",

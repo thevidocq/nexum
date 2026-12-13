@@ -25,14 +25,15 @@ export function InvestigationBand({ alarmId, runs, inv, source, canDecide, canSt
     if (!canStart) return null;
     return (
       <section className="vband">
-        <div className="vband-top">
+        <div className="vband-top vband-start">
           <div className="vband-main">
             <div className="vband-label">{t("investigation.band_title")}</div>
             <div className="muted">{t("investigation.none")}</div>
           </div>
           <div className="vband-actions">
-            <button className="btn primary" type="button" disabled={inv.start.isPending} onClick={() => inv.start.mutate(undefined)}>
-              <Icon name="spark" /> {t("investigation.start")}</button>
+            <button className="btn primary" type="button" disabled={inv.start.isPending} onClick={() => inv.start.mutate(undefined)}
+              title={t("investigation.start")}>
+              <Icon name="search" size={15} /> {t("investigation.start_short")}</button>
           </div>
         </div>
         <ErrorAlert error={inv.start.error} />

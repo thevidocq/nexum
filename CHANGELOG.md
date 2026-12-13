@@ -27,6 +27,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 - Trace: what Mentis said is shown inside the step it belongs to (closed by default, with question and sources): in the classification, in the screening step that raised the question, and the enrichment of what emerged inside the verdict.
 
 ### Changed
+- **AI band, no investigation yet:** the text and a short *Start* button (magnifying glass) on one line, on phones too, instead of a large button with an icon that looked like a loading indicator.
 - Professional wording in the model form (shared with tenants, stored key, provider descriptions).
 - **AI band:** whether the comment was sent to the source (sent and when, not sent and why, or nothing sent yet) is shown under the comment, where the analyst reads it, instead of on the band's title line.
 - **Classification:** each section's name above its text (more room on phones); category and severity moved to the verdict.
