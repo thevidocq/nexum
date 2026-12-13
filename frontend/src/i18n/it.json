@@ -1123,6 +1123,7 @@
     "band_title": "Indagine AI",
     "phase_classification": "Classificazione",
     "phase_screening": "Screening",
+    "phase_verdict": "Verdetto",
     "run_in_progress": "Indagine in corso",
     "run_of": "Indagine del {{when}}",
     "started_automatically": "avviata automaticamente",
