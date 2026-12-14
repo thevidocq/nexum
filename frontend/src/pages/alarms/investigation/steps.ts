@@ -45,6 +45,25 @@ export function questionsByRow(run: Investigation, rows: ScreeningRow[]): Map<nu
   return out;
 }
 
+/** The answer the verdict gave to an analyst's request (a follow-up question), found by its text, with its number
+ *  among the verdict's questions. */
+export function requestAnswer(run: Investigation, text: string): { n: number; status: string; answer?: string | null } | null {
+  const qs = run.result?.verdict?.questions ?? [];
+  const i = qs.findIndex((q) => q.source === "analyst" && q.question.trim() === text.trim().slice(0, 1000).trim());
+  return i < 0 ? null : { n: i + 1, status: qs[i].status, answer: qs[i].answer };
+}
+
+/** The verdict's evidence by screening row: what each finding rests on, shown in the detail of its step. */
+export function evidenceByRow(run: Investigation, rows: ScreeningRow[]): Map<number, { n: number; finding: string }[]> {
+  const out = new Map<number, { n: number; finding: string }[]>();
+  for (const e of run.result?.verdict?.evidence ?? []) {
+    for (const seq of new Set(e.steps.map((s) => rowSeq(rows, s)))) {
+      if (seq !== undefined) out.set(seq, [...(out.get(seq) ?? []), { n: e.n, finding: e.finding }]);
+    }
+  }
+  return out;
+}
+
 /** The latest run that classified the alarm (a follow-up starts at the screening and has no classification). */
 export function latestClassification(runs: Investigation[]): { run: Investigation; step: InvestigationStep } | null {
   for (const run of runs) { // newest first

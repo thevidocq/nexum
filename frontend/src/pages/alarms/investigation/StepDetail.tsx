@@ -10,14 +10,18 @@ import type { ScreeningRow } from "./steps";
 
 /** The full content of a screening step, opened under its row: why the agent took it, then the query with its rows
  *  and actions, what Mentis said, the records a lookup found, the related alarms. */
-export function StepDetail({ run, row, inv, source, canAct }: {
-  run: Investigation; row: ScreeningRow; inv: InvestigationApi; source: string; canAct: boolean;
+export function StepDetail({ run, row, evidence = [], inv, source, canAct }: {
+  run: Investigation; row: ScreeningRow; evidence?: { n: number; finding: string }[]; inv: InvestigationApi; source: string; canAct: boolean;
 }) {
   const { t } = useTranslation();
   const step = row.step;
   const d = step.data;
   return (
     <div className="step-detail">
+      {evidence.length > 0 && (
+        <div className="step-evidence"><span className="step-label">{t("investigation.evidence_in_verdict")}</span>
+          <ul>{evidence.map((e) => <li key={e.n}>{e.finding}</li>)}</ul></div>
+      )}
       {row.reason && (
         <div className="step-reason"><span className="step-label">{t("investigation.reason")}</span><Markdown text={row.reason} /></div>
       )}

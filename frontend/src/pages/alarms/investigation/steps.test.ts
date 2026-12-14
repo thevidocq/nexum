@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Investigation } from "../../../api/types";
-import { questionsByRow, screeningParts } from "./steps";
+import { evidenceByRow, questionsByRow, requestAnswer, screeningParts } from "./steps";
 
 // A failed or stopped run keeps what it did (`result: { steps }`) but has no verdict.
 describe("questionsByRow", () => {
@@ -25,5 +25,31 @@ describe("screeningParts", () => {
   it("renumbers a follow-up from before numbers ran across the investigation", () => {
     const parts = screeningParts([run("a", [1, 2, 3]), run("b", [1, 2])]);
     expect(parts[1].offset).toBe(3);
+  });
+});
+
+describe("evidenceByRow", () => {
+  const rows = [3, 4].map((seq) => ({ step: { seq, kind: "query", status: "ok", version: 1, created_at: "", data: {} }, reason: null })) as never;
+  it("puts each finding on the steps it rests on", () => {
+    const run = { result: { verdict: { evidence: [{ n: 1, finding: "a", steps: [3] }, { n: 2, finding: "b", steps: [3, 4] }] } } } as unknown as Investigation;
+    const m = evidenceByRow(run, rows);
+    expect(m.get(3)?.map((e) => e.n)).toEqual([1, 2]);
+    expect(m.get(4)?.map((e) => e.n)).toEqual([2]);
+  });
+  it("has none without a verdict", () => {
+    expect(evidenceByRow({ result: null } as unknown as Investigation, rows).size).toBe(0);
+  });
+});
+
+describe("requestAnswer", () => {
+  const run = { result: { verdict: { questions: [
+    { question: "Q from classification", source: "classification", status: "confirmed", steps: [] },
+    { question: "Was it a VPN?", source: "analyst", by: "Ada", status: "ruled_out", answer: "No.", steps: [] },
+  ] } } } as unknown as Investigation;
+  it("finds the analyst's question by its text, with its number", () => {
+    expect(requestAnswer(run, " Was it a VPN? ")).toEqual({ n: 2, status: "ruled_out", answer: "No." });
+  });
+  it("ignores a classification question with the same text", () => {
+    expect(requestAnswer(run, "Q from classification")).toBeNull();
   });
 });

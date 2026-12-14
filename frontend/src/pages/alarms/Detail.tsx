@@ -158,7 +158,6 @@ export function AlarmPage({ id, kase }: { id: string; kase?: CaseDetail }) {
       {withAi && !occurrence && (
         <InvestigationBand alarmId={a.id} runs={runs} inv={inv} source={source} canDecide={can("alarm.handle") && open}
           canStart={can("alarm.handle") && open} canRunPlaybooks={can("playbook.run") && open}
-          onStep={(seq) => { setFocus({ seq, at: Date.now() }); setTab("investigation"); }}
           scope={kase ? t("cases.scope", { ref: kase.ref, count: kase.alarm_count }) : undefined}
           newOccurrences={a.series} />
       )}

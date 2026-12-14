@@ -5,7 +5,7 @@ import { Icon } from "../../../components/Icon";
 import { formatTime } from "../../../i18n";
 import type { InvestigationApi } from "../useInvestigation";
 import { StepDetail } from "./StepDetail";
-import { questionsByRow, rowSeq, type ScreeningPart } from "./steps";
+import { evidenceByRow, questionsByRow, requestAnswer, rowSeq, type ScreeningPart } from "./steps";
 
 /** The screening of one investigation as one table: one row per action of the agent (action, source, objective,
  *  result, the questions it answers, time), and each analyst's request as a row of its own, marked, before the
@@ -23,6 +23,7 @@ export function StepTable({ parts, verdictRun, inv, source, canAct, focus }: {
     p.rows.filter((r) => r.step.status === "held").map((r) => key(p, r.step.seq)))));
   const all = parts.flatMap((p) => p.rows);
   const questions = questionsByRow(verdictRun, all);
+  const evidence = evidenceByRow(verdictRun, all);
   useEffect(() => {
     if (!focus) return;
     const p = [...parts].reverse().find((x) => rowSeq(x.rows, focus.seq) !== undefined);
@@ -55,6 +56,7 @@ export function StepTable({ parts, verdictRun, inv, source, canAct, focus }: {
               const r = p.request;
               const k = key(p, r.seq);
               const isOpen = open.has(k);
+              const answer = r.data.rejection ? null : requestAnswer(verdictRun, r.data.text ?? "");
               return (
                 <Fragment>
                   <tr className={`step-row request-row${isOpen ? " open" : ""}`} onClick={() => toggle(k)} aria-expanded={isOpen}>
@@ -63,14 +65,17 @@ export function StepTable({ parts, verdictRun, inv, source, canAct, focus }: {
                       {t(r.data.rejection ? "investigation.action_rejection" : "investigation.action_request")}</span></td>
                     <td className="step-src">{r.data.by}</td>
                     <td className="step-goal">{r.data.text}</td>
-                    <td /><td />
+                    <td />
+                    <td className="mono muted">{answer ? `Q${answer.n}` : ""}</td>
                     <td className="mono muted">{formatTime(r.created_at)}</td>
                   </tr>
                   {isOpen && (
                     <tr className="step-detail-row"><td colSpan={7}>
                       <div className="step-detail">
                         <div className="step-reason"><span className="step-label">{t(r.data.rejection
-                          ? "investigation.rejected_request_by" : "investigation.request_by", { who: r.data.by })}</span>{r.data.text}</div>
+                          ? "investigation.rejected_request_by" : "investigation.request_by", { who: r.data.by })}</span>{r.data.text}
+                          {answer && <div className={`qa-a ${answer.status}`}><span className="q-status">{t(`investigation.q_${answer.status}`)}</span>
+                            {answer.answer && <><span className="sep">·</span>{answer.answer}</>}</div>}</div>
                         {p.before && <div className="hint">{t("investigation.verdict_then", { verdict: verdictLabel(p.before, t) })}</div>}
                       </div>
                     </td></tr>
@@ -91,13 +96,13 @@ export function StepTable({ parts, verdictRun, inv, source, canAct, focus }: {
                     <td><span className="step-type"><span className="chev"><Icon name="chevron" size={12} /></span>{t(`investigation.action_${action(s)}`)}</span></td>
                     <td className="mono step-src">{sourceOf(s, source, t)}</td>
                     <td className="step-goal">{objective(s, t)}</td>
-                    <td>{result(s, t)}</td>
+                    <td>{result(s, t)}{(evidence.get(s.seq)?.length ?? 0) > 0 && <span className="ev-tag">{t("investigation.evidence_tag")}</span>}</td>
                     <td className="mono muted">{(questions.get(s.seq) ?? []).join(", ")}</td>
                     <td className="mono muted">{formatTime(s.created_at)}</td>
                   </tr>
                   {isOpen && (
                     <tr className="step-detail-row">
-                      <td colSpan={7}><StepDetail run={p.run} row={row} inv={inv} source={source} canAct={canAct && p.run.id === latest?.id} /></td>
+                      <td colSpan={7}><StepDetail run={p.run} row={row} evidence={evidence.get(s.seq) ?? []} inv={inv} source={source} canAct={canAct && p.run.id === latest?.id} /></td>
                     </tr>
                   )}
                 </Fragment>
