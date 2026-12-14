@@ -40,6 +40,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 - Trace: what Mentis said is shown inside the step it belongs to (closed by default, with question and sources): in the classification, in the screening step that raised the question, and the enrichment of what emerged inside the verdict.
 
 ### Changed
+- **Investigation band phases:** a phase already passed is grey with its check (no longer green, which read as "confirmed" while the classification is still under check); the current phase stands out, the next ones are faded.
 - **Screening table: *In the verdict* column** (was *Questions*): the questions a step answers and its evidence on one line (*Q1, Q4 · E2*), plain text; the *Result* column says only how the step went (the *evidence* tag under it is gone).
 
 ### Fixed
