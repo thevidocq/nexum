@@ -13,10 +13,10 @@ import { verdictLabel } from "./StepTable";
 /** The AI band under the alarm's title, on every tab: the one place that shows where the investigation stands.
  *  Running: its phases (classification, screening, verdict) with the one spinner, the time and Stop. Done: the
  *  verdict to decide on. Failed or stopped: why, and Start again. None yet: Start. */
-export function InvestigationBand({ alarmId, runs, inv, source, canDecide, canStart, canRunPlaybooks, onStep, scope,
+export function InvestigationBand({ alarmId, runs, inv, source, canDecide, canStart, canRunPlaybooks, scope,
   newOccurrences = [] }: {
   alarmId: string; runs: Investigation[]; inv: InvestigationApi; source: string; canDecide: boolean; canStart: boolean;
-  canRunPlaybooks: boolean; onStep: (seq: number) => void; scope?: string; newOccurrences?: Occurrence[];
+  canRunPlaybooks: boolean; scope?: string; newOccurrences?: Occurrence[];
 }) {
   const { t } = useTranslation();
   const latest = runs[0];
@@ -104,7 +104,7 @@ export function InvestigationBand({ alarmId, runs, inv, source, canDecide, canSt
   const after = newOccurrences.filter((o) => latest.finished_at && o.created_at > latest.finished_at).length;
   return (
     <VerdictCard key={`${latest.id}:${latest.version}`} run={latest} inv={inv} source={source} canDecide={canDecide}
-      onStep={onStep} scope={scope} changed={changed} notice={after ? t("investigation.new_occurrences", { count: after }) : undefined}
+      scope={scope} changed={changed} notice={after ? t("investigation.new_occurrences", { count: after }) : undefined}
       extra={<PlaybooksPanel alarmId={alarmId} canRun={canRunPlaybooks} />} />
   );
 }

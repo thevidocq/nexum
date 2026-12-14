@@ -742,13 +742,9 @@ a.related-row:hover .related-title { color: var(--text-strong); text-decoration:
 .verdict-sec-body { padding: 12px 16px; }
 .verdict-main h3 { margin: 0 0 6px; font-size: 16px; color: var(--text-strong); }
 .verdict-main p { margin: 10px 0 0; line-height: 1.55; color: var(--text-body); }
-.verdict-sec .recommend { margin: 0; padding-left: 18px; line-height: 1.7; color: var(--text-body); }
-.verdict-sec .evidence { margin-top: 0; }
 .confidence { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--text-2); }
 .confidence .bar { width: 110px; height: 3px; border-radius: 2px; background: var(--border); overflow: hidden; }
 .confidence .bar span { display: block; height: 100%; background: var(--accent); }
-.evidence { margin: 10px 0 0; padding-left: 18px; line-height: 1.6; color: var(--text-body); }
-.evidence .sep { margin: 0 6px; color: var(--muted); }
 .verdict-update .verdict-sec-body { display: flex; flex-direction: column; gap: 8px; font-size: 13px; color: var(--text-body); }
 .update-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; }
 .update-tags .muted { margin-right: 4px; }
@@ -781,9 +777,6 @@ pre.query { margin: 8px 0 0; padding: 10px 12px; border-radius: 6px; background:
 .triage-head .sep { margin: 0 6px; color: var(--muted); }
 .triage-text { margin: 6px 0 0; line-height: 1.5; }
 .triage-questions { margin: 4px 0 6px; padding-left: 18px; line-height: 1.55; color: var(--text-body); }
-.verdict-analysis { margin-top: 10px; font-size: 13px; }
-.verdict-analysis summary { cursor: pointer; color: var(--accent-text); }
-.verdict-analysis .md { margin-top: 6px; color: var(--text-body); }
 /* Values side by side, a thin line between them, each name above its value (the verdict's category and severity). */
 .kv-pair { display: flex; flex-wrap: wrap; gap: 8px 24px; }
 .kv-pair > div + div { padding-left: 24px; border-left: 1px solid var(--divider); }
@@ -793,21 +786,9 @@ pre.query { margin: 8px 0 0; padding: 10px 12px; border-radius: 6px; background:
 .sev-change.raised { color: var(--warn); }
 .sev-change.lowered { color: var(--ok); }
 .sev-change.confirmed { color: var(--muted); }
-.verdict-why .kv-row { grid-template-columns: 120px minmax(0, 1fr); }
-.qa-check { font-size: 13px; }
-.qa-row { display: flex; gap: 12px; align-items: flex-start; padding: 10px 0; border-top: 1px solid var(--row-border); }
-.qa-row:first-child { border-top: 0; padding-top: 2px; }
-.qa-row:last-child { padding-bottom: 0; }
-.qa-icon { flex: none; margin-top: 1px; color: var(--accent-text); }
-.qa-row.inconclusive .qa-icon, .qa-row.unverified .qa-icon { color: var(--warn); }
-.qa-body { flex: 1; min-width: 0; line-height: 1.45; }
-.qa-q { color: var(--text-strong); }
-.qa-src { margin-right: 8px; font-size: 12px; color: var(--muted); }
 .qa-a { margin-top: 2px; color: var(--text-2); }
 .qa-a .sep { margin: 0 6px; color: var(--muted); }
 .q-status { font-weight: 600; color: var(--text-strong); }
-.qa-row.inconclusive .q-status, .qa-row.unverified .q-status { color: var(--warn); }
-.qa-step { flex: none; font-size: 12px; white-space: nowrap; }
 
 /* A field with an action beside it (model picker and its reload). */
 .field-row { display: flex; gap: 6px; align-items: center; }
@@ -890,7 +871,6 @@ pre.query { margin: 8px 0 0; padding: 10px 12px; border-radius: 6px; background:
 .previous-verdict { padding: 10px 16px; border-top: 1px solid var(--divider); font-size: 13px; }
 .failed-body { display: flex; align-items: center; gap: 12px; padding: 14px 16px; font-size: 13px; }
 .failed-body .btn { margin-left: auto; }
-.qa-id { color: var(--muted); margin-right: 8px; font-size: 12px; }
 .journal-filter { margin: 12px 0; }
 
 /* SOAR playbooks in the verdict tab */
@@ -930,9 +910,6 @@ pre.query { margin: 8px 0 0; padding: 10px 12px; border-radius: 6px; background:
 .vband-summary { margin: 2px 0 0; line-height: 1.55; color: var(--text-body); }
 .vband-summary .link-btn { font-size: 13px; }
 .vband-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-left: auto; }
-.vband-details { border-top: 1px solid var(--divider); }
-.vband-details > .verdict-analysis { padding: 10px 16px 0; }
-.vband-details > .panel, .vband-details > section.panel { border: 0; border-top: 1px solid var(--divider); border-radius: 0; background: transparent; }
 .vband > .alert { margin: 0 16px 12px; }
 .phases { list-style: none; margin: 2px 0 0; padding: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 14px; }
 .phases li { display: inline-flex; align-items: center; gap: 6px; }
@@ -1065,3 +1042,13 @@ pre.query { margin: 8px 0 0; padding: 10px 12px; border-radius: 6px; background:
 /* Mentis in the classification: its answer, readable on demand. */
 .mentis-toggle { display: block; margin-top: 4px; }
 .mentis-answer { margin-top: 6px; padding: 8px 12px; border-left: 3px solid var(--border); color: var(--text); }
+.vband-why { display: grid; gap: 2px; font-size: 12.5px; color: var(--muted); margin: -4px 0 8px; }
+.vband-why .k { color: var(--text); font-weight: 500; }
+.inv-questions .qa-a, .step-reason .qa-a { font-size: 12.5px; color: var(--muted); margin: 2px 0 6px; }
+.qa-a.ruled_out .q-status, .qa-a.confirmed .q-status { color: var(--ok-text); }
+.qa-a.inconclusive .q-status, .qa-a.unverified .q-status { color: var(--warn); }
+.ev-tag { display: inline-block; margin-left: 8px; font-size: 11px; padding: 0 7px; border: 1px solid var(--accent-text); color: var(--accent-text); border-radius: 9px; line-height: 17px; }
+.step-evidence { margin-bottom: 10px; }
+.step-evidence ul { margin: 4px 0 0; padding-left: 18px; }
+.phase-mark.info { color: color-mix(in srgb, var(--accent-text) 80%, var(--muted)); }
+.phase-mark .phase-change { color: var(--muted); margin-left: 6px; }

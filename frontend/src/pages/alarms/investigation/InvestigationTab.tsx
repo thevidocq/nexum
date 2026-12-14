@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
-import type { Investigation } from "../../../api/types";
+import type { Investigation, Verdict } from "../../../api/types";
 import { formatDateTime, formatDuration } from "../../../i18n";
 import { Icon } from "../../../components/Icon";
 import { ContextNotice } from "./ContextNotice";
@@ -62,7 +62,7 @@ export function InvestigationTab({ runs, inv, source, canAct, focus, kase }: {
         {group.length === 1 && !isBusy(run) && run.steps.length === 0 ? (
           <p className="muted inv-empty">{t("investigation.stopped_before_classification")}</p>
         ) : <>
-          <Classification run={run} />
+          <Classification run={run} verdict={last.result?.verdict} checking={isBusy(last)} />
           <section className="inv-sec">
             <h3 className="inv-h"><span className="inv-h-l"><b className="inv-phase">{t("investigation.phase_screening")}</b>
               {!classifying && last.status === "succeeded" && <PhaseMark state="done" />}</span>
@@ -96,10 +96,10 @@ export function InvestigationTab({ runs, inv, source, canAct, focus, kase }: {
   );
 }
 
-/** 1 · Classification of this run: category, proposed severity, hypothesis and rationale (one reasoning that already
- *  uses what the organization knows, citing it [1], [2]), the questions to answer, and the sources cited. A follow-up
- *  has none of its own. */
-function Classification({ run }: { run: Investigation }) {
+/** 1 · Classification of this run: hypothesis and rationale (one reasoning that already uses what the organization
+ *  knows, citing it [1], [2]), the questions to answer with, once the verdict is in, how each was answered, and the
+ *  sources cited. A follow-up has none of its own. */
+function Classification({ run, verdict, checking }: { run: Investigation; verdict?: Verdict; checking: boolean }) {
   const { t } = useTranslation();
   const step = run.steps.find((s) => s.kind === "triage");
   const title = <b className="inv-phase">{t("investigation.phase_classification")}</b>;
@@ -119,7 +119,7 @@ function Classification({ run }: { run: Investigation }) {
   const provisional = step.status === "running";
   return (
     <section className="inv-sec">
-      <h3 className="inv-h"><span className="inv-h-l">{title}<PhaseMark state={provisional ? "provisional" : "done"} /></span>
+      <h3 className="inv-h"><span className="inv-h-l">{title}<ClassificationMark provisional={provisional} checking={checking || !verdict} /></span>
         <span>{formatDateTime(step.created_at)}</span></h3>
 
       {mentis?.error_code && (
@@ -132,7 +132,15 @@ function Classification({ run }: { run: Investigation }) {
         {d.rationale && <div className="kv-row"><span className="k">{t("investigation.kv_rationale")}</span><span className="v md-inline"><Markdown text={d.rationale} /></span></div>}
         {questions.length > 0 && (
           <div className="kv-row"><span className="k">{t("investigation.kv_questions")}</span>
-            <span className="v"><ol className="inv-questions">{questions.map((q, i) => <li key={i}>{q}</li>)}</ol></span></div>
+            <span className="v"><ol className="inv-questions">{questions.map((q, i) => {
+              const a = verdict?.questions?.[i];
+              return (
+                <li key={i}>{q}
+                  {a && <div className={`qa-a ${a.status}`}><span className="q-status">{t(`investigation.q_${a.status}`)}</span>
+                    {a.answer && <><span className="sep">·</span>{a.answer}</>}</div>}
+                </li>
+              );
+            })}</ol></span></div>
         )}
         {mentis?.answer && <MentisSources mentis={mentis} />}
       </div>
@@ -161,6 +169,16 @@ function PhaseMark({ state }: { state: "done" | "provisional" }) {
   return state === "done"
     ? <span className="phase-mark ok" title={t("investigation.phase_done")}><Icon name="check-circle" size={15} /></span>
     : <span className="phase-mark warn"><Icon name="alert-triangle" size={15} />{t("investigation.provisional")}</span>;
+}
+
+/** Where the classification stands: provisional (its first reading, before Mentis), under check while the screening
+ *  runs, done once the verdict has answered its questions. A follow-up puts it back under check. What the verdict
+ *  changed (category, severity) is said in the verdict band. */
+function ClassificationMark({ provisional, checking }: { provisional: boolean; checking: boolean }) {
+  const { t } = useTranslation();
+  if (provisional) return <PhaseMark state="provisional" />;
+  if (checking) return <span className="phase-mark info"><Icon name="clock" size={15} />{t("investigation.cls_checking")}</span>;
+  return <span className="phase-mark ok"><Icon name="check-circle" size={15} />{t("investigation.cls_done")}</span>;
 }
 
 /** What Mentis gave the classification: its sources, or that it cited none; its answer readable on demand. */
