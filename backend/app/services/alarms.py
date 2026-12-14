@@ -11,6 +11,8 @@ from typing import Any
 from sqlalchemy import case, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.cases import duplicates
+from app.cases.duplicates import alarm_label
 from app.core.errors import Conflict, Forbidden, Invalid
 from app.core.logging import emit
 from app.core.permissions import Perm, has, is_tenant_wide
@@ -109,10 +111,12 @@ async def separate(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, version:
     if alarm.state == "closed":
         raise Invalid("alarm_closed", "The alarm is closed.")
     original = alarm.duplicate_of
-    await _guarded_update(db, alarm, version, {"duplicate_of": None})
+    state = alarm_states.state_after_separate(alarm.owner_id)
+    await _guarded_update(db, alarm, version, {"duplicate_of": None, "state": state})
     db.add(_entry(alarm, actor, "state_change", f"{actor.name or actor.label} separated it from its series",
                   {"event": "separated", "user": actor.name or actor.label, "original": str(original)}))
-    await _record(db, actor, "alarm.duplicate.separated", alarm, {"duplicate_of": [str(original), None]})
+    await _record(db, actor, "alarm.duplicate.separated", alarm,
+                  {"duplicate_of": [str(original), None], "state": ["in_series", state]})
     return alarm
 
 
@@ -214,6 +218,9 @@ async def close(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, outcome: st
                   {"event": "closed", "from": before[0], "outcome": outcome,
                    "duplicate_of": str(duplicate_of) if duplicate_of else None}))
     await _record(db, actor, "alarm.closed", alarm, {"state": [before[0], "closed"], "outcome": [None, outcome]})
+    # Its occurrences follow it: closed as its duplicates (the source is updated only by an approved verdict).
+    await duplicates.close_for(db, alarm, actor.name or actor.label, with_case=False, send=False,
+                               why=f"{alarm_label(alarm)} was closed")
     return alarm
 
 

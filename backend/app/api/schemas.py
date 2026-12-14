@@ -263,7 +263,7 @@ class ClientErrorIn(BaseModel):
 # --- Alarms -------------------------------------------------------------------
 
 Severity = Literal["critical", "high", "medium", "low"]
-AlarmState = Literal["new", "acknowledged", "waiting_organization", "escalated", "closed"]
+AlarmState = Literal["new", "in_series", "acknowledged", "waiting_organization", "escalated", "closed"]
 Outcome = Literal["true_positive_malicious", "true_positive_authorized", "benign", "false_positive", "duplicate"]
 
 

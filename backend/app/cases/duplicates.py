@@ -13,7 +13,7 @@ import ipaddress
 import uuid
 from datetime import timedelta
 
-from sqlalchemy import func, select, update
+from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai import settings as ai_settings
@@ -71,7 +71,8 @@ async def detect(db: AsyncSession, connector: Connector, alarm_ids: list[uuid.UU
 
 
 async def _original(db: AsyncSession, alarm: Alarm) -> Alarm | None:
-    """The first open alarm of the same series, if the alarm repeats one."""
+    """The first open alarm of the same series, if the alarm repeats one. "First" is by creation, then by id: alarms
+    imported together (the same instant) still have one first, never each other or themselves."""
     values = {e.value.lower() for e in (await db.scalars(select(AlarmEntity).where(AlarmEntity.alarm_id == alarm.id))).all()
               if joinable(e.type, e.value)}
     if not values:
@@ -80,10 +81,11 @@ async def _original(db: AsyncSession, alarm: Alarm) -> Alarm | None:
     rows = (await db.execute(
         select(Alarm, AlarmEntity.type, AlarmEntity.value)
         .join(AlarmEntity, AlarmEntity.alarm_id == Alarm.id)
-        .where(Alarm.organization_id == alarm.organization_id, Alarm.id != alarm.id, Alarm.state.in_(OPEN_STATES),
-               Alarm.created_at >= since, Alarm.created_at <= alarm.created_at,
+        .where(Alarm.organization_id == alarm.organization_id, Alarm.state.in_(OPEN_STATES),
+               Alarm.created_at >= since,
+               or_(Alarm.created_at < alarm.created_at, and_(Alarm.created_at == alarm.created_at, Alarm.id < alarm.id)),
                func.lower(AlarmEntity.value).in_(list(values)))
-        .order_by(Alarm.created_at).limit(300))).all()
+        .order_by(Alarm.created_at, Alarm.id).limit(300))).all()
     fanout: dict[str, set[uuid.UUID]] = {}
     for other, _, value in rows:
         fanout.setdefault(value.lower(), set()).add(other.id)
@@ -93,18 +95,21 @@ async def _original(db: AsyncSession, alarm: Alarm) -> Alarm | None:
             if other.duplicate_of is None:
                 return other
             first = await db.get(Alarm, other.duplicate_of)
-            return first if first is not None and first.state in OPEN_STATES else other
+            return first if first is not None and first.state in OPEN_STATES and first.id != alarm.id else other
     return None
 
 
 async def mark(db: AsyncSession, alarm: Alarm, original: Alarm) -> None:
-    values: dict = {"duplicate_of": original.id}
+    values: dict = {"duplicate_of": original.id, "state": "in_series", "version": Alarm.version + 1}
     if original.case_id is not None:
         values["case_id"] = original.case_id
     await db.execute(update(Alarm).where(Alarm.id == alarm.id).values(**values))
+    # A series is one level deep: what repeated this alarm now repeats the series' first.
+    await db.execute(update(Alarm).where(Alarm.duplicate_of == alarm.id).values(
+        duplicate_of=original.id, version=Alarm.version + 1))
     db.add(JournalEntry(tenant_id=alarm.tenant_id, alarm_id=alarm.id, author_label="Nexum", type="enrichment",
                         body=f"Duplicate of {alarm_label(original)}: same detection on the same entity within 24 hours. "
-                             "Closed when the verdict of that alarm is approved.",
+                             "In series: closed when that alarm is closed or its verdict approved.",
                         details={"event": "duplicate_detected", "of": alarm_label(original), "of_id": str(original.id)}))
     await audit.record(db, system_actor(), "alarm.duplicate.detected", tenant_id=alarm.tenant_id, target_type="alarm",
                        target_id=alarm.id, target_label=(alarm_label(alarm) + " " + alarm.title[:200]).strip(),
@@ -112,10 +117,12 @@ async def mark(db: AsyncSession, alarm: Alarm, original: Alarm) -> None:
     emit("alarm.duplicate.detected", alarm_id=str(alarm.id), duplicate_of=str(original.id))
 
 
-async def close_for(db: AsyncSession, alarm: Alarm, label: str, *, with_case: bool, send: bool) -> list[uuid.UUID]:
-    """At the approval of the alarm's verdict: close the open alarms that repeat it (and, with `with_case`, those that
-    repeat the other alarms of its case) as duplicates, each with its journal entry and audit record; with `send`,
-    the source incident gets a comment and is closed too (sources that accept it). Returns the closed alarms."""
+async def close_for(db: AsyncSession, alarm: Alarm, label: str, *, with_case: bool, send: bool,
+                    why: str = "its verdict was approved") -> list[uuid.UUID]:
+    """At the approval of the alarm's verdict, or when the alarm is closed (`why`): close the open alarms that repeat
+    it (and, with `with_case`, those that repeat the other alarms of its case) as duplicates, each with its journal
+    entry and audit record; with `send`, the source incident gets a comment and is closed too (sources that accept
+    it). Returns the closed alarms."""
     originals = [alarm.id]
     if with_case and alarm.case_id is not None:
         originals += list((await db.scalars(select(Alarm.id).where(Alarm.case_id == alarm.case_id,
@@ -131,7 +138,7 @@ async def close_for(db: AsyncSession, alarm: Alarm, label: str, *, with_case: bo
             continue
         of = refs.get(d.duplicate_of, str(d.duplicate_of))
         db.add(JournalEntry(tenant_id=d.tenant_id, alarm_id=d.id, author_label=label, type="state_change",
-                            body=f"Closed as duplicate of {of}: its verdict was approved.",
+                            body=f"Closed as duplicate of {of}: {why}.",
                             details={"event": "closed", "from": d.state, "outcome": "duplicate",
                                      "duplicate_of": str(d.duplicate_of)}))
         await audit.record(db, system_actor(), "alarm.duplicate.closed", tenant_id=d.tenant_id, target_type="alarm",

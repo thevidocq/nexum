@@ -53,7 +53,7 @@ async def test_duplicates_at_import(client):
     _set(private, rule_name="Impossible travel")
     _entity(w["tid"], private, "ip", "10.10.4.7")  # private: never joins
     assert await _detect(w, [dup, other_rule, private]) == 1
-    assert _row(dup, "duplicate_of") == w["alarm"] and _row(dup, "state") == "new"
+    assert _row(dup, "duplicate_of") == w["alarm"] and _row(dup, "state") == "in_series"  # handled with its series
     assert _row(other_rule, "duplicate_of") is None and _row(private, "duplicate_of") is None
 
     third = make_alarm(w["tid"], w["bo"], w["k"], "Impossible travel 4")
@@ -81,10 +81,17 @@ async def test_duplicates_at_import(client):
         r = await client.post(f"/api/v1/alarms/{dup}/{path}", json=body)
         assert r.status_code == 422 and r.json()["error"]["code"] == "alarm_is_duplicate", path  # handled with its series
     r = await client.post(f"/api/v1/alarms/{dup}/separate", json={"version": page["version"]})
-    assert r.status_code == 200 and r.json()["duplicate"] is None
+    assert r.status_code == 200 and r.json()["duplicate"] is None and r.json()["state"] == "new"
     assert str(dup) in {i["id"] for i in (await client.get("/api/v1/alarms")).json()["items"]}
     r = await client.post(f"/api/v1/alarms/{dup}/separate", json={"version": r.json()["version"]})
     assert r.status_code == 422 and r.json()["error"]["code"] == "not_a_duplicate"
+    # Closing the series' first alarm closes its occurrences, as its duplicates.
+    lead = (await client.get(f"/api/v1/alarms/{w['alarm']}")).json()
+    r = await client.post(f"/api/v1/alarms/{w['alarm']}/close", json={
+        "version": lead["version"], "outcome": "benign", "note": "Travel confirmed.", "duplicate_of": None})
+    assert r.status_code == 200, r.text
+    assert _row(third, "state") == "closed" and _row(third, "outcome") == "duplicate"
+    assert _row(dup, "state") == "new"  # separated before: not part of the series any more
 
     t = (await client.get("/api/v1/ai/settings")).json()
     r = await client.patch("/api/v1/ai/settings", json={"version": t["version"], "sections": {

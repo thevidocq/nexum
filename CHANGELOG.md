@@ -40,10 +40,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 - Trace: what Mentis said is shown inside the step it belongs to (closed by default, with question and sources): in the classification, in the screening step that raised the question, and the enrichment of what emerged inside the verdict.
 
 ### Changed
+- **Alarm state *In series*** (`in_series`, migration 0026): an occurrence of a series no longer shows *New*. It is not worked on its own and follows the series' first alarm; separated, it goes back to *New* (or *In charge* with an owner).
 - **Investigation band phases:** a phase already passed is grey with its check (no longer green, which read as "confirmed" while the classification is still under check); the current phase stands out, the next ones are faded.
 - **Screening table: *In the verdict* column** (was *Questions*): the questions a step answers and its evidence on one line (*Q1, Q4 · E2*), plain text; the *Result* column says only how the step went (the *evidence* tag under it is gone).
 
 ### Fixed
+- **Closing the series' first alarm closes its occurrences** (as its duplicates, with journal and audit); before, only an approved verdict did.
+- **Alarms imported together no longer repeat themselves:** among alarms created at the same instant the duplicate rule could pick the alarm itself, so the series' first ended up as its own duplicate and vanished from the queue. The first is now the earliest by creation then id, and a series stays one level deep. Migration 0026 repairs existing series.
 - **A step that showed nothing is not evidence:** evidence and answers no longer cite refused, failed or held steps (dropped as unknown steps are); evidence left with no step is flagged by the verdict check (*Evidence E1 cites no step that showed data*).
 
 - **Verdict band without *Details*.** The band holds what the decision needs (outcome, confidence, category and severity with their reasons, summary, verdict check, update for the source, who decided, playbooks). Each answer now sits under its question in the classification (an analyst's request: on its row of the screening), each piece of evidence on its screening step (*evidence* in the table, the finding at the top of the step's detail). The detailed analysis, the recommended actions (already in the comment) and the verdict's sources (already in the classification and on the Mentis steps) are no longer repeated.

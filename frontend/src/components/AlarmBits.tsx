@@ -17,6 +17,7 @@ export function SeverityLabel({ severity }: { severity: Severity }) {
 // Colour only for the state that needs attention; severity carries the rest.
 const STATE_CLASS: Record<AlarmState, string> = {
   new: "",
+  in_series: "",
   acknowledged: "",
   waiting_organization: "",
   escalated: "danger",
