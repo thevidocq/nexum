@@ -36,7 +36,10 @@ async def test_first_run_imports_and_saves_cursor():
     out = await run(cid, fake)
     assert out.status == "succeeded" and out.result.created == 3
     rows = q("SELECT external_id, severity, state, external_ref FROM alarms ORDER BY external_ref")
-    assert rows == [("a1", "high", "new", "#1"), ("a2", "high", "new", "#2"), ("a3", "medium", "new", "#3")]
+    assert [(e, sev, ref) for e, sev, _, ref in rows] == [("a1", "high", "#1"), ("a2", "high", "#2"), ("a3", "medium", "#3")]
+    # The three repeat one detection on the same entities: one is new, the others in its series.
+    states = q("SELECT state, duplicate_of IS NOT NULL FROM alarms")
+    assert sorted(states) == [("in_series", True), ("in_series", True), ("new", False)]
     assert q("SELECT count(*) FROM alarm_entities")[0][0] == 12
     assert q("SELECT count(*) FROM journal_entries WHERE type = 'ingestion'")[0][0] == 3
     cursor, health = q("SELECT cursor, health FROM connector_state WHERE connector_id = %s", cid)[0]

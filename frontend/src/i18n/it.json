@@ -382,6 +382,7 @@
   },
   "state": {
     "new": "Nuovo",
+    "in_series": "In serie",
     "acknowledged": "In carico",
     "waiting_organization": "In attesa dell'organizzazione",
     "escalated": "Escalation",

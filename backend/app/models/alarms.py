@@ -24,7 +24,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base, created_at, updated_at, uuid_pk
 
-STATES = ("new", "acknowledged", "waiting_organization", "escalated", "closed")
+STATES = ("new", "in_series", "acknowledged", "waiting_organization", "escalated", "closed")
 OUTCOMES = ("true_positive_malicious", "true_positive_authorized", "benign", "false_positive", "duplicate")
 
 
@@ -33,7 +33,7 @@ class Alarm(Base):
     __table_args__ = (
         UniqueConstraint("connector_id", "external_id"),
         CheckConstraint("severity IN ('critical', 'high', 'medium', 'low')", name="severity"),
-        CheckConstraint("state IN ('new', 'acknowledged', 'waiting_organization', 'escalated', 'closed')",
+        CheckConstraint("state IN ('new', 'in_series', 'acknowledged', 'waiting_organization', 'escalated', 'closed')",
                         name="state"),
         CheckConstraint("outcome IS NULL OR outcome IN ('true_positive_malicious', 'true_positive_authorized', "
                         "'benign', 'false_positive', 'duplicate')", name="outcome"),
@@ -74,8 +74,8 @@ class Alarm(Base):
     owner_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"))
     outcome: Mapped[str | None] = mapped_column(String(32))
     # The alarm this one repeats. Set at ingestion on an open alarm (app.cases.duplicates: same detection, same
-    # entity, within 24 hours), it is a proposal: the alarm is closed as a duplicate when the verdict of the alarm it
-    # repeats is approved. On a closed alarm it is the analyst's or the approval's decision.
+    # entity, within 24 hours), which then is `in_series`: it is closed as a duplicate when the alarm it repeats is
+    # closed, or its verdict approved. On a closed alarm it is the analyst's or the approval's decision.
     duplicate_of: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("alarms.id", ondelete="SET NULL"),
                                                            index=True)
     # The case the alarm belongs to (app.cases), if any, and its role in the case's chain (from the investigation).
