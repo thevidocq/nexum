@@ -407,7 +407,7 @@ export interface VerdictCheck {
   mode: "warn" | "block" | "off";
   status: "ok" | "issues";
   judge: "ok" | "unavailable" | "off";
-  issues: { level: 1 | 2; code: "unknown_value" | "main_alarm_absent" | "not_main_alarm" | "unsupported"; value?: string; text?: string }[];
+  issues: { level: 1 | 2; code: "unknown_value" | "main_alarm_absent" | "evidence_without_step" | "not_main_alarm" | "unsupported"; value?: string; text?: string; n?: number }[];
   checker: string | null;
   retried?: boolean;
 }

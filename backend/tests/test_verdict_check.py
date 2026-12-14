@@ -134,3 +134,13 @@ def test_the_same_report_of_the_checker_is_shown_once():
         {"statement": "server free esterno", "reason": "Non nei documenti."}, same]})
     assert [i["text"] for i in issues] == ["«…su 40 host interni…»: Il MAIN ALARM non specifica quanti host.",
                                            "«server free esterno»: Non nei documenti."]
+
+
+def test_evidence_resting_only_on_steps_that_showed_nothing_is_flagged():
+    from app.investigation.agent import InvestigationRunner
+    run = InvestigationRunner.__new__(InvestigationRunner)
+    run.seqs, run.void = {2, 3, 4}, {2, 4}  # 2 refused, 4 failed
+    assert run._shown([2, 3, 4, 9, "3"]) == [3]  # 9 unknown, "3" not a number
+    verdict = {"summary": "e.russo on OSL-WS-0012.", "evidence": [
+        {"n": 1, "finding": "No sign-in.", "steps": run._shown([2])}, {"n": 2, "finding": "One row.", "steps": [3]}]}
+    assert verdict_check.rules(verdict, ALARM, STEPS) == [{"level": 1, "code": "evidence_without_step", "n": 1}]

@@ -40,6 +40,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 - Trace: what Mentis said is shown inside the step it belongs to (closed by default, with question and sources): in the classification, in the screening step that raised the question, and the enrichment of what emerged inside the verdict.
 
 ### Changed
+- **Screening table: *In the verdict* column** (was *Questions*): the questions a step answers and its evidence on one line (*Q1, Q4 · E2*), plain text; the *Result* column says only how the step went (the *evidence* tag under it is gone).
+
+### Fixed
+- **A step that showed nothing is not evidence:** evidence and answers no longer cite refused, failed or held steps (dropped as unknown steps are); evidence left with no step is flagged by the verdict check (*Evidence E1 cites no step that showed data*).
+
 - **Verdict band without *Details*.** The band holds what the decision needs (outcome, confidence, category and severity with their reasons, summary, verdict check, update for the source, who decided, playbooks). Each answer now sits under its question in the classification (an analyst's request: on its row of the screening), each piece of evidence on its screening step (*evidence* in the table, the finding at the top of the step's detail). The detailed analysis, the recommended actions (already in the comment) and the verdict's sources (already in the classification and on the Mentis steps) are no longer repeated.
 - **Classification mark follows the screening:** *Under check* (clock) while the screening or a follow-up runs, *Done* (green check) once the verdict has answered its questions.
 - **Classification: what Mentis gave is always visible.** Under *Sources*: its sources, or *Mentis answered without citing any document* when it cited none (before, nothing showed and Mentis looked silent); *Show Mentis's answer* opens its answer. A failed consultation keeps the notice at the top.

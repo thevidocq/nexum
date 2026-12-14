@@ -110,6 +110,10 @@ def rules(verdict: dict[str, Any], alarm_context: dict[str, Any], steps: list[di
               for f in (v, v.split("@")[0], v.split("\\")[-1]) if len(f) >= 3}
     if values and not any(v in said.lower() for v in values):
         issues.append({"level": 1, "code": "main_alarm_absent"})
+    # Evidence left with no step that showed something (it cited none, or only refused, failed or held ones).
+    for e in verdict.get("evidence") or []:
+        if not e.get("steps"):
+            issues.append({"level": 1, "code": "evidence_without_step", "n": e.get("n")})
     return issues[:MAX_ISSUES]
 
 

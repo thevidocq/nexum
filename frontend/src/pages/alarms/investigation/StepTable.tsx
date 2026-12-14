@@ -47,7 +47,7 @@ export function StepTable({ parts, verdictRun, inv, source, canAct, focus }: {
       <thead><tr>
         <th>#</th><th>{t("investigation.col_action")}</th><th>{t("investigation.col_source")}</th>
         <th>{t("investigation.col_objective")}</th><th>{t("investigation.col_result")}</th>
-        <th>{t("investigation.col_questions")}</th><th>{t("investigation.col_time")}</th>
+        <th>{t("investigation.col_in_verdict")}</th><th>{t("investigation.col_time")}</th>
       </tr></thead>
       <tbody>
         {parts.map((p) => (
@@ -96,8 +96,8 @@ export function StepTable({ parts, verdictRun, inv, source, canAct, focus }: {
                     <td><span className="step-type"><span className="chev"><Icon name="chevron" size={12} /></span>{t(`investigation.action_${action(s)}`)}</span></td>
                     <td className="mono step-src">{sourceOf(s, source, t)}</td>
                     <td className="step-goal">{objective(s, t)}</td>
-                    <td>{result(s, t)}{(evidence.get(s.seq)?.length ?? 0) > 0 && <span className="ev-tag">{t("investigation.evidence_tag")}</span>}</td>
-                    <td className="mono muted">{(questions.get(s.seq) ?? []).join(", ")}</td>
+                    <td>{result(s, t)}</td>
+                    <td className="mono muted">{verdictRefs(questions.get(s.seq), evidence.get(s.seq))}</td>
                     <td className="mono muted">{formatTime(s.created_at)}</td>
                   </tr>
                   {isOpen && (
@@ -162,4 +162,10 @@ function result(s: InvestigationStep, t: T) {
 function firstLine(text: string): string {
   const line = text.split("\n").map((l) => l.replace(/^[#>*\-\d.\s]+/, "").trim()).find(Boolean) ?? "";
   return line.length > 160 ? `${line.slice(0, 157)}…` : line;
+}
+
+/** What the verdict takes from a step, on one line: the questions it answers, then its evidence ("Q1, Q4 · E2"). */
+function verdictRefs(questions: string[] = [], evidence: { n: number }[] = []): string {
+  const ev = evidence.map((e) => `E${e.n}`).join(", ");
+  return [questions.join(", "), ev].filter(Boolean).join(" · ");
 }

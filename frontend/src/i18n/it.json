@@ -1125,7 +1125,6 @@
     "col_action": "Azione",
     "col_source": "Fonte",
     "col_result": "Risultato",
-    "col_questions": "Domande",
     "action_request": "Richiesta",
     "action_rejection": "Rifiuto",
     "verdict_then": "Verdetto in quel momento: {{verdict}}",
@@ -1226,9 +1225,10 @@
     "mentis_answer_show": "Mostra la risposta di Mentis",
     "mentis_answer_hide": "Nascondi la risposta di Mentis",
     "evidence_in_verdict": "Evidenza nel verdetto",
-    "evidence_tag": "evidenza",
     "cls_checking": "In verifica",
-    "cls_done": "Conclusa"
+    "cls_done": "Conclusa",
+    "col_in_verdict": "Nel verdetto",
+    "check_evidence_without_step": "L'evidenza E{{n}} non cita nessun passo che abbia mostrato dati: i passi rifiutati, falliti o in attesa non contano."
   },
   "schema": {
     "title": "Schema della sorgente",
