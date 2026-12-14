@@ -1125,7 +1125,6 @@
     "col_action": "Action",
     "col_source": "Source",
     "col_result": "Result",
-    "col_questions": "Questions",
     "action_request": "Request",
     "action_rejection": "Rejection",
     "verdict_then": "Verdict at that point: {{verdict}}",
@@ -1226,9 +1225,10 @@
     "mentis_answer_show": "Show Mentis's answer",
     "mentis_answer_hide": "Hide Mentis's answer",
     "evidence_in_verdict": "Evidence in the verdict",
-    "evidence_tag": "evidence",
     "cls_checking": "Under check",
-    "cls_done": "Done"
+    "cls_done": "Done",
+    "col_in_verdict": "In the verdict",
+    "check_evidence_without_step": "Evidence E{{n}} cites no step that showed data: refused, failed or held steps do not count."
   },
   "schema": {
     "title": "Source schema",

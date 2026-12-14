@@ -20,7 +20,7 @@ export function StepDetail({ run, row, evidence = [], inv, source, canAct }: {
     <div className="step-detail">
       {evidence.length > 0 && (
         <div className="step-evidence"><span className="step-label">{t("investigation.evidence_in_verdict")}</span>
-          <ul>{evidence.map((e) => <li key={e.n}>{e.finding}</li>)}</ul></div>
+          <ul>{evidence.map((e) => <li key={e.n}><span className="mono muted">E{e.n}</span> {e.finding}</li>)}</ul></div>
       )}
       {row.reason && (
         <div className="step-reason"><span className="step-label">{t("investigation.reason")}</span><Markdown text={row.reason} /></div>

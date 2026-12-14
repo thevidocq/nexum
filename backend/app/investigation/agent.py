@@ -61,6 +61,7 @@ MENTIS_ATTEMPTS = 4  # a question refused for too many requests is asked again, 
 MENTIS_BACKOFF_S = 15.0
 TOOL_RESULT_CHARS = 8000  # one tool result in the conversation: every later turn sends it again
 VERDICT_TURNS = 4  # turns reserved for the verdict: draft, revision with Mentis, completion (see _screen)
+VOID_STATUSES = ("refused", "failed", "held")  # a step with this status showed nothing
 REPLY_TOKENS = 8000  # one reply of the model: a full verdict (evidence, questions, chain, comment) fits; billed as used
 MODEL_ROWS = 50  # rows given to the model when raw logs are allowed
 CELL_CHARS = 300
@@ -325,6 +326,7 @@ class InvestigationRunner(Runner):
         super().__init__(run, transport)
         self.seq = 0
         self.seqs: set[int] = set()
+        self.void: set[int] = set()  # steps that showed nothing (refused, failed, held): never evidence
         self.proven: set[int] = set()
         self.check_retried = False
         self.check_mode = "off"
@@ -360,6 +362,8 @@ class InvestigationRunner(Runner):
                                      seq=self.seq, kind=kind, status=status, data=data))
             await db.commit()
         self.seqs.add(self.seq)
+        if status in VOID_STATUSES:
+            self.void.add(self.seq)
         return self.seq
 
     async def update_step(self, seq: int, data: dict[str, Any], status: str) -> None:
@@ -369,6 +373,7 @@ class InvestigationRunner(Runner):
                 InvestigationStep.run_id == self.run.id, InvestigationStep.seq == seq).values(
                 data={**data, "stage": self.stage}, status=status))
             await db.commit()
+        (self.void.add if status in VOID_STATUSES else self.void.discard)(seq)
 
     def _follow(self, data: dict[str, Any]) -> None:
         """What a query brought up for the first time (accounts, hosts, addresses) is asked about to Mentis while
@@ -488,11 +493,18 @@ class InvestigationRunner(Runner):
         """A follow-up numbers its steps after those of the investigation so far, so a step number means one step
         across the investigation; the verdict may cite the earlier ones."""
         async with session_scope("tenant", self.run.tenant_id) as db:
-            earlier = set((await db.scalars(select(InvestigationStep.seq).join(
+            rows = (await db.execute(select(InvestigationStep.seq, InvestigationStep.status).join(
                 AiRun, AiRun.id == InvestigationStep.run_id).where(
-                self._in_investigation(), InvestigationStep.run_id != self.run.id))).all())
+                self._in_investigation(), InvestigationStep.run_id != self.run.id))).all()
+        earlier = {seq for seq, _ in rows}
         self.seq = max(earlier, default=0)
         self.seqs |= earlier
+        self.void |= {seq for seq, status in rows if status in VOID_STATUSES}
+
+    def _shown(self, given: Any) -> list[int]:
+        """The steps cited that showed something: a step of this investigation, not refused, failed or held (a
+        query that did not run proves nothing). Unknown steps are dropped as well."""
+        return [s for s in (given or []) if isinstance(s, int) and s in self.seqs and s not in self.void]
 
     async def _so_far(self, raw_logs: bool) -> str:
         """The earlier runs of this investigation, bounded: their requests, queries (results as the model may see
@@ -949,7 +961,7 @@ class InvestigationRunner(Runner):
         for n, e in enumerate((r.get("evidence") or [])[:20], 1):
             if not isinstance(e, dict) or not e.get("finding"):
                 continue
-            steps = [s for s in (e.get("steps") or []) if isinstance(s, int) and s in self.seqs]
+            steps = self._shown(e.get("steps"))
             evidence.append({"n": n, "finding": str(e["finding"])[:1000], "steps": steps})
         update = r.get("source_update") if isinstance(r.get("source_update"), dict) else {}
         outcome = r.get("outcome")
@@ -1102,8 +1114,7 @@ class InvestigationRunner(Runner):
             status = a.get("status") if a and a.get("status") in ("confirmed", "ruled_out", "inconclusive") else None
             out.append({"question": q, "source": item["source"], "by": item["by"], "status": status or "unverified",
                         "answer": str(a.get("answer") or "")[:1000] if a and status else None,
-                        "steps": [s for s in (a.get("steps") or []) if isinstance(s, int) and s in self.seqs]
-                        if a and status else []})
+                        "steps": self._shown(a.get("steps")) if a and status else []})
         return out
 
 

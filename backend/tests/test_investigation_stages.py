@@ -156,7 +156,9 @@ async def test_without_mentis_no_enrichment(client, simulated):  # noqa: F811
     assert all(s["data"]["stage"] != "enrichment" for s in inv["steps"])
     v = inv["result"]["verdict"]
     assert v["confidence"] == 0.8  # the first proposal is final
-    assert v["questions"][0]["status"] == "confirmed" and v["questions"][0]["steps"] == [3]
+    # Without Mentis step 3 is the refused query (Firewall_CL): it showed nothing, so the answer does not cite it.
+    assert inv["steps"][2]["status"] == "refused"
+    assert v["questions"][0]["status"] == "confirmed" and v["questions"][0]["steps"] == []
     assert v["category"] == "identity_access" and v["reclassification_reason"] is None and not v["needs_analyst"]
 
 
