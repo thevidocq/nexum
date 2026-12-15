@@ -41,8 +41,8 @@ export function InvestigationTab({ runs, inv, source, canAct, focus, kase }: {
   const chain = kase?.alarms.filter((a) => !a.duplicate_of) ?? [];
   return (
     <div className="investigation">
-      <section className="panel inv-trace">
-        <div className="panel-head">
+      <div className="inv-trace">
+        <div className="inv-run-head">
           {isBusy(last) ? t("investigation.run_in_progress") : t("investigation.run_of", { when: formatDateTime(run.created_at) })}
           {!isBusy(last) && duration(group) !== null && <span className="muted inv-duration">{t("investigation.duration", { time: formatDuration(duration(group)) })}</span>}
           <span className="muted inv-by">{run.trigger === "automatic" ? t("investigation.started_automatically") : run.requested_label}</span>
@@ -60,10 +60,10 @@ export function InvestigationTab({ runs, inv, source, canAct, focus, kase }: {
         {/* A run that ended before its first step (no credit, provider down): the reason is in the band; no
             empty sections. */}
         {group.length === 1 && !isBusy(run) && run.steps.length === 0 ? (
-          <p className="muted inv-empty">{t("investigation.stopped_before_classification")}</p>
+          <section className="panel"><p className="muted inv-empty">{t("investigation.stopped_before_classification")}</p></section>
         ) : <>
           <Classification run={run} verdict={last.result?.verdict} checking={isBusy(last)} />
-          <section className="inv-sec">
+          <section className="panel inv-sec">
             <h3 className="inv-h"><span className="inv-h-l"><b className="inv-phase">{t("investigation.phase_screening")}</b>
               {!classifying && last.status === "succeeded" && <PhaseMark state="done" />}</span>
               {!classifying && <span>{t("investigation.steps_count", { count: steps })}</span>}</h3>
@@ -75,7 +75,7 @@ export function InvestigationTab({ runs, inv, source, canAct, focus, kase }: {
           </section>
         </>}
         {kase && chain.length > 1 && (
-          <section className="inv-sec">
+          <section className="panel inv-sec">
             <h3 className="inv-h">{t("investigation.chain_title")}<span>{chain.length}</span></h3>
             <ol className="inv-chain">
               {chain.map((a) => (
@@ -89,7 +89,7 @@ export function InvestigationTab({ runs, inv, source, canAct, focus, kase }: {
             </ol>
           </section>
         )}
-      </section>
+      </div>
       {/* A follow-up builds on an investigation; a failed one starts again from the band. */}
       {latest.status !== "failed" && <FollowUp inv={inv} busy={isBusy(latest)} />}
     </div>
@@ -107,7 +107,7 @@ function Classification({ run, verdict, checking }: { run: Investigation; verdic
     // The model's first reading is on its way (seconds): the section is there from the start. What is going on
     // now, and since when, is said once, in the AI band.
     return isBusy(run) && !run.question ? (
-      <section className="inv-sec">
+      <section className="panel inv-sec">
         <h3 className="inv-h">{title}<span className="tag">{t("investigation.in_progress_tag")}</span></h3>
       </section>
     ) : null;
@@ -118,7 +118,7 @@ function Classification({ run, verdict, checking }: { run: Investigation; verdic
   // The first reading, shown while Mentis is asked; the final classification takes its place.
   const provisional = step.status === "running";
   return (
-    <section className="inv-sec">
+    <section className="panel inv-sec">
       <h3 className="inv-h"><span className="inv-h-l">{title}<ClassificationMark provisional={provisional} checking={checking || !verdict} /></span>
         <span>{formatDateTime(step.created_at)}</span></h3>
 
