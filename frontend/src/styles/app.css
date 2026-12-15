@@ -446,7 +446,7 @@ h1.sev-mark.low { border-left-color: var(--sev-low); }
 
 /* AI analysis settings */
 .panel-head { flex-wrap: wrap; row-gap: 2px; }
-.panel-head .ph-right { margin-left: auto; display: flex; align-items: center; gap: 12px; font-weight: 400; font-size: 12px; color: var(--text-2); }
+.panel-head .ph-right, .inv-run-head .ph-right { margin-left: auto; display: flex; align-items: center; gap: 12px; font-weight: 400; font-size: 12px; color: var(--text-2); }
 .link-btn { display: inline-flex; align-items: center; gap: 4px; background: none; border: 0; padding: 0; font: inherit; color: var(--accent-text);
   cursor: pointer; white-space: nowrap; }
 .link-btn:hover { color: var(--text-strong); }
@@ -517,8 +517,8 @@ h1.sev-mark + .page-sub { padding-left: 15px; }
 .head-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .src-ref { color: var(--text-2); text-decoration: underline dashed var(--muted); text-underline-offset: 3px; }
 .src-ref:hover { color: var(--text-strong); text-decoration-color: var(--text-2); }
-/* The alarm page keeps a readable width; the content runs in one column. */
-.alarm-page { --page-max: 1090px; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+/* The alarm page uses the page width of the other pages; the content runs in one column. */
+.alarm-page { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .alarm-page > * { flex-shrink: 0; min-width: 0; }
 .alarm-body { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .alarm-body .panel { overflow: hidden; }
@@ -835,8 +835,8 @@ pre.query { margin: 8px 0 0; padding: 10px 12px; border-radius: 6px; background:
 .bulk-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 16px; border-bottom: 1px solid var(--border); font-size: 13px; }
 
 .step-table { width: 100%; table-layout: fixed; }
-.step-table .c-n { width: 44px; } .step-table .c-action { width: 130px; } .step-table .c-source { width: 190px; } .step-table .c-out { width: 130px; }
-.step-table .c-q { width: 90px; } .step-table .c-time { width: 72px; }
+.step-table .c-n { width: 44px; } .step-table .c-action { width: 120px; } .step-table .c-source { width: 260px; } .step-table .c-out { width: 110px; }
+.step-table .c-q { width: 100px; } .step-table .c-time { width: 72px; }
 .step-table th:first-child, .step-table td:first-child { padding-left: 16px; }
 .step-row { cursor: pointer; }
 .step-row:hover { background: var(--hover); }
@@ -917,20 +917,22 @@ pre.query { margin: 8px 0 0; padding: 10px 12px; border-radius: 6px; background:
 .phases li.done { color: var(--muted); }
 .phases li.now { color: var(--text-strong); font-weight: 600; }
 .phases li.wait { color: var(--muted); opacity: .55; }
-/* Investigation tab: the trace in the order of the work */
+/* Investigation tab: the trace in the order of the work. A line naming the investigation, then each phase
+   (classification, screening, chain of a case) as its own panel with a header bar. */
+.inv-trace { display: flex; flex-direction: column; gap: 12px; }
+.inv-run-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; row-gap: 2px; padding: 0 2px; font-size: 13px; font-weight: 600; }
 .inv-trace .inv-by { margin-left: 8px; font-weight: 400; font-size: 12px; }
-.inv-sec { border-top: 1px solid var(--divider); padding: 12px 16px; }
-.inv-trace > .inv-sec:first-of-type { border-top: 0; }
-.inv-h { margin: 0 0 8px; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 11px; font-weight: 600;
-  letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
-.inv-h span { text-transform: none; letter-spacing: 0; font-weight: 400; }
+.inv-sec { padding: 0 16px 12px; }
+.inv-h { margin: 0 -16px 10px; padding: 4px 16px; min-height: 40px; display: flex; justify-content: space-between; align-items: center; gap: 8px;
+  background: var(--raised); border-bottom: 1px solid var(--divider); border-radius: 11px 11px 0 0; font-size: 13px; font-weight: 600; color: var(--text); }
+.inv-h > span:not(.inv-h-l) { font-weight: 400; font-size: 12px; color: var(--text-2); }
 /* A phase of the investigation: a thick bar in the accent colour before its name. */
 .inv-phase { font-weight: 600; }
 /* The investigation's duration, right after its date. */
 .inv-duration { margin-left: 6px; font-weight: 400; }
 /* Done or provisional, after the phase name (as in Mentis's chat). */
-.inv-h .inv-h-l { display: inline-flex; align-items: center; gap: 8px; text-transform: inherit; letter-spacing: inherit; font-weight: inherit; }
-.phase-mark { display: inline-flex; align-items: center; gap: 5px; text-transform: none; letter-spacing: 0; font-weight: 500; font-size: 12px; }
+.inv-h .inv-h-l { display: inline-flex; align-items: center; gap: 8px; font-weight: inherit; }
+.phase-mark { display: inline-flex; align-items: center; gap: 5px; font-weight: 500; font-size: 12px; }
 .phase-mark.ok { color: color-mix(in srgb, var(--ok) 80%, var(--muted)); }
 .phase-mark.warn { color: color-mix(in srgb, var(--warn) 80%, var(--muted)); }
 .inv-phase::before { content: ""; display: inline-block; width: 3px; height: .73em; margin-right: 5px; vertical-align: baseline; background: var(--accent); }
@@ -942,6 +944,9 @@ pre.query { margin: 8px 0 0; padding: 10px 12px; border-radius: 6px; background:
 .inv-chain li:last-child { border-bottom: 0; }
 .inv-chain-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .inv-sec .trace, .inv-sec .table-wrap { margin: 0 -16px; }
+/* The screening table runs from edge to edge of its panel, right under the header. */
+.inv-sec > .step-table { width: calc(100% + 32px); margin: 0 -16px; }
+.inv-h + .step-table { margin-top: -10px; }
 /* No investigation yet: the text and a short Start button on one line, on phones too. */
 .vband-top.vband-start { flex-wrap: nowrap; align-items: center; }
 .vband-start .vband-main { flex: 1 1 0; }
