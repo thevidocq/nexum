@@ -14,6 +14,7 @@ import { AiVerdictCell } from "./AiVerdictCell";
 import { BulkInvestigate } from "./BulkInvestigate";
 import { CaseMark } from "./CaseMark";
 import { QueueTrend } from "./QueueTrend";
+import { useSaveAlarmQueueState } from "./queueState";
 
 // The views, in groups: what waits for a decision (by the latest investigation; with AI use only), the work by state
 // and owner, then the closed and everything.
@@ -39,6 +40,9 @@ export function AlarmQueue() {
   // From an alarm's footer: the alarms related to it (same organization, an entity in common, last 30 days).
   const relatedTo = params.get("related_to") ?? "";
   const relatedRef = params.get("related_ref") ?? "";
+  // Where the user leaves the queue is where sign-in takes them back (not a related-alarms list).
+  useSaveAlarmQueueState({ view, sort: sort === "newest" ? "newest" : "priority", severity,
+    organization_id: organization || null, connector_id: connector || null }, !relatedTo);
   const [search, setSearch] = useState(q);
   // The alarms selected for a bulk investigation (ids), kept while the list refreshes.
   const [selected, setSelected] = useState<Set<string>>(new Set());

@@ -4,7 +4,7 @@ import uuid
 from datetime import datetime
 
 from sqlalchemy import BigInteger, Boolean, CheckConstraint, DateTime, ForeignKey, Index, Integer, String, func, text
-from sqlalchemy.dialects.postgresql import INET, UUID
+from sqlalchemy.dialects.postgresql import INET, JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base, created_at, updated_at, uuid_pk
@@ -34,6 +34,8 @@ class User(Base):
     language: Mapped[str | None] = mapped_column(String(8))
     theme: Mapped[str | None] = mapped_column(String(8))  # None: the tenant default applies
     all_organizations: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    # The alarm queue as the user last left it (view, sort, filters): where sign-in takes them. None: the Open view.
+    alarm_queue_state: Mapped[dict | None] = mapped_column(JSONB)
 
     password_hash: Mapped[str | None] = mapped_column(String(255))
     password_changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
