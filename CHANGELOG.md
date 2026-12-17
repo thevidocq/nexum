@@ -47,6 +47,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 - **Screening table: *In the verdict* column** (was *Questions*): the questions a step answers and its evidence on one line (*Q1, Q4 · E2*), plain text; the *Result* column says only how the step went (the *evidence* tag under it is gone).
 
 ### Fixed
+- **Correlation engine fixes** (`app/cases/keys.py`, `chains.py`, `duplicates.py`):
+  - Accounts and hosts now match in any form: UPN, `DOMAIN\\name` and bare name; FQDN and short host name. Before, `adm.marino@org.it` and `ORG\\adm.marino` (or `srv01.corp.local` and `SRV01`) were different values, so related alarms were missed both as chain candidates and as duplicates. Case subjects count the forms of one account or host once.
+  - Hub values are counted on every matching alarm. Before, the rows were cut at 500 (candidates) or 300 (duplicates) before counting, so a hub could pass and genuine candidates could be dropped at random.
+  - With more than 15 candidates, those sharing more values and then the closest in time are kept; before, the 15 earliest, dropping the alarms nearest to the investigated one.
+  - Turning the chain into a case locks and re-reads the alarms: an alarm closed, made a duplicate or joined to another case while the investigation ran is no longer pulled in, and two investigations ending together cannot form two cases for the same alarms or move an alarm between cases (conditional join, `version` bumped).
 - **Closing the series' first alarm closes its occurrences** (as its duplicates, with journal and audit); before, only an approved verdict did.
 - **Alarms imported together no longer repeat themselves:** among alarms created at the same instant the duplicate rule could pick the alarm itself, so the series' first ended up as its own duplicate and vanished from the queue. The first is now the earliest by creation then id, and a series stays one level deep. Migration 0026 repairs existing series.
 - **A step that showed nothing is not evidence:** evidence and answers no longer cite refused, failed or held steps (dropped as unknown steps are); evidence left with no step is flagged by the verdict check (*Evidence E1 cites no step that showed data*).
