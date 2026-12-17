@@ -454,6 +454,12 @@ h1.sev-mark.low { border-left-color: var(--sev-low); }
 .panel-body.stack { display: flex; flex-direction: column; gap: 12px; }
 .check-hint { font-size: 11px; margin: 2px 0 0 24px; }
 .ai-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+/* A settings panel across the whole grid (Duplicates and cases), with its groups under a small heading. */
+.ai-grid > .ai-wide { grid-column: 1 / -1; }
+.grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.settings-sub { font-size: 12px; font-weight: 600; color: var(--text-2); padding-top: 12px; border-top: 1px solid var(--divider); }
+.settings-sub.first { padding-top: 0; border-top: 0; }
+.check-row { display: flex; flex-wrap: wrap; gap: 8px 20px; padding-top: 4px; }
 .mode-row { display: grid; grid-template-columns: minmax(0, 360px) 1fr; gap: 20px; align-items: start; }
 .mode-hint { margin: 22px 0 0; font-size: 12px; line-height: 1.6; color: var(--text-2); }
 @media (max-width: 900px) {
@@ -491,7 +497,7 @@ h1.sev-mark.low { border-left-color: var(--sev-low); }
   .filter-btn { height: 42px; }
   .tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
   .tabs button { white-space: nowrap; }
-  .grid-2 { grid-template-columns: minmax(0, 1fr); }
+  .grid-2, .grid-3 { grid-template-columns: minmax(0, 1fr); }
   dl.props { grid-template-columns: minmax(96px, 40%) 1fr; column-gap: 12px; }
   .split > .aside { max-width: none; }
   .summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }

@@ -1,11 +1,13 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../../api/client";
 import type { AiLevelView, AiProvider, AiSection, AiTest, AiValues } from "../../api/types";
 import { SEVERITIES } from "../../components/AlarmBits";
 import { SecretInput } from "../../components/SecretInput";
 import { ErrorAlert, useToast } from "../../components/Feedback";
+import { CorrelationSettings } from "./CorrelationSettings";
+import { Check, Section } from "./SettingsParts";
 
 type Draft = Partial<{ [K in AiSection]: AiValues[K] }>;
 
@@ -212,18 +214,9 @@ export function LevelEditor({ view, endpoint, onSaved, providers, testMentis }: 
           </Section>
         )}
         {has("correlation") && (
-          <Section title={t("ai.correlation_title")} head={head("correlation")}>
-            <Check label={t("ai.correlation_enabled")} checked={value("correlation").enabled} disabled={ro("correlation")}
-              onChange={(v) => set("correlation", { enabled: v })} />
-            <div className="grid-2">
-              <label className="field"><span>{t("ai.correlation_window")}</span>
-                <input className="input mono" type="number" min={1} max={168} disabled={ro("correlation") || !value("correlation").enabled}
-                  value={value("correlation").window_hours} onChange={(e) => set("correlation", { window_hours: Number(e.target.value) })} /></label>
-            </div>
-            <Check label={t("ai.correlation_chains")} hint={t("ai.correlation_chains_hint")} checked={value("correlation").chains}
-              disabled={ro("correlation") || !value("correlation").enabled} onChange={(v) => set("correlation", { chains: v })} />
-            <Check label={t("ai.correlation_apply")} hint={t("ai.correlation_apply_hint")} checked={value("correlation").apply_verdict_to_case}
-              disabled={ro("correlation")} onChange={(v) => set("correlation", { apply_verdict_to_case: v })} />
+          <Section title={t("ai.correlation_title")} head={head("correlation")} wide>
+            <CorrelationSettings value={value("correlation")} readOnly={ro("correlation")}
+              onChange={(patch) => set("correlation", patch)} />
           </Section>
         )}
         {has("tuning") && (
@@ -289,26 +282,6 @@ export function LevelEditor({ view, endpoint, onSaved, providers, testMentis }: 
         <button className="btn primary" type="submit" disabled={save.isPending}>{t("common.save")}</button>
       </div>
     </form>
-  );
-}
-
-function Section({ title, head, children }: { title: string; head: ReactNode; children: ReactNode }) {
-  return (
-    <section className="panel">
-      <div className="panel-head">{title}{head && <span className="ph-right">{head}</span>}</div>
-      <div className="panel-body stack">{children}</div>
-    </section>
-  );
-}
-
-function Check({ label, hint, checked, disabled, onChange }: {
-  label: string; hint?: string; checked: boolean; disabled?: boolean; onChange: (v: boolean) => void;
-}) {
-  return (
-    <div>
-      <label className="check"><input type="checkbox" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} /> {label}</label>
-      {hint && <div className="muted check-hint">{hint}</div>}
-    </div>
   );
 }
 
