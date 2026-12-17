@@ -21,7 +21,7 @@ export function PlatformAi() {
       {providers.data && <ProvidersPanel base="/api/v1/platform/ai/providers" own={providers.data} shared={[]} queryKey={["platform-ai-providers"]} />}
       {view.data && providers.data && (
         <LevelEditor view={view.data} endpoint="/api/v1/platform/ai" providers={providers.data.filter((p) => p.shared)}
-          testMentis="/api/v1/platform/ai/mentis/test" onSaved={(v) => qc.setQueryData(["platform-ai"], v)} />
+          onSaved={(v) => qc.setQueryData(["platform-ai"], v)} />
       )}
     </>
   );

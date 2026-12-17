@@ -396,10 +396,6 @@ async def test_platform_provider(provider_id: uuid.UUID, s: Signed = Depends(PLA
     return await _test_provider(s, None, provider_id)
 
 
-@router.post("/platform/ai/mentis/test", response_model=TestOut)
-async def test_platform_mentis(body: MentisTestIn, s: Signed = Depends(PLATFORM)) -> TestOut:
-    return await _test_mentis(s, None, body)
-
 
 # --- Usage and runs --------------------------------------------------------------------------
 

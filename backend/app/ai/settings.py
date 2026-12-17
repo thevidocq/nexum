@@ -81,7 +81,9 @@ DEFAULTS: dict[str, dict[str, Any]] = {
 
 # Which sections each level may customize.
 LEVEL_SECTIONS: dict[str, tuple[str, ...]] = {
-    "platform": ("provider", "mentis", "automatic", "data", "limits", "queries", "approval", "investigation",
+    # Mentis is the tenant's own connection (URL and key), never inherited from the platform: one tenant must never
+    # reach another tenant's knowledge base. A provider shares one key across tenants on purpose; Mentis does not.
+    "platform": ("provider", "automatic", "data", "limits", "queries", "approval", "investigation",
                  "correlation", "tuning", "playbooks", "verdict_check", "enforced"),
     "tenant": ("provider", "mentis", "automatic", "data", "limits", "queries", "approval", "investigation",
                "correlation", "tuning", "playbooks", "verdict_check"),
@@ -217,7 +219,7 @@ def resolve_rows(platform: AiSettings | None, tenant: AiSettings | None, org: Ai
             if section in row.data:
                 values[section] = _stored(section, row.data[section])
                 source[section] = level
-        if row.mentis_key_enc and "mentis" in row.data:
+        if row.mentis_key_enc and "mentis" in row.data and "mentis" in LEVEL_SECTIONS[level]:
             keys.append((level, _stored("mentis", row.data["mentis"])["url"], row.mentis_key_enc))
     # A Mentis key goes only to the URL it was saved with: a level that sets another URL without its own key gets
     # no key, so a lower level can never send a higher level's key to an address of its choice.
