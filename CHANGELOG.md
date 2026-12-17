@@ -52,6 +52,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 - **Screening table: *In the verdict* column** (was *Questions*): the questions a step answers and its evidence on one line (*Q1, Q4 · E2*), plain text; the *Result* column says only how the step went (the *evidence* tag under it is gone).
 
 ### Fixed
+- **Case page on phones:** the alarms and entities tables of the overview no longer squeeze the title into a column of single letters; on phones each row is stacked (time, ID, severity and state; title and role; tactic, *In the case* and *Take out*). Desktop unchanged.
 - **Duplicates and cases use the event time, not the import time:** alarms fetched late (a backlog, a connector that was down) no longer look simultaneous; the duplicate window is a setting (`duplicate_window_hours`, default 24 h).
 - **Correlation engine fixes** (`app/cases/keys.py`, `chains.py`, `duplicates.py`):
   - Accounts and hosts now match in any form: UPN, `DOMAIN\\name` and bare name; FQDN and short host name. Before, `adm.marino@org.it` and `ORG\\adm.marino` (or `srv01.corp.local` and `SRV01`) were different values, so related alarms were missed both as chain candidates and as duplicates. Case subjects count the forms of one account or host once.

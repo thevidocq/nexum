@@ -53,7 +53,7 @@ export function CaseOverview({ kase, lead, canWrite, runs }: {
           <span>{kase.duplicate_count ? t("cases.count_with_duplicates", { count: kase.alarm_count, duplicates: kase.duplicate_count })
             : kase.alarm_count}</span>
         </h3>
-        <table className="case-tbl">
+        <table className="case-tbl case-alarms">
           <colgroup><col style={{ width: 100 }} /><col style={{ width: 70 }} /><col /><col style={{ width: 150 }} />
             <col style={{ width: 190 }} /><col style={{ width: 120 }} />{canWrite && <col style={{ width: 64 }} />}</colgroup>
           <thead><tr>
@@ -84,7 +84,7 @@ export function CaseOverview({ kase, lead, canWrite, runs }: {
 
       <div className="pgroup">
         <h3 className="pgroup-h">{t("alarm.involved_entities")}<span>{kase.entities.length}</span></h3>
-        <table className="case-tbl">
+        <table className="case-tbl case-ents">
           <colgroup><col style={{ width: 150 }} /><col /><col style={{ width: 170 }} /><col style={{ width: 170 }} /></colgroup>
           <thead><tr><th>{t("cases.col_type")}</th><th>{t("cases.col_value")}</th><th>{t("cases.col_alarms")}</th>
             <th>{t("cases.col_duplicates")}</th></tr></thead>
