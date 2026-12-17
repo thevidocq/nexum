@@ -11,10 +11,11 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from redis.exceptions import RedisError
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.logging import emit
+from app.core.logging import emit, emit_error
 from app.core.redis import get_redis
 from app.models import AiRun
 
@@ -35,9 +36,16 @@ def _alive_key(run_id: uuid.UUID) -> str:
     return f"nexum:run:{run_id}:alive"
 
 
+# The worker's side of the channel is best effort: a Redis outage never ends a run in flight or loses its result.
+# Without the lease the run may be ended as interrupted (the worker's late result is then discarded).
+
+
 async def renew(run_id: uuid.UUID) -> None:
     """The worker holds the run: a run without a lease for ALIVE_TTL_S was lost (worker stopped or restarted)."""
-    await get_redis().set(_alive_key(run_id), "1", ex=ALIVE_TTL_S)
+    try:
+        await get_redis().set(_alive_key(run_id), "1", ex=ALIVE_TTL_S)
+    except RedisError as exc:
+        emit_error("system.dependency.unavailable", exc, dependency="redis")
 
 
 async def alive(run_ids: list[uuid.UUID]) -> set[uuid.UUID]:
@@ -53,17 +61,27 @@ async def request_stop(run_id: uuid.UUID, by: str) -> None:
 
 async def stop_requested(run_id: uuid.UUID) -> str | None:
     """Who asked to stop the run, or None."""
-    value = await get_redis().get(_stop_key(run_id))
+    try:
+        value = await get_redis().get(_stop_key(run_id))
+    except RedisError as exc:
+        emit_error("system.dependency.unavailable", exc, dependency="redis")
+        return None
     return value.decode() if isinstance(value, bytes) else value
 
 
 async def set_activity(run_id: uuid.UUID, kind: str, detail: str | None = None) -> None:
-    await get_redis().set(_activity_key(run_id), json.dumps({"kind": kind, "detail": (detail or "")[:200] or None,
-                                                             "since": time.time()}), ex=TTL_S)
+    try:
+        await get_redis().set(_activity_key(run_id), json.dumps(
+            {"kind": kind, "detail": (detail or "")[:200] or None, "since": time.time()}), ex=TTL_S)
+    except RedisError as exc:
+        emit_error("system.dependency.unavailable", exc, dependency="redis")
 
 
 async def clear(run_id: uuid.UUID) -> None:
-    await get_redis().delete(_activity_key(run_id), _stop_key(run_id), _alive_key(run_id))
+    try:
+        await get_redis().delete(_activity_key(run_id), _stop_key(run_id), _alive_key(run_id))
+    except RedisError as exc:  # the keys expire on their own
+        emit_error("system.dependency.unavailable", exc, dependency="redis")
 
 
 async def activities(run_ids: list[uuid.UUID]) -> dict[uuid.UUID, dict[str, Any]]:

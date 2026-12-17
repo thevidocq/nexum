@@ -6,7 +6,8 @@ owner are those of its lead alarm (the one whose investigation is the case's).""
 import uuid
 from typing import Any
 
-from sqlalchemy import delete, func, or_, select, update
+from sqlalchemy import delete, func, literal, or_, select, update
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.cases.membership import case_label, refresh, relead, tactics, take_out
@@ -136,11 +137,39 @@ async def merge(db: AsyncSession, actor: Actor, case_id: uuid.UUID, other_id: uu
         or_((CaseMergeProposal.case_id == case.id) & (CaseMergeProposal.other_case_id == other.id),
             (CaseMergeProposal.case_id == other.id) & (CaseMergeProposal.other_case_id == case.id)))
         .values(status="merged", decided_label=actor.name or actor.label, updated_at=func.now()))
+    await _carry_over(db, actor, case, other)
     await db.delete(other)
     case.reason = "manual"
     await refresh(db, case)
     return case
 
+
+
+async def _carry_over(db: AsyncSession, actor: Actor, case: Case, other: Case) -> None:
+    """What the merged case held beyond its alarms passes to the case it is merged into: its exclusions (an alarm
+    taken out never rejoins the merged alarms automatically) and its open merge proposals with third cases (one
+    open proposal per pair: a proposal the case already has with that case makes the other one merged)."""
+    await db.execute(pg_insert(CaseExclusion).from_select(
+        ["id", "tenant_id", "case_id", "alarm_id", "by_label", "created_at"],
+        select(func.gen_random_uuid(), CaseExclusion.tenant_id, literal(case.id), CaseExclusion.alarm_id,
+               CaseExclusion.by_label, CaseExclusion.created_at).where(CaseExclusion.case_id == other.id))
+        .on_conflict_do_nothing(index_elements=["case_id", "alarm_id"]))
+    proposals = list(await db.scalars(select(CaseMergeProposal).where(
+        CaseMergeProposal.status == "open",
+        or_(CaseMergeProposal.case_id == other.id, CaseMergeProposal.other_case_id == other.id))))
+    for p in proposals:
+        third = p.other_case_id if p.case_id == other.id else p.case_id
+        existing = await db.scalar(select(CaseMergeProposal.id).where(
+            CaseMergeProposal.status == "open", CaseMergeProposal.id != p.id,
+            or_((CaseMergeProposal.case_id == case.id) & (CaseMergeProposal.other_case_id == third),
+                (CaseMergeProposal.case_id == third) & (CaseMergeProposal.other_case_id == case.id))))
+        if existing is not None or third == case.id:
+            p.status, p.decided_label = "merged", actor.name or actor.label
+        elif p.case_id == other.id:
+            p.case_id = case.id
+        else:
+            p.other_case_id = case.id
+    await db.flush()
 
 async def add_alarm(db: AsyncSession, actor: Actor, case_id: uuid.UUID, alarm_id: uuid.UUID, version: int) -> Case:
     """Put an alarm of the same organization, not in another case, into the case, confirmed (the analyst's choice:

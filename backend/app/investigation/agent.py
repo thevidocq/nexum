@@ -511,7 +511,7 @@ class InvestigationRunner(Runner):
     def _shown(self, given: Any) -> list[int]:
         """The steps cited that showed something: a step of this investigation, not refused, failed or held (a
         query that did not run proves nothing). Unknown steps are dropped as well."""
-        return [s for s in (given or []) if isinstance(s, int) and s in self.seqs and s not in self.void]
+        return [s for s in _items(given) if isinstance(s, int) and s in self.seqs and s not in self.void]
 
     async def _so_far(self, raw_logs: bool) -> str:
         """The earlier runs of this investigation, bounded: their requests, queries (results as the model may see
@@ -966,7 +966,7 @@ class InvestigationRunner(Runner):
         except (TypeError, ValueError):
             confidence = 0.0
         evidence = []
-        for n, e in enumerate((r.get("evidence") or [])[:20], 1):
+        for n, e in enumerate(_items(r.get("evidence"))[:20], 1):
             if not isinstance(e, dict) or not e.get("finding"):
                 continue
             steps = self._shown(e.get("steps"))
@@ -1035,8 +1035,8 @@ class InvestigationRunner(Runner):
         confirmed only when one of its steps holds data (a query with rows, an answer of Mentis), else at most
         suspected. Time order; ruled-out hypotheses carry no time."""
         out = []
-        for e in [x for x in (given or []) if isinstance(x, dict)][:MAX_EVENTS]:
-            steps = sorted({s for s in (e.get("steps") or []) if isinstance(s, int) and s in self.seqs})
+        for e in [x for x in _items(given) if isinstance(x, dict)][:MAX_EVENTS]:
+            steps = sorted({s for s in _items(e.get("steps")) if isinstance(s, int) and s in self.seqs})
             title = str(e.get("title") or "").strip()[:200]
             status = e.get("status") if e.get("status") in EVENT_STATUSES else None
             if not steps or not title or not status:
@@ -1046,7 +1046,7 @@ class InvestigationRunner(Runner):
             at = _when(e.get("time"), None) if status != "ruled_out" else None
             out.append({"title": title, "at": at.isoformat() if at else None, "status": status, "steps": steps,
                         "tactic": e.get("tactic") if e.get("tactic") in TACTICS else None,
-                        "entities": list(dict.fromkeys(str(x).strip()[:120] for x in (e.get("entities") or [])
+                        "entities": list(dict.fromkeys(str(x).strip()[:120] for x in _items(e.get("entities"))
                                                        if str(x).strip()))[:8]})
         return sorted(out, key=lambda x: (x["at"] is None, x["at"] or ""))
 
@@ -1120,17 +1120,30 @@ class InvestigationRunner(Runner):
         """The classification's questions and the analysts' requests with the model's answers, in their order
         (matched by text, then by position). A question the model left out is marked 'unverified'."""
         asked = self._asked()
-        answers = [a for a in (given or []) if isinstance(a, dict)][:20]
-        by_text = {str(a.get("question", "")).strip().lower(): a for a in answers}
+        answers = [a for a in _items(given) if isinstance(a, dict)][:20]
+        by_text = {str(a.get("question", "")).strip().lower(): n for n, a in enumerate(answers)}
+        # An answer serves one question: those matched by text first, then the rest by position, never twice.
+        matched = [by_text.get(item["question"].strip().lower()) for item in asked]
+        used = {n for n in matched if n is not None}
         out = []
         for i, item in enumerate(asked):
             q = item["question"]
-            a = by_text.get(q.strip().lower()) or (answers[i] if i < len(answers) else None)
+            n = matched[i]
+            if n is None and i < len(answers) and i not in used:
+                n = i
+                used.add(i)
+            a = answers[n] if n is not None else None
             status = a.get("status") if a and a.get("status") in ("confirmed", "ruled_out", "inconclusive") else None
             out.append({"question": q, "source": item["source"], "by": item["by"], "status": status or "unverified",
                         "answer": str(a.get("answer") or "")[:1000] if a and status else None,
                         "steps": self._shown(a.get("steps")) if a and status else []})
         return out
+
+
+def _items(given: Any) -> list[Any]:
+    """A list field of the model's answer, as a list: the tool schema is not enforced by every provider (an object or
+    a number where a list belongs is dropped, never a crash that loses the verdict)."""
+    return given if isinstance(given, list) else []
 
 
 IPV4 = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")

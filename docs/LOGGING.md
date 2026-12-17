@@ -273,6 +273,7 @@ The catalogue lives in `backend/app/core/events.py`; `backend/tests/test_event_c
 | `ai.analysis.completed` | info | no | AI analysis finished with a proposal |
 | `ai.analysis.failed` | warning | no | AI analysis ended without a proposal |
 | `ai.run.interrupted` | warning | no | AI run lost by its worker (stopped or restarted mid-run) |
+| `ai.run.result_discarded` | warning | no | A run's result arrived after the run was ended as interrupted |
 | `ai.verdict.checked` | info | no | A proposed verdict was checked (rules and checker model): mode, status, issues |
 | `ai.verdict.check_unavailable` | warning | no | The checker model could not check a verdict (the rules still did) |
 | `ai.mentis.failed` | warning | no | Mentis gave no answer to an investigation's question (code, reason, duration) |

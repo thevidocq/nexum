@@ -88,6 +88,7 @@ _DEFS: list[tuple[str, str, bool, str]] = [
     ("ai.analysis.completed", "info", False, "AI analysis finished with a proposal"),
     ("ai.analysis.failed", "warning", False, "AI analysis ended without a proposal"),
     ("ai.run.interrupted", "warning", False, "AI run lost by its worker (stopped or restarted mid-run)"),
+    ("ai.run.result_discarded", "warning", False, "A run's result arrived after the run was ended as interrupted"),
     ("ai.verdict.checked", "info", False, "A proposed verdict was checked (rules and checker model): mode, status, issues"),
     ("ai.verdict.check_unavailable", "warning", False, "The checker model could not check a verdict (the rules still did)"),
     ("ai.mentis.failed", "warning", False, "Mentis gave no answer to an investigation's question (code, reason, duration)"),

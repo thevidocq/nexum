@@ -176,7 +176,7 @@ async def auto_approve(db: AsyncSession, run_id: uuid.UUID, alarm_id: uuid.UUID,
     if (verdict.get("check") or {}).get("status") == "issues":
         return False  # a verdict the check flagged is an analyst's to approve
     policy = await approval_policy(db, alarm)
-    if policy["source_updates"] != "automatic" or verdict["confidence"] * 100 < policy["auto_min_confidence"]:
+    if policy["source_updates"] != "automatic" or round(verdict["confidence"] * 100) < policy["auto_min_confidence"]:
         return False
     proposed = verdict.get("source_update") or {}
     final = {"comment": (proposed.get("comment") or "").strip(), "edited": False, "automatic": True}
