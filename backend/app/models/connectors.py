@@ -3,7 +3,20 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import BigInteger, Boolean, CheckConstraint, DateTime, ForeignKey, Index, Integer, String, Text, func, text
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+    func,
+    text,
+)
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -132,6 +145,7 @@ class IngestQuarantine(Base):
     """Source records that could not be normalised, kept for inspection instead of being dropped."""
 
     __tablename__ = "ingest_quarantine"
+    __table_args__ = (UniqueConstraint("connector_id", "record_key", name="uq_quarantine_record"),)
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     tenant_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("tenants.id", ondelete="CASCADE"),
@@ -143,3 +157,8 @@ class IngestQuarantine(Base):
     external_id: Mapped[str | None] = mapped_column(String(200))
     error: Mapped[str] = mapped_column(Text, nullable=False)
     payload: Mapped[dict | None] = mapped_column(JSONB)
+    # One row per bad record: its external id, else a hash of its payload. Read again (overlap, a source that keeps
+    # returning it), it counts one more occurrence instead of a new row.
+    record_key: Mapped[str] = mapped_column(String(220), nullable=False)
+    occurrences: Mapped[int] = mapped_column(Integer, nullable=False, server_default="1")
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())

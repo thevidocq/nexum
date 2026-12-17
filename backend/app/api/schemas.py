@@ -556,6 +556,8 @@ class QuarantineOut(Out):
     ts: datetime
     external_id: str | None
     error: str
+    occurrences: int
+    last_seen_at: datetime
 
 
 class ComponentOut(Out):

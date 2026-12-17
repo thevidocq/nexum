@@ -145,7 +145,7 @@ async def quarantined(connector_id: uuid.UUID, limit: int = Query(100, ge=1, le=
                       s: Signed = Depends(READ)) -> list:
     c = await connectors.get_connector(s.db, tenant_of(s), connector_id, s.actor.organization_scope())
     return list((await s.db.scalars(select(IngestQuarantine).where(IngestQuarantine.connector_id == c.id)
-                                    .order_by(IngestQuarantine.id.desc()).limit(limit))).all())
+                                    .order_by(IngestQuarantine.last_seen_at.desc()).limit(limit))).all())
 
 
 class SchemaOut(BaseModel):

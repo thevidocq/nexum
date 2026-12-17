@@ -29,7 +29,8 @@
     "copied": "Copiato.",
     "copy_failed": "Copia non riuscita: seleziona il testo e copialo a mano.",
     "active_f": "Attiva",
-    "inactive_f": "Non attiva"
+    "inactive_f": "Non attiva",
+    "error_where": "Dove: {{place}}"
   },
   "nav": {
     "main": "Navigazione principale",
@@ -385,7 +386,8 @@
     "playbook_run_not_found": "Questa esecuzione del playbook non esiste più.",
     "tuning_not_found": "Questa proposta di tuning non esiste più.",
     "connector_credentials_again": "Inserisci di nuovo le credenziali: l'indirizzo a cui vengono inviate è cambiato.",
-    "unknown_outcome": "Il worker si è fermato durante l'invio: verifica la sorgente prima di inviare di nuovo."
+    "unknown_outcome": "Il worker si è fermato durante l'invio: verifica la sorgente prima di inviare di nuovo.",
+    "stale": "Nessuna esecuzione riuscita da tre intervalli di polling."
   },
   "severity": {
     "critical": "Critica",
@@ -704,7 +706,9 @@
     "no_errors": "Nessun errore.",
     "reason": "Motivo",
     "no_quarantine": "Nessun record in quarantena.",
-    "quarantine_hint": "Record inviati dalla sorgente che non è stato possibile leggere. Restano qui invece di essere scartati; il resto dell'esecuzione è proseguito."
+    "quarantine_hint": "Record inviati dalla sorgente che non è stato possibile leggere. Restano qui invece di essere scartati; il resto dell'esecuzione è proseguito.",
+    "last_seen": "Ultima lettura",
+    "occurrences": "Letture"
   },
   "theme": {
     "label": "Tema",

@@ -79,12 +79,6 @@ def create_app() -> FastAPI:
         emit_error("system.dependency.unavailable", exc, dependency="database")
         return _error(request, 503, "database_unavailable", "The database is not reachable. Try again shortly.")
 
-    @app.exception_handler(Exception)
-    async def unhandled(request: Request, exc: Exception) -> JSONResponse:
-        if not getattr(exc, "nexum_logged", False):
-            emit_error("http.request.failed", exc, path=request.url.path)
-        return _error(request, 500, "internal_error", "Something went wrong. Quote the error code to support.")
-
     for module in (system, auth, account, admin, platform, audit, alarms, connectors, ai, investigations, integrations,
                    playbooks, cases, tuning):
         app.include_router(module.router)

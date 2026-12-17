@@ -29,6 +29,7 @@ from app.ai import runs as ai_runs
 from app.ai import settings as ai_settings
 from app.cases import case_runs
 from app.cases.keys import sharing
+from app.cases.locks import lock_alarms, lock_cases
 from app.cases.membership import excluded_cases, is_open, join, members, new_case, propose_merge, refresh
 from app.cases.timing import EVENT_AT, event_at
 from app.core.logging import emit, emit_error
@@ -69,8 +70,9 @@ async def run(db: AsyncSession) -> dict[str, int]:
 
 
 async def group(db: AsyncSession, alarm_id: uuid.UUID) -> dict[str, Any]:
-    """Group one alarm (in the caller's transaction). Returns the case it joined and the run it started, if any."""
-    alarm = await db.scalar(select(Alarm).where(Alarm.id == alarm_id).with_for_update())
+    """Group one alarm (in the caller's transaction). Returns the case it joined and the run it started, if any.
+    Read first without locks; the cases it touches are then locked before the alarm (app/cases/locks.py)."""
+    alarm = await db.scalar(select(Alarm).where(Alarm.id == alarm_id))
     if alarm is None or alarm.duplicate_of is not None or alarm.case_id is not None or alarm.state not in OPEN_STATES:
         return {}
     conf = await ai_settings.resolve(db, alarm.tenant_id, alarm.organization_id)
@@ -122,7 +124,9 @@ async def group(db: AsyncSession, alarm_id: uuid.UUID) -> dict[str, Any]:
     if eligible:
         eligible.sort(key=lambda x: (-x[0], abs((case_last(x[1]) - at).total_seconds())))
         case = eligible[0][1]
-        await db.execute(select(Case.id).where(Case.id == case.id).with_for_update())  # see case_runs
+        await lock_cases(db, [c.id for _, c in eligible])  # the case it joins and those it proposes to merge
+        if not await _still_alone(db, alarm.id):
+            return {}
         await join(db, case, alarm, status="to_verify", reason="grouping")
         for _, other in eligible[1:]:
             await propose_merge(db, case, other, alarm)
@@ -133,6 +137,9 @@ async def group(db: AsyncSession, alarm_id: uuid.UUID) -> dict[str, Any]:
         _, previous, state = stale[0]
         young = at - (previous.first_event_at or previous.created_at) <= max_age
         room = len(await members(db, previous.id)) < rules["max_alarms"]
+        await lock_cases(db, [previous.id])  # joined again, or continued (the new case refers to it)
+        if not await _still_alone(db, alarm.id):
+            return {}
         if state == "closed" and rules["closed_case"] == "reopen" and young and room:
             await join(db, previous, alarm, status="to_verify", reason="reopen")
             await refresh(db, previous)
@@ -148,8 +155,7 @@ async def group(db: AsyncSession, alarm_id: uuid.UUID) -> dict[str, Any]:
     alone.sort(key=lambda a: (-len(near[a.id]), abs((event_at(a) - at).total_seconds()), str(a.id)))
     picked = [alarm.id, *[a.id for a in alone[:rules["max_alarms"] - 1]]]
     # Locked and read again: an alarm another writer put in a case meanwhile stays out (and never leads this case).
-    fresh = (await db.scalars(select(Alarm).where(Alarm.id.in_(picked)).order_by(Alarm.id).with_for_update()
-                              .execution_options(populate_existing=True))).all()
+    fresh = list((await lock_alarms(db, picked)).values())
     group_ = sorted([a for a in fresh if a.case_id is None and a.duplicate_of is None
                      and (a.id == alarm.id or a.state in OPEN_STATES)], key=lambda a: (event_at(a), str(a.id)))
     if len(group_) < 2:
@@ -161,6 +167,13 @@ async def group(db: AsyncSession, alarm_id: uuid.UUID) -> dict[str, Any]:
     await refresh(db, case)
     emit("case.grouped", case_id=str(case.id), alarms=len(group_))
     return {"case_id": case.id, "run_id": await case_runs.request_assessment(db, case)}
+
+
+async def _still_alone(db: AsyncSession, alarm_id: uuid.UUID) -> bool:
+    """The alarm, locked after its cases and read again: still open, alone and no occurrence."""
+    alarm = (await lock_alarms(db, [alarm_id])).get(alarm_id)
+    return (alarm is not None and alarm.case_id is None and alarm.duplicate_of is None
+            and alarm.state in OPEN_STATES)
 
 
 def case_last(case: Case) -> datetime:
