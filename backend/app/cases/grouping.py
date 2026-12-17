@@ -1,0 +1,175 @@
+"""Grouping at arrival (docs/DESIGN.md, *Cases: grouped at arrival, confirmed by the analyst*).
+
+A scheduler job looks at each new alarm once (`grouping_checked_at`), after duplicate detection and before automatic
+investigations, outside the ingestion transaction. An open alarm, not a duplicate and in no case, that shares one of
+the organization's grouping entities (setting `group_entities`; any form of an account or host: app.cases.keys,
+hubs excluded) with alarms of the same organization:
+
+- joins the open case they are in, as to verify, when the case's last alarm is within `idle_hours` of it and the case
+  is younger than `max_age_days` and has fewer than `max_alarms` (times on the event time; a public IP counts only
+  within `ip_window_hours`); with two such cases it joins the one with more values in common, and merging the other
+  is proposed (never done);
+- for a case that is closed, too old or full: a new case linked to it ("continues CASE-n"), or with
+  `closed_case` = `reopen`, the closed case itself when it is neither too old nor full;
+- with no case, but open alarms in no case that match: a new case to verify with them, led by the earliest;
+- an alarm never rejoins a case it was taken out of.
+
+A grouping starts the case's investigation (app.cases.case_runs). A failure leaves the alarm alone, is logged as
+`case.grouping.failed`, and never stops the job.
+"""
+
+import uuid
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+from sqlalchemy import or_, select, update
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.ai import runs as ai_runs
+from app.ai import settings as ai_settings
+from app.cases import case_runs
+from app.cases.keys import sharing
+from app.cases.membership import excluded_cases, is_open, join, members, new_case, propose_merge, refresh
+from app.cases.timing import EVENT_AT, event_at
+from app.core.logging import emit, emit_error
+from app.domain.alarm_states import OPEN_STATES
+from app.models import Alarm, AlarmEntity, Case
+
+BATCH = 200
+# Which entity types each grouping entity covers.
+TYPES = {"account": ("account", "user"), "host": ("host", "device"), "ip": ("ip",), "mailbox": ("mailbox",)}
+
+
+def now() -> datetime:
+    return datetime.now(UTC)
+
+
+async def run(db: AsyncSession) -> dict[str, int]:
+    """Scheduler (platform scope): the alarms not yet looked at, oldest first, each in its own savepoint."""
+    ids = list((await db.scalars(select(Alarm.id).where(Alarm.grouping_checked_at.is_(None))
+                                 .order_by(Alarm.created_at, Alarm.id).limit(BATCH))).all())
+    grouped, started = 0, []
+    for alarm_id in ids:
+        try:
+            async with db.begin_nested():
+                outcome = await group(db, alarm_id)
+                if outcome.get("case_id"):
+                    grouped += 1
+                if outcome.get("run_id"):
+                    started.append(outcome["run_id"])
+        except Exception as exc:  # noqa: BLE001 - the alarm stays alone; grouping is best effort
+            emit_error("case.grouping.failed", exc, alarm_id=str(alarm_id))
+        await db.execute(update(Alarm).where(Alarm.id == alarm_id).values(grouping_checked_at=now()))
+    await db.commit()
+    for run_id in started:
+        await ai_runs.enqueue(run_id)
+    return {"checked": len(ids), "grouped": grouped, "investigations": len(started)}
+
+
+async def group(db: AsyncSession, alarm_id: uuid.UUID) -> dict[str, Any]:
+    """Group one alarm (in the caller's transaction). Returns the case it joined and the run it started, if any."""
+    alarm = await db.scalar(select(Alarm).where(Alarm.id == alarm_id).with_for_update())
+    if alarm is None or alarm.duplicate_of is not None or alarm.case_id is not None or alarm.state not in OPEN_STATES:
+        return {}
+    conf = await ai_settings.resolve(db, alarm.tenant_id, alarm.organization_id)
+    rules = conf.values["correlation"]
+    if not rules["enabled"] or not rules["grouping"] or not rules["group_entities"]:
+        return {}
+    types = tuple(t for e in rules["group_entities"] for t in TYPES.get(e, ()))
+    entities = [(e.type, e.value) for e in (await db.scalars(
+        select(AlarmEntity).where(AlarmEntity.alarm_id == alarm.id))).all()]
+    at = event_at(alarm)
+    idle = timedelta(hours=rules["idle_hours"])
+    ip_window = timedelta(hours=rules["ip_window_hours"])
+    max_age = timedelta(days=rules["max_age_days"])
+    # Alarms of the organization near in event time: open ones, and closed ones still in a case (a closed case).
+    shared = await sharing(db, entities, Alarm.organization_id == alarm.organization_id, Alarm.id != alarm.id,
+                           Alarm.duplicate_of.is_(None), EVENT_AT >= at - max(idle, max_age), EVENT_AT <= at + idle,
+                           or_(Alarm.state.in_(OPEN_STATES), Alarm.case_id.is_not(None)),
+                           types=types, hub=rules["hub_threshold"])
+    if not shared:
+        return {}
+    others = {a.id: a for a in (await db.scalars(select(Alarm).where(Alarm.id.in_(list(shared))))).all()}
+    near = {}
+    for other_id, labels in shared.items():
+        other = others[other_id]
+        gap = abs(event_at(other) - at)
+        # A public IP links only within its own window; accounts, hosts and mailboxes within the idle time.
+        kept = [x for x in labels if (gap <= ip_window if x.startswith("ip:") else gap <= idle or other.case_id)]
+        if kept:
+            near[other_id] = kept
+    if not near:
+        return {}
+    excluded = await excluded_cases(db, alarm.id)
+    by_case: dict[uuid.UUID, int] = {}
+    for other_id, labels in near.items():
+        cid = others[other_id].case_id
+        if cid is not None and cid not in excluded:
+            by_case[cid] = by_case.get(cid, 0) + len(labels)
+    eligible: list[tuple[int, Case]] = []
+    stale: list[tuple[int, Case, str]] = []
+    for cid, score in by_case.items():
+        case = await db.get(Case, cid)
+        if case is None:
+            continue
+        state = await _state(db, case, at, idle, max_age, rules["max_alarms"])
+        if state == "open":
+            eligible.append((score, case))
+        else:
+            stale.append((score, case, state))
+    if eligible:
+        eligible.sort(key=lambda x: (-x[0], abs((case_last(x[1]) - at).total_seconds())))
+        case = eligible[0][1]
+        await join(db, case, alarm, status="to_verify", reason="grouping")
+        for _, other in eligible[1:]:
+            await propose_merge(db, case, other, alarm)
+        await refresh(db, case)
+        return {"case_id": case.id, "run_id": await case_runs.request_assessment(db, case)}
+    if stale:
+        stale.sort(key=lambda x: -x[0])
+        _, previous, state = stale[0]
+        young = at - (previous.first_event_at or previous.created_at) <= max_age
+        room = len(await members(db, previous.id)) < rules["max_alarms"]
+        if state == "closed" and rules["closed_case"] == "reopen" and young and room:
+            await join(db, previous, alarm, status="to_verify", reason="reopen")
+            await refresh(db, previous)
+            return {"case_id": previous.id, "run_id": await case_runs.request_assessment(db, previous)}
+        case = await new_case(db, alarm, reason="grouping", continues=previous)
+        await join(db, case, alarm, status="to_verify", reason="grouping")
+        await refresh(db, case)
+        return {"case_id": case.id, "run_id": await case_runs.request_assessment(db, case)}
+    alone = [others[i] for i in near if others[i].case_id is None and others[i].state in OPEN_STATES
+             and abs(event_at(others[i]) - at) <= idle]
+    if not alone:
+        return {}
+    alone.sort(key=lambda a: (-len(near[a.id]), abs((event_at(a) - at).total_seconds()), str(a.id)))
+    group_ = sorted([alarm, *alone[:rules["max_alarms"] - 1]], key=lambda a: (event_at(a), str(a.id)))
+    lead = group_[0]
+    case = await new_case(db, lead, reason="grouping")
+    for a in group_:
+        await join(db, case, a, status="to_verify", reason="grouping")
+    await refresh(db, case)
+    emit("case.grouped", case_id=str(case.id), alarms=len(group_))
+    return {"case_id": case.id, "run_id": await case_runs.request_assessment(db, case)}
+
+
+def case_last(case: Case) -> datetime:
+    return case.last_event_at or case.created_at
+
+
+async def _state(db: AsyncSession, case: Case, at: datetime, idle: timedelta, max_age: timedelta,
+                 max_alarms: int) -> str:
+    """open: the alarm may join; closed, old or full: a case continues it."""
+    if not await is_open(db, case.id):
+        return "closed"
+    first = case.first_event_at or case.created_at
+    if at - first > max_age:
+        return "old"
+    if len(await members(db, case.id)) >= max_alarms:
+        return "full"
+    if at - case_last(case) > idle:
+        return "old"
+    return "open"
+
+
+__all__ = ["run", "group"]

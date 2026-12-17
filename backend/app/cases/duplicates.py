@@ -1,11 +1,12 @@
 """Duplicates at ingestion, by a fixed rule: a new alarm with the same detection (the rule, or the title when the
-source has no rule) as an open alarm of the same organization created in the previous WINDOW, sharing one of its
-entities, repeats it. The new alarm gets `duplicate_of` (the first alarm of the series), joins its case if it has
-one, and is not investigated on its own: it is closed as a duplicate when the verdict of the alarm it repeats is
-approved (app.investigation.review).
+source has no rule) as an open alarm of the same organization created before it, with events within the window
+(setting `duplicate_window_hours`, on the event time: app.cases.timing), sharing one of its entities, repeats it.
+The new alarm gets `duplicate_of` (the first alarm of the series), joins its case if it has one, and is not
+investigated on its own: it is closed as a duplicate when the verdict of the alarm it repeats is approved
+(app.investigation.review).
 
 Generic values never make a duplicate: private, loopback and link-local IP addresses, values shorter than 3
-characters, and values shared by more than MAX_FANOUT open alarms in the window (gateways, scanners). Values match
+characters, and values shared by more than `hub_threshold` open alarms in the window (gateways, scanners). Values match
 by the keys of app.cases.keys (an account as UPN, DOMAIN\\name or bare name; a host as short name or FQDN). Every
 detection has its audit record and a journal entry on the alarm, in the ingestion transaction.
 """
@@ -18,13 +19,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai import settings as ai_settings
 from app.cases.keys import MAX_FANOUT, joinable, sharing
+from app.cases.timing import EVENT_AT, event_at
 from app.core.logging import emit
 from app.domain.alarm_states import OPEN_STATES
 from app.models import Alarm, AlarmEntity, Connector, JournalEntry
 from app.services import audit
 from app.services.context import system_actor
 
-WINDOW = timedelta(hours=24)
+WINDOW = timedelta(hours=24)  # the default of `duplicate_window_hours`
 
 
 def detection(alarm: Alarm) -> str:
@@ -40,14 +42,15 @@ async def detect(db: AsyncSession, connector: Connector, alarm_ids: list[uuid.UU
     if not alarm_ids:
         return 0
     conf = await ai_settings.resolve(db, connector.tenant_id, connector.organization_id)
-    if not conf.values["correlation"]["enabled"]:
+    rules = conf.values["correlation"]
+    if not rules["enabled"]:
         return 0
     found = 0
     for alarm_id in alarm_ids:
         alarm = await db.get(Alarm, alarm_id)
         if alarm is None or alarm.duplicate_of is not None or alarm.state not in OPEN_STATES:
             continue
-        original = await _original(db, alarm)
+        original = await _original(db, alarm, timedelta(hours=rules["duplicate_window_hours"]), rules["hub_threshold"])
         if original is None:
             continue
         await mark(db, alarm, original)
@@ -55,16 +58,16 @@ async def detect(db: AsyncSession, connector: Connector, alarm_ids: list[uuid.UU
     return found
 
 
-async def _original(db: AsyncSession, alarm: Alarm) -> Alarm | None:
+async def _original(db: AsyncSession, alarm: Alarm, window: timedelta = WINDOW, hub: int = MAX_FANOUT) -> Alarm | None:
     """The first open alarm of the same series, if the alarm repeats one. "First" is by creation, then by id: alarms
     imported together (the same instant) still have one first, never each other or themselves."""
     entities = [(e.type, e.value) for e in (await db.scalars(
         select(AlarmEntity).where(AlarmEntity.alarm_id == alarm.id))).all()]
-    since = alarm.created_at - WINDOW
+    at = event_at(alarm)
     shared = await sharing(db, entities, Alarm.organization_id == alarm.organization_id,
-                           Alarm.state.in_(OPEN_STATES), Alarm.created_at >= since,
+                           Alarm.state.in_(OPEN_STATES), EVENT_AT >= at - window, EVENT_AT <= at + window,
                            or_(Alarm.created_at < alarm.created_at,
-                               and_(Alarm.created_at == alarm.created_at, Alarm.id < alarm.id)), types=None)
+                               and_(Alarm.created_at == alarm.created_at, Alarm.id < alarm.id)), types=None, hub=hub)
     if not shared:
         return None
     mine = detection(alarm)
@@ -83,6 +86,7 @@ async def mark(db: AsyncSession, alarm: Alarm, original: Alarm) -> None:
     values: dict = {"duplicate_of": original.id, "state": "in_series", "version": Alarm.version + 1}
     if original.case_id is not None:
         values["case_id"] = original.case_id
+        values["case_status"] = original.case_status
     await db.execute(update(Alarm).where(Alarm.id == alarm.id).values(**values))
     # A series is one level deep: what repeated this alarm now repeats the series' first.
     await db.execute(update(Alarm).where(Alarm.duplicate_of == alarm.id).values(
@@ -100,13 +104,14 @@ async def mark(db: AsyncSession, alarm: Alarm, original: Alarm) -> None:
 async def close_for(db: AsyncSession, alarm: Alarm, label: str, *, with_case: bool, send: bool,
                     why: str = "its verdict was approved") -> list[uuid.UUID]:
     """At the approval of the alarm's verdict, or when the alarm is closed (`why`): close the open alarms that repeat
-    it (and, with `with_case`, those that repeat the other alarms of its case) as duplicates, each with its journal
-    entry and audit record; with `send`, the source incident gets a comment and is closed too (sources that accept
-    it). Returns the closed alarms."""
+    it (and, with `with_case`, those that repeat the other alarms the analyst confirmed in its case) as duplicates,
+    each with its journal entry and audit record; with `send`, the source incident gets a comment and is closed too
+    (sources that accept it). Returns the closed alarms."""
     originals = [alarm.id]
     if with_case and alarm.case_id is not None:
         originals += list((await db.scalars(select(Alarm.id).where(Alarm.case_id == alarm.case_id,
-                                                                   Alarm.duplicate_of.is_(None)))).all())
+                                                                   Alarm.duplicate_of.is_(None),
+                                                                   Alarm.case_status == "confirmed"))).all())
     dups = list((await db.scalars(select(Alarm).where(Alarm.duplicate_of.in_(originals),
                                                       Alarm.state.in_(OPEN_STATES)))).all())
     refs = {a.id: alarm_label(a) for a in (await db.scalars(select(Alarm).where(Alarm.id.in_(originals)))).all()}

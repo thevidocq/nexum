@@ -37,6 +37,7 @@ class Alarm(Base):
                         name="state"),
         CheckConstraint("outcome IS NULL OR outcome IN ('true_positive_malicious', 'true_positive_authorized', "
                         "'benign', 'false_positive', 'duplicate')", name="outcome"),
+        CheckConstraint("case_status IS NULL OR case_status IN ('to_verify', 'confirmed')", name="case_status"),
         # A closed alarm always has an outcome; an open one never does.
         CheckConstraint("(state = 'closed') = (outcome IS NOT NULL)", name="closed_has_outcome"),
         # Queue: open alarms by priority, newest first.
@@ -82,6 +83,11 @@ class Alarm(Base):
     case_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("cases.id", ondelete="SET NULL"),
                                                       index=True)
     case_role: Mapped[str | None] = mapped_column(String(500))
+    # In its case: `to_verify` (grouped at arrival or linked by an investigation, not yet approved) or `confirmed`
+    # (approved by the analyst, or added by hand).
+    case_status: Mapped[str | None] = mapped_column(String(16))
+    # When the grouping at arrival looked at the alarm (app.cases.grouping); None: not yet.
+    grouping_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     acknowledged_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 

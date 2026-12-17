@@ -7,6 +7,7 @@ import uuid
 import httpx
 
 from app.ai import engine, runs
+from app.cases import grouping
 from app.core.db import session_scope
 from app.core.heartbeat import beat
 from app.core.redis import get_redis
@@ -174,6 +175,9 @@ async def test_automatic_analysis_is_queued_from_the_threshold(client):
     t = (await client.get("/api/v1/ai/settings")).json()
     await client.patch("/api/v1/ai/settings", json={"version": t["version"], "sections": {
         "automatic": {"enabled": True, "min_severity": "critical"}}})
+    async with session_scope("platform") as db:
+        assert (await runs.queue_automatic(db))["queued"] == 0  # not yet looked at by the grouping
+        await grouping.run(db)
     async with session_scope("platform") as db:
         assert (await runs.queue_automatic(db))["queued"] == 0  # the alarm is high, below critical
     t = (await client.get("/api/v1/ai/settings")).json()

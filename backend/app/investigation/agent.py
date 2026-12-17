@@ -209,8 +209,10 @@ VERDICT_TOOL = {
 
 CHAIN_PROPERTY = {"type": "object", "description": (
     "The alarms among `chain_candidates` that belong to the same threat as this one (steps of one attack chain: "
-    "same actor, consistent order in time and MITRE tactics), with the role of each. Leave `alarms` empty when "
-    "none does; never link an alarm only because it shares an entity."),
+    "same actor, consistent order in time and MITRE tactics), with the role of each. Candidates with "
+    "`in_this_case` true were grouped into this alarm's case and wait for your assessment: list each one that "
+    "belongs; one you leave out is proposed to be taken out of the case. Leave `alarms` empty when none does; never "
+    "link an alarm only because it shares an entity."),
     "properties": {
         "role": {"type": "string", "description": "The role of this alarm in the chain, in one sentence."},
         "alarms": {"type": "array", "items": {"type": "object", "properties": {
@@ -592,8 +594,9 @@ class InvestigationRunner(Runner):
             context["case"] = case_context
         if self.candidates:
             context["chain_candidates"] = {
-                "note": "Open alarms of the same organization near in time that share an account, a host or a public "
-                        "address with this one. In the verdict, `chain` says which belong to the same threat.",
+                "note": "Alarms of this alarm's case still to verify (`in_this_case`), and open alarms of the same "
+                        "organization near in time that share an account, a host or a public address with this one. "
+                        "In the verdict, `chain` says which belong to the same threat.",
                 "alarms": [{k: v for k, v in c.items() if k != "alarm_id"} for c in self.candidates]}
         if known_fp:
             context["known_false_positives"] = {
@@ -1099,7 +1102,9 @@ class InvestigationRunner(Runner):
             seen.add(c["key"])
             alarms.append({"alarm_id": c["alarm_id"], "ref": c["ref"], "title": c["title"],
                            "role": str(x.get("role") or "")[:500]})
-        return {"role": str(given.get("role") or "")[:500] or None, "alarms": alarms}
+        # Every candidate offered was assessed: at approval, a case alarm to verify that is not linked is taken out.
+        return {"role": str(given.get("role") or "")[:500] or None, "alarms": alarms,
+                "assessed": [c["alarm_id"] for c in self.candidates]}
 
     def _answers(self, given: Any) -> list[dict[str, Any]]:
         """The classification's questions and the analysts' requests with the model's answers, in their order

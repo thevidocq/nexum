@@ -1,6 +1,7 @@
 """Scheduler: one active instance (Redis lock with TTL), runs periodic jobs.
 
-Jobs: queue due connectors and due source updates (every 5 s), queue automatic AI analyses (30 s), queue
+Jobs: queue due connectors and due source updates (every 5 s), group new alarms into cases (15 s, before the
+automatic investigations), queue automatic AI analyses (30 s), queue
 source schema refreshes (5 min; each schema is read once a day), close runs abandoned by a dead
 worker (5 min), purge expired sessions, one-time links and idempotency keys (hourly), verify every audit chain (daily).
 """
@@ -19,6 +20,7 @@ from sqlalchemy import delete
 
 from app.ai import run_control
 from app.ai.runs import queue_automatic
+from app.cases import grouping
 from app.cli import audit_verify
 from app.core.db import dispose_engine, session_scope
 from app.core.heartbeat import HEARTBEAT_EVERY, beat
@@ -65,6 +67,11 @@ async def recover_runs() -> dict:
         return await run_control.recover_lost(db)
 
 
+async def group_alarms() -> dict:
+    async with session_scope("platform") as db:
+        return await grouping.run(db)
+
+
 async def automatic_analyses() -> dict:
     async with session_scope("platform") as db:
         return await queue_automatic(db)
@@ -74,6 +81,7 @@ JOBS = [
     Job("enqueue_connectors", 5, enqueue_due),
     Job("relay_outbox", 5, outbox.relay),
     Job("refresh_schemas", 300, source_schema.queue_due),
+    Job("group_alarms", 15, group_alarms),
     Job("automatic_analyses", 30, automatic_analyses),
     Job("recover_runs", 60, recover_runs),
     Job("close_abandoned_runs", 300, close_abandoned_runs),

@@ -302,13 +302,18 @@ The catalogue lives in `backend/app/core/events.py`; `backend/tests/test_event_c
 | `alarm.duplicate.failed` | error | no | Detecting duplicates among new alarms failed; the alarms were imported |
 | `alarm.duplicate.closed` | info | yes | Duplicates were closed when the verdict of the alarm they repeat was approved |
 | `alarm.duplicate.separated` | info | yes | An analyst separated an occurrence from its series: it is an alarm of its own |
-| `case.created` | info | yes | An investigation linked alarms of one threat into a new case |
+| `case.created` | info | yes | A new case to verify: grouped at arrival, or linked by an investigation |
 | `case.alarm.added` | info | yes | An alarm joined a case (investigation or analyst) |
-| `case.alarm.removed` | info | yes | An analyst took an alarm out of its case |
+| `case.alarm.removed` | info | yes | An alarm left its case (taken out by an analyst or by the approved verdict) |
 | `case.merged` | info | yes | An analyst merged two cases |
 | `case.dissolved` | info | yes | A case left with one alarm was dissolved |
 | `case.chain.failed` | error | no | Turning an investigation's chain into a case failed; the verdict was stored |
 | `case.verdict.propagated` | info | yes | An approved verdict's source update was queued for the other alarms of the case |
+| `case.grouped` | info | yes | Alarms that share an entity were grouped at arrival into a new case to verify |
+| `case.merge.proposed` | info | yes | An alarm matched two cases: merging them was proposed to the analyst |
+| `case.merge.dismissed` | info | yes | An analyst dismissed a proposal to merge two cases |
+| `case.confirmed` | info | yes | The approval of the lead's verdict confirmed the case and its alarms |
+| `case.grouping.failed` | error | no | Grouping a new alarm at arrival failed; the alarm stays alone |
 | `tuning.proposal.created` | info | yes | Nexum proposed a tuning of a detection rule after repeated false positives |
 | `tuning.proposal.accepted` | info | yes | An analyst accepted a detection tuning proposal |
 | `tuning.proposal.dismissed` | info | yes | An analyst dismissed a detection tuning proposal |

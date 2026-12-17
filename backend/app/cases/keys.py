@@ -89,10 +89,10 @@ def _short_sql():
 
 
 async def sharing(db: AsyncSession, entities: Iterable[tuple[str, str]], *where: Any,
-                  types: tuple[str, ...] | None = MATCH_TYPES) -> dict[uuid.UUID, list[str]]:
+                  types: tuple[str, ...] | None = MATCH_TYPES, hub: int = MAX_FANOUT) -> dict[uuid.UUID, list[str]]:
     """The other alarms (filtered by `where`) that share a key with these entities, each with the values it shares
-    ("type: value", as written in that alarm), hub keys excluded. `types`: the entity types that may match
-    (None: every type, as for duplicates)."""
+    ("type: value", as written in that alarm), hub keys excluded (a key shared by more than `hub` alarms).
+    `types`: the entity types that may match (None: every type, as for duplicates)."""
     mine: set[tuple[str, str, str]] = set()
     for type_, value in entities:
         if types is None or type_ in types:
@@ -119,7 +119,7 @@ async def sharing(db: AsyncSession, entities: Iterable[tuple[str, str]], *where:
         hits.append((alarm_id, type_, value, common))
         for k in common:
             by_key.setdefault(k, set()).add(alarm_id)
-    hubs = {k for k, ids in by_key.items() if len(ids) > MAX_FANOUT}
+    hubs = {k for k, ids in by_key.items() if len(ids) > hub}
     out: dict[uuid.UUID, list[str]] = {}
     for alarm_id, type_, value, common in hits:
         if common - hubs:
