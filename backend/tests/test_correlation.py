@@ -95,7 +95,7 @@ async def test_hub_values_never_join_counted_on_all_alarms(client):
     assert await _candidates(w) == []
 
 
-async def test_apply_never_takes_an_alarm_closed_or_joined_meanwhile(client):
+async def test_proposal_never_takes_an_alarm_closed_meanwhile(client):
     w = world()
     step = make_alarm(w["tid"], w["bo"], w["k"], "Inbox rule by a.ferri")
     _entity(w["tid"], step, "account", "a.ferri@bancaorizzonte.it")
@@ -108,10 +108,11 @@ async def test_apply_never_takes_an_alarm_closed_or_joined_meanwhile(client):
     verdict = {"chain": {"role": "Initial access.", "alarms": [{"alarm_id": str(step), "role": "Persistence."},
                                                                {"alarm_id": str(gone), "role": "Collection."}]}}
     async with session_scope("tenant", w["tid"]) as db:
-        case = await chains.apply(db, w["alarm"], verdict)
+        case = await chains.propose(db, w["alarm"], verdict)
         await db.commit()
     assert case is not None and _row(step, "case_id") == case.id and _row(w["alarm"], "case_id") == case.id
     assert _row(gone, "case_id") is None
+    assert _row(step, "case_status") == "to_verify" and case.status == "to_verify"  # a proposal until approved
 
 
 async def test_duplicates_meet_the_account_in_another_form(client):

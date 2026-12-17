@@ -26,6 +26,10 @@ MENTIS_MINUTES = (1, 15)
 # Questions to Mentis during one investigation's screening, on what the queries bring up (the final one aside).
 MENTIS_CONSULTATIONS = (0, 20)
 QUERY_BOUNDS = {"max_window_hours": (1, 24 * 90), "max_rows": (1, 50_000), "max_queries": (1, 200)}
+CORRELATION_BOUNDS = {"duplicate_window_hours": (1, 168), "idle_hours": (1, 168), "max_age_days": (1, 30),
+                      "ip_window_hours": (1, 168), "max_alarms": (2, 200), "hub_threshold": (2, 100),
+                      "max_candidates": (1, 50)}
+GROUP_ENTITIES = ("account", "host", "ip", "mailbox")
 TABLE_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,99}")
 
 DEFAULTS: dict[str, dict[str, Any]] = {
@@ -49,11 +53,19 @@ DEFAULTS: dict[str, dict[str, Any]] = {
     # queries: "within_limits" (run on their own inside the limits) or "approval" (every query waits).
     # Closing the incident is always the analyst's: not a setting.
     "approval": {"source_updates": "approval", "auto_min_confidence": 90, "queries": "within_limits"},
-    # Cases (app.cases). `enabled`: duplicates are detected at ingestion (same detection, same entity, 24 hours) and
-    # closed when the verdict of the alarm they repeat is approved. `chains`: the investigation links the open alarms
-    # of the same threat within `window_hours` (candidates prepared by Nexum) into a case.
-    # `apply_verdict_to_case`: an approved verdict's source update goes to every open alarm of the case.
-    "correlation": {"enabled": True, "window_hours": 24, "chains": True, "apply_verdict_to_case": True},
+    # Duplicates and cases (app.cases; docs/DESIGN.md, *Cases: grouped at arrival*). `enabled`: duplicates are
+    # detected at ingestion (same detection, same entity, within `duplicate_window_hours`) and closed with the
+    # approval of the alarm they repeat. `grouping`: alarms that share one of `group_entities` join an open case at
+    # arrival (or form one) as to verify; times on the event time: a case accepts alarms within `idle_hours` of its
+    # last alarm and while younger than `max_age_days`, public IPs only within `ip_window_hours`; at most
+    # `max_alarms` per case; a value in more than `hub_threshold` open alarms never groups; at most `max_candidates`
+    # chain candidates for the investigation. `closed_case`: an alarm for a closed, old or full case opens a case
+    # linked to it ("linked") or reopens a closed one ("reopen"). `apply_verdict_to_case`: an approved verdict's
+    # source update goes to the alarms the analyst confirmed in the case.
+    "correlation": {"enabled": True, "duplicate_window_hours": 24, "grouping": True,
+                    "group_entities": ["account", "host", "ip"], "idle_hours": 24, "max_age_days": 7,
+                    "ip_window_hours": 6, "max_alarms": 30, "hub_threshold": 15, "max_candidates": 15,
+                    "closed_case": "linked", "apply_verdict_to_case": True},
     # Detection tuning (app.tuning): at least `min_false_positives` alarms of one rule closed as false positive in
     # `window_days` days give a proposal to exclude what they have in common.
     "tuning": {"enabled": True, "min_false_positives": 5, "window_days": 30},
@@ -107,7 +119,10 @@ def _check(section: str, value: dict[str, Any]) -> dict[str, Any]:
             if not isinstance(v, list) or len(v) > 100 or not all(isinstance(x, str) for x in v):
                 raise Invalid("invalid_ai_setting", "Value not valid.", section=section, field=key)
             v = sorted({x.strip() for x in v if x.strip()})
-            if any(not TABLE_NAME.fullmatch(x) for x in v):
+            if section == "correlation":
+                if any(x not in GROUP_ENTITIES for x in v):
+                    raise Invalid("invalid_ai_setting", "Value not valid.", section=section, field=key)
+            elif any(not TABLE_NAME.fullmatch(x) for x in v):
                 raise Invalid("invalid_ai_setting", "Use table names only.", section=section, field=key)
         is_int = isinstance(default, int) and not isinstance(default, bool)
         if is_int and (not isinstance(v, int) or isinstance(v, bool) or v < 0):
@@ -126,8 +141,12 @@ def _check(section: str, value: dict[str, Any]) -> dict[str, Any]:
             raise Invalid("invalid_ai_setting", "Value not valid.", section=section, field="queries")
         if not 50 <= out["auto_min_confidence"] <= 100:
             raise Invalid("invalid_ai_setting", "Value not valid.", section=section, field="auto_min_confidence")
-    if section == "correlation" and not 1 <= out["window_hours"] <= 168:
-        raise Invalid("invalid_ai_setting", "From 1 to 168 hours.", section=section, field="window_hours")
+    if section == "correlation":
+        for key, (low, high) in CORRELATION_BOUNDS.items():
+            if not low <= out[key] <= high:
+                raise Invalid("invalid_ai_setting", f"From {low} to {high}.", section=section, field=key)
+        if out["closed_case"] not in ("linked", "reopen"):
+            raise Invalid("invalid_ai_setting", "Value not valid.", section=section, field="closed_case")
     if section == "tuning":
         if not 2 <= out["min_false_positives"] <= 100:
             raise Invalid("invalid_ai_setting", "From 2 to 100.", section=section, field="min_false_positives")

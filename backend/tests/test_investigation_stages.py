@@ -9,6 +9,7 @@ import httpx
 
 from app.ai import engine
 from app.ai.runs import queue_automatic
+from app.cases import grouping
 from app.core.db import session_scope
 from app.investigation import schema as source_schema
 from tests.conftest import owner_conn, sign_in
@@ -169,6 +170,8 @@ async def test_automatic_investigation_for_new_alarms(client, simulated):  # noq
     r = await client.patch("/api/v1/ai/settings", json={"version": t["version"], "sections": {
         "automatic": {"enabled": True, "min_severity": "high", "max_iterations": 6, "kind": "investigation"}}})
     assert r.status_code == 200, r.text
+    async with session_scope("platform") as db:
+        await grouping.run(db)  # the scheduler groups new alarms before the automatic investigations
     async with session_scope("platform") as db:
         out = await queue_automatic(db)
     assert out["queued"] >= 1

@@ -4,7 +4,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 
 from redis.exceptions import RedisError
-from sqlalchemy import exists, select
+from sqlalchemy import exists, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai import settings as ai_settings
@@ -12,7 +12,7 @@ from app.core.errors import Conflict
 from app.core.logging import emit_error
 from app.core.redis import get_redis
 from app.ingestion import queue
-from app.models import AiRun, AiSettings, Alarm
+from app.models import AiRun, AiSettings, Alarm, Case
 from app.models.connectors import SEVERITIES
 from app.services import audit
 from app.services.alarm_queries import get_alarm
@@ -70,6 +70,9 @@ async def queue_automatic(db: AsyncSession) -> dict:
     candidates = (await db.execute(
         select(Alarm.id, Alarm.tenant_id, Alarm.organization_id, Alarm.severity)
         .where(Alarm.created_at >= since, Alarm.state == "new", Alarm.duplicate_of.is_(None),  # duplicates follow
+               # Grouped first (app.cases.grouping); in a case, only its lead is investigated (the case's run).
+               Alarm.grouping_checked_at.is_not(None),
+               or_(Alarm.case_id.is_(None), exists().where(Case.id == Alarm.case_id, Case.lead_alarm_id == Alarm.id)),
                ~exists().where(AiRun.alarm_id == Alarm.id))
         .order_by(Alarm.created_at).limit(AUTO_BATCH * 4))).all()
     created: list[uuid.UUID] = []

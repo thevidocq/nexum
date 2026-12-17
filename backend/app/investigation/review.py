@@ -19,7 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai import run_control, runs
 from app.ai import settings as ai_settings
-from app.cases import duplicates
+from app.cases import chains, duplicates
 from app.connectors import registry
 from app.core.errors import Conflict, Invalid, NotFound
 from app.domain.alarm_states import OPEN_STATES
@@ -77,9 +77,11 @@ async def _decide(db: AsyncSession, run: AiRun, version: int, values: dict[str, 
 
 
 async def approve(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, run_id: uuid.UUID, version: int,
-                  comment: str | None, acknowledge_check: bool = False) -> None:
+                  comment: str | None, acknowledge_check: bool = False,
+                  case_alarms: list[uuid.UUID] | None = None) -> None:
     """Approve the proposed verdict and source update, as proposed or as edited by the analyst. A verdict the check
-    flagged in block mode needs the analyst to acknowledge the issues."""
+    flagged in block mode needs the analyst to acknowledge the issues. On a case's lead, the approval confirms the
+    case: `case_alarms`, the analyst's choice among its alarms to verify (none: as the verdict links them)."""
     alarm, run = await _latest(db, actor, alarm_id, run_id)
     verdict = (run.result or {}).get("verdict")
     if run.status != "succeeded" or not verdict:
@@ -96,7 +98,8 @@ async def approve(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, run_id: u
     await _decide(db, run, version, {"review_state": "approved", "reviewed_by": actor.user_id,
                                      "reviewed_label": actor.name or actor.label, "reviewed_at": now(),
                                      "approved_update": final})
-    queued = await _queue_update(db, alarm, run.id, final, actor.name or actor.label)
+    confirmed = await chains.confirm(db, alarm, verdict, actor.name or actor.label or "", actor, case_alarms)
+    queued = await _queue_update(db, alarm, run.id, final, actor.name or actor.label, confirmed)
     await audit.record(db, actor, "investigation.verdict.approved", tenant_id=alarm.tenant_id, target_type="alarm",
                        target_id=alarm.id, target_label=_label(alarm),
                        changes={"run_id": str(run.id), "outcome": verdict.get("outcome"),
@@ -116,9 +119,11 @@ async def source_accepts_updates(db: AsyncSession, alarm: Alarm) -> bool:
     return bool(plugin and (plugin.capabilities.push_comment or plugin.capabilities.push_labels))
 
 
-async def _queue_update(db: AsyncSession, alarm: Alarm, run_id: uuid.UUID, final: dict[str, Any], label: str) -> bool:
+async def _queue_update(db: AsyncSession, alarm: Alarm, run_id: uuid.UUID, final: dict[str, Any], label: str,
+                        confirmed: list[Alarm] | None = None) -> bool:
     """Queue the approved update for the source, unless the policy leaves it to the analyst; close the alarms that
-    repeat this one (and the other alarms of its case) as duplicates."""
+    repeat this one (and the other alarms confirmed in its case) as duplicates. `confirmed`: the case alarms this
+    approval confirmed, which get the same update."""
     policy = await approval_policy(db, alarm)
     conf = await ai_settings.resolve(db, alarm.tenant_id, alarm.organization_id)
     await duplicates.close_for(db, alarm, label, with_case=conf.values["correlation"]["apply_verdict_to_case"],
@@ -126,19 +131,21 @@ async def _queue_update(db: AsyncSession, alarm: Alarm, run_id: uuid.UUID, final
     if policy["source_updates"] == "never" or not await source_accepts_updates(db, alarm):
         return False
     await outbox.add(db, alarm, comment=final["comment"], created_label=label, run_id=run_id)
-    await _propagate_to_case(db, alarm, final, label)
+    await _propagate_to_case(db, alarm, final, label, confirmed or [])
     return True
 
 
-async def _propagate_to_case(db: AsyncSession, alarm: Alarm, final: dict[str, Any], label: str) -> None:
-    """The verdict is the case's: with the setting `apply_verdict_to_case`, the same update is queued for every other
-    open alarm of the case (each with its own outbox item and journal entry)."""
-    if alarm.case_id is None:
+async def _propagate_to_case(db: AsyncSession, alarm: Alarm, final: dict[str, Any], label: str,
+                             confirmed: list[Alarm]) -> None:
+    """The verdict is the case's: with the setting `apply_verdict_to_case`, the same update is queued for each alarm
+    this approval confirmed in the case (each with its own outbox item and journal entry). Alarms confirmed before
+    keep the update they had; alarms still to verify get none."""
+    if alarm.case_id is None or not confirmed:
         return
     conf = await ai_settings.resolve(db, alarm.tenant_id, alarm.organization_id)
     if not conf.values["correlation"]["apply_verdict_to_case"]:
         return
-    others = (await db.scalars(select(Alarm).where(Alarm.case_id == alarm.case_id, Alarm.id != alarm.id,
+    others = (await db.scalars(select(Alarm).where(Alarm.id.in_([a.id for a in confirmed]), Alarm.id != alarm.id,
                                                    Alarm.duplicate_of.is_(None), Alarm.state.in_(OPEN_STATES)))).all()
     queued = []
     for other in others:
@@ -176,7 +183,8 @@ async def auto_approve(db: AsyncSession, run_id: uuid.UUID, alarm_id: uuid.UUID,
         version=AiRun.version + 1))
     if res.rowcount != 1:
         return False
-    queued = await _queue_update(db, alarm, run_id, final, POLICY_LABEL)
+    confirmed = await chains.confirm(db, alarm, verdict, POLICY_LABEL)
+    queued = await _queue_update(db, alarm, run_id, final, POLICY_LABEL, confirmed)
     await audit.record(db, replace(system_actor(), label=POLICY_LABEL), "investigation.verdict.approved",
                        tenant_id=alarm.tenant_id, target_type="alarm", target_id=alarm.id, target_label=_label(alarm),
                        changes={"run_id": str(run_id), "outcome": verdict["outcome"],

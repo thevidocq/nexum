@@ -169,6 +169,8 @@ async def test_investigation_builds_the_case_and_approval_closes_duplicates(clie
     assert case_id and _row(step, "case_id") == case_id and _row(dup, "case_id") == case_id
     assert _row(unrelated, "case_id") is None
     assert _row(step, "case_role") == "Persistence on the user's workstation."
+    # The chain is a proposal: the case and its alarms wait for the analyst's approval.
+    assert _row(step, "case_status") == "to_verify" and _row(w["alarm"], "case_status") == "to_verify"
 
     listed = (await client.get("/api/v1/cases", params={"view": "awaiting"})).json()
     [case] = listed
@@ -196,6 +198,10 @@ async def test_investigation_builds_the_case_and_approval_closes_duplicates(clie
         items = {a: (i, p) for i, a, p in c.execute("SELECT id, alarm_id, payload FROM outbox").fetchall()}
         assert c.execute("SELECT count(*) FROM audit_log WHERE action = 'alarm.duplicate.closed'").fetchone()[0] == 1
     assert set(items) == {w["alarm"], step, dup}
+    # The approval confirmed the case and the alarm the verdict linked.
+    assert _row(step, "case_status") == "confirmed" and _row(w["alarm"], "case_status") == "confirmed"
+    detail = (await client.get(f"/api/v1/cases/{case_id}")).json()
+    assert detail["status"] == "confirmed" and detail["to_verify"] == 0
     item_id, payload = items[dup]
     assert payload["close"].startswith("Duplicate of") and payload["labels"] == ["Duplicate"]
     assert await outbox.deliver(item_id, transport=Fakes()) == "sent"

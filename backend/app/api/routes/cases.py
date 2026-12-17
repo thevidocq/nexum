@@ -3,7 +3,7 @@
 import uuid
 from typing import Any
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Response
 from pydantic import BaseModel
 from sqlalchemy import select
 
@@ -35,14 +35,14 @@ class AddIn(BaseModel):
     alarm_id: uuid.UUID
 
 
-CASE_VIEWS = ("awaiting", "needs_analyst", "running", "open", "mine", "all")
+CASE_VIEWS = ("to_verify", "awaiting", "needs_analyst", "running", "open", "mine", "all")
 
 
 def _alarm(a: Alarm, inv: dict | None, refs: dict[uuid.UUID, str | None]) -> dict[str, Any]:
     return {"id": str(a.id), "ref": a.external_ref, "title": a.title, "severity": a.severity, "state": a.state,
             "outcome": a.outcome, "rule_name": a.rule_name, "role": a.case_role, "mitre_tactics": a.mitre_tactics,
             "products": a.products, "first_event_at": a.first_event_at or a.created_at,
-            "created_at": a.created_at, "investigation": inv,
+            "created_at": a.created_at, "investigation": inv, "case_status": a.case_status,
             "duplicate_of": {"id": str(a.duplicate_of), "ref": refs.get(a.duplicate_of)} if a.duplicate_of else None}
 
 
@@ -64,6 +64,8 @@ def _in_view(view: str, item: dict[str, Any], user_id: uuid.UUID | None) -> bool
         return is_open and inv.get("review_state") == view
     if view == "running":
         return inv.get("status") in ("queued", "running")
+    if view == "to_verify":
+        return is_open and (item.get("status") == "to_verify" or item.get("to_verify", 0) > 0)
     if view == "mine":
         return is_open and (lead.get("owner") or {}).get("id") == str(user_id)
     return True
@@ -91,7 +93,7 @@ async def counts(s: Signed = Depends(READ)) -> dict[str, int]:
     rows = await service.list_cases(s.db, s.actor, open_only=True)
     leads = [c.lead_alarm_id for c, _, _ in rows if c.lead_alarm_id]
     found = await summaries(s.db, leads) if s.actor.can(Perm.AI_USE) else {}
-    items = [{"lead": await _lead(s, c, alarms, found)} for c, _, alarms in rows]
+    items = [{**service.view(c, None, alarms), "lead": await _lead(s, c, alarms, found)} for c, _, alarms in rows]
     return {v: sum(_in_view(v, i, s.actor.user_id) for i in items) for v in CASE_VIEWS if v != "all"}
 
 
@@ -110,8 +112,11 @@ async def _detail(s: Signed, case: Case) -> dict[str, Any]:
     order = {"account": 0, "user": 0, "mailbox": 0, "host": 1, "device": 1, "ip": 2}
     entities = sorted(ents.values(), key=lambda x: (order.get(x["type"], 3), -len(x["alarms"]), x["value"].lower()))
     products = list(dict.fromkeys(p for a in alarms if not a.duplicate_of for p in a.products or []))
+    continues = await s.db.get(Case, case.continues_case_id) if case.continues_case_id else None
     return {**service.view(case, org.name if org else None, alarms), "lead": await _lead(s, case, alarms, found),
             "products": products, "entities": entities,
+            "continues": {"id": str(continues.id), "ref": service.case_label(continues)} if continues else None,
+            "merge_proposals": await service.merge_proposals(s.db, case),
             "alarms": [_alarm(a, found.get(a.id), refs) for a in sorted(
                 alarms, key=lambda x: x.first_event_at or x.created_at)]}
 
@@ -143,3 +148,10 @@ async def merge(case_id: uuid.UUID, body: MergeIn, s: Signed = Depends(HANDLE)) 
     out = await _detail(s, case)
     await s.db.commit()
     return out
+
+
+@router.post("/cases/{case_id}/merge-proposals/{proposal_id}/dismiss", status_code=204)
+async def dismiss_merge(case_id: uuid.UUID, proposal_id: uuid.UUID, s: Signed = Depends(HANDLE)) -> Response:
+    await service.dismiss_merge(s.db, s.actor, case_id, proposal_id)
+    await s.db.commit()
+    return Response(status_code=204)

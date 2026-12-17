@@ -324,18 +324,36 @@ async def run_analysis(run_id: uuid.UUID, transport: httpx.AsyncBaseTransport | 
         db.add(JournalEntry(tenant_id=run.tenant_id, alarm_id=run.alarm_id, author_label="AI", type="mentis",
                             body=body, details=details, organization_visible=False))
         await db.commit()
+    if values["status"] == "succeeded":
+        await _case_follow_up(run)
     return values["status"]
 
 
 async def _chain(db, alarm_id: uuid.UUID, verdict: dict[str, Any]) -> None:
-    """The verdict's chain into a case, in a savepoint: a failure is logged and never loses the verdict."""
+    """The verdict's chain as a proposal (the linked alarms join the case to verify), in a savepoint: a failure is
+    logged and never loses the verdict."""
     if not (verdict.get("chain") or {}).get("alarms"):
         return
     from app.cases import chains  # cases build on the investigation's results
     try:
         async with db.begin_nested():
-            await chains.apply(db, alarm_id, verdict)
+            await chains.propose(db, alarm_id, verdict)
     except Exception as exc:  # noqa: BLE001 - the verdict is stored anyway; the case can be formed by an analyst
+        emit_error("case.chain.failed", exc)
+
+
+async def _case_follow_up(run: AiRun) -> None:
+    """After a run of a case's lead: the alarms that joined the case meanwhile are assessed in one follow-up."""
+    from app.ai import runs as ai_runs
+    from app.cases import case_runs  # cases build on the investigation's results
+    try:
+        async with session_scope("tenant", run.tenant_id) as db:
+            ended = await db.get(AiRun, run.id)
+            next_run = await case_runs.after_run(db, ended) if ended is not None else None
+            await db.commit()
+        if next_run:
+            await ai_runs.enqueue(next_run)
+    except Exception as exc:  # noqa: BLE001 - the alarms stay to verify; an analyst can request a follow-up
         emit_error("case.chain.failed", exc)
 
 
