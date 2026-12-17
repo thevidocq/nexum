@@ -16,11 +16,11 @@ export function pendingOf(kase: CaseDetail, verdict: Verdict): Pending[] {
 /** What the approval does to the case: one line per alarm to verify, checked as the investigation proposes (linked
  *  to the chain). Approving confirms the checked ones; the assessed ones left unchecked leave the case and never rejoin
  *  it automatically; the ones that arrived after the investigation stay to verify unless checked. */
-export function CaseComposition({ pending, chosen, onChange, readOnly }: {
-  pending: Pending[]; chosen: Set<string>; onChange: (next: Set<string>) => void; readOnly: boolean;
+export function CaseComposition({ pending, chosen, onToggle, readOnly }: {
+  pending: Pending[]; chosen: Set<string>; onToggle: (id: string, on: boolean) => void; readOnly: boolean;
 }) {
   const { t } = useTranslation();
-  const flip = (id: string) => { const n = new Set(chosen); if (n.has(id)) n.delete(id); else n.add(id); onChange(n); };
+  const flip = (id: string) => onToggle(id, !chosen.has(id));
   return (
     <div className="vband-update case-composition">
       <div className="vband-update-title">{t("cases.composition_title", { count: pending.length })}</div>

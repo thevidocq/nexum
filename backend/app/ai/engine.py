@@ -310,7 +310,11 @@ async def run_analysis(run_id: uuid.UUID, transport: httpx.AsyncBaseTransport | 
             await _chain(db, run.alarm_id, values["result"]["verdict"])
         if values.get("review_state") == "awaiting":
             from app.investigation.review import auto_approve  # the investigation builds on this module
-            await auto_approve(db, run.id, run.alarm_id, values["result"]["verdict"])
+            try:
+                async with db.begin_nested():  # a failure leaves the verdict waiting for an analyst
+                    await auto_approve(db, run.id, run.alarm_id, values["result"]["verdict"])
+            except Exception as exc:  # noqa: BLE001 - the verdict is stored; an analyst approves it
+                emit_error("ai.auto_approval.failed", exc, run_id=str(run.id))
         result = values.get("result") or {}
         if values["status"] == "succeeded":
             from app.investigation.agent import journal_text as verdict_text

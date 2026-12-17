@@ -5,6 +5,7 @@ from datetime import UTC, datetime, timedelta
 
 from redis.exceptions import RedisError
 from sqlalchemy import exists, or_, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai import settings as ai_settings
@@ -52,8 +53,12 @@ async def request(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, question:
                 mode=conf.mode, trigger="manual", status="queued", requested_by=actor.user_id,
                 kind=kind, question=question, investigation_id=current or run_id,
                 requested_label=actor.name or actor.label or "user")
-    db.add(run)
-    await db.flush()
+    try:
+        async with db.begin_nested():  # the database keeps one active run per alarm (two requests at once)
+            db.add(run)
+            await db.flush()
+    except IntegrityError as exc:
+        raise Conflict("ai_analysis_running", "An AI analysis of this alarm is already running.") from exc
     await audit.record(db, actor, "ai.analysis.requested", tenant_id=alarm.tenant_id, target_type="alarm",
                        target_id=alarm.id, target_label=(alarm.external_ref or "") + " " + alarm.title[:200],
                        changes={"mode": conf.mode, "run_id": str(run.id), "kind": run.kind})
@@ -86,8 +91,12 @@ async def queue_automatic(db: AsyncSession) -> dict:
         run = AiRun(id=run_id, tenant_id=tenant_id, organization_id=org_id, alarm_id=alarm_id, mode=conf.mode,
                     trigger="automatic", status="queued", requested_label="automatic", kind="investigation",
                     investigation_id=run_id)
-        db.add(run)
-        await db.flush()
+        try:
+            async with db.begin_nested():  # a run started meanwhile (the case's investigation, an analyst)
+                db.add(run)
+                await db.flush()
+        except IntegrityError:
+            continue
         created.append(run.id)
         if len(created) >= AUTO_BATCH:
             break

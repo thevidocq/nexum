@@ -63,7 +63,7 @@ export function Cases() {
                     <a className="alarm-title" href={`/cases/${c.id}`} onClick={(e) => e.preventDefault()}>{caseName(c.subjects)}</a>
                     <div className="alarm-sub wrap">
                       {c.organization}<span className="sep">·</span>
-                      {c.duplicate_count ? t("cases.alarms_and_duplicates", { count: c.alarm_count, duplicates: c.duplicate_count })
+                      {c.duplicate_count ? `${t("cases.alarms_n", { count: c.alarm_count })}, ${t("cases.duplicates_n", { count: c.duplicate_count })}`
                         : t("cases.alarms_n", { count: c.alarm_count })}
                       {c.tactics.length > 0 && <><span className="sep">·</span>{c.tactics.map(tacticLabel).join(" → ")}</>}
                     </div>

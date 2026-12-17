@@ -9,7 +9,7 @@ from typing import Any
 from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.cases.membership import case_label, refresh, tactics, take_out
+from app.cases.membership import case_label, refresh, relead, tactics, take_out
 from app.core.errors import Conflict, Invalid, NotFound
 from app.core.logging import emit
 from app.domain.alarm_states import OPEN_STATES
@@ -93,6 +93,8 @@ async def detach(db: AsyncSession, actor: Actor, case_id: uuid.UUID, alarm_id: u
         await dissolve(db, actor, case, rest)
         return None
     case.reason = "manual"
+    if alarm.id == case.lead_alarm_id:  # the lead left: the case's investigation continues on its earliest alarm
+        await relead(db, case, actor)
     await refresh(db, case)
     return case
 
@@ -113,8 +115,11 @@ async def merge(db: AsyncSession, actor: Actor, case_id: uuid.UUID, other_id: uu
     """Move the other case's alarms into this one (same organization); the other case is removed."""
     if case_id == other_id:
         raise Invalid("same_case", "Choose another case.")
-    case = await get_case(db, actor, case_id, for_update=True)
-    other = await get_case(db, actor, other_id, for_update=True)
+    # Locked in id order: two analysts merging the same pair from opposite sides never deadlock.
+    first, second = sorted((case_id, other_id), key=str)
+    locked = {first: await get_case(db, actor, first, for_update=True),
+              second: await get_case(db, actor, second, for_update=True)}
+    case, other = locked[case_id], locked[other_id]
     if other.organization_id != case.organization_id:
         raise Invalid("case_other_organization", "Only cases of the same organization can be merged.")
     await _bump(db, case, version)
@@ -149,7 +154,10 @@ async def add_alarm(db: AsyncSession, actor: Actor, case_id: uuid.UUID, alarm_id
     if alarm.duplicate_of is not None:
         raise Invalid("alarm_is_duplicate", "A duplicate follows the alarm it repeats: add that one.")
     await _bump(db, case, version)
-    await db.execute(update(Alarm).where(Alarm.id == alarm.id).values(case_id=case.id, case_status="confirmed"))
+    res = await db.execute(update(Alarm).where(Alarm.id == alarm.id, Alarm.case_id.is_(None))
+                           .values(case_id=case.id, case_status="confirmed", version=Alarm.version + 1))
+    if res.rowcount != 1:  # joined another case meanwhile (the grouping, an investigation)
+        raise Conflict("alarm_in_case", "This alarm is already in a case.")
     await db.execute(update(Alarm).where(Alarm.duplicate_of == alarm.id, Alarm.case_id.is_(None),
                                          Alarm.state.in_(OPEN_STATES)).values(case_id=case.id, case_status="confirmed"))
     await db.execute(delete(CaseExclusion).where(CaseExclusion.case_id == case.id, CaseExclusion.alarm_id == alarm.id))

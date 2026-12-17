@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { api } from "../../api/client";
 import type { AlarmQueueState, Me } from "../../api/types";
 
@@ -30,13 +30,19 @@ const same = (a: AlarmQueueState | null | undefined, b: AlarmQueueState) =>
 export function useSaveAlarmQueueState(state: AlarmQueueState, enabled: boolean): void {
   const qc = useQueryClient();
   const key = JSON.stringify(state);
+  // The last state sent: an older request that answers late never overwrites a newer one.
+  const sent = useRef<string | null>(null);
   useEffect(() => {
     if (!enabled) return;
     const me = qc.getQueryData<Me | null>(["me"]);
     if (!me || same(me.alarm_queue_state, state)) return;
     const timer = window.setTimeout(() => {
+      sent.current = key;
       api.put("/api/v1/account/alarm-queue", state)
-        .then(() => qc.setQueryData<Me | null>(["me"], (m) => (m ? { ...m, alarm_queue_state: state } : m)))
+        .then(() => {
+          if (sent.current !== key) return;
+          qc.setQueryData<Me | null>(["me"], (m) => (m ? { ...m, alarm_queue_state: state } : m));
+        })
         .catch(() => undefined); // a preference: the queue works the same without it
     }, SAVE_DELAY_MS);
     return () => window.clearTimeout(timer);

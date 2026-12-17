@@ -50,7 +50,7 @@ export function CaseOverview({ kase, lead, canWrite, runs }: {
 
       <div className="pgroup">
         <h3 className="pgroup-h">{t("cases.alarms_title")}
-          <span>{kase.duplicate_count ? t("cases.count_with_duplicates", { count: kase.alarm_count, duplicates: kase.duplicate_count })
+          <span>{kase.duplicate_count ? `${kase.alarm_count} ${t("cases.plus_duplicates", { count: kase.duplicate_count })}`
             : kase.alarm_count}</span>
         </h3>
         <table className="case-tbl case-alarms">

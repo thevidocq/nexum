@@ -44,7 +44,10 @@ export function VerdictCard({ run, inv, source, canDecide, scope, notice, extra,
   const [acking, setAcking] = useState<{ comment?: string } | null>(null);
   const open = run.review_state === "awaiting" || run.review_state === "needs_analyst";
   const pending = kase && v && open ? pendingOf(kase, v) : []; // a case page is its lead alarm's page
-  const [chosen, setChosen] = useState<Set<string>>(() => new Set(pending.filter((p) => p.linked).map((p) => p.id)));
+  // Only the analyst's changes are kept; every other alarm follows the verdict (linked: checked), so a case read
+  // before the verdict linked its alarms never takes them out by mistake.
+  const [overrides, setOverrides] = useState<Map<string, boolean>>(() => new Map());
+  const chosen = new Set(pending.filter((p) => overrides.get(p.id) ?? p.linked).map((p) => p.id));
   if (!v) return null;
 
   const update = run.approved_update ?? v.source_update;
@@ -55,7 +58,8 @@ export function VerdictCard({ run, inv, source, canDecide, scope, notice, extra,
   // Block mode: a flagged verdict is approved only once the analyst confirms the issues were reviewed.
   const needsAck = v.check?.status === "issues" && v.check.mode === "block";
   const doApprove = (c: string | undefined, acknowledge = false) => inv.approve.mutate({ run, comment: c, acknowledge,
-    caseAlarms: pending.length ? [...chosen] : undefined },
+    caseAlarms: pending.length ? [...chosen] : undefined,
+    caseAlarmsOut: pending.length ? pending.filter((p) => !chosen.has(p.id) && (p.assessed || overrides.has(p.id))).map((p) => p.id) : undefined },
     { onSuccess: () => { setMode("view"); setAcking(null); } });
   const approveOrAsk = (c?: string) => (needsAck ? setAcking({ comment: c }) : doApprove(c));
   const submitEdit = () => approveOrAsk(comment);
@@ -106,7 +110,8 @@ export function VerdictCard({ run, inv, source, canDecide, scope, notice, extra,
           <p className="vband-summary">{v.summary}</p>
           <ModelLine runs={[run]} />
           <CheckNotice check={v.check} />
-          {pending.length > 0 && <CaseComposition pending={pending} chosen={chosen} onChange={setChosen} readOnly={!canDecide} />}
+          {pending.length > 0 && <CaseComposition pending={pending} chosen={chosen} readOnly={!canDecide}
+            onToggle={(id, on) => setOverrides((m) => new Map(m).set(id, on))} />}
           {mode === "view" && (
             <div className="vband-update">
               <div className="vband-update-title">{t(run.review_state === "approved" ? "investigation.approved_update_title" : "investigation.update_title", { source })}</div>

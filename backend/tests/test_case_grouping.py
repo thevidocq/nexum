@@ -203,7 +203,12 @@ async def test_the_case_investigation_runs_once_and_follows_up_what_arrived_mean
                   "result = %s WHERE id = %s",
                   (__import__("json").dumps({"verdict": {"chain": {"alarms": [], "assessed": seen}}}), run_id))
     async with session_scope("tenant", w["tid"]) as db:
-        follow = await case_runs.after_run(db, await db.get(AiRun, run_id))
+        # A verdict waiting for the analyst is never replaced: the new alarm waits for the decision.
+        assert await case_runs.after_run(db, await db.get(AiRun, run_id)) is None
+    with owner_conn() as c:
+        c.execute("UPDATE ai_runs SET review_state = 'approved' WHERE id = %s", (run_id,))
+    async with session_scope("tenant", w["tid"]) as db:
+        follow = await case_runs.after_decision(db, lead)
         await db.commit()
     assert follow is not None
     with owner_conn() as c:
@@ -252,7 +257,7 @@ async def test_the_analyst_chooses_the_case_alarms_at_approval(client):
     await _group()
     assert _row(later, "case_id") == case_id
     async with session_scope("tenant", w["tid"]) as db:
-        await chains.confirm(db, await db.get(Alarm, lead), verdict, "Ana", chosen=[others[0]])
+        await chains.confirm(db, await db.get(Alarm, lead), verdict, "Ana", chosen=[others[0]], dropped=[others[1]])
         await db.commit()
     assert _row(others[0], "case_status") == "confirmed" and _row(others[1], "case_id") is None
     assert _row(later, "case_status") == "to_verify"  # not assessed and not chosen: stays to verify

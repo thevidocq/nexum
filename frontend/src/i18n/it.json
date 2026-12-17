@@ -372,7 +372,13 @@
     "provider_key_required": "Inserire di nuovo la chiave API: la chiave salvata appartiene all'endpoint precedente.",
     "duplicate_other_organization": "L'allarme di cui è duplicato appartiene a un'altra organizzazione.",
     "duplicate_of_occurrence": "Quell'allarme ripete un altro allarme: scegliere l'originale della serie.",
-    "alarm_has_occurrences": "Altri allarmi ripetono questo: non può essere chiuso come duplicato."
+    "alarm_has_occurrences": "Altri allarmi ripetono questo: non può essere chiuso come duplicato.",
+    "case_not_found": "Questo caso non esiste più (sciolto o unito).",
+    "alarm_not_in_case": "Questo allarme non è nel caso.",
+    "merge_proposal_not_found": "Questa proposta non esiste più.",
+    "same_case": "Scegli un altro caso.",
+    "case_other_organization": "Si possono unire solo casi della stessa organizzazione.",
+    "alarm_in_case": "Questo allarme è già in un caso."
   },
   "severity": {
     "critical": "Critica",
@@ -1359,10 +1365,6 @@
     "window": "Finestra",
     "summary": "Riepilogo",
     "tactics": "Tattiche MITRE",
-    "count_with_duplicates_one": "{{count}} + {{duplicates}} duplicati",
-    "count_with_duplicates_other": "{{count}} + {{duplicates}} duplicati",
-    "alarms_and_duplicates_one": "{{count}} allarme, {{duplicates}} duplicati",
-    "alarms_and_duplicates_other": "{{count}} allarmi, {{duplicates}} duplicati",
     "col_time": "Ora",
     "col_role": "Allarme e ruolo nella catena",
     "col_tactic": "Tattica",
@@ -1376,7 +1378,6 @@
     "on_approval_text": "Verdetto inviato alla sorgente per {{refs}}",
     "on_approval_text_dups": "Verdetto inviato alla sorgente per {{refs}}; {{dups}} chiusi come duplicati",
     "no_alarms": "Il caso non ha più allarmi.",
-    "scope": "{{ref}} · {{count}} allarmi",
     "view_to_verify": "Da verificare",
     "status_to_verify": "Da verificare",
     "status_confirmed": "Confermato",
@@ -1400,7 +1401,13 @@
     "merge_title": "Proposta di unione",
     "merge_because": "l'allarme {{ref}} corrisponde a entrambi i casi",
     "merge_dismiss": "Ignora",
-    "merge_into": "Unisci in {{ref}}"
+    "merge_into": "Unisci in {{ref}}",
+    "duplicates_n_one": "{{count}} duplicato",
+    "duplicates_n_other": "{{count}} duplicati",
+    "scope_one": "{{ref}} · {{count}} allarme",
+    "scope_other": "{{ref}} · {{count}} allarmi",
+    "span_minutes": "{{m}} min",
+    "span_hours": "{{h}} h {{m}} min"
   },
   "attack_graph": {
     "title": "Attack graph",

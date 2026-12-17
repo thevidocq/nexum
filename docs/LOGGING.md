@@ -312,8 +312,10 @@ The catalogue lives in `backend/app/core/events.py`; `backend/tests/test_event_c
 | `case.grouped` | info | yes | Alarms that share an entity were grouped at arrival into a new case to verify |
 | `case.merge.proposed` | info | yes | An alarm matched two cases: merging them was proposed to the analyst |
 | `case.merge.dismissed` | info | yes | An analyst dismissed a proposal to merge two cases |
+| `case.lead.changed` | info | yes | A case's lead left it or was closed: its earliest open alarm leads it |
 | `case.confirmed` | info | yes | The approval of the lead's verdict confirmed the case and its alarms |
 | `case.grouping.failed` | error | no | Grouping a new alarm at arrival failed; the alarm stays alone |
+| `ai.auto_approval.failed` | error | no | Approving a verdict by the approval policy failed; it waits for an analyst |
 | `tuning.proposal.created` | info | yes | Nexum proposed a tuning of a detection rule after repeated false positives |
 | `tuning.proposal.accepted` | info | yes | An analyst accepted a detection tuning proposal |
 | `tuning.proposal.dismissed` | info | yes | An analyst dismissed a detection tuning proposal |

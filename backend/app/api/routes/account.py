@@ -8,7 +8,7 @@ from sqlalchemy import delete, select, update
 from app.api.deps import Signed, signed_in
 from app.api.schemas import AccountUpdateIn, AlarmQueueState, PasswordChangeIn, SessionOut
 from app.core.errors import NotFound
-from app.models import AuthSession, User
+from app.models import AuthSession, Connector, User
 from app.services import audit, users
 
 router = APIRouter(prefix="/api/v1/account", tags=["account"])
@@ -31,7 +31,15 @@ async def save_alarm_queue(body: AlarmQueueState, s: Signed = Depends(signed_in)
     """Where the user left the alarm queue, to take them back there at sign-in. A display preference saved on every
     change of view or filter: one atomic update of the user's own row, no audit record (it changes no access,
     no data and no security setting)."""
-    await s.db.execute(update(User).where(User.id == s.user.id).values(alarm_queue_state=body.model_dump(mode="json")))
+    state = body.model_dump(mode="json")
+    scope = s.actor.organization_scope()  # None: every organization of the tenant
+    if body.organization_id and scope is not None and body.organization_id not in scope:
+        state["organization_id"] = None  # an organization the user cannot see is never saved
+    if body.connector_id and not await s.db.scalar(select(Connector.id).where(
+            Connector.id == body.connector_id, Connector.tenant_id == s.user.tenant_id,
+            *([Connector.organization_id.in_(scope)] if scope is not None else []))):
+        state["connector_id"] = None
+    await s.db.execute(update(User).where(User.id == s.user.id).values(alarm_queue_state=state))
     await s.db.commit()
     return Response(status_code=204)
 

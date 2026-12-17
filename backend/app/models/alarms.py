@@ -38,6 +38,8 @@ class Alarm(Base):
         CheckConstraint("outcome IS NULL OR outcome IN ('true_positive_malicious', 'true_positive_authorized', "
                         "'benign', 'false_positive', 'duplicate')", name="outcome"),
         CheckConstraint("case_status IS NULL OR case_status IN ('to_verify', 'confirmed')", name="case_status"),
+        # The alarms the grouping has not looked at yet (migration 0028).
+        Index("ix_alarms_grouping_pending", "created_at", postgresql_where="grouping_checked_at IS NULL"),
         # A closed alarm always has an outcome; an open one never does.
         CheckConstraint("(state = 'closed') = (outcome IS NOT NULL)", name="closed_has_outcome"),
         # Queue: open alarms by priority, newest first.

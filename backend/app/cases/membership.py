@@ -19,7 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.cases.keys import full_key, joinable, short_key
 from app.cases.timing import event_at, last_event_at
 from app.core.logging import emit
-from app.domain.alarm_states import OPEN_STATES
+from app.domain.alarm_states import OPEN_STATES, state_after_take
 from app.models import Alarm, AlarmEntity, Case, CaseExclusion, CaseMergeProposal, JournalEntry, User
 from app.services import audit
 from app.services.context import Actor, system_actor
@@ -91,9 +91,13 @@ async def join(db: AsyncSession, case: Case, alarm: Alarm, *, status: str, reaso
     meanwhile. The alarm takes the case's owner when the case has one (the previous owner is in its timeline)."""
     lead = await db.get(Alarm, case.lead_alarm_id) if case.lead_alarm_id else None
     owner = lead.owner_id if lead is not None and lead.id != alarm.id else None
+    previous = alarm.owner_id  # read before the update: the ORM writes the new values into `alarm`
     values: dict = {"case_id": case.id, "case_status": status, "case_role": role, "version": Alarm.version + 1}
-    if owner is not None and owner != alarm.owner_id:
+    if owner is not None and owner != previous:
         values["owner_id"] = owner
+        if alarm.state == "new":  # owned: acknowledged, as when an analyst takes it
+            values["state"] = state_after_take(alarm.state)
+            values["acknowledged_at"] = func.now()
     res = await db.execute(update(Alarm).where(Alarm.id == alarm.id, Alarm.case_id.is_(None)).values(**values))
     if res.rowcount != 1:
         return False
@@ -113,17 +117,17 @@ async def join(db: AsyncSession, case: Case, alarm: Alarm, *, status: str, reaso
                                      "reason": reason, "status": status}))
     if "owner_id" in values:
         names = {u.id: u.display_name for u in (await db.scalars(select(User).where(
-            User.id.in_([x for x in (owner, alarm.owner_id) if x])))).all()}
+            User.id.in_([x for x in (owner, previous) if x])))).all()}
         db.add(JournalEntry(tenant_id=alarm.tenant_id, alarm_id=alarm.id, author_label=by, type="enrichment",
                             body=f"Owner: {names.get(owner, '?')}, the owner of case {case_label(case)}"
-                                 + (f" (was {names.get(alarm.owner_id, '?')})." if alarm.owner_id else "."),
+                                 + (f" (was {names.get(previous, '?')})." if previous else "."),
                             details={"event": "owner_from_case", "case": case_label(case),
-                                     "from": str(alarm.owner_id) if alarm.owner_id else None, "to": str(owner)}))
+                                     "from": str(previous) if previous else None, "to": str(owner)}))
     await audit.record(db, actor or system_actor(), "case.alarm.added", tenant_id=case.tenant_id, target_type="case",
                        target_id=case.id, target_label=case_label(case),
                        changes={"alarm_id": str(alarm.id), "reason": reason, "status": status,
                                 "duplicates": [str(d.id) for d in dups],
-                                **({"owner": [str(alarm.owner_id) if alarm.owner_id else None, str(owner)]}
+                                **({"owner": [str(previous) if previous else None, str(owner)]}
                                    if "owner_id" in values else {})})
     emit("case.alarm.added", case_id=str(case.id), alarm_id=str(alarm.id), reason=reason, duplicates=len(dups))
     return True
@@ -148,6 +152,24 @@ async def take_out(db: AsyncSession, case: Case, alarm: Alarm, *, by: str, actor
                        target_type="case", target_id=case.id, target_label=case_label(case),
                        changes={"alarm_id": str(alarm.id), "why": why})
     emit("case.alarm.removed", case_id=str(case.id), alarm_id=str(alarm.id), why=why)
+
+
+async def relead(db: AsyncSession, case: Case, actor: Actor | None = None) -> Alarm | None:
+    """A new lead for a case whose lead left it or was closed: its earliest open alarm (else its earliest alarm).
+    The case's investigation continues on it."""
+    rows = await members(db, case.id)
+    if not rows:
+        return None
+    lead = next((a for a in rows if a.state in OPEN_STATES), rows[0])
+    if lead.id == case.lead_alarm_id:
+        return lead
+    before = case.lead_alarm_id
+    await db.execute(update(Case).where(Case.id == case.id).values(lead_alarm_id=lead.id, version=Case.version + 1))
+    await db.refresh(case)
+    await audit.record(db, actor or system_actor(), "case.lead.changed", tenant_id=case.tenant_id, target_type="case",
+                       target_id=case.id, target_label=case_label(case),
+                       changes={"lead_alarm_id": [str(before) if before else None, str(lead.id)]})
+    return lead
 
 
 async def propose_merge(db: AsyncSession, case: Case, other: Case, alarm: Alarm | None) -> bool:
@@ -215,4 +237,4 @@ def tactics(alarms: list[Alarm]) -> list[str]:
 
 
 __all__ = ["case_label", "alarm_label", "case_title", "members", "is_open", "excluded_cases", "new_case", "join",
-           "take_out", "propose_merge", "subjects_of", "refresh", "tactics"]
+           "take_out", "relead", "propose_merge", "subjects_of", "refresh", "tactics"]

@@ -35,5 +35,6 @@ export function formatShort(iso: string | null): string {
 export function formatSpan(from: string | null, to: string | null): string {
   if (!from || !to) return "";
   const m = Math.max(0, Math.round((new Date(to).getTime() - new Date(from).getTime()) / 60000));
-  return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")} min`;
+  return m < 60 ? i18n.t("cases.span_minutes", { m })
+    : i18n.t("cases.span_hours", { h: Math.floor(m / 60), m: String(m % 60).padStart(2, "0") });
 }

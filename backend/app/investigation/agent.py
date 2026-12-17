@@ -214,10 +214,15 @@ CHAIN_PROPERTY = {"type": "object", "description": (
     "belongs; one you leave out is proposed to be taken out of the case. Leave `alarms` empty when none does; never "
     "link an alarm only because it shares an entity."),
     "properties": {
-        "role": {"type": "string", "description": "The role of this alarm in the chain, in one sentence."},
+        "role": {"type": "string", "description": (
+            "The step of the attack this alarm is, as a short label of 1 to 4 words naming the kill chain stage "
+            "(e.g. Initial access, Persistence, Lateral movement, Collection), in the language of the report. No "
+            "sentence: why it belongs goes in the verdict's analysis.")},
         "alarms": {"type": "array", "items": {"type": "object", "properties": {
             "key": {"type": "string", "description": "The candidate's key (C1, C2, ...)."},
-            "role": {"type": "string", "description": "Its role in the chain, in one sentence, with what links it."}},
+            "role": {"type": "string", "description": (
+                "Its step of the attack, as a short label of 1 to 4 words naming the kill chain stage (e.g. "
+                "Initial access, Persistence, Exfiltration), in the language of the report. No sentence.")}},
             "required": ["key", "role"]}}},
     "required": ["alarms"]}
 
@@ -1001,6 +1006,8 @@ class InvestigationRunner(Runner):
         out = {}
         if not _comment_of(args):
             out["source_update.comment"] = "The comment for the source incident (verdict and key evidence)."
+        if self.candidates and not isinstance(args.get("chain"), dict):
+            out["chain"] = "Which of `chain_candidates` belong to the same threat (`alarms`, empty when none does)."
         if not (isinstance(args.get("severity"), dict) and args["severity"].get("value") in SEVERITIES):
             out["severity"] = f"The severity the alarm should have: one of {', '.join(SEVERITIES)}, with the reason."
         events = args.get("events")
@@ -1091,8 +1098,11 @@ class InvestigationRunner(Runner):
 
     def _chain(self, given: Any) -> dict[str, Any] | None:
         """The candidates the model linked, by their keys (unknown keys are dropped)."""
-        if not self.candidates or not isinstance(given, dict):
+        if not self.candidates:
             return None
+        offered = [c["alarm_id"] for c in self.candidates]
+        if not isinstance(given, dict):  # no assessment: nothing is taken out, but the candidates were seen
+            return {"role": None, "alarms": [], "assessed": [], "offered": offered}
         by_key = {c["key"]: c for c in self.candidates}
         alarms, seen = [], set()
         for x in given.get("alarms") or []:
@@ -1104,7 +1114,7 @@ class InvestigationRunner(Runner):
                            "role": str(x.get("role") or "")[:500]})
         # Every candidate offered was assessed: at approval, a case alarm to verify that is not linked is taken out.
         return {"role": str(given.get("role") or "")[:500] or None, "alarms": alarms,
-                "assessed": [c["alarm_id"] for c in self.candidates]}
+                "assessed": offered, "offered": offered}
 
     def _answers(self, given: Any) -> list[dict[str, Any]]:
         """The classification's questions and the analysts' requests with the model's answers, in their order

@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next";
 import type { AiValues } from "../../api/types";
 import { Check } from "./SettingsParts";
+import { onInt } from "./intInput";
 
 type Correlation = AiValues["correlation"];
 const ENTITIES: Correlation["group_entities"] = ["account", "host", "ip", "mailbox"];
@@ -15,8 +16,8 @@ export function CorrelationSettings({ value, readOnly, onChange }: {
   const grouping = off || !value.grouping;
   const num = (key: keyof Correlation, label: string, min: number, max: number, disabled: boolean, hint?: string) => (
     <label className="field"><span>{t(label)}</span>
-      <input className="input mono" type="number" min={min} max={max} disabled={disabled}
-        value={value[key] as number} onChange={(e) => onChange({ [key]: Number(e.target.value) })} />
+      <input className="input mono" type="number" step={1} min={min} max={max} disabled={disabled}
+        value={value[key] as number} onChange={(e) => onInt(e, (n) => onChange({ [key]: n }))} />
       {hint && <span className="hint">{t(hint)}</span>}</label>
   );
   const toggle = (e: Correlation["group_entities"][number], on: boolean) =>

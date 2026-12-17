@@ -8,6 +8,7 @@ import { SecretInput } from "../../components/SecretInput";
 import { ErrorAlert, useToast } from "../../components/Feedback";
 import { CorrelationSettings } from "./CorrelationSettings";
 import { Check, Section } from "./SettingsParts";
+import { onInt } from "./intInput";
 
 type Draft = Partial<{ [K in AiSection]: AiValues[K] }>;
 
@@ -124,13 +125,13 @@ export function LevelEditor({ view, endpoint, onSaved, providers, testMentis }: 
                   <span className="hint">{t("ai.mentis_key_hint")}</span>
                 </label>
                 <label className="field"><span>{t("ai.mentis_wait")}</span>
-                  <input className="input mono" type="number" min={1} max={15} value={value("mentis").answer_minutes}
-                    onChange={(e) => set("mentis", { answer_minutes: Number(e.target.value) })} />
+                  <input className="input mono" type="number" step={1} min={1} max={15} value={value("mentis").answer_minutes}
+                    onChange={(e) => onInt(e, (n) => set("mentis", { answer_minutes: n }))} />
                   <span className="hint">{t("ai.mentis_wait_hint")}</span>
                 </label>
                 <label className="field"><span>{t("ai.mentis_consultations")}</span>
-                  <input className="input mono" type="number" min={0} max={20} value={value("mentis").max_consultations}
-                    onChange={(e) => set("mentis", { max_consultations: Number(e.target.value) })} />
+                  <input className="input mono" type="number" step={1} min={0} max={20} value={value("mentis").max_consultations}
+                    onChange={(e) => onInt(e, (n) => set("mentis", { max_consultations: n }))} />
                   <span className="hint">{t("ai.mentis_consultations_hint")}</span>
                 </label>
                 {testMentis && <TestButton endpoint={testMentis} body={{ url: value("mentis").url, key: key || null }} />}
@@ -171,13 +172,13 @@ export function LevelEditor({ view, endpoint, onSaved, providers, testMentis }: 
           <Section title={t("ai.limits_title")} head={head("limits")}>
             <div className="grid-2">
               <label className="field"><span>{t("ai.analyses_per_hour")}</span>
-                <input className="input mono" type="number" min={0} disabled={ro("limits")} value={value("limits").analyses_per_hour}
-                  onChange={(e) => set("limits", { analyses_per_hour: Number(e.target.value) })} />
+                <input className="input mono" type="number" step={1} min={0} disabled={ro("limits")} value={value("limits").analyses_per_hour}
+                  onChange={(e) => onInt(e, (n) => set("limits", { analyses_per_hour: n }))} />
                 {!top && <span className="hint">{t("ai.platform_max", { n: enforced.max_analyses_per_hour.toLocaleString() })}</span>}
               </label>
               <label className="field"><span>{t("ai.tokens_per_day")}</span>
                 <input className="input mono" type="number" min={0} step={1} disabled={ro("limits")} value={value("limits").tokens_per_day}
-                  onChange={(e) => set("limits", { tokens_per_day: Number(e.target.value) })} />
+                  onChange={(e) => onInt(e, (n) => set("limits", { tokens_per_day: n }))} />
                 {!top && <span className="hint">{t("ai.platform_max", { n: enforced.max_tokens_per_day.toLocaleString() })}</span>}
               </label>
             </div>
@@ -190,13 +191,13 @@ export function LevelEditor({ view, endpoint, onSaved, providers, testMentis }: 
             <div className="grid-2">
               <label className="field"><span>{t("ai.max_window_hours")}</span>
                 <input className="input mono" type="number" min={1} max={2160} step={1} disabled={ro("queries")} value={value("queries").max_window_hours}
-                  onChange={(e) => set("queries", { max_window_hours: Number(e.target.value) })} /></label>
+                  onChange={(e) => onInt(e, (n) => set("queries", { max_window_hours: n }))} /></label>
               <label className="field"><span>{t("ai.max_rows")}</span>
                 <input className="input mono" type="number" min={1} max={50000} step={1} disabled={ro("queries")} value={value("queries").max_rows}
-                  onChange={(e) => set("queries", { max_rows: Number(e.target.value) })} /></label>
+                  onChange={(e) => onInt(e, (n) => set("queries", { max_rows: n }))} /></label>
               <label className="field"><span>{t("ai.max_queries")}</span>
                 <input className="input mono" type="number" min={1} max={200} step={1} disabled={ro("queries")} value={value("queries").max_queries}
-                  onChange={(e) => set("queries", { max_queries: Number(e.target.value) })} /></label>
+                  onChange={(e) => onInt(e, (n) => set("queries", { max_queries: n }))} /></label>
             </div>
             <label className="field"><span>{t("ai.allowed_tables")}</span>
               <textarea className="input mono" rows={3} disabled={ro("queries")} value={value("queries").allowed_tables.join("\n")}
@@ -225,11 +226,11 @@ export function LevelEditor({ view, endpoint, onSaved, providers, testMentis }: 
               onChange={(v) => set("tuning", { enabled: v })} />
             <div className="grid-2">
               <label className="field"><span>{t("ai.tuning_min")}</span>
-                <input className="input mono" type="number" min={2} max={100} disabled={ro("tuning") || !value("tuning").enabled}
-                  value={value("tuning").min_false_positives} onChange={(e) => set("tuning", { min_false_positives: Number(e.target.value) })} /></label>
+                <input className="input mono" type="number" step={1} min={2} max={100} disabled={ro("tuning") || !value("tuning").enabled}
+                  value={value("tuning").min_false_positives} onChange={(e) => onInt(e, (n) => set("tuning", { min_false_positives: n }))} /></label>
               <label className="field"><span>{t("ai.tuning_days")}</span>
-                <input className="input mono" type="number" min={1} max={180} disabled={ro("tuning") || !value("tuning").enabled}
-                  value={value("tuning").window_days} onChange={(e) => set("tuning", { window_days: Number(e.target.value) })} /></label>
+                <input className="input mono" type="number" step={1} min={1} max={180} disabled={ro("tuning") || !value("tuning").enabled}
+                  value={value("tuning").window_days} onChange={(e) => onInt(e, (n) => set("tuning", { window_days: n }))} /></label>
             </div>
             <p className="muted" style={{ margin: 0, fontSize: 12 }}>{t("ai.tuning_hint")}</p>
           </Section>
@@ -243,9 +244,9 @@ export function LevelEditor({ view, endpoint, onSaved, providers, testMentis }: 
                   {(["approval", "automatic", "never"] as const).map((x) => <option key={x} value={x}>{t(`ai.approval_updates_${x}`)}</option>)}
                 </select></label>
               <label className="field"><span>{t("ai.approval_threshold")}</span>
-                <input className="input mono" type="number" min={50} max={100} disabled={ro("approval") || value("approval").source_updates !== "automatic"}
+                <input className="input mono" type="number" step={1} min={50} max={100} disabled={ro("approval") || value("approval").source_updates !== "automatic"}
                   value={value("approval").auto_min_confidence}
-                  onChange={(e) => set("approval", { auto_min_confidence: Number(e.target.value) })} /></label>
+                  onChange={(e) => onInt(e, (n) => set("approval", { auto_min_confidence: n }))} /></label>
               <label className="field"><span>{t("ai.approval_queries")}</span>
                 <select className="input" disabled={ro("approval")} value={value("approval").queries}
                   onChange={(e) => set("approval", { queries: e.target.value as AiValues["approval"]["queries"] })}>
@@ -269,11 +270,11 @@ export function LevelEditor({ view, endpoint, onSaved, providers, testMentis }: 
             <Check label={t("ai.forbid_raw_logs")} checked={value("enforced").no_raw_logs} onChange={(v) => set("enforced", { no_raw_logs: v })} />
             <div className="grid-2">
               <label className="field"><span>{t("ai.max_analyses_per_hour")}</span>
-                <input className="input mono" type="number" min={0} value={value("enforced").max_analyses_per_hour}
-                  onChange={(e) => set("enforced", { max_analyses_per_hour: Number(e.target.value) })} /></label>
+                <input className="input mono" type="number" step={1} min={0} value={value("enforced").max_analyses_per_hour}
+                  onChange={(e) => onInt(e, (n) => set("enforced", { max_analyses_per_hour: n }))} /></label>
               <label className="field"><span>{t("ai.max_tokens_per_day")}</span>
                 <input className="input mono" type="number" min={0} step={1} value={value("enforced").max_tokens_per_day}
-                  onChange={(e) => set("enforced", { max_tokens_per_day: Number(e.target.value) })} /></label>
+                  onChange={(e) => onInt(e, (n) => set("enforced", { max_tokens_per_day: n }))} /></label>
             </div>
           </Section>
         )}

@@ -372,7 +372,13 @@
     "provider_key_required": "Enter the API key again: the stored key belongs to the previous endpoint.",
     "duplicate_other_organization": "The alarm it duplicates belongs to another organization.",
     "duplicate_of_occurrence": "That alarm repeats another one: choose the original of the series.",
-    "alarm_has_occurrences": "Other alarms repeat this one: it cannot be closed as a duplicate."
+    "alarm_has_occurrences": "Other alarms repeat this one: it cannot be closed as a duplicate.",
+    "case_not_found": "This case no longer exists (dissolved or merged).",
+    "alarm_not_in_case": "This alarm is not in the case.",
+    "merge_proposal_not_found": "This proposal no longer exists.",
+    "same_case": "Choose another case.",
+    "case_other_organization": "Only cases of the same organization can be merged.",
+    "alarm_in_case": "This alarm is already in a case."
   },
   "severity": {
     "critical": "Critical",
@@ -1359,10 +1365,6 @@
     "window": "Window",
     "summary": "Summary",
     "tactics": "MITRE tactics",
-    "count_with_duplicates_one": "{{count}} + {{duplicates}} duplicates",
-    "count_with_duplicates_other": "{{count}} + {{duplicates}} duplicates",
-    "alarms_and_duplicates_one": "{{count}} alarm, {{duplicates}} duplicates",
-    "alarms_and_duplicates_other": "{{count}} alarms, {{duplicates}} duplicates",
     "col_time": "Time",
     "col_role": "Alarm and role in the chain",
     "col_tactic": "Tactic",
@@ -1376,7 +1378,6 @@
     "on_approval_text": "Verdict sent to the source for {{refs}}",
     "on_approval_text_dups": "Verdict sent to the source for {{refs}}; {{dups}} closed as duplicates",
     "no_alarms": "This case has no alarms left.",
-    "scope": "{{ref}} · {{count}} alarms",
     "view_to_verify": "To verify",
     "status_to_verify": "To verify",
     "status_confirmed": "Confirmed",
@@ -1400,7 +1401,13 @@
     "merge_title": "Merge proposal",
     "merge_because": "alarm {{ref}} matches both cases",
     "merge_dismiss": "Dismiss",
-    "merge_into": "Merge into {{ref}}"
+    "merge_into": "Merge into {{ref}}",
+    "duplicates_n_one": "{{count}} duplicate",
+    "duplicates_n_other": "{{count}} duplicates",
+    "scope_one": "{{ref}} · {{count}} alarm",
+    "scope_other": "{{ref}} · {{count}} alarms",
+    "span_minutes": "{{m}} min",
+    "span_hours": "{{h}} h {{m}} min"
   },
   "attack_graph": {
     "title": "Attack graph",
