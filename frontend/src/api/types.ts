@@ -449,6 +449,9 @@ export interface Verdict {
   reclassification_reason?: string | null;
   /** The attack graph (0.7): what happened, as events citing their steps; absent on earlier verdicts. */
   events?: AttackEvent[];
+  /** The alarms the investigation linked to this one (0.6) and, since 0.9, the ones it assessed. */
+  chain?: { role: string | null; alarms: { alarm_id: string; ref: string | null; title: string; role: string }[];
+    assessed?: string[] } | null;
 }
 
 export type AttackEventStatus = "confirmed" | "suspected" | "ruled_out";

@@ -1,6 +1,6 @@
 import type { InvestigationSummary, Severity } from "../../api/types";
 
-export type CaseView = "awaiting" | "needs_analyst" | "running" | "open" | "mine" | "all";
+export type CaseView = "to_verify" | "awaiting" | "needs_analyst" | "running" | "open" | "mine" | "all";
 
 /** The case's lead alarm: the one whose investigation built the case; its verdict, state and owner are the case's. */
 export interface CaseLead {
@@ -20,7 +20,11 @@ export interface CaseItem {
   /** English form of the name; the UI builds its own from `subjects` (caseName). */
   title: string;
   subjects: string[];
-  reason: "chain" | "manual" | "duplicate";
+  reason: "chain" | "manual" | "duplicate" | "grouping";
+  /** to_verify until the analyst approves the lead's verdict, then confirmed. */
+  status: "to_verify" | "confirmed";
+  /** Its alarms still to verify (duplicates excluded). */
+  to_verify: number;
   severity: Severity;
   alarm_count: number;
   duplicate_count: number;
@@ -51,6 +55,19 @@ export interface CaseAlarm {
   created_at: string;
   investigation: InvestigationSummary | null;
   duplicate_of: { id: string; ref: string | null } | null;
+  case_status: "to_verify" | "confirmed" | null;
+}
+
+/** An alarm matched this case and another one: merging them is proposed, never done automatically. */
+export interface MergeProposal {
+  id: string;
+  case_id: string;
+  ref: string;
+  title: string;
+  subjects: string[];
+  version: number;
+  alarm_ref: string | null;
+  created_at: string;
 }
 
 export interface CaseEntity {
@@ -64,6 +81,9 @@ export interface CaseDetail extends CaseItem {
   products: string[];
   entities: CaseEntity[];
   alarms: CaseAlarm[];
+  /** The closed, old or full case this one continues. */
+  continues: { id: string; ref: string } | null;
+  merge_proposals: MergeProposal[];
 }
 
 /** "InitialAccess" → "Initial Access" (sources write MITRE tactics without spaces). */
