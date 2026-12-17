@@ -29,7 +29,8 @@
     "copied": "Copied.",
     "copy_failed": "Could not copy: select the text and copy it by hand.",
     "active_f": "Active",
-    "inactive_f": "Inactive"
+    "inactive_f": "Inactive",
+    "error_where": "Where: {{place}}"
   },
   "nav": {
     "main": "Main navigation",
@@ -385,7 +386,8 @@
     "playbook_run_not_found": "This playbook run no longer exists.",
     "tuning_not_found": "This tuning proposal no longer exists.",
     "connector_credentials_again": "Enter the credentials again: the address they are sent to has changed.",
-    "unknown_outcome": "The worker stopped while sending: check the source before sending again."
+    "unknown_outcome": "The worker stopped while sending: check the source before sending again.",
+    "stale": "No successful run for three poll intervals."
   },
   "severity": {
     "critical": "Critical",
@@ -704,7 +706,9 @@
     "no_errors": "No errors.",
     "reason": "Reason",
     "no_quarantine": "No records in quarantine.",
-    "quarantine_hint": "Records the source sent but that could not be read. They are kept here instead of being dropped; the rest of the run continued."
+    "quarantine_hint": "Records the source sent but that could not be read. They are kept here instead of being dropped; the rest of the run continued.",
+    "last_seen": "Last seen",
+    "occurrences": "Times read"
   },
   "theme": {
     "label": "Theme",

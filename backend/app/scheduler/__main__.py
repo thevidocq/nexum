@@ -26,7 +26,7 @@ from app.core.db import dispose_engine, session_scope
 from app.core.heartbeat import HEARTBEAT_EVERY, beat
 from app.core.logging import bind_context, configure_logging, emit, emit_error
 from app.core.redis import close_redis, get_redis
-from app.ingestion.schedule import close_abandoned_runs, enqueue_due
+from app.ingestion.schedule import check_stale, close_abandoned_runs, enqueue_due
 from app.investigation import schema as source_schema
 from app.models import IdempotencyKey, UserToken
 from app.services import auth
@@ -85,6 +85,7 @@ JOBS = [
     Job("automatic_analyses", 30, automatic_analyses),
     Job("recover_runs", 60, recover_runs),
     Job("close_abandoned_runs", 300, close_abandoned_runs),
+    Job("check_stale_connectors", 60, check_stale),
     Job("purge_expired", 3600, purge_expired),
     Job("detection_tuning", 3600, tuning.scan),
     Job("audit_verify", 86400, verify_audit),

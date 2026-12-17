@@ -45,11 +45,12 @@ class RequestContextMiddleware:
         method = scope["method"]
         path = scope["path"]
         start = time.perf_counter()
-        status_holder = {"status": 500}
+        status_holder: dict = {"status": 500}
 
         async def send_wrapper(message: Message) -> None:
             if message["type"] == "http.response.start":
                 status_holder["status"] = message["status"]
+                status_holder["started"] = True
                 headers = list(message.get("headers", []))
                 headers.append((b"x-request-id", request_id.encode()))
                 message["headers"] = headers
@@ -57,16 +58,18 @@ class RequestContextMiddleware:
 
         if (method in UNSAFE and path.startswith("/api/") and not path.startswith(CSRF_EXEMPT)
                 and _header(scope, CSRF_HEADER) is None):
-            await _reject_csrf(send_wrapper, request_id)
+            await _answer(send_wrapper, 403, "csrf_header_missing", "Missing client header.", request_id)
         else:
             try:
                 await self.app(scope, receive, send_wrapper)
             except Exception as exc:
-                # Logged here, with the request's context (the app's handler for it runs outside this middleware,
-                # after the context is cleared), then answered by that handler.
+                # Logged and answered here, with the request's context and its X-Request-ID (the app's handler for
+                # it would run outside this middleware, after the context is cleared).
                 emit_error("http.request.failed", exc, path=path)
-                exc.nexum_logged = True  # type: ignore[attr-defined]
-                raise
+                if status_holder.get("started"):
+                    raise  # the answer had begun: nothing else can be sent
+                await _answer(send_wrapper, 500, "internal_error",
+                              "Something went wrong. Quote the error code to support.", request_id)
             finally:
                 route = scope.get("route")
                 template = getattr(route, "path", None) or "unmatched"
@@ -80,11 +83,10 @@ class RequestContextMiddleware:
                 clear_context()
 
 
-async def _reject_csrf(send, request_id: str) -> None:
+async def _answer(send, status: int, code: str, message: str, request_id: str) -> None:
     import json
 
-    body = json.dumps({"error": {"code": "csrf_header_missing", "message": "Missing client header.",
-                                 "request_id": request_id}}).encode()
-    await send({"type": "http.response.start", "status": 403,
+    body = json.dumps({"error": {"code": code, "message": message, "request_id": request_id}}).encode()
+    await send({"type": "http.response.start", "status": status,
                 "headers": [(b"content-type", b"application/json"), (b"content-length", str(len(body)).encode())]})
     await send({"type": "http.response.body", "body": body})

@@ -326,6 +326,8 @@ export interface QuarantineRow {
   ts: string;
   external_id: string | null;
   error: string;
+  occurrences: number;
+  last_seen_at: string;
 }
 
 export interface PlatformStatus {

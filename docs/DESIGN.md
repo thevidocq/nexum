@@ -220,6 +220,7 @@ Replaces the case formation of 0.6 (*Cases: attack chains*), which forms a case 
   - **Verdict:** one answer serves one question (no position fallback onto an answer already matched by text); list fields of the model's answer that are not lists are dropped, never a crash; the auto-approval threshold compares whole percents.
   - **Duplicates:** the series' first is locked and read again before an alarm joins it, and closing an alarm locks it, so no occurrence is left open under a closed first; only `new` alarms become occurrences, and re-parented occurrences follow the first's case.
   - **Journal** order: entries written together keep their order (`seq`, migration 0030).
+- **One lock order** (`app/cases/locks.py`): case rows first, in id order (FOR NO KEY UPDATE, so a row that only refers to a case is never blocked), then alarm rows in id order. Grouping and chains read without locks, lock the cases they touch, then lock and re-read the alarms; an alarm that moved to another case meanwhile is left for the next pass.
 - **Existing cases** (formed by 0.6–0.8) stay as they are, confirmed.
 
 ### Detection tuning (0.5)

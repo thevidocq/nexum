@@ -14,15 +14,19 @@ export function useErrorText() {
   };
 }
 
-export function ErrorAlert({ error }: { error: unknown }) {
+/** `where`: names the place an error points to from its details (a form's section and field), when the page knows
+ *  its labels. */
+export function ErrorAlert({ error, where }: { error: unknown; where?: (details: Record<string, unknown>) => string | null }) {
   const { t } = useTranslation();
   const text = useErrorText();
   if (!error) return null;
   const rid = error instanceof ApiError ? error.requestId : null;
+  const place = error instanceof ApiError && where ? where(error.details ?? {}) : null;
   return (
     <div className="alert error" role="alert">
       <div>
         <div>{text(error)}</div>
+        {place && <div>{t("common.error_where", { place })}</div>}
         {rid && <div className="code">{t("common.error_code", { code: rid.slice(0, 12) })}</div>}
       </div>
     </div>

@@ -1,0 +1,40 @@
+"""One lock order for the case model: case rows first, in id order, then alarm rows, in id order.
+
+Every writer that changes both (grouping, chains, join, merge, detach, add, approval) takes its cases first, then
+its alarms, so two writers never wait on each other in a cycle (a deadlock Postgres would break by failing one).
+A writer that must learn which cases it touches from the alarms reads them without a lock, locks those cases,
+then locks and reads the alarms again; an alarm that moved to another case meanwhile is left for the next pass.
+"""
+
+import uuid
+from collections.abc import Iterable
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.models import Alarm, Case
+
+
+async def lock_cases(db: AsyncSession, ids: Iterable[uuid.UUID | None]) -> set[uuid.UUID]:
+    """Lock the cases in id order; returns those that exist. FOR NO KEY UPDATE: writers of a case wait on each other,
+    but a row that only refers to the case (an alarm joining it, a proposal, a run) is never blocked by it."""
+    wanted = sorted({i for i in ids if i is not None})
+    if not wanted:
+        return set()
+    return set((await db.scalars(select(Case.id).where(Case.id.in_(wanted)).order_by(Case.id)
+                                 .with_for_update(key_share=True))).all())
+
+
+async def cases_of(db: AsyncSession, alarm_ids: Iterable[uuid.UUID]) -> set[uuid.UUID]:
+    """The cases the alarms are in now (no lock: lock them, then lock and re-read the alarms)."""
+    ids = list(alarm_ids)
+    if not ids:
+        return set()
+    return {c for c in (await db.scalars(select(Alarm.case_id).where(Alarm.id.in_(ids)))).all() if c is not None}
+
+
+async def lock_alarms(db: AsyncSession, ids: Iterable[uuid.UUID]) -> dict[uuid.UUID, Alarm]:
+    """Lock the alarms in id order and read them again."""
+    rows = (await db.scalars(select(Alarm).where(Alarm.id.in_(sorted(set(ids)))).order_by(Alarm.id)
+                             .with_for_update().execution_options(populate_existing=True))).all()
+    return {a.id: a for a in rows}

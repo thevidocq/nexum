@@ -109,8 +109,7 @@ async def run_fetch(connector_id: uuid.UUID, job_id: str | None = None,
                         ident = source.identify(rec)
                         ids.append((rec, ident.external_id, ident.updated_at))
                     except InvalidRecord as exc:
-                        result.quarantined += 1
-                        await quarantine(db, connector, run_id, None, str(exc), rec)
+                        result.quarantined += await quarantine(db, connector, run_id, None, str(exc), rec)
                 existing = await existing_for(db, connector.id, [x[1] for x in ids if x[1]])
                 normalized = []
                 for rec, ext_id, updated_at in ids:
@@ -121,8 +120,7 @@ async def run_fetch(connector_id: uuid.UUID, job_id: str | None = None,
                     try:
                         normalized.append(source.normalize(await source.enrich(rec)))
                     except InvalidRecord as exc:
-                        result.quarantined += 1
-                        await quarantine(db, connector, run_id, ext_id, str(exc), rec)
+                        result.quarantined += await quarantine(db, connector, run_id, ext_id, str(exc), rec)
                 created_before = len(result.created_ids)
                 await store_page(db, connector, plugin.default_severity_map, normalized, existing, page.cursor, result)
                 await _duplicates(db, connector, result.created_ids[created_before:])

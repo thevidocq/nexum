@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import delete, literal_column, or_, select, update
+from sqlalchemy import delete, func, literal_column, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -72,11 +72,27 @@ async def existing_for(db: AsyncSession, connector_id: uuid.UUID, external_ids: 
     return {r.external_id: Existing(r.id, r.source_updated_at, r.source_status) for r in rows}
 
 
+def _record_key(external_id: str | None, payload: dict[str, Any] | None) -> str:
+    if external_id:
+        return "id:" + external_id[:200]
+    canonical = json.dumps(payload, sort_keys=True, default=str, separators=(",", ":"))
+    return "sha256:" + hashlib.sha256(canonical.encode()).hexdigest()
+
+
 async def quarantine(db: AsyncSession, connector: Connector, run_id: uuid.UUID, external_id: str | None, error: str,
-                     payload: dict[str, Any] | None) -> None:
-    db.add(IngestQuarantine(tenant_id=connector.tenant_id, connector_id=connector.id, run_id=run_id,
-                            external_id=external_id, error=error[:2000], payload=cap_json(payload)))
-    emit("connector.record.quarantined", connector_id=connector.id, external_id=external_id, reason=error[:200])
+                     payload: dict[str, Any] | None) -> bool:
+    """Keep a record that could not be normalised. True when it is new; a record already kept (read again by the
+    overlap, or returned by the source on every poll) counts one more occurrence and is not a new failure."""
+    new = await db.scalar(insert(IngestQuarantine).values(
+        tenant_id=connector.tenant_id, connector_id=connector.id, run_id=run_id, external_id=external_id,
+        error=error[:2000], payload=cap_json(payload), record_key=_record_key(external_id, payload))
+        .on_conflict_do_update(index_elements=["connector_id", "record_key"], set_={
+            "occurrences": IngestQuarantine.occurrences + 1, "last_seen_at": func.now(), "run_id": run_id,
+            "error": error[:2000]})
+        .returning(literal_column("xmax = 0")))
+    if new:
+        emit("connector.record.quarantined", connector_id=connector.id, external_id=external_id, reason=error[:200])
+    return bool(new)
 
 
 async def store_page(db: AsyncSession, connector: Connector, default_map: dict[str, str], alarms: list[NormalizedAlarm],

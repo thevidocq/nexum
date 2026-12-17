@@ -9,6 +9,7 @@ import { ErrorAlert, useToast } from "../../components/Feedback";
 import { CorrelationSettings } from "./CorrelationSettings";
 import { Check, Section } from "./SettingsParts";
 import { onInt } from "./intInput";
+import { settingWhere } from "./settingsLabels";
 
 type Draft = Partial<{ [K in AiSection]: AiValues[K] }>;
 
@@ -59,7 +60,7 @@ export function LevelEditor({ view, endpoint, onSaved, providers, testMentis }: 
 
   return (
     <form onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate(); }} style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-      <ErrorAlert error={save.error} />
+      <ErrorAlert error={save.error} where={settingWhere(t)} />
       <div className="ai-grid">
         {has("provider") && (
           <Section title={t(view.level === "organization" ? "ai.provider_title_org" : "ai.provider_title")} head={head("provider")}>

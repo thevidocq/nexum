@@ -91,13 +91,15 @@ export function QuarantineTab({ connectorId }: { connectorId: string }) {
       <ErrorAlert error={q.error} />
       <div className="table-wrap">
         <table className="tbl">
-          <thead><tr><th>{t("audit.time")}</th><th>{t("alarm.reference")}</th><th>{t("runs.reason")}</th></tr></thead>
+          <thead><tr><th>{t("runs.last_seen")}</th><th>{t("alarm.reference")}</th><th>{t("runs.reason")}</th>
+            <th style={{ textAlign: "right" }}>{t("runs.occurrences")}</th></tr></thead>
           <tbody>
             {q.data?.map((x) => (
               <tr key={x.id}>
-                <td className="mono muted">{formatDateTime(x.ts)}</td>
+                <td className="mono muted">{formatDateTime(x.last_seen_at)}</td>
                 <td className="mono">{x.external_id ?? "—"}</td>
                 <td className="mono" style={{ fontSize: 12, whiteSpace: "pre-wrap" }}>{x.error}</td>
+                <td className="mono" style={{ textAlign: "right" }}>{x.occurrences}</td>
               </tr>
             ))}
           </tbody>

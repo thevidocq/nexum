@@ -54,6 +54,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 - **Screening table: *In the verdict* column** (was *Questions*): the questions a step answers and its evidence on one line (*Q1, Q4 · E2*), plain text; the *Result* column says only how the step went (the *evidence* tag under it is gone).
 
 ### Fixed
+- Last points of the review:
+  - One lock order for cases and alarms (cases first, then alarms; `app/cases/locks.py`): grouping, chains, merge and approval can no longer deadlock each other.
+  - Stale connectors: no successful run for three poll intervals marks the connector failing with a platform event (`check_stale_connectors`); an abandoned run counts as a failure.
+  - Quarantine keeps a bad record once per connector, counting how many times it was read (migration 0032); a record read again no longer makes the run partial.
+  - Settings errors name the section and field ("Where: Duplicates and cases › IP address window").
+  - An unhandled error is answered by the request middleware: the 500 carries `X-Request-ID` and its log line the request context.
 - Second review round (12 agents, every finding verified in the code):
   - AI runs: refused runs no longer count against the hourly limit (a steady load above it locked the tenant out); a Redis error no longer loses a finished run's result; a late result never overwrites a run ended as interrupted (`ai.run.result_discarded`); internal errors are logged with their stack (`ai.run.failed`); automatic runs are audited.
   - Investigation: an older verdict left open no longer blocks the case's assessment; a policy approval triggers the case follow-up; one answer can no longer close two questions; malformed list fields no longer crash the verdict; confidence exactly at the threshold is approved.

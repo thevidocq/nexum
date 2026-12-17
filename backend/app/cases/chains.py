@@ -20,6 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai import settings as ai_settings
 from app.cases.keys import sharing
+from app.cases.locks import cases_of, lock_alarms, lock_cases
 from app.cases.membership import (
     alarm_label,
     case_label,
@@ -78,13 +79,6 @@ async def candidates(db: AsyncSession, alarm: Alarm) -> list[dict[str, Any]]:
             for n, a in enumerate(found, 1)]
 
 
-async def _locked(db: AsyncSession, ids: list[uuid.UUID]) -> dict[uuid.UUID, Alarm]:
-    """The alarms, locked in id order and read again: two writers never form two cases for the same alarms."""
-    rows = (await db.scalars(select(Alarm).where(Alarm.id.in_(ids)).order_by(Alarm.id).with_for_update()
-                             .execution_options(populate_existing=True))).all()
-    return {a.id: a for a in rows}
-
-
 async def propose(db: AsyncSession, alarm_id: uuid.UUID, verdict: dict[str, Any]) -> Case | None:
     """The verdict's chain as a proposal (in the caller's transaction): the linked alarms join the case to verify.
     None when the chain links no alarm."""
@@ -93,7 +87,10 @@ async def propose(db: AsyncSession, alarm_id: uuid.UUID, verdict: dict[str, Any]
     if not links:
         return None
     ids = [uuid.UUID(x["alarm_id"]) for x in links]
-    locked = await _locked(db, [alarm_id, *ids])
+    # Cases first, then the alarms (app/cases/locks.py); an alarm that moved to an unlocked case meanwhile waits.
+    held = await lock_cases(db, await cases_of(db, [alarm_id, *ids]))
+    locked = {i: a for i, a in (await lock_alarms(db, [alarm_id, *ids])).items()
+              if a.case_id is None or a.case_id in held}
     alarm = locked.get(alarm_id)
     if alarm is None or alarm.duplicate_of is not None:
         return None
