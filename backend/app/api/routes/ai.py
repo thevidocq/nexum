@@ -275,10 +275,18 @@ async def test_tenant_mentis(body: MentisTestIn, s: Signed = Depends(TENANT)) ->
     return await _test_mentis(s, tenant_of(s), body)
 
 
+PROVIDER_CHOICES = ("provider", "verdict_check")  # sections that name a model provider
+
+
+def _chosen_providers(sections: dict[str, dict[str, Any] | None]) -> list[str]:
+    return [c for c in ((sections.get(name) or {}).get("provider_id") for name in PROVIDER_CHOICES) if c]
+
+
 async def _check_provider_choice(s: Signed, tenant_id: uuid.UUID, sections: dict[str, dict[str, Any] | None]) -> None:
-    chosen = (sections.get("provider") or {}).get("provider_id")
-    if chosen and await providers.access(s.db, tenant_id, chosen) is None:
-        raise Invalid("provider_not_found", "This provider is not available to the tenant.")
+    """Every provider a section names is one the tenant may use (never stored to be ignored at run time)."""
+    for chosen in _chosen_providers(sections):
+        if await providers.access(s.db, tenant_id, chosen) is None:
+            raise Invalid("provider_not_found", "This provider is not available to the tenant.")
 
 
 class MentisCustomerOut(Out):
@@ -334,8 +342,7 @@ async def platform_settings(s: Signed = Depends(PLATFORM)) -> dict:
 
 @router.patch("/platform/ai")
 async def save_platform_settings(body: SettingsIn, s: Signed = Depends(PLATFORM)) -> dict:
-    chosen = (body.sections.get("provider") or {}).get("provider_id")
-    if chosen:
+    for chosen in _chosen_providers(body.sections):
         await providers.get_own(s.db, None, uuid.UUID(str(chosen)))
     await ai_settings.save_level(s.db, s.actor, "platform", None, None, version=body.version, sections=body.sections,
                                  mentis_key=body.mentis_key)

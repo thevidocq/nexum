@@ -273,6 +273,7 @@ The catalogue lives in `backend/app/core/events.py`; `backend/tests/test_event_c
 | `ai.analysis.completed` | info | no | AI analysis finished with a proposal |
 | `ai.analysis.failed` | warning | no | AI analysis ended without a proposal |
 | `ai.run.interrupted` | warning | no | AI run lost by its worker (stopped or restarted mid-run) |
+| `ai.run.failed` | error | no | An AI run ended on an unexpected internal error (stack logged) |
 | `ai.run.result_discarded` | warning | no | A run's result arrived after the run was ended as interrupted |
 | `ai.verdict.checked` | info | no | A proposed verdict was checked (rules and checker model): mode, status, issues |
 | `ai.verdict.check_unavailable` | warning | no | The checker model could not check a verdict (the rules still did) |
@@ -310,7 +311,7 @@ The catalogue lives in `backend/app/core/events.py`; `backend/tests/test_event_c
 | `case.dissolved` | info | yes | A case left with one alarm was dissolved |
 | `case.chain.failed` | error | no | Turning an investigation's chain into a case failed; the verdict was stored |
 | `case.verdict.propagated` | info | yes | An approved verdict's source update was queued for the other alarms of the case |
-| `case.grouped` | info | yes | Alarms that share an entity were grouped at arrival into a new case to verify |
+| `case.grouped` | info | no | Alarms that share an entity were grouped at arrival into a new case to verify |
 | `case.merge.proposed` | info | yes | An alarm matched two cases: merging them was proposed to the analyst |
 | `case.merge.dismissed` | info | yes | An analyst dismissed a proposal to merge two cases |
 | `case.lead.changed` | info | yes | A case's lead left it or was closed: its earliest open alarm leads it |

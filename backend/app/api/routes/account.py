@@ -7,6 +7,8 @@ from sqlalchemy import delete, select, update
 
 from app.api.deps import Signed, signed_in
 from app.api.schemas import AccountUpdateIn, AlarmQueueState, PasswordChangeIn, SessionOut
+from app.core import ratelimit
+from app.core.config import get_settings
 from app.core.errors import NotFound
 from app.models import AuthSession, Connector, User
 from app.services import audit, users
@@ -46,6 +48,7 @@ async def save_alarm_queue(body: AlarmQueueState, s: Signed = Depends(signed_in)
 
 @router.post("/password", status_code=204)
 async def change_password(body: PasswordChangeIn, s: Signed = Depends(signed_in)) -> Response:
+    await ratelimit.hit("password_change", str(s.user.id), get_settings().auth_rate_per_minute)
     await users.change_password(s.db, s.actor, s.user, body.current_password, body.new_password, s.session.id)
     await s.db.commit()
     return Response(status_code=204)

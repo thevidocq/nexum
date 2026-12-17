@@ -18,7 +18,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.cases.keys import full_key, joinable, short_key
 from app.cases.timing import event_at, last_event_at
-from app.core.logging import emit
 from app.domain.alarm_states import OPEN_STATES, state_after_take
 from app.models import Alarm, AlarmEntity, Case, CaseExclusion, CaseMergeProposal, JournalEntry, User
 from app.services import audit
@@ -80,8 +79,8 @@ async def new_case(db: AsyncSession, lead: Alarm, *, reason: str, status: str = 
     await audit.record(db, system_actor(), "case.created", tenant_id=lead.tenant_id, target_type="case",
                        target_id=case.id, target_label=case_label(case),
                        changes={"lead_alarm_id": str(lead.id), "reason": reason, "status": status,
-                                **({"continues": case_label(continues)} if continues else {})})
-    emit("case.created", case_id=str(case.id), alarm_id=str(lead.id), reason=reason)
+                                **({"continues": case_label(continues)} if continues else {})},
+                       log_fields={"case_id": str(case.id), "alarm_id": str(lead.id), "reason": reason})
     return case
 
 
@@ -128,8 +127,8 @@ async def join(db: AsyncSession, case: Case, alarm: Alarm, *, status: str, reaso
                        changes={"alarm_id": str(alarm.id), "reason": reason, "status": status,
                                 "duplicates": [str(d.id) for d in dups],
                                 **({"owner": [str(previous) if previous else None, str(owner)]}
-                                   if "owner_id" in values else {})})
-    emit("case.alarm.added", case_id=str(case.id), alarm_id=str(alarm.id), reason=reason, duplicates=len(dups))
+                                   if "owner_id" in values else {})},
+                       log_fields={"case_id": str(case.id), "alarm_id": str(alarm.id), "reason": reason, "duplicates": len(dups)})
     return True
 
 
@@ -150,8 +149,8 @@ async def take_out(db: AsyncSession, case: Case, alarm: Alarm, *, by: str, actor
                         details={"event": "case_left", "case": case_label(case), "why": why}))
     await audit.record(db, actor or system_actor(), "case.alarm.removed", tenant_id=case.tenant_id,
                        target_type="case", target_id=case.id, target_label=case_label(case),
-                       changes={"alarm_id": str(alarm.id), "why": why})
-    emit("case.alarm.removed", case_id=str(case.id), alarm_id=str(alarm.id), why=why)
+                       changes={"alarm_id": str(alarm.id), "why": why},
+                       log_fields={"case_id": str(case.id), "alarm_id": str(alarm.id), "why": why})
 
 
 async def relead(db: AsyncSession, case: Case, actor: Actor | None = None) -> Alarm | None:
@@ -187,8 +186,8 @@ async def propose_merge(db: AsyncSession, case: Case, other: Case, alarm: Alarm 
     await db.flush()
     await audit.record(db, system_actor(), "case.merge.proposed", tenant_id=case.tenant_id, target_type="case",
                        target_id=case.id, target_label=case_label(case),
-                       changes={"other": case_label(other), "alarm_id": str(alarm.id) if alarm else None})
-    emit("case.merge.proposed", case_id=str(case.id), other_case_id=str(other.id))
+                       changes={"other": case_label(other), "alarm_id": str(alarm.id) if alarm else None},
+                       log_fields={"case_id": str(case.id), "other_case_id": str(other.id)})
     return True
 
 

@@ -69,7 +69,6 @@ async def find_duplicates(hours: int) -> int:
     from datetime import UTC, datetime, timedelta
 
     from app.cases import duplicates
-    from app.domain.alarm_states import OPEN_STATES
     from app.models import Alarm, Connector
 
     since = datetime.now(UTC) - timedelta(hours=hours)
@@ -79,7 +78,7 @@ async def find_duplicates(hours: int) -> int:
     for connector in connectors:
         async with session_scope("tenant", connector.tenant_id) as db:
             ids = list((await db.scalars(select(Alarm.id).where(
-                Alarm.connector_id == connector.id, Alarm.created_at >= since, Alarm.state.in_(OPEN_STATES),
+                Alarm.connector_id == connector.id, Alarm.created_at >= since, Alarm.state == "new",
                 Alarm.duplicate_of.is_(None)).order_by(Alarm.created_at))).all())
             found += await duplicates.detect(db, connector, ids)
             await db.commit()

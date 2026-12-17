@@ -194,7 +194,7 @@ async def stop_investigation(alarm_id: uuid.UUID, run_id: uuid.UUID, s: Signed =
 async def resend_update(alarm_id: uuid.UUID, item_id: uuid.UUID, body: VersionIn,
                         s: Signed = Depends(HANDLE)) -> Response:
     _ai(s)
-    await outbox.resend(s.db, s.actor, alarm_id, item_id, body.version)
+    await outbox.resend(s.db, s.actor, alarm_id, item_id, body.version, "source_update")
     await s.db.commit()
     return Response(status_code=204)
 

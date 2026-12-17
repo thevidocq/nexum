@@ -49,6 +49,6 @@ async def start_playbook(alarm_id: uuid.UUID, body: PlaybookRunIn, s: Signed = D
 async def resend_playbook(alarm_id: uuid.UUID, item_id: uuid.UUID, body: VersionIn, s: Signed = Depends(RUN)) -> Response:
     """Start again a playbook that failed (the analyst checked in the SOAR that it did not start)."""
     await playbooks.get_run(s.db, s.actor, alarm_id, item_id)
-    await outbox.resend(s.db, s.actor, alarm_id, item_id, body.version)
+    await outbox.resend(s.db, s.actor, alarm_id, item_id, body.version, "playbook_run")
     await s.db.commit()
     return Response(status_code=204)

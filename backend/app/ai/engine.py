@@ -303,7 +303,7 @@ async def run_analysis(run_id: uuid.UUID, transport: httpx.AsyncBaseTransport | 
         emit("ai.analysis.failed", kind=run.kind, error_code=exc.code)
     except Exception as exc:  # noqa: BLE001 - a run must end in a final state
         values = {"status": "failed", "error_code": "internal_error", "error_message": type(exc).__name__}
-        emit("ai.analysis.failed", error_code="internal_error", error_type=type(exc).__name__)
+        emit_error("ai.run.failed", exc, run_id=str(run.id), kind=run.kind)  # with the stack: a defect to fix
     # What the review queue shows: a verdict to approve, or work for an analyst.
     verdict = (values.get("result") or {}).get("verdict") if values["status"] == "succeeded" else None
     values["review_state"] = "awaiting" if verdict and not verdict["needs_analyst"] else \

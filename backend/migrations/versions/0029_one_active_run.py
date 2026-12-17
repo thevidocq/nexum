@@ -21,10 +21,15 @@ depends_on: str | Sequence[str] | None = None
 
 def upgrade() -> None:
     op.execute("""
-        UPDATE ai_runs r SET status = 'failed', error_code = 'interrupted', finished_at = now()
-        WHERE r.status IN ('queued', 'running') AND EXISTS (
-            SELECT 1 FROM ai_runs n WHERE n.alarm_id = r.alarm_id AND n.status IN ('queued', 'running')
-              AND (n.created_at, n.id) > (r.created_at, r.id))
+        WITH ended AS (
+            UPDATE ai_runs r SET status = 'failed', error_code = 'interrupted', finished_at = now()
+            WHERE r.status IN ('queued', 'running') AND EXISTS (
+                SELECT 1 FROM ai_runs n WHERE n.alarm_id = r.alarm_id AND n.status IN ('queued', 'running')
+                  AND (n.created_at, n.id) > (r.created_at, r.id))
+            RETURNING r.id)
+        UPDATE investigation_steps s SET status = 'failed',
+               data = COALESCE(s.data, '{}'::jsonb) || jsonb_build_object('error_code', 'interrupted')
+        FROM ended WHERE s.run_id = ended.id AND s.status = 'running'
     """)
     op.create_index('uq_ai_runs_one_active', 'ai_runs', ['alarm_id'], unique=True,
                     postgresql_where=sa.text("status IN ('queued', 'running')"))

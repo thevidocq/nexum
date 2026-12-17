@@ -123,6 +123,8 @@ async def separate(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, version:
 async def release(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, version: int) -> Alarm:
     _require(actor, Perm.ALARM_HANDLE)
     alarm = await get_alarm(db, actor, alarm_id)
+    if not alarm_states.is_open(alarm.state):
+        raise Invalid("alarm_closed", "The alarm is closed.")  # who closed it stays its owner
     if alarm.owner_id is None:
         raise Invalid("not_assigned", "The alarm has no owner.")
     _must_own(actor, alarm)
@@ -185,7 +187,9 @@ async def change_state(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, targ
 async def close(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, outcome: str, note: str, version: int,
                 duplicate_of: uuid.UUID | None) -> Alarm:
     _require(actor, Perm.ALARM_CLOSE)
-    alarm = await get_alarm(db, actor, alarm_id)
+    # Locked: an import marking a new occurrence of this alarm waits, so close_for sees it (or the import sees the
+    # alarm closed and starts a new series), and no occurrence attaches while it is closed as a duplicate.
+    alarm = await get_alarm(db, actor, alarm_id, for_update=True)
     if not alarm_states.is_open(alarm.state):
         raise Invalid("alarm_closed", "The alarm is closed.")
     _not_an_occurrence(alarm)
@@ -247,7 +251,7 @@ async def journal(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID) -> list[J
     q = select(JournalEntry).where(JournalEntry.alarm_id == alarm.id)
     if not actor.can(Perm.ALARM_HANDLE):  # viewers see what is meant for the organization
         q = q.where(JournalEntry.organization_visible.is_(True))
-    return list((await db.scalars(q.order_by(JournalEntry.created_at.desc(), JournalEntry.id))).all())
+    return list((await db.scalars(q.order_by(JournalEntry.created_at.desc(), JournalEntry.seq.desc()))).all())
 
 
 async def add_entry(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, type_: str, body: str,

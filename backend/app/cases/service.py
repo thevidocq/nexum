@@ -12,7 +12,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.cases.membership import case_label, refresh, relead, tactics, take_out
 from app.core.errors import Conflict, Invalid, NotFound
-from app.core.logging import emit
 from app.domain.alarm_states import OPEN_STATES
 from app.models import Alarm, Case, CaseExclusion, CaseMergeProposal, JournalEntry, Organization
 from app.services import audit
@@ -108,7 +107,6 @@ async def dissolve(db: AsyncSession, actor: Actor, case: Case, rest: list[Alarm]
     await audit.record(db, actor, "case.dissolved", tenant_id=case.tenant_id, target_type="case", target_id=case.id,
                        target_label=case_label(case), changes={"alarms": [str(a.id) for a in rest]})
     await db.delete(case)
-    emit("case.dissolved", case_id=str(case.id))
 
 
 async def merge(db: AsyncSession, actor: Actor, case_id: uuid.UUID, other_id: uuid.UUID, version: int,

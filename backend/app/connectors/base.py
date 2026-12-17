@@ -40,6 +40,8 @@ class FieldSpec:
     options: tuple[str, ...] = ()
     default: Any = None
     max_length: int = 300
+    pattern: str | None = None  # a text value must match it whole (e.g. a value that becomes part of a host name)
+    binds_secrets: bool = False  # the secrets go where this field says: changing it asks for them again
 
 
 @dataclass(frozen=True)

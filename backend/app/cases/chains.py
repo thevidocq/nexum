@@ -36,7 +36,6 @@ from app.cases.membership import (
     take_out,
 )
 from app.cases.timing import EVENT_AT, event_at
-from app.core.logging import emit
 from app.domain.alarm_states import OPEN_STATES
 from app.models import Alarm, AlarmEntity, Case, CaseExclusion
 from app.services import audit
@@ -179,8 +178,8 @@ async def confirm(db: AsyncSession, alarm: Alarm, verdict: dict[str, Any], label
     await audit.record(db, actor or system_actor(), "case.confirmed", tenant_id=case.tenant_id, target_type="case",
                        target_id=case.id, target_label=case_label(case),
                        changes={"status": [was, "confirmed"], "confirmed": [str(a.id) for a in confirmed],
-                                "by": label})
-    emit("case.confirmed", case_id=str(case.id), confirmed=len(confirmed))
+                                "by": label},
+                       log_fields={"case_id": str(case.id), "confirmed": len(confirmed)})
     return confirmed
 
 

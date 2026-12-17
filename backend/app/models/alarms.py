@@ -11,6 +11,7 @@ from sqlalchemy import (
     Computed,
     DateTime,
     ForeignKey,
+    Identity,
     Index,
     Integer,
     SmallInteger,
@@ -145,6 +146,8 @@ class JournalEntry(Base):
                                                                                       ondelete="SET NULL"))
     details: Mapped[dict | None] = mapped_column(JSONB)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    # The order of writing: created_at is the transaction's start, shared by the entries written together.
+    seq: Mapped[int] = mapped_column(BigInteger, Identity(always=False), nullable=False)
 
 
 class IdempotencyKey(Base):

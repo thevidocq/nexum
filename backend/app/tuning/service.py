@@ -27,7 +27,7 @@ from app.ai.providers import access
 from app.connectors import registry
 from app.core.db import session_scope
 from app.core.errors import Conflict, Invalid, NotFound
-from app.core.logging import emit, emit_error
+from app.core.logging import emit_error
 from app.models import AiRequest, Alarm, AlarmEntity, Connector, JournalEntry, Organization, TuningProposal
 from app.services import audit
 from app.services.context import Actor, system_actor
@@ -172,8 +172,8 @@ async def _propose(db: AsyncSession, tenant_id: uuid.UUID, org_id: uuid.UUID, co
     await db.flush()
     await audit.record(db, system_actor(), "tuning.proposal.created", tenant_id=tenant_id, target_type="tuning",
                        target_id=p.id, target_label=rule[:200],
-                       changes={"false_positives": len(alarms), "window_days": t["window_days"], "drafted_by": by})
-    emit("tuning.proposal.created", proposal_id=str(p.id), false_positives=len(alarms))
+                       changes={"false_positives": len(alarms), "window_days": t["window_days"], "drafted_by": by},
+                       log_fields={"proposal_id": str(p.id), "false_positives": len(alarms)})
     return True
 
 

@@ -57,7 +57,9 @@ def _match(value: Any, pattern: str) -> bool:
     if value is None:
         return False
     text = value.isoformat() if isinstance(value, datetime) else str(value)
-    return fnmatch.fnmatchcase(text.lower(), pattern.lower())
+    # Only * is a wildcard in SPL: brackets and ? are literal (a [nexum:<id>] marker is no character class).
+    literal = re.sub(r"([\[\]?])", r"[\1]", pattern.lower())
+    return fnmatch.fnmatchcase(text.lower(), literal)
 
 
 def _terms(text: str) -> tuple[list[str], list[tuple[str, str, str]]]:

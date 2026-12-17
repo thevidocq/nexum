@@ -9,7 +9,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import security
-from app.core.errors import Conflict, Forbidden, Invalid, NotFound
+from app.core.errors import AppError, Conflict, Forbidden, Invalid, NotFound
 from app.core.permissions import TENANT_ROLES, Perm, Role, is_tenant_wide
 from app.models import Organization, User, UserOrganization
 from app.services import audit, auth, tokens
@@ -123,7 +123,9 @@ async def update_user(db: AsyncSession, actor: Actor, tenant_id: uuid.UUID, user
         if changes.get(key) is not None:
             values[key] = changes[key]
     if changes.get("status") is not None:
-        if changes["status"] not in ("active", "disabled") or (user.status == "invited" and changes["status"] == "active"):
+        # Active needs a password: a user disabled before accepting the invitation is invited again instead.
+        if changes["status"] not in ("active", "disabled") or (changes["status"] == "active" and (
+                user.status == "invited" or user.password_hash is None)):
             raise Invalid("invalid_status", "Status can be set to active or disabled (invited users accept their invitation).")
         values["status"] = changes["status"]
 
@@ -131,6 +133,8 @@ async def update_user(db: AsyncSession, actor: Actor, tenant_id: uuid.UUID, user
                            .values(**values, version=User.version + 1))
     if res.rowcount != 1:
         raise Conflict("version_conflict", "This user was changed by someone else. Reload and try again.")
+    if values.get("status") == "disabled":
+        await tokens.withdraw(db, user.id, "reset")  # never usable again after a re-enable
     if new_ids != before_ids:
         await _set_organizations(db, user, new_ids)
     await db.refresh(user)
@@ -170,6 +174,8 @@ async def delete_user(db: AsyncSession, actor: Actor, tenant_id: uuid.UUID, user
 
 
 async def reset_mfa(db: AsyncSession, actor: Actor, user: User) -> None:
+    if user.id == actor.user_id:  # own second factor: only through the account page, with it
+        raise Forbidden("cannot_change_self", "You cannot reset your own second factor.")
     await db.execute(update(User).where(User.id == user.id).values(
         totp_enabled=False, totp_secret_enc=None, totp_last_step=None, version=User.version + 1))
     n = await auth.revoke_user_sessions(db, user.id)
@@ -178,6 +184,8 @@ async def reset_mfa(db: AsyncSession, actor: Actor, user: User) -> None:
 
 
 async def reset_link(db: AsyncSession, actor: Actor, user: User) -> tuple[str, datetime]:
+    if user.id == actor.user_id:  # own password: changed on the account page, with the current one
+        raise Forbidden("cannot_change_self", "You cannot reset your own password.")
     if user.status != "active":
         raise Invalid("user_not_active", "Only active users can reset their password; invite pending users again.")
     url, expires = await tokens.issue(db, user, "reset", actor.user_id)
@@ -227,7 +235,11 @@ async def complete_reset(db: AsyncSession, actor: Actor, token: str, password: s
 
 async def change_password(db: AsyncSession, actor: Actor, user: User, current: str, new: str,
                           session_id: uuid.UUID) -> None:
+    if auth.locked(user):
+        raise AppError("account_locked", "Too many failed attempts. Try again later.", 423)
     if not security.verify_password(current, user.password_hash):
+        # Counted as a failed sign-in: a stolen session cannot guess the password without the lockout.
+        await auth.register_failure(db, user, actor, "password_change")
         raise Invalid("wrong_password", "The current password is wrong.")
     _validate_password(new)
     await _set_password(db, actor, user, new, keep_session=session_id)
@@ -239,6 +251,7 @@ async def _set_password(db: AsyncSession, actor: Actor, user: User, password: st
         password_hash=security.hash_password(password), password_changed_at=datetime.now(UTC),
         failed_logins=0, locked_until=None, version=User.version + 1))
     n = await auth.revoke_user_sessions(db, user.id, except_session=keep_session)
+    await tokens.withdraw(db, user.id, "reset")  # a reset link issued before stops working
     a = Actor(user_id=user.id, tenant_id=user.tenant_id, role=user.role, label=user.email, ip=actor.ip,
               user_agent=actor.user_agent, request_id=actor.request_id, session_ref=actor.session_ref)
     await audit.record(db, a, "auth.password.changed", tenant_id=user.tenant_id, target_type="user",
