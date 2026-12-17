@@ -348,7 +348,12 @@ export type AiValues = {
   queries: { allowed_tables: string[]; max_window_hours: number; max_rows: number; max_queries: number };
   investigation: { instructions: string };
   approval: { source_updates: "approval" | "automatic" | "never"; auto_min_confidence: number; queries: "within_limits" | "approval" };
-  correlation: { enabled: boolean; window_hours: number; chains: boolean; apply_verdict_to_case: boolean };
+  correlation: {
+    enabled: boolean; duplicate_window_hours: number; grouping: boolean;
+    group_entities: ("account" | "host" | "ip" | "mailbox")[]; idle_hours: number; max_age_days: number;
+    ip_window_hours: number; max_alarms: number; hub_threshold: number; max_candidates: number;
+    closed_case: "linked" | "reopen"; apply_verdict_to_case: boolean;
+  };
   tuning: { enabled: boolean; min_false_positives: number; window_days: number };
   playbooks: { enabled: boolean };
   verdict_check: { mode: "warn" | "block" | "off"; provider_id: string | null };
