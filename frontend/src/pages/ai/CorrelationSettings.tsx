@@ -36,13 +36,15 @@ export function CorrelationSettings({ value, readOnly, onChange }: {
         <div className="check-row">
           {ENTITIES.map((e) => (
             <label key={e} className="check"><input type="checkbox" checked={value.group_entities.includes(e)}
-              disabled={grouping} onChange={(ev) => toggle(e, ev.target.checked)} /> {t(`ai.correlation_entity_${e}`)}</label>
+              // Grouping needs at least one entity: the last one cannot be unchecked.
+              disabled={grouping || (value.group_entities.length === 1 && value.group_entities.includes(e))}
+              onChange={(ev) => toggle(e, ev.target.checked)} /> {t(`ai.correlation_entity_${e}`)}</label>
           ))}
         </div></div>
       <div className="grid-3">
         {num("idle_hours", "ai.correlation_idle", 1, 168, grouping, "ai.correlation_idle_hint")}
         {num("max_age_days", "ai.correlation_max_age", 1, 30, grouping, "ai.correlation_max_age_hint")}
-        {num("ip_window_hours", "ai.correlation_ip_window", 1, 168, grouping)}
+        {num("ip_window_hours", "ai.correlation_ip_window", 1, value.idle_hours, grouping)}
       </div>
       <div className="grid-3">
         {num("max_alarms", "ai.correlation_max_alarms", 2, 200, grouping)}

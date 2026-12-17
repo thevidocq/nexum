@@ -378,7 +378,14 @@
     "merge_proposal_not_found": "This proposal no longer exists.",
     "same_case": "Choose another case.",
     "case_other_organization": "Only cases of the same organization can be merged.",
-    "alarm_in_case": "This alarm is already in a case."
+    "alarm_in_case": "This alarm is already in a case.",
+    "investigation_not_running": "This investigation has already ended.",
+    "invalid_decision": "This decision is not valid for the proposal.",
+    "invalid_playbook": "This playbook is not available for the alarm.",
+    "playbook_run_not_found": "This playbook run no longer exists.",
+    "tuning_not_found": "This tuning proposal no longer exists.",
+    "connector_credentials_again": "Enter the credentials again: the address they are sent to has changed.",
+    "unknown_outcome": "The worker stopped while sending: check the source before sending again."
   },
   "severity": {
     "critical": "Critical",

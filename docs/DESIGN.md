@@ -214,6 +214,12 @@ Replaces the case formation of 0.6 (*Cases: attack chains*), which forms a case 
   - **Concurrency:** grouping commits per alarm and locks the case before joining; merges lock both cases in id order; adding an alarm by hand is conditional on it being in no case (`alarm_in_case`).
   - **Owner:** joining a case records the alarm's previous owner, and a new alarm that takes the owner is acknowledged.
   - **Settings:** `grouping` on needs at least one `group_entities`; `ip_window_hours` cannot exceed `idle_hours`. The saved queue state drops an organization or connector the user cannot see.
+- **Rules from the second review round:**
+  - A case's assessment waits only on the lead's **latest** investigation (an older verdict left open never blocks it); a verdict approved by the policy at the end of the run counts as a decision (`after_decision`).
+  - **Merge** carries the merged case's exclusions and its open proposals with third cases over to the case it is merged into.
+  - **Verdict:** one answer serves one question (no position fallback onto an answer already matched by text); list fields of the model's answer that are not lists are dropped, never a crash; the auto-approval threshold compares whole percents.
+  - **Duplicates:** the series' first is locked and read again before an alarm joins it, and closing an alarm locks it, so no occurrence is left open under a closed first; only `new` alarms become occurrences, and re-parented occurrences follow the first's case.
+  - **Journal** order: entries written together keep their order (`seq`, migration 0030).
 - **Existing cases** (formed by 0.6–0.8) stay as they are, confirmed.
 
 ### Detection tuning (0.5)
@@ -455,7 +461,7 @@ Every AI run is an investigation by the agent (`backend/app/investigation/agent.
 - The models are **private** (the tenant's or the platform's own deployments, or contracts that keep the data): the alarm is sent as it is, with its real users, hosts and addresses. There is no pseudonymization.
 - **Raw logs** are not sent unless enabled.
 - **Exclusion:** an organization can be excluded from the language model; it gets no AI runs.
-- **Usage limits** (per tenant): analyses per hour, tokens per day; a run beyond them fails with `ai_limit_hourly` / `ai_limit_tokens`.
+- **Usage limits** (per tenant): analyses per hour, tokens per day; a run beyond them fails with `ai_limit_hourly` / `ai_limit_tokens`. The hourly count is of runs started in the last hour, never of runs refused before any work (`ai_limit_hourly`, `ai_limit_tokens`, `retired`, `organization_excluded`), so a steady load above the limit still gets the limit. A run's result is stored only if the run is still running (one ended meanwhile as interrupted keeps that end: `ai.run.result_discarded`); the Redis control channel (lease, activity, stop) is best effort, and the lease is removed only after the result is committed.
 - **Request log** `ai_requests` (append-only for the application): every request to a model or to Mentis with provider, model, organization, run, tokens, duration, outcome and error code. Prompts are not stored beyond the result. System status reads its usage from here.
 
 ### Configuration levels — `backend/app/ai/settings.py`

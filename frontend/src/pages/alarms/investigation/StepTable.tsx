@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useEffect, useState, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import type { Investigation, InvestigationStep, Verdict } from "../../../api/types";
 import { Icon } from "../../../components/Icon";
@@ -24,14 +24,18 @@ export function StepTable({ parts, verdictRun, inv, source, canAct, focus }: {
   const all = parts.flatMap((p) => p.rows);
   const questions = questionsByRow(verdictRun, all);
   const evidence = evidenceByRow(verdictRun, all);
+  // Once per click in the attack graph (focus.at): a re-render while a run polls never reopens or scrolls again.
+  const partsRef = useRef(parts);
+  partsRef.current = parts;
   useEffect(() => {
     if (!focus) return;
+    const parts = partsRef.current;
     const p = [...parts].reverse().find((x) => rowSeq(x.rows, focus.seq) !== undefined);
     const seq = p && rowSeq(p.rows, focus.seq);
     if (!p || seq === undefined) return;
     setOpen((o) => new Set(o).add(key(p, seq)));
     requestAnimationFrame(() => document.getElementById(`step-${seq + p.offset}`)?.scrollIntoView({ behavior: "smooth", block: "center" }));
-  }, [focus, parts]);
+  }, [focus?.at]); // eslint-disable-line react-hooks/exhaustive-deps
   const toggle = (k: string) => setOpen((o) => {
     const n = new Set(o);
     if (n.has(k)) n.delete(k); else n.add(k);

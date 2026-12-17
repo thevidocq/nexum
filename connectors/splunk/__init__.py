@@ -42,7 +42,7 @@ HISTORY_DAYS = 30  # notables older than this are not re-read for a review chang
 CLOSED_STATUS = "5"
 SCHEMA_INDEXES = 40  # indexes sampled for their fields
 NOTABLES = ("search `notable` | eval nexum_updated=max(_time, coalesce(review_time, _time))"
-            " | where {after} | sort 0 nexum_updated, event_id | head " + str(PAGE_SIZE))
+            " | where {after} | sort 0 nexum_updated, event_id | head {size}")
 
 
 def _epoch(dt: datetime) -> str:
@@ -93,7 +93,7 @@ class SplunkConnector(Connector):
         after = f"nexum_updated>={_epoch(since)}"
         cursor: datetime | None = None
         while True:
-            body = await self._search(NOTABLES.format(after=after), operation="list_notables", earliest=earliest,
+            body = await self._search(NOTABLES.format(after=after, size=PAGE_SIZE), operation="list_notables", earliest=earliest,
                                       count=PAGE_SIZE)
             records = [r for r in body["results"] if isinstance(r, dict)]
             for r in records:

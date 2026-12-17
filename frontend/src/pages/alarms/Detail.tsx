@@ -67,7 +67,7 @@ export function AlarmPage({ id, kase }: { id: string; kase?: CaseDetail }) {
   // The original event, in a panel on the right.
   const [raw, setRaw] = useState(false);
   const closeRaw = useCallback(() => setRaw(false), []);
-  const [dialog, setDialog] = useState<"close" | "assign" | "reopen" | AlarmState | null>(null);
+  const [dialog, setDialogState] = useState<"close" | "assign" | "reopen" | AlarmState | null>(null);
   const q = useQuery({ queryKey: ["alarm", id], queryFn: () => api.get<Alarm>(`/api/v1/alarms/${id}`), refetchInterval: 30_000 });
   const a = q.data;
   const caseName = useCaseName();
@@ -82,10 +82,12 @@ export function AlarmPage({ id, kase }: { id: string; kase?: CaseDetail }) {
   };
   const act = useMutation({
     mutationFn: ({ path, body }: { path: string; body?: unknown }) => api.post<Alarm>(`/api/v1/alarms/${id}/${path}`, body),
-    onSuccess: (updated) => { refresh(updated); setDialog(null); },
+    onSuccess: (updated) => { refresh(updated); setDialogState(null); },
     // In a dialog the error shows there; otherwise as a notice.
     onError: (e) => { if (!dialog) toast.error(e); refresh(); },
   });
+  // Opening or closing a dialog clears the last action's error (it belongs to the dialog it was shown in).
+  const setDialog = (d: typeof dialog) => { act.reset(); setDialogState(d); };
 
   if (q.error) return <ErrorAlert error={q.error} />;
   if (!a) return <div className="muted">{t("common.loading")}</div>;

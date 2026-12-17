@@ -67,8 +67,8 @@ export function VerdictCard({ run, inv, source, canDecide, scope, notice, extra,
   return (
     <>
     {acking && <CheckAckDialog count={v.check?.issues.length ?? 0} pending={inv.approve.isPending} error={inv.approve.error}
-      onClose={() => setAcking(null)} onConfirm={() => doApprove(acking.comment, true)} />}
-    {rejecting && <RejectDialog source={source} pending={inv.reject.isPending} error={inv.reject.error} onClose={() => setRejecting(false)}
+      onClose={() => { inv.approve.reset(); setAcking(null); }} onConfirm={() => doApprove(acking.comment, true)} />}
+    {rejecting && <RejectDialog source={source} pending={inv.reject.isPending} error={inv.reject.error} onClose={() => { inv.reject.reset(); setRejecting(false); }}
       onSubmit={(reason, again) => inv.reject.mutate({ run, reason, again }, { onSuccess: () => setRejecting(false) })} />}
     <section className="vband verdict" aria-label={t("investigation.verdict_title")}>
       <div className="vband-top">

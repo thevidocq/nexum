@@ -160,7 +160,8 @@ export function LevelEditor({ view, endpoint, onSaved, providers, testMentis }: 
         {has("data") && (
           <Section title={t("ai.data_title")} head={head("data")}>
             <Check label={t("ai.raw_logs")} hint={enforced.no_raw_logs && !top ? t("ai.forbidden_by_platform") : t("ai.raw_logs_hint")}
-              disabled={ro("data") || (enforced.no_raw_logs && !top)} checked={value("data").raw_logs}
+              // Forbidden by the platform: a value stored before the rule can still be turned off.
+              disabled={ro("data") || (enforced.no_raw_logs && !top && !value("data").raw_logs)} checked={value("data").raw_logs}
               onChange={(v) => set("data", { raw_logs: v })} />
             {view.level === "organization" && (
               <Check label={t("ai.exclude_llm")} hint={t("ai.exclude_llm_hint")} disabled={ro("data")}

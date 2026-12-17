@@ -378,7 +378,14 @@
     "merge_proposal_not_found": "Questa proposta non esiste più.",
     "same_case": "Scegli un altro caso.",
     "case_other_organization": "Si possono unire solo casi della stessa organizzazione.",
-    "alarm_in_case": "Questo allarme è già in un caso."
+    "alarm_in_case": "Questo allarme è già in un caso.",
+    "investigation_not_running": "Questa indagine è già terminata.",
+    "invalid_decision": "Questa decisione non è valida per la proposta.",
+    "invalid_playbook": "Questo playbook non è disponibile per l'allarme.",
+    "playbook_run_not_found": "Questa esecuzione del playbook non esiste più.",
+    "tuning_not_found": "Questa proposta di tuning non esiste più.",
+    "connector_credentials_again": "Inserisci di nuovo le credenziali: l'indirizzo a cui vengono inviate è cambiato.",
+    "unknown_outcome": "Il worker si è fermato durante l'invio: verifica la sorgente prima di inviare di nuovo."
   },
   "severity": {
     "critical": "Critica",

@@ -14,7 +14,10 @@ export function BulkInvestigate({ selected, onDone, onClear }: {
   const qc = useQueryClient();
   const start = useMutation({
     mutationFn: () => api.post<BulkResult>("/api/v1/investigations/bulk", { alarm_ids: selected }),
-    onSuccess: () => { void qc.invalidateQueries({ queryKey: ["review"] }); onDone(); },
+    onSuccess: () => {
+      for (const key of ["alarms", "alarm-counts", "alarm-severity-counts"]) void qc.invalidateQueries({ queryKey: [key] });
+      onDone();
+    },
   });
   const r = start.data;
   const busy = r ? Object.values(r.skipped).filter((c) => c === "ai_analysis_running").length : 0;

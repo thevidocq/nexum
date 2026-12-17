@@ -10,6 +10,7 @@ import { formatDateTime } from "../../i18n";
 import { type CaseAlarm, type CaseDetail, tacticLabel } from "./api";
 import { formatShort, formatSpan } from "./name";
 import { MergeProposals } from "./MergeProposals";
+import { staleCase } from "./staleCase";
 
 /** A case at a glance: what happened (summary, tactics in time order, window, products), the chain (its alarms in time
  *  order with their role, the duplicates under the alarm they repeat, what the approval of the verdict does), and the
@@ -116,7 +117,7 @@ function ChainRow({ kase, alarm: a, canWrite, lead }: { kase: CaseDetail; alarm:
       void qc.invalidateQueries({ queryKey: ["case-counts"] });
       if (r.dissolved) navigate("/cases"); else void qc.invalidateQueries({ queryKey: ["case", kase.id] });
     },
-    onError: (e) => toast.error(e),
+    onError: (e) => { toast.error(e); staleCase(qc, e, kase.id); },
   });
   return (
     <tr>
