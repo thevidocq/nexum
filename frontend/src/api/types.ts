@@ -18,6 +18,17 @@ export interface Me {
   organization_ids: string[];
   mfa_enabled: boolean;
   mfa_required: boolean;
+  // The alarm queue as the user last left it; null: the Open view.
+  alarm_queue_state: AlarmQueueState | null;
+}
+
+/** The alarm queue's view, sort and filters, saved on the user's account. */
+export interface AlarmQueueState {
+  view: AlarmView;
+  sort: "priority" | "newest";
+  severity: Severity[];
+  organization_id: string | null;
+  connector_id: string | null;
 }
 
 export interface TenantSettings {

@@ -52,6 +52,18 @@ class InvitationInfoOut(BaseModel):
     display_name: str
 
 
+class AlarmQueueState(BaseModel):
+    """The alarm queue as the user left it: view, sort and filters (not the search text, nor a related-alarms list)."""
+
+    model_config = ConfigDict(extra="forbid")
+    view: Literal["awaiting", "needs_analyst", "running", "open", "unassigned", "mine", "waiting_organization",
+                  "escalated", "closed_recent", "all"] = "open"
+    sort: Literal["priority", "newest"] = "priority"
+    severity: list[Literal["critical", "high", "medium", "low"]] = Field(default_factory=list, max_length=4)
+    organization_id: uuid.UUID | None = None
+    connector_id: uuid.UUID | None = None
+
+
 class MeOut(BaseModel):
     id: uuid.UUID
     email: str
@@ -68,6 +80,8 @@ class MeOut(BaseModel):
     organization_ids: list[uuid.UUID]
     mfa_enabled: bool
     mfa_required: bool
+    # The alarm queue as the user last left it; None: the Open view.
+    alarm_queue_state: AlarmQueueState | None = None
 
 
 # --- Account ------------------------------------------------------------------

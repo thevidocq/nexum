@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, Response
 from sqlalchemy import delete, select, update
 
 from app.api.deps import Signed, signed_in
-from app.api.schemas import AccountUpdateIn, PasswordChangeIn, SessionOut
+from app.api.schemas import AccountUpdateIn, AlarmQueueState, PasswordChangeIn, SessionOut
 from app.core.errors import NotFound
 from app.models import AuthSession, User
 from app.services import audit, users
@@ -23,6 +23,16 @@ async def update_account(body: AccountUpdateIn, s: Signed = Depends(signed_in)) 
         await audit.record(s.db, s.actor, "user.updated", tenant_id=s.actor.tenant_id, target_type="user",
                            target_id=s.user.id, target_label=s.user.email, changes=audit.diff(before, values))
         await s.db.commit()
+    return Response(status_code=204)
+
+
+@router.put("/alarm-queue", status_code=204)
+async def save_alarm_queue(body: AlarmQueueState, s: Signed = Depends(signed_in)) -> Response:
+    """Where the user left the alarm queue, to take them back there at sign-in. A display preference saved on every
+    change of view or filter: one atomic update of the user's own row, no audit record (it changes no access,
+    no data and no security setting)."""
+    await s.db.execute(update(User).where(User.id == s.user.id).values(alarm_queue_state=body.model_dump(mode="json")))
+    await s.db.commit()
     return Response(status_code=204)
 
 

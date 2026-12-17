@@ -5,7 +5,16 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import Signed, anonymous_actor, client_ip, platform_db, signed_in
-from app.api.schemas import InvitationAcceptIn, InvitationInfoOut, LoginIn, LoginOut, MeOut, MfaIn, TokenPasswordIn
+from app.api.schemas import (
+    AlarmQueueState,
+    InvitationAcceptIn,
+    InvitationInfoOut,
+    LoginIn,
+    LoginOut,
+    MeOut,
+    MfaIn,
+    TokenPasswordIn,
+)
 from app.core import ratelimit
 from app.core.config import get_settings
 from app.core.permissions import permissions_of
@@ -55,6 +64,16 @@ async def logout(request: Request, response: Response, s: Signed = Depends(signe
     return response
 
 
+def _queue_state(stored: dict | None) -> AlarmQueueState | None:
+    """The stored queue state when it still validates (a view or field removed since: start again from Open)."""
+    if not stored:
+        return None
+    try:
+        return AlarmQueueState.model_validate(stored)
+    except ValueError:
+        return None
+
+
 @router.get("/me", response_model=MeOut)
 async def me(s: Signed = Depends(signed_in)) -> MeOut:
     tenant_name = None
@@ -70,6 +89,7 @@ async def me(s: Signed = Depends(signed_in)) -> MeOut:
         permissions=sorted(p.value for p in permissions_of(s.user.role)), tenant_id=s.user.tenant_id,
         tenant_name=tenant_name, language=language, theme=theme or "dark", all_organizations=s.user.all_organizations,
         organization_ids=sorted(s.actor.organization_ids), mfa_enabled=s.user.totp_enabled, mfa_required=s.user.mfa_required,
+        alarm_queue_state=_queue_state(s.user.alarm_queue_state),
     )
 
 

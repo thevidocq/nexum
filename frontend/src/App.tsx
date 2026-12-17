@@ -8,6 +8,7 @@ import { Shell } from "./layouts/Shell";
 import { Account } from "./pages/Account";
 import { AlarmDetail } from "./pages/alarms/Detail";
 import { AlarmQueue } from "./pages/alarms/Queue";
+import { alarmQueueUrl } from "./pages/alarms/queueState";
 import { ConnectorEditor } from "./pages/connectors/Editor";
 import { Audit } from "./pages/Audit";
 import { Organizations } from "./pages/organizations/List";
@@ -23,11 +24,12 @@ import { SignIn } from "./pages/SignIn";
 import { TokenPassword } from "./pages/TokenPassword";
 import { Users } from "./pages/Users";
 
+/* The start page. The alarm queue as the user last left it (view, sort, filters), else the Open view; a sign-in
+   after the session ended on a page stays on that page (the address is kept while signed out). */
 function Home() {
-  const { can } = useAuth();
+  const { can, me } = useAuth();
   if (can("platform.manage")) return <Navigate to="/platform/tenants" replace />;
-  if (can("alarm.read") && can("ai.use")) return <Navigate to="/alarms?view=awaiting" replace />;
-  if (can("alarm.read")) return <Navigate to="/alarms" replace />;
+  if (can("alarm.read")) return <Navigate to={alarmQueueUrl(me?.alarm_queue_state ?? null, can("ai.use"))} replace />;
   if (can("organization.read")) return <Navigate to="/organizations" replace />;
   return <Navigate to="/account" replace />;
 }
