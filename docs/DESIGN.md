@@ -184,6 +184,22 @@ The analyst works in two places, **Alarms** and **Cases**; everything that waits
 - **Investigation:** an alarm already in a case gets the other alarms of the case (time order, entities, state, role).
 - **Settings** (section `correlation`, platform → tenant → organization): `enabled` (duplicates), `chains`, `window_hours` (1–168, default 24, the window of the chain candidates), `apply_verdict_to_case`.
 
+### Cases: grouped at arrival, confirmed by the analyst (0.9, approved design, not yet implemented)
+
+Replaces the case formation of 0.6 (*Cases: attack chains*), which forms a case when the investigation ends, before the analyst decides, and leaves it in place when the verdict is rejected. Market reference: Sentinel, Google SecOps and Splunk ES group at arrival by entity and time with caps; Defender XDR and Cortex XSIAM correlate automatically and are known to over-group on shared IPs; Elastic Attack Discovery builds the attack chain with a model and the analyst confirms. Nexum groups by rule at arrival, the investigation confirms or splits, the analyst approves.
+
+- **At arrival** (after duplicate detection, in the worker, never in the ingestion transaction): an open alarm that shares a grouping entity (setting `group_entities`: account, host, public IP, mailbox; matching keys as in *Matching keys*, hubs excluded) with an open case of the same organization joins it as **to verify**. No case to join: the alarm stays alone. A failure leaves the alarm alone and is logged; it never stops the import.
+- **Time** (by the event time, `first_event_at`, never the import time): a case accepts alarms while its last alarm is within `idle_hours` (default 24) and the case is younger than `max_age_days` (default 7); public IPs group only within `ip_window_hours` (default 6). A case past its age or closed: a new alarm opens a new case **linked** to it ("continues CASE-n"); with `closed_case` = `reopen` it reopens the closed case instead (default `linked`).
+- **Caps:** at most `max_alarms` per case (default 30; beyond, a linked case); a value in more than `hub_threshold` open alarms (default 15) never groups; at most `max_candidates` chain candidates for the investigation (default 15).
+- **Two cases:** an alarm that matches two cases joins the one with more values in common, and Nexum proposes merging them. Cases are never merged automatically.
+- **Owner:** an alarm that joins a case takes the case's owner; the previous owner is recorded in the alarm's timeline.
+- **Taken out:** an alarm taken out of a case, by the investigation or by an analyst, never rejoins that case automatically (it may join another case; an analyst may add it back by hand).
+- **Investigation:** it runs on the case, with all its alarms as context. A new alarm in the case starts it; while one runs, the alarms that arrive wait and are assessed together in one follow-up when it ends (no timer, never two runs on one case). The investigation confirms or takes out each alarm, with its role in the chain (initial access, persistence, lateral movement, ...) and whether the evidence supports it. Recently closed alarms of the same entities are given as context only, never put back in the case.
+- **Verdict:** one per case, assessing each alarm. On approval the case is **confirmed** and the update goes to the source only for the alarms the analyst confirmed (setting `apply_verdict_to_case`); the duplicates of confirmed alarms are closed. Rejected: the grouping stays *to verify* and the rejection reason starts a follow-up, as for an alarm. A new alarm in a confirmed case is assessed alone and approved alone; the rest of the case is unchanged.
+- **Settings** (section `correlation`, platform → tenant → organization): duplicates `enabled`, `duplicate_window_hours` (default 24, today fixed); grouping `grouping` (on/off), `group_entities`, `idle_hours`, `max_age_days`, `ip_window_hours`, `max_alarms`, `hub_threshold`, `max_candidates`, `closed_case`; verdict `apply_verdict_to_case` (confirmed alarms only). `chains` and `window_hours` are replaced. Mockup approved (Settings › AI analysis › *Duplicates and cases*, full width; one field per row on phones).
+- **Screens** (mockup first): the *to verify* state on cases and in the queue, the "continues CASE-n" link, the merge proposal, the case composition in the verdict (confirm or take out each alarm).
+- **Existing cases** (formed by 0.6–0.8) stay as they are, confirmed.
+
 ### Detection tuning (0.5)
 
 - **Proposals** (`backend/app/tuning/service.py`, scheduler job `detection_tuning`, hourly; table `tuning_proposals`, RLS): the detections (rule, or title without a rule) of an organization with at least `min_false_positives` alarms closed as false positive in `window_days` days get one open proposal: the count, the entity values present in at least 60 % of them, and the exclusion to append to the rule's query (KQL or SPL), drafted by the organization's language model when one is configured (usage recorded, purpose `tuning`), otherwise from the common values. Not proposed again while one is open or within the window after a decision. Audit `tuning.proposal.created`.
@@ -630,6 +646,7 @@ docs/         DESIGN.md, LOGGING.md, RELIABILITY.md, release notes, manuals
 | 0.7 | Defender XDR and CrowdStrike Falcon (advanced hunting); cross-source investigations |
 | 0.7 | Ticketing connectors (ServiceNow, Jira Service Management): read the organization's tickets for the investigation, approved ticket updates through the outbox |
 | 0.8 | Measures and reports (approval rate, time to verdict, rejections by reason), notifications, organization reports |
+| 0.9 | **Cases grouped at arrival and confirmed by the analyst** (see *Cases: grouped at arrival*): grouping by entity and event time with caps, investigation on the case, one verdict per case applied to confirmed alarms, merge proposals |
 | 1.0 | Hardening, load and fault-injection tests, backup/restore verified, manuals complete |
 
 ## Open points
