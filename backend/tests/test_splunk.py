@@ -60,6 +60,23 @@ async def test_notables_are_imported_with_entities_and_quarantine(simulator):  #
     assert malformed and q("SELECT count(*) FROM ingest_quarantine WHERE connector_id = %s", cid)[0][0] == len(malformed)
 
 
+async def test_notables_are_read_in_pages_by_key(simulator, monkeypatch):  # noqa: F811
+    """Pages by (update time, event id), never by offset: every notable is read, whatever the page size."""
+    import connectors.splunk as splunk_plugin
+
+    from app.sim import service as sim
+    monkeypatch.setattr(splunk_plugin, "PAGE_SIZE", 2)
+    await sim.load("mssp-multi")
+    cid = q("SELECT id FROM connectors WHERE name = 'OSL-SPLUNK'")[0][0]
+    out = await runner.run_fetch(cid, job_id="test", transport=simulator)
+    assert out.status in ("succeeded", "partial"), out
+    tl = state.running()
+    open_in_source = [i for i, s in tl.incidents("osl-splunk", engine.now())
+                      if s["status"] != "Closed" and not i.malformed]
+    assert len(open_in_source) > 2
+    assert q("SELECT count(*) FROM alarms WHERE connector_id = %s", cid)[0][0] == len(open_in_source)
+
+
 async def test_queries_schema_and_updates(simulator):  # noqa: F811
     state.start("mssp-multi")
     conn = connector(simulator)

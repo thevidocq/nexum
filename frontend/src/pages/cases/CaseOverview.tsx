@@ -10,6 +10,7 @@ import { formatDateTime } from "../../i18n";
 import { type CaseAlarm, type CaseDetail, tacticLabel } from "./api";
 import { formatShort, formatSpan } from "./name";
 import { MergeProposals } from "./MergeProposals";
+import { staleCase } from "./staleCase";
 
 /** A case at a glance: what happened (summary, tactics in time order, window, products), the chain (its alarms in time
  *  order with their role, the duplicates under the alarm they repeat, what the approval of the verdict does), and the
@@ -50,7 +51,7 @@ export function CaseOverview({ kase, lead, canWrite, runs }: {
 
       <div className="pgroup">
         <h3 className="pgroup-h">{t("cases.alarms_title")}
-          <span>{kase.duplicate_count ? t("cases.count_with_duplicates", { count: kase.alarm_count, duplicates: kase.duplicate_count })
+          <span>{kase.duplicate_count ? `${kase.alarm_count} ${t("cases.plus_duplicates", { count: kase.duplicate_count })}`
             : kase.alarm_count}</span>
         </h3>
         <table className="case-tbl case-alarms">
@@ -116,7 +117,7 @@ function ChainRow({ kase, alarm: a, canWrite, lead }: { kase: CaseDetail; alarm:
       void qc.invalidateQueries({ queryKey: ["case-counts"] });
       if (r.dissolved) navigate("/cases"); else void qc.invalidateQueries({ queryKey: ["case", kase.id] });
     },
-    onError: (e) => toast.error(e),
+    onError: (e) => { toast.error(e); staleCase(qc, e, kase.id); },
   });
   return (
     <tr>

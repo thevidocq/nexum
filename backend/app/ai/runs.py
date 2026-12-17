@@ -5,6 +5,7 @@ from datetime import UTC, datetime, timedelta
 
 from redis.exceptions import RedisError
 from sqlalchemy import exists, or_, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai import settings as ai_settings
@@ -16,7 +17,7 @@ from app.models import AiRun, AiSettings, Alarm, Case
 from app.models.connectors import SEVERITIES
 from app.services import audit
 from app.services.alarm_queries import get_alarm
-from app.services.context import Actor
+from app.services.context import Actor, system_actor
 
 AUTO_WINDOW = timedelta(hours=1)
 AUTO_BATCH = 50
@@ -52,8 +53,12 @@ async def request(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, question:
                 mode=conf.mode, trigger="manual", status="queued", requested_by=actor.user_id,
                 kind=kind, question=question, investigation_id=current or run_id,
                 requested_label=actor.name or actor.label or "user")
-    db.add(run)
-    await db.flush()
+    try:
+        async with db.begin_nested():  # the database keeps one active run per alarm (two requests at once)
+            db.add(run)
+            await db.flush()
+    except IntegrityError as exc:
+        raise Conflict("ai_analysis_running", "An AI analysis of this alarm is already running.") from exc
     await audit.record(db, actor, "ai.analysis.requested", tenant_id=alarm.tenant_id, target_type="alarm",
                        target_id=alarm.id, target_label=(alarm.external_ref or "") + " " + alarm.title[:200],
                        changes={"mode": conf.mode, "run_id": str(run.id), "kind": run.kind})
@@ -68,7 +73,7 @@ async def queue_automatic(db: AsyncSession) -> dict:
     by_owner: dict[tuple, AiSettings] = {(r.level, r.tenant_id, r.organization_id): r for r in rows}
     platform = by_owner.get(("platform", None, None))
     candidates = (await db.execute(
-        select(Alarm.id, Alarm.tenant_id, Alarm.organization_id, Alarm.severity)
+        select(Alarm.id, Alarm.tenant_id, Alarm.organization_id, Alarm.severity, Alarm.external_ref, Alarm.title)
         .where(Alarm.created_at >= since, Alarm.state == "new", Alarm.duplicate_of.is_(None),  # duplicates follow
                # Grouped first (app.cases.grouping); in a case, only its lead is investigated (the case's run).
                Alarm.grouping_checked_at.is_not(None),
@@ -76,7 +81,7 @@ async def queue_automatic(db: AsyncSession) -> dict:
                ~exists().where(AiRun.alarm_id == Alarm.id))
         .order_by(Alarm.created_at).limit(AUTO_BATCH * 4))).all()
     created: list[uuid.UUID] = []
-    for alarm_id, tenant_id, org_id, severity in candidates:
+    for alarm_id, tenant_id, org_id, severity, ref, title in candidates:
         conf = ai_settings.resolve_rows(platform, by_owner.get(("tenant", tenant_id, None)),
                                         by_owner.get(("organization", tenant_id, org_id)))
         auto = conf.values["automatic"]
@@ -86,8 +91,17 @@ async def queue_automatic(db: AsyncSession) -> dict:
         run = AiRun(id=run_id, tenant_id=tenant_id, organization_id=org_id, alarm_id=alarm_id, mode=conf.mode,
                     trigger="automatic", status="queued", requested_label="automatic", kind="investigation",
                     investigation_id=run_id)
-        db.add(run)
-        await db.flush()
+        try:
+            async with db.begin_nested():  # a run started meanwhile (the case's investigation, an analyst)
+                db.add(run)
+                await db.flush()
+                await audit.record(db, system_actor(), "ai.analysis.requested", tenant_id=tenant_id,
+                                   target_type="alarm", target_id=alarm_id,
+                                   target_label=((ref or "") + " " + title[:200]).strip(),
+                                   changes={"mode": conf.mode, "run_id": str(run_id), "kind": "investigation",
+                                            "trigger": "automatic"})
+        except IntegrityError:
+            continue
         created.append(run.id)
         if len(created) >= AUTO_BATCH:
             break

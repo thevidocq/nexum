@@ -5,6 +5,7 @@ import { api } from "../../api/client";
 import { useToast } from "../../components/Feedback";
 import type { CaseDetail, MergeProposal } from "./api";
 import { useCaseName } from "./name";
+import { staleCase } from "./staleCase";
 
 /** Proposals to merge another case with this one (an alarm matched both). Merging or dismissing is the analyst's;
  *  Nexum never merges cases on its own. */
@@ -31,11 +32,11 @@ function Proposal({ kase, p, canWrite }: { kase: CaseDetail; p: MergeProposal; c
   const merge = useMutation({
     mutationFn: () => api.post(`/api/v1/cases/${kase.id}/merge`, { version: kase.version, other_id: p.case_id,
       other_version: p.version }),
-    onSuccess: done, onError: (e) => toast.error(e),
+    onSuccess: done, onError: (e) => { toast.error(e); staleCase(qc, e, kase.id); },
   });
   const dismiss = useMutation({
     mutationFn: () => api.post(`/api/v1/cases/${kase.id}/merge-proposals/${p.id}/dismiss`),
-    onSuccess: done, onError: (e) => toast.error(e),
+    onSuccess: done, onError: (e) => { toast.error(e); staleCase(qc, e, kase.id); },
   });
   return (
     <div className="merge-row">

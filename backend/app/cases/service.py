@@ -6,12 +6,12 @@ owner are those of its lead alarm (the one whose investigation is the case's).""
 import uuid
 from typing import Any
 
-from sqlalchemy import delete, func, or_, select, update
+from sqlalchemy import delete, func, literal, or_, select, update
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.cases.membership import case_label, refresh, tactics, take_out
+from app.cases.membership import case_label, refresh, relead, tactics, take_out
 from app.core.errors import Conflict, Invalid, NotFound
-from app.core.logging import emit
 from app.domain.alarm_states import OPEN_STATES
 from app.models import Alarm, Case, CaseExclusion, CaseMergeProposal, JournalEntry, Organization
 from app.services import audit
@@ -93,6 +93,8 @@ async def detach(db: AsyncSession, actor: Actor, case_id: uuid.UUID, alarm_id: u
         await dissolve(db, actor, case, rest)
         return None
     case.reason = "manual"
+    if alarm.id == case.lead_alarm_id:  # the lead left: the case's investigation continues on its earliest alarm
+        await relead(db, case, actor)
     await refresh(db, case)
     return case
 
@@ -105,7 +107,6 @@ async def dissolve(db: AsyncSession, actor: Actor, case: Case, rest: list[Alarm]
     await audit.record(db, actor, "case.dissolved", tenant_id=case.tenant_id, target_type="case", target_id=case.id,
                        target_label=case_label(case), changes={"alarms": [str(a.id) for a in rest]})
     await db.delete(case)
-    emit("case.dissolved", case_id=str(case.id))
 
 
 async def merge(db: AsyncSession, actor: Actor, case_id: uuid.UUID, other_id: uuid.UUID, version: int,
@@ -113,8 +114,11 @@ async def merge(db: AsyncSession, actor: Actor, case_id: uuid.UUID, other_id: uu
     """Move the other case's alarms into this one (same organization); the other case is removed."""
     if case_id == other_id:
         raise Invalid("same_case", "Choose another case.")
-    case = await get_case(db, actor, case_id, for_update=True)
-    other = await get_case(db, actor, other_id, for_update=True)
+    # Locked in id order: two analysts merging the same pair from opposite sides never deadlock.
+    first, second = sorted((case_id, other_id), key=str)
+    locked = {first: await get_case(db, actor, first, for_update=True),
+              second: await get_case(db, actor, second, for_update=True)}
+    case, other = locked[case_id], locked[other_id]
     if other.organization_id != case.organization_id:
         raise Invalid("case_other_organization", "Only cases of the same organization can be merged.")
     await _bump(db, case, version)
@@ -131,11 +135,39 @@ async def merge(db: AsyncSession, actor: Actor, case_id: uuid.UUID, other_id: uu
         or_((CaseMergeProposal.case_id == case.id) & (CaseMergeProposal.other_case_id == other.id),
             (CaseMergeProposal.case_id == other.id) & (CaseMergeProposal.other_case_id == case.id)))
         .values(status="merged", decided_label=actor.name or actor.label, updated_at=func.now()))
+    await _carry_over(db, actor, case, other)
     await db.delete(other)
     case.reason = "manual"
     await refresh(db, case)
     return case
 
+
+
+async def _carry_over(db: AsyncSession, actor: Actor, case: Case, other: Case) -> None:
+    """What the merged case held beyond its alarms passes to the case it is merged into: its exclusions (an alarm
+    taken out never rejoins the merged alarms automatically) and its open merge proposals with third cases (one
+    open proposal per pair: a proposal the case already has with that case makes the other one merged)."""
+    await db.execute(pg_insert(CaseExclusion).from_select(
+        ["id", "tenant_id", "case_id", "alarm_id", "by_label", "created_at"],
+        select(func.gen_random_uuid(), CaseExclusion.tenant_id, literal(case.id), CaseExclusion.alarm_id,
+               CaseExclusion.by_label, CaseExclusion.created_at).where(CaseExclusion.case_id == other.id))
+        .on_conflict_do_nothing(index_elements=["case_id", "alarm_id"]))
+    proposals = list(await db.scalars(select(CaseMergeProposal).where(
+        CaseMergeProposal.status == "open",
+        or_(CaseMergeProposal.case_id == other.id, CaseMergeProposal.other_case_id == other.id))))
+    for p in proposals:
+        third = p.other_case_id if p.case_id == other.id else p.case_id
+        existing = await db.scalar(select(CaseMergeProposal.id).where(
+            CaseMergeProposal.status == "open", CaseMergeProposal.id != p.id,
+            or_((CaseMergeProposal.case_id == case.id) & (CaseMergeProposal.other_case_id == third),
+                (CaseMergeProposal.case_id == third) & (CaseMergeProposal.other_case_id == case.id))))
+        if existing is not None or third == case.id:
+            p.status, p.decided_label = "merged", actor.name or actor.label
+        elif p.case_id == other.id:
+            p.case_id = case.id
+        else:
+            p.other_case_id = case.id
+    await db.flush()
 
 async def add_alarm(db: AsyncSession, actor: Actor, case_id: uuid.UUID, alarm_id: uuid.UUID, version: int) -> Case:
     """Put an alarm of the same organization, not in another case, into the case, confirmed (the analyst's choice:
@@ -149,7 +181,10 @@ async def add_alarm(db: AsyncSession, actor: Actor, case_id: uuid.UUID, alarm_id
     if alarm.duplicate_of is not None:
         raise Invalid("alarm_is_duplicate", "A duplicate follows the alarm it repeats: add that one.")
     await _bump(db, case, version)
-    await db.execute(update(Alarm).where(Alarm.id == alarm.id).values(case_id=case.id, case_status="confirmed"))
+    res = await db.execute(update(Alarm).where(Alarm.id == alarm.id, Alarm.case_id.is_(None))
+                           .values(case_id=case.id, case_status="confirmed", version=Alarm.version + 1))
+    if res.rowcount != 1:  # joined another case meanwhile (the grouping, an investigation)
+        raise Conflict("alarm_in_case", "This alarm is already in a case.")
     await db.execute(update(Alarm).where(Alarm.duplicate_of == alarm.id, Alarm.case_id.is_(None),
                                          Alarm.state.in_(OPEN_STATES)).values(case_id=case.id, case_status="confirmed"))
     await db.execute(delete(CaseExclusion).where(CaseExclusion.case_id == case.id, CaseExclusion.alarm_id == alarm.id))

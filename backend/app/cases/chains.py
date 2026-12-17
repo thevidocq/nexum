@@ -36,7 +36,6 @@ from app.cases.membership import (
     take_out,
 )
 from app.cases.timing import EVENT_AT, event_at
-from app.core.logging import emit
 from app.domain.alarm_states import OPEN_STATES
 from app.models import Alarm, AlarmEntity, Case, CaseExclusion
 from app.services import audit
@@ -107,6 +106,10 @@ async def propose(db: AsyncSession, alarm_id: uuid.UUID, verdict: dict[str, Any]
     roles = {uuid.UUID(x["alarm_id"]): (str(x.get("role") or "")[:500] or None) for x in links}
     case = await db.get(Case, alarm.case_id) if alarm.case_id else None
     if case is None:
+        # A new case only when at least one linked alarm can join it: never a case of one alarm.
+        joinable = [a for a in linked.values() if a.case_id is None]
+        if not joinable:
+            return None  # all in other cases: nothing to form here (merging is the analyst's)
         case = await new_case(db, alarm, reason="chain")
         await join(db, case, alarm, status="to_verify", reason="chain", role=str(chain.get("role") or "")[:500] or None)
     elif chain.get("role") and not alarm.case_role:
@@ -132,11 +135,12 @@ async def propose(db: AsyncSession, alarm_id: uuid.UUID, verdict: dict[str, Any]
 
 
 async def confirm(db: AsyncSession, alarm: Alarm, verdict: dict[str, Any], label: str, actor: Actor | None = None,
-                  chosen: list[uuid.UUID] | None = None) -> list[Alarm]:
-    """At the approval of the lead's verdict: the case is confirmed, its alarms confirmed or taken out (`chosen`: the
-    analyst's choice among the alarms to verify; none: as the verdict links them; an alarm the run did not assess
-    stays to verify unless chosen). Returns the alarms newly
-    confirmed, the lead aside. Nothing for an alarm that is not the lead of a case."""
+                  chosen: list[uuid.UUID] | None = None, dropped: list[uuid.UUID] | None = None) -> list[Alarm]:
+    """At the approval of the lead's verdict: the case is confirmed and each alarm to verify decided. The analyst's
+    explicit choices win (`chosen`: confirm, `dropped`: take out); otherwise as the verdict says: linked, confirmed;
+    assessed and left out, taken out; not assessed (arrived after the run), still to verify. An alarm the analyst
+    did not see (the page was older than the verdict) follows the verdict. Returns the alarms newly confirmed, the
+    lead aside. Nothing for an alarm that is not the lead of a case."""
     if alarm.case_id is None:
         return []
     case = await db.scalar(select(Case).where(Case.id == alarm.case_id).with_for_update())
@@ -145,18 +149,20 @@ async def confirm(db: AsyncSession, alarm: Alarm, verdict: dict[str, Any], label
     chain = verdict.get("chain") or {}
     linked = {str(x.get("alarm_id")) for x in chain.get("alarms") or []}
     assessed = {str(x) for x in chain.get("assessed") or []}
-    keep = {str(x) for x in chosen} if chosen is not None else linked
+    yes = {str(x) for x in chosen or []}
+    no = {str(x) for x in dropped or []} - yes
     confirmed: list[Alarm] = []
     for a in await members(db, case.id):
         if a.id == alarm.id or a.case_status != "to_verify":
             continue
-        if str(a.id) in keep:
+        key = str(a.id)
+        if key in yes or (key not in no and key in linked):
             await db.execute(update(Alarm).where(Alarm.id == a.id).values(case_status="confirmed",
                                                                           version=Alarm.version + 1))
             await db.execute(update(Alarm).where(Alarm.duplicate_of == a.id, Alarm.case_id == case.id)
                              .values(case_status="confirmed"))
             confirmed.append(a)
-        elif str(a.id) in assessed:  # assessed and left out; one that arrived later stays to verify
+        elif key in no or key in assessed:  # left out; one that arrived after the run stays to verify
             await take_out(db, case, a, by=label, actor=actor, why="verdict")
     await db.execute(update(Alarm).where(Alarm.id == alarm.id).values(case_status="confirmed"))
     await db.execute(update(Alarm).where(Alarm.duplicate_of == alarm.id, Alarm.case_id == case.id)
@@ -172,8 +178,8 @@ async def confirm(db: AsyncSession, alarm: Alarm, verdict: dict[str, Any], label
     await audit.record(db, actor or system_actor(), "case.confirmed", tenant_id=case.tenant_id, target_type="case",
                        target_id=case.id, target_label=case_label(case),
                        changes={"status": [was, "confirmed"], "confirmed": [str(a.id) for a in confirmed],
-                                "by": label})
-    emit("case.confirmed", case_id=str(case.id), confirmed=len(confirmed))
+                                "by": label},
+                       log_fields={"case_id": str(case.id), "confirmed": len(confirmed)})
     return confirmed
 
 

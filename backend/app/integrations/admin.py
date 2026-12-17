@@ -7,6 +7,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from sqlalchemy import func, select
+from sqlalchemy import update as sa_update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -139,8 +140,12 @@ async def update(db: AsyncSession, actor: Actor, tenant_id: uuid.UUID, organizat
                  integration_id: uuid.UUID, *, version: int, name: str | None, config: dict | None,
                  enabled: bool | None) -> Integration:
     org, inst = await get(db, tenant_id, organization_id, integration_id)
-    if inst.version != version:
+    # The version is claimed first, conditionally (and the row locked): of two saves of one version, one wins.
+    claimed = await db.execute(sa_update(Integration).where(Integration.id == inst.id, Integration.version == version)
+                               .values(version=Integration.version + 1))
+    if claimed.rowcount != 1:
         raise Conflict("version_conflict", "Changed by someone else. Reload and try again.")
+    await db.refresh(inst)
     changed: list[str] = []
     if config is not None:
         c = await _connector(db, inst.plugin)
@@ -164,7 +169,6 @@ async def update(db: AsyncSession, actor: Actor, tenant_id: uuid.UUID, organizat
     if enabled is not None and enabled != inst.enabled:
         inst.enabled = enabled
         changed.append("enabled" if enabled else "disabled")
-    inst.version += 1
     try:
         await db.flush()
     except IntegrityError:

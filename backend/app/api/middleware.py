@@ -6,7 +6,7 @@ import uuid
 
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from app.core.logging import bind_context, clear_context, emit
+from app.core.logging import bind_context, clear_context, emit, emit_error
 from app.core.metrics import HTTP_DURATION, HTTP_REQUESTS
 
 _REQUEST_ID = re.compile(r"^[A-Za-z0-9._-]{8,64}$")
@@ -61,6 +61,12 @@ class RequestContextMiddleware:
         else:
             try:
                 await self.app(scope, receive, send_wrapper)
+            except Exception as exc:
+                # Logged here, with the request's context (the app's handler for it runs outside this middleware,
+                # after the context is cleared), then answered by that handler.
+                emit_error("http.request.failed", exc, path=path)
+                exc.nexum_logged = True  # type: ignore[attr-defined]
+                raise
             finally:
                 route = scope.get("route")
                 template = getattr(route, "path", None) or "unmatched"

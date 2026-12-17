@@ -56,3 +56,9 @@ async def peek(db: AsyncSession, token: str, purpose: str) -> User | None:
     if tok is None:
         return None
     return await db.get(User, tok.user_id)
+
+
+async def withdraw(db: AsyncSession, user_id: uuid.UUID, purpose: str) -> None:
+    """Unused links of the user for this purpose stop working (a password changed, an account disabled)."""
+    await db.execute(delete(UserToken).where(UserToken.user_id == user_id, UserToken.purpose == purpose,
+                                             UserToken.used_at.is_(None)))

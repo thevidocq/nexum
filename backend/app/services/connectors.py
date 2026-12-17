@@ -4,6 +4,7 @@ Secrets are encrypted at rest and write-only: the API reports which secrets are 
 """
 
 import json
+import re
 import time
 import uuid
 from datetime import UTC, datetime
@@ -55,6 +56,8 @@ def validate_settings(plugin: ConnectorType, values: dict[str, Any], *, creating
         if spec.kind == "select" and value not in spec.options:
             raise Invalid("invalid_setting", "Value not allowed.", field=name)
         if spec.kind in ("text", "secret", "select") and (not isinstance(value, str) or len(value) > spec.max_length):
+            raise Invalid("invalid_setting", "Value not valid.", field=name)
+        if spec.pattern and not re.fullmatch(spec.pattern, value):
             raise Invalid("invalid_setting", "Value not valid.", field=name)
         if spec.kind == "number" and not isinstance(value, int | float):
             raise Invalid("invalid_setting", "Value not valid.", field=name)
@@ -163,6 +166,12 @@ async def update_connector(db: AsyncSession, actor: Actor, tenant_id: uuid.UUID,
     if settings is not None:
         stored = json.loads(crypto.decrypt(c.secrets_enc)) if c.secrets_enc else {}
         config, new_secrets = validate_settings(plugin, settings, creating=False, secrets_set=set(stored))
+        # A stored credential only goes where it was entered for: a new address needs the secrets again.
+        moved = [f.name for f in plugin.fields if f.binds_secrets and config.get(f.name) != (c.config or {}).get(f.name)]
+        secret_names = {f.name for f in plugin.fields if f.kind == "secret"}
+        if moved and stored and not secret_names <= set(new_secrets):
+            raise Invalid("connector_credentials_again", "Enter the credentials again for the new address.",
+                          field=moved[0])
         values["config"] = config
         if new_secrets:
             secrets_changed = True

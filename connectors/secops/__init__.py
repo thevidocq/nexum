@@ -207,7 +207,7 @@ PLUGIN = ConnectorType(
     type_id="secops",
     category="siem",
     fields=(
-        FieldSpec("region", max_length=40, default="us"),
+        FieldSpec("region", max_length=40, default="us", pattern=r"[a-z0-9]+(-[a-z0-9]+)*", binds_secrets=True),
         FieldSpec("project_id", max_length=64),
         FieldSpec("customer_id", max_length=64),
         FieldSpec("service_account_json", "secret", max_length=8000),

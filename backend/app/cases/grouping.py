@@ -45,25 +45,27 @@ def now() -> datetime:
 
 
 async def run(db: AsyncSession) -> dict[str, int]:
-    """Scheduler (platform scope): the alarms not yet looked at, oldest first, each in its own savepoint."""
+    """Scheduler (platform scope): the alarms not yet looked at, oldest first, each in its own transaction (locks
+    are held for one alarm, never for the batch)."""
     ids = list((await db.scalars(select(Alarm.id).where(Alarm.grouping_checked_at.is_(None))
                                  .order_by(Alarm.created_at, Alarm.id).limit(BATCH))).all())
-    grouped, started = 0, []
+    await db.commit()
+    grouped, started = 0, 0
     for alarm_id in ids:
+        run_id = None
         try:
             async with db.begin_nested():
                 outcome = await group(db, alarm_id)
-                if outcome.get("case_id"):
-                    grouped += 1
-                if outcome.get("run_id"):
-                    started.append(outcome["run_id"])
+                grouped += bool(outcome.get("case_id"))
+                run_id = outcome.get("run_id")
         except Exception as exc:  # noqa: BLE001 - the alarm stays alone; grouping is best effort
             emit_error("case.grouping.failed", exc, alarm_id=str(alarm_id))
         await db.execute(update(Alarm).where(Alarm.id == alarm_id).values(grouping_checked_at=now()))
-    await db.commit()
-    for run_id in started:
-        await ai_runs.enqueue(run_id)
-    return {"checked": len(ids), "grouped": grouped, "investigations": len(started)}
+        await db.commit()
+        if run_id:
+            started += 1
+            await ai_runs.enqueue(run_id)
+    return {"checked": len(ids), "grouped": grouped, "investigations": started}
 
 
 async def group(db: AsyncSession, alarm_id: uuid.UUID) -> dict[str, Any]:
@@ -120,6 +122,7 @@ async def group(db: AsyncSession, alarm_id: uuid.UUID) -> dict[str, Any]:
     if eligible:
         eligible.sort(key=lambda x: (-x[0], abs((case_last(x[1]) - at).total_seconds())))
         case = eligible[0][1]
+        await db.execute(select(Case.id).where(Case.id == case.id).with_for_update())  # see case_runs
         await join(db, case, alarm, status="to_verify", reason="grouping")
         for _, other in eligible[1:]:
             await propose_merge(db, case, other, alarm)
@@ -143,7 +146,14 @@ async def group(db: AsyncSession, alarm_id: uuid.UUID) -> dict[str, Any]:
     if not alone:
         return {}
     alone.sort(key=lambda a: (-len(near[a.id]), abs((event_at(a) - at).total_seconds()), str(a.id)))
-    group_ = sorted([alarm, *alone[:rules["max_alarms"] - 1]], key=lambda a: (event_at(a), str(a.id)))
+    picked = [alarm.id, *[a.id for a in alone[:rules["max_alarms"] - 1]]]
+    # Locked and read again: an alarm another writer put in a case meanwhile stays out (and never leads this case).
+    fresh = (await db.scalars(select(Alarm).where(Alarm.id.in_(picked)).order_by(Alarm.id).with_for_update()
+                              .execution_options(populate_existing=True))).all()
+    group_ = sorted([a for a in fresh if a.case_id is None and a.duplicate_of is None
+                     and (a.id == alarm.id or a.state in OPEN_STATES)], key=lambda a: (event_at(a), str(a.id)))
+    if len(group_) < 2:
+        return {}
     lead = group_[0]
     case = await new_case(db, lead, reason="grouping")
     for a in group_:

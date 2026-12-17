@@ -13,7 +13,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import httpx
-from sqlalchemy import func, select, update
+from sqlalchemy import func, or_, select, update
 
 from app.ai import language, llm, mentis, run_control
 from app.ai.providers import ProviderAccess
@@ -24,6 +24,10 @@ from app.models import AiRequest, AiRun, Alarm, AlarmEntity, JournalEntry, Tenan
 OUTCOMES = ["true_positive_malicious", "true_positive_authorized", "benign", "false_positive", "duplicate"]
 RELATED_DAYS = 30
 RELATED_LIMIT = 10
+
+
+# Failures before any work: they never count against the hourly limit.
+NOT_COUNTED = ("ai_limit_hourly", "ai_limit_tokens", "retired", "organization_excluded")
 
 
 class AnalysisFailed(Exception):
@@ -117,9 +121,12 @@ class Runner:
 
     async def check_limits(self, limits: dict[str, int]) -> None:
         async with session_scope("tenant", self.run.tenant_id) as db:
+            # Runs that used the service in the last hour: started, and not refused before any work (a refused
+            # run counting would keep the tenant locked out for as long as alarms arrive faster than the limit).
             hour = await db.scalar(select(func.count()).select_from(AiRun).where(
                 AiRun.tenant_id == self.run.tenant_id, AiRun.id != self.run.id,
-                AiRun.created_at >= now() - timedelta(hours=1), AiRun.status != "queued"))
+                AiRun.started_at >= now() - timedelta(hours=1),
+                or_(AiRun.error_code.is_(None), AiRun.error_code.not_in(NOT_COUNTED))))
             day_start = now().replace(hour=0, minute=0, second=0, microsecond=0)
             tokens = await db.scalar(select(func.coalesce(func.sum(AiRequest.input_tokens + AiRequest.output_tokens), 0))
                                      .where(AiRequest.tenant_id == self.run.tenant_id, AiRequest.created_at >= day_start))
@@ -296,21 +303,30 @@ async def run_analysis(run_id: uuid.UUID, transport: httpx.AsyncBaseTransport | 
         emit("ai.analysis.failed", kind=run.kind, error_code=exc.code)
     except Exception as exc:  # noqa: BLE001 - a run must end in a final state
         values = {"status": "failed", "error_code": "internal_error", "error_message": type(exc).__name__}
-        emit("ai.analysis.failed", error_code="internal_error", error_type=type(exc).__name__)
-    await run_control.clear(run.id)
+        emit_error("ai.run.failed", exc, run_id=str(run.id), kind=run.kind)  # with the stack: a defect to fix
     # What the review queue shows: a verdict to approve, or work for an analyst.
     verdict = (values.get("result") or {}).get("verdict") if values["status"] == "succeeded" else None
     values["review_state"] = "awaiting" if verdict and not verdict["needs_analyst"] else \
         None if values.get("error_code") == "stopped" else "needs_analyst"  # stopped: the analyst knows
     async with session_scope("tenant", run.tenant_id) as db:
-        await db.execute(update(AiRun).where(AiRun.id == run.id).values(
+        # Only a run still running is ended here: one already ended as interrupted (lease lost) is left as it is.
+        ended = await db.execute(update(AiRun).where(AiRun.id == run.id, AiRun.status == "running").values(
             **values, finished_at=now(), input_tokens=runner.input_tokens, output_tokens=runner.output_tokens))
+        if ended.rowcount != 1:
+            await db.rollback()
+            emit("ai.run.result_discarded", run_id=str(run.id), status=values["status"])
+            await run_control.clear(run.id)
+            return "interrupted"
         await run_control.end_running_steps(db, run.id, values.get("error_code") or "interrupted")
         if values["status"] == "succeeded":
             await _chain(db, run.alarm_id, values["result"]["verdict"])
         if values.get("review_state") == "awaiting":
             from app.investigation.review import auto_approve  # the investigation builds on this module
-            await auto_approve(db, run.id, run.alarm_id, values["result"]["verdict"])
+            try:
+                async with db.begin_nested():  # a failure leaves the verdict waiting for an analyst
+                    await auto_approve(db, run.id, run.alarm_id, values["result"]["verdict"])
+            except Exception as exc:  # noqa: BLE001 - the verdict is stored; an analyst approves it
+                emit_error("ai.auto_approval.failed", exc, run_id=str(run.id))
         result = values.get("result") or {}
         if values["status"] == "succeeded":
             from app.investigation.agent import journal_text as verdict_text
@@ -324,6 +340,7 @@ async def run_analysis(run_id: uuid.UUID, transport: httpx.AsyncBaseTransport | 
         db.add(JournalEntry(tenant_id=run.tenant_id, alarm_id=run.alarm_id, author_label="AI", type="mentis",
                             body=body, details=details, organization_visible=False))
         await db.commit()
+    await run_control.clear(run.id)  # after the commit: the lease holds the run until its result is stored
     if values["status"] == "succeeded":
         await _case_follow_up(run)
     return values["status"]
@@ -350,6 +367,9 @@ async def _case_follow_up(run: AiRun) -> None:
         async with session_scope("tenant", run.tenant_id) as db:
             ended = await db.get(AiRun, run.id)
             next_run = await case_runs.after_run(db, ended) if ended is not None else None
+            if next_run is None and ended is not None and ended.review_state == "approved":
+                # Approved by the policy at the end of the run: the decision is made, as when an analyst approves.
+                next_run = await case_runs.after_decision(db, ended.alarm_id)
             await db.commit()
         if next_run:
             await ai_runs.enqueue(next_run)

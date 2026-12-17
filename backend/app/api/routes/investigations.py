@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 from app.ai import run_control, runs
 from app.api.deps import Signed, require
 from app.api.schemas import Out
+from app.cases import case_runs
 from app.core.errors import Forbidden
 from app.core.permissions import Perm
 from app.investigation import review, service
@@ -118,14 +119,19 @@ class ApproveIn(BaseModel):
     acknowledge_check: bool = False  # the analyst has seen the issues of the verdict check (needed in block mode)
     # On a case's lead: the alarms to verify the analyst confirms in the case (none: as the verdict links them).
     case_alarms: list[uuid.UUID] | None = Field(None, max_length=200)
+    # On a case's lead: the alarms to verify the analyst takes out of the case (the others follow the verdict).
+    case_alarms_out: list[uuid.UUID] | None = Field(None, max_length=200)
 
 
 @router.post("/alarms/{alarm_id}/investigations/{run_id}/approve", status_code=204)
 async def approve(alarm_id: uuid.UUID, run_id: uuid.UUID, body: ApproveIn, s: Signed = Depends(HANDLE)) -> Response:
     _ai(s)
     await review.approve(s.db, s.actor, alarm_id, run_id, body.version, body.comment, body.acknowledge_check,
-                         body.case_alarms)
+                         body.case_alarms, body.case_alarms_out)
+    follow = await case_runs.after_decision(s.db, alarm_id)  # alarms that joined the case while the verdict waited
     await s.db.commit()
+    if follow:
+        await runs.enqueue(follow)
     return Response(status_code=204)
 
 
@@ -139,9 +145,12 @@ class RejectIn(BaseModel):
 async def reject(alarm_id: uuid.UUID, run_id: uuid.UUID, body: RejectIn, s: Signed = Depends(HANDLE)) -> Response:
     _ai(s)
     again = await review.reject(s.db, s.actor, alarm_id, run_id, body.version, body.reason, body.investigate_again)
+    # Rejected without a new run: the alarms that joined the case while the verdict waited are assessed now.
+    follow = await case_runs.after_decision(s.db, alarm_id) if again is None else None
     await s.db.commit()
-    if again is not None:
-        await runs.enqueue(again.id)
+    for run_id_ in (again.id if again is not None else None, follow):
+        if run_id_:
+            await runs.enqueue(run_id_)
     return Response(status_code=204)
 
 
@@ -185,7 +194,7 @@ async def stop_investigation(alarm_id: uuid.UUID, run_id: uuid.UUID, s: Signed =
 async def resend_update(alarm_id: uuid.UUID, item_id: uuid.UUID, body: VersionIn,
                         s: Signed = Depends(HANDLE)) -> Response:
     _ai(s)
-    await outbox.resend(s.db, s.actor, alarm_id, item_id, body.version)
+    await outbox.resend(s.db, s.actor, alarm_id, item_id, body.version, "source_update")
     await s.db.commit()
     return Response(status_code=204)
 

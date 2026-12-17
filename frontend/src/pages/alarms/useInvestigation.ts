@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api } from "../../api/client";
+import { useEffect, useRef } from "react";
+import { ApiError, api } from "../../api/client";
 import type { Investigation, InvestigationStep, SourceUpdate } from "../../api/types";
 
 /** The alarm's investigations (newest first) with their steps; polled while one is going on. */
@@ -19,25 +20,44 @@ export function useInvestigations(alarmId: string, enabled = true, onStarted?: (
   });
   const done = () => {
     void qc.invalidateQueries({ queryKey: key });
-    void qc.invalidateQueries({ queryKey: ["review"] });
-    void qc.invalidateQueries({ queryKey: ["review-counts"] });
+    // The queue (AI verdict column, Awaiting/Running views) and the sidebar counts.
+    void qc.invalidateQueries({ queryKey: ["alarms"] });
+    void qc.invalidateQueries({ queryKey: ["alarm-counts"] });
+    void qc.invalidateQueries({ queryKey: ["alarm-severity-counts"] });
     void qc.invalidateQueries({ queryKey: ["journal", alarmId] });
+    // An approval or a run's end changes the case (alarms confirmed, taken out, linked) and the lists.
+    void qc.invalidateQueries({ queryKey: ["case"] });
+    void qc.invalidateQueries({ queryKey: ["cases"] });
+    void qc.invalidateQueries({ queryKey: ["case-counts"] });
+    void qc.invalidateQueries({ queryKey: ["alarm", alarmId] });
   };
+  // A run that ends while the page is open: the case and the alarm are read again (its chain changed the case).
+  const active = list.data?.some((r) => r.status === "queued" || r.status === "running") ?? false;
+  const wasActive = useRef(active);
+  useEffect(() => {
+    if (wasActive.current && !active) done();
+    wasActive.current = active;
+  }, [active]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Changed by someone else (409): the run is read again, so a retry uses its new version.
+  const stale = (e: Error) => { if (e instanceof ApiError && e.status === 409) done(); };
   const base = `/api/v1/alarms/${alarmId}/investigations`;
   const start = useMutation({
     mutationFn: (request?: string) => api.post<Investigation>(base, request ? { request } : {}),
     onSuccess: () => { done(); onStarted?.(); },
   });
   const approve = useMutation({
-    mutationFn: (v: { run: Investigation; comment?: string; acknowledge?: boolean; caseAlarms?: string[] }) =>
+    mutationFn: (v: { run: Investigation; comment?: string; acknowledge?: boolean; caseAlarms?: string[];
+      caseAlarmsOut?: string[] }) =>
       api.post(`${base}/${v.run.id}/approve`, { version: v.run.version, comment: v.comment,
-        acknowledge_check: v.acknowledge ?? false, case_alarms: v.caseAlarms }),
+        acknowledge_check: v.acknowledge ?? false, case_alarms: v.caseAlarms, case_alarms_out: v.caseAlarmsOut }),
     onSuccess: done,
+    onError: stale,
   });
   const reject = useMutation({
     mutationFn: (v: { run: Investigation; reason: string; again: boolean }) =>
       api.post(`${base}/${v.run.id}/reject`, { version: v.run.version, reason: v.reason, investigate_again: v.again }),
     onSuccess: done,
+    onError: stale,
   });
   const runHeld = useMutation({
     mutationFn: (v: { run: Investigation; step: InvestigationStep; query?: string }) =>
@@ -52,10 +72,12 @@ export function useInvestigations(alarmId: string, enabled = true, onStarted?: (
   const resend = useMutation({
     mutationFn: (u: SourceUpdate) => api.post(`/api/v1/alarms/${alarmId}/source-updates/${u.id}/resend`, { version: u.version }),
     onSuccess: done,
+    onError: stale,
   });
   const stop = useMutation({
     mutationFn: (run: Investigation) => api.post(`${base}/${run.id}/stop`, {}),
     onSuccess: done,
+    onError: stale,
   });
   return { list, start, approve, reject, runHeld, dismissHeld, resend, stop };
 }

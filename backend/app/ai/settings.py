@@ -147,6 +147,10 @@ def _check(section: str, value: dict[str, Any]) -> dict[str, Any]:
                 raise Invalid("invalid_ai_setting", f"From {low} to {high}.", section=section, field=key)
         if out["closed_case"] not in ("linked", "reopen"):
             raise Invalid("invalid_ai_setting", "Value not valid.", section=section, field="closed_case")
+        if out["grouping"] and not out["group_entities"]:
+            raise Invalid("invalid_ai_setting", "Choose at least one entity.", section=section, field="group_entities")
+        if out["ip_window_hours"] > out["idle_hours"]:
+            raise Invalid("invalid_ai_setting", "At most the case idle time.", section=section, field="ip_window_hours")
     if section == "tuning":
         if not 2 <= out["min_false_positives"] <= 100:
             raise Invalid("invalid_ai_setting", "From 2 to 100.", section=section, field="min_false_positives")

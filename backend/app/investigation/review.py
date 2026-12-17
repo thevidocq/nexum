@@ -24,7 +24,7 @@ from app.connectors import registry
 from app.core.errors import Conflict, Invalid, NotFound
 from app.domain.alarm_states import OPEN_STATES
 from app.investigation.source_query import run_query
-from app.models import AiRun, Alarm, Connector, InvestigationStep, JournalEntry, Organization
+from app.models import AiRun, Alarm, Case, Connector, InvestigationStep, JournalEntry, Organization
 from app.services import audit
 from app.services.alarm_queries import get_alarm, scoped
 from app.services.context import Actor, system_actor
@@ -78,7 +78,7 @@ async def _decide(db: AsyncSession, run: AiRun, version: int, values: dict[str, 
 
 async def approve(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, run_id: uuid.UUID, version: int,
                   comment: str | None, acknowledge_check: bool = False,
-                  case_alarms: list[uuid.UUID] | None = None) -> None:
+                  case_alarms: list[uuid.UUID] | None = None, case_alarms_out: list[uuid.UUID] | None = None) -> None:
     """Approve the proposed verdict and source update, as proposed or as edited by the analyst. A verdict the check
     flagged in block mode needs the analyst to acknowledge the issues. On a case's lead, the approval confirms the
     case: `case_alarms`, the analyst's choice among its alarms to verify (none: as the verdict links them)."""
@@ -98,7 +98,8 @@ async def approve(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, run_id: u
     await _decide(db, run, version, {"review_state": "approved", "reviewed_by": actor.user_id,
                                      "reviewed_label": actor.name or actor.label, "reviewed_at": now(),
                                      "approved_update": final})
-    confirmed = await chains.confirm(db, alarm, verdict, actor.name or actor.label or "", actor, case_alarms)
+    confirmed = await chains.confirm(db, alarm, verdict, actor.name or actor.label or "", actor, case_alarms,
+                                     case_alarms_out)
     queued = await _queue_update(db, alarm, run.id, final, actor.name or actor.label, confirmed)
     await audit.record(db, actor, "investigation.verdict.approved", tenant_id=alarm.tenant_id, target_type="alarm",
                        target_id=alarm.id, target_label=_label(alarm),
@@ -126,7 +127,10 @@ async def _queue_update(db: AsyncSession, alarm: Alarm, run_id: uuid.UUID, final
     approval confirmed, which get the same update."""
     policy = await approval_policy(db, alarm)
     conf = await ai_settings.resolve(db, alarm.tenant_id, alarm.organization_id)
-    await duplicates.close_for(db, alarm, label, with_case=conf.values["correlation"]["apply_verdict_to_case"],
+    # The case's other alarms are touched only by the verdict of its lead (the case's investigation).
+    lead = alarm.case_id is not None and await db.scalar(select(Case.lead_alarm_id).where(Case.id == alarm.case_id)) == alarm.id
+    await duplicates.close_for(db, alarm, label,
+                               with_case=bool(lead) and conf.values["correlation"]["apply_verdict_to_case"],
                                send=policy["source_updates"] != "never")
     if policy["source_updates"] == "never" or not await source_accepts_updates(db, alarm):
         return False
@@ -172,7 +176,7 @@ async def auto_approve(db: AsyncSession, run_id: uuid.UUID, alarm_id: uuid.UUID,
     if (verdict.get("check") or {}).get("status") == "issues":
         return False  # a verdict the check flagged is an analyst's to approve
     policy = await approval_policy(db, alarm)
-    if policy["source_updates"] != "automatic" or verdict["confidence"] * 100 < policy["auto_min_confidence"]:
+    if policy["source_updates"] != "automatic" or round(verdict["confidence"] * 100) < policy["auto_min_confidence"]:
         return False
     proposed = verdict.get("source_update") or {}
     final = {"comment": (proposed.get("comment") or "").strip(), "edited": False, "automatic": True}

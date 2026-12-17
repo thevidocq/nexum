@@ -55,7 +55,7 @@ async def _tenant_active(db: AsyncSession, user: User) -> bool:
     return status == "active"
 
 
-async def _register_failure(db: AsyncSession, user: User, actor: Actor, reason: str) -> None:
+async def register_failure(db: AsyncSession, user: User, actor: Actor, reason: str) -> None:
     s = get_settings()
     row = (await db.execute(
         update(User).where(User.id == user.id)
@@ -74,7 +74,7 @@ async def _register_failure(db: AsyncSession, user: User, actor: Actor, reason: 
     await db.commit()
 
 
-def _locked(user: User) -> bool:
+def locked(user: User) -> bool:
     return user.locked_until is not None and user.locked_until > now()
 
 
@@ -91,14 +91,19 @@ async def password_step(db: AsyncSession, email: str, password: str, actor: Acto
     if user is None or user.status != "active":
         security.verify_password(password, None)  # same cost as a real check
         raise AppError(*INVALID, status_code=401)
-    if _locked(user):
+    if locked(user):
+        # The password is checked anyway (same cost and answer as an unknown account): only who knows it learns
+        # that the account is locked.
+        right = security.verify_password(password, user.password_hash)
         await audit.record(db, _actor_for(user, actor), "auth.login.failed", tenant_id=user.tenant_id,
                            outcome="denied", target_type="user", target_id=user.id, target_label=user.email,
                            changes={"reason": "locked"})
         await db.commit()
+        if not right:
+            raise AppError(*INVALID, status_code=401)
         raise AppError("account_locked", "Too many failed attempts. Try again later.", 423)
     if not security.verify_password(password, user.password_hash):
-        await _register_failure(db, user, actor, "password")
+        await register_failure(db, user, actor, "password")
         raise AppError(*INVALID, status_code=401)
     if not await _tenant_active(db, user):
         raise AppError("tenant_suspended", "Your tenant's access is suspended.", 403)
@@ -128,7 +133,7 @@ async def mfa_step(db: AsyncSession, challenge: str, code: str, actor: Actor) ->
     user = await db.get(User, uuid.UUID(payload["uid"]))
     if user is None or user.status != "active" or user.totp_secret_enc is None:
         raise AppError("challenge_expired", "The sign-in step expired. Start again.", 401)
-    if _locked(user):
+    if locked(user):
         raise AppError("account_locked", "Too many failed attempts. Try again later.", 423)
     enrolling = payload["p"] == "enroll"
     if enrolling == user.totp_enabled:  # enrolment already done, or a normal challenge for a user without TOTP
@@ -143,7 +148,7 @@ async def mfa_step(db: AsyncSession, challenge: str, code: str, actor: Actor) ->
         )
         claimed = res.rowcount == 1
     if not claimed:
-        await _register_failure(db, user, actor, "totp_replay" if step is not None else "totp")
+        await register_failure(db, user, actor, "totp_replay" if step is not None else "totp")
         raise AppError("invalid_code", "The code is not valid. Use the current code from your app.", 401)
 
     if enrolling:

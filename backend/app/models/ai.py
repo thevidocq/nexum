@@ -92,6 +92,8 @@ class AiRun(Base):
     __tablename__ = "ai_runs"
     __table_args__ = (
         CheckConstraint("status IN ('queued', 'running', 'succeeded', 'failed')", name="status"),
+        # At most one queued or running run per alarm (migration 0029).
+        Index("uq_ai_runs_one_active", "alarm_id", unique=True, postgresql_where="status IN ('queued', 'running')"),
         CheckConstraint("mode IN ('mentis', 'llm', 'hybrid')", name="mode"),
         CheckConstraint("trigger IN ('manual', 'automatic')", name="trigger"),
         CheckConstraint("kind IN ('analysis', 'question', 'investigation')", name="kind"),

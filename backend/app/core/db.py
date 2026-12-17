@@ -32,6 +32,7 @@ def get_engine() -> AsyncEngine:
         s = get_settings()
         _engine = create_async_engine(
             s.database_url,
+            hide_parameters=True,  # a database error never writes the values (payloads, entities) into the log
             pool_size=s.db_pool_size,
             max_overflow=s.db_max_overflow,
             pool_pre_ping=True,

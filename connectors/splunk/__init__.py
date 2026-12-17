@@ -42,7 +42,7 @@ HISTORY_DAYS = 30  # notables older than this are not re-read for a review chang
 CLOSED_STATUS = "5"
 SCHEMA_INDEXES = 40  # indexes sampled for their fields
 NOTABLES = ("search `notable` | eval nexum_updated=max(_time, coalesce(review_time, _time))"
-            " | where nexum_updated>={since} | sort 0 nexum_updated, event_id")
+            " | where {after} | sort 0 nexum_updated, event_id | head {size}")
 
 
 def _epoch(dt: datetime) -> str:
@@ -87,13 +87,14 @@ class SplunkConnector(Connector):
                                  params={"output_mode": "json"}, headers=self._headers)
 
     async def fetch(self, since: datetime) -> AsyncIterator[Page]:
-        text = NOTABLES.format(since=_epoch(since))
+        # Pages by key (update time, event id), never by offset: a notable reviewed while the pages are read moves
+        # to the end of the order, and an offset would then skip the notable that took its place.
         earliest = min(since, datetime.now(UTC) - timedelta(days=HISTORY_DAYS))
-        offset = 0
+        after = f"nexum_updated>={_epoch(since)}"
         cursor: datetime | None = None
         while True:
-            body = await self._search(text, operation="list_notables", earliest=earliest, count=PAGE_SIZE,
-                                      offset=offset)
+            body = await self._search(NOTABLES.format(after=after, size=PAGE_SIZE), operation="list_notables", earliest=earliest,
+                                      count=PAGE_SIZE)
             records = [r for r in body["results"] if isinstance(r, dict)]
             for r in records:
                 try:
@@ -105,7 +106,13 @@ class SplunkConnector(Connector):
             yield Page(records=records, cursor=cursor.strftime("%Y-%m-%dT%H:%M:%S.%fZ") if cursor else None)
             if len(records) < PAGE_SIZE:
                 return
-            offset += PAGE_SIZE
+            last = records[-1]
+            try:
+                key = float(last["nexum_updated"])
+            except (KeyError, TypeError, ValueError):
+                raise ConnectorError("invalid_response", "list_notables: a notable without its update time") from None
+            after = (f"nexum_updated>{key:.6f} OR (nexum_updated={key:.6f} AND "
+                     f"event_id>{_quote(str(last.get('event_id') or ''))})")
 
     def identify(self, record: dict[str, Any]) -> SourceRecord:
         event_id = record.get("event_id")
@@ -195,7 +202,7 @@ PLUGIN = ConnectorType(
     type_id="splunk",
     category="siem",
     fields=(
-        FieldSpec("base_url", max_length=300),
+        FieldSpec("base_url", max_length=300, binds_secrets=True),
         FieldSpec("token", "secret", max_length=2000),
         FieldSpec("web_url", required=False, max_length=300),
     ),

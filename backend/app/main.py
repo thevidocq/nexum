@@ -81,7 +81,8 @@ def create_app() -> FastAPI:
 
     @app.exception_handler(Exception)
     async def unhandled(request: Request, exc: Exception) -> JSONResponse:
-        emit_error("http.request.failed", exc, path=request.url.path)
+        if not getattr(exc, "nexum_logged", False):
+            emit_error("http.request.failed", exc, path=request.url.path)
         return _error(request, 500, "internal_error", "Something went wrong. Quote the error code to support.")
 
     for module in (system, auth, account, admin, platform, audit, alarms, connectors, ai, investigations, integrations,

@@ -32,10 +32,13 @@ from app.services.context import Actor, system_actor
 MAX_ATTEMPTS = 10
 FIRST_BACKOFF = 30.0
 MAX_BACKOFF = 3600.0
-STALE_SENDING = timedelta(minutes=10)  # a worker died while sending: the item goes back to pending
+# A worker died while sending. Longer than the slowest delivery (each source call retries up to four times with
+# Retry-After waits of up to 5 min), so a live worker never loses its item to another.
+STALE_SENDING = timedelta(minutes=90)
 RELAY_BATCH = 200
 QUEUED_TTL = 120
-PERMANENT = {"permission_denied", "not_found", "invalid_response", "not_supported", "configuration"}
+PERMANENT = {"permission_denied", "not_found", "invalid_response", "not_supported", "configuration", "internal",
+             "unknown_outcome"}
 
 
 def now() -> datetime:
@@ -76,11 +79,8 @@ async def add(db: AsyncSession, alarm: Alarm, *, comment: str | None, created_la
 async def relay() -> dict[str, int]:
     """Queue the due items on the worker stream, oldest first, one per alarm at a time."""
     from app.core.db import session_scope
+    stale = await _recover_stale()
     async with session_scope("platform") as db:
-        stale = (await db.execute(update(OutboxItem).where(
-            OutboxItem.status == "sending", OutboxItem.claimed_at < now() - STALE_SENDING)
-            .values(status="pending", next_attempt_at=now(), version=OutboxItem.version + 1))).rowcount or 0
-        await db.commit()
         earlier = aliased(OutboxItem)
         due = list((await db.scalars(
             select(OutboxItem.id).where(
@@ -98,6 +98,33 @@ async def relay() -> dict[str, int]:
     except RedisError as exc:  # the items stay pending in the table and are queued on a later tick
         emit_error("system.dependency.unavailable", exc, dependency="redis")
     return {"due": len(due), "queued": queued, "stale": stale}
+
+
+async def _recover_stale() -> int:
+    """Items left sending by a worker that died. A source update is sent again (the marker in the comment keeps
+    it from being written twice) until its attempts run out; a playbook is never started again on its own (it may
+    have started): it goes to the dead letter as unknown_outcome, for the analyst to check the SOAR."""
+    from app.core.db import session_scope
+    from app.soar import playbooks
+    async with session_scope("platform") as db:
+        items = list((await db.scalars(select(OutboxItem).where(
+            OutboxItem.status == "sending", OutboxItem.claimed_at < now() - STALE_SENDING))).all())
+    for item in items:
+        async with session_scope("tenant", item.tenant_id) as db:
+            alarm = await db.get(Alarm, item.alarm_id)
+            if item.kind == "playbook_run":
+                await playbooks.fail(db, item, alarm, "The worker stopped while starting the playbook: check the "
+                                     "SOAR before starting it again.", claimed_at=item.claimed_at,
+                                     code="unknown_outcome")
+            elif item.attempts >= MAX_ATTEMPTS:
+                await _dead(db, item, alarm, await db.get(Connector, item.connector_id),
+                            ConnectorError("unknown_outcome", "The worker stopped while sending, attempts exhausted."))
+            else:
+                await db.execute(update(OutboxItem).where(OutboxItem.id == item.id, OutboxItem.status == "sending",
+                                                          OutboxItem.claimed_at == item.claimed_at)
+                                 .values(status="pending", next_attempt_at=now(), version=OutboxItem.version + 1))
+            await db.commit()
+    return len(items)
 
 
 async def deliver(item_id: uuid.UUID, transport: httpx.AsyncBaseTransport | None = None) -> str:
@@ -134,6 +161,9 @@ async def deliver(item_id: uuid.UUID, transport: httpx.AsyncBaseTransport | None
             await source.update_incident(alarm.external_id, comment=comment, comment_id=str(item.id), labels=labels)
     except ConnectorError as exc:
         error = exc
+    except Exception as exc:  # noqa: BLE001 - never left sending: an unexpected failure is a permanent one
+        emit_error("source.update.failed", exc, outbox_id=str(item.id))
+        error = ConnectorError("internal", "Internal error while sending the update.")
     finally:
         await client.aclose()
 
@@ -142,7 +172,7 @@ async def deliver(item_id: uuid.UUID, transport: httpx.AsyncBaseTransport | None
             await _sent(db, item, alarm, connector)
             status = "sent"
         elif error.code not in PERMANENT and item.attempts < MAX_ATTEMPTS:
-            await db.execute(update(OutboxItem).where(OutboxItem.id == item.id).values(
+            await db.execute(update(OutboxItem).where(OutboxItem.id == item.id, *_mine(item)).values(
                 status="pending", next_attempt_at=now() + backoff(item.attempts), last_error_code=error.code,
                 last_error=str(error)[:500], version=OutboxItem.version + 1))
             emit("source.update.retry", outbox_id=str(item.id), error_code=error.code, attempts=item.attempts,
@@ -155,9 +185,16 @@ async def deliver(item_id: uuid.UUID, transport: httpx.AsyncBaseTransport | None
     return status
 
 
+def _mine(item: OutboxItem) -> list:
+    """The item is still under this worker's claim (a stale reclaim gives it to another worker)."""
+    return [OutboxItem.status == "sending", OutboxItem.claimed_at == item.claimed_at]
+
+
 async def _sent(db: AsyncSession, item: OutboxItem, alarm: Alarm, connector: Connector) -> None:
-    await db.execute(update(OutboxItem).where(OutboxItem.id == item.id).values(
+    res = await db.execute(update(OutboxItem).where(OutboxItem.id == item.id, *_mine(item)).values(
         status="sent", sent_at=now(), last_error_code=None, last_error=None, version=OutboxItem.version + 1))
+    if res.rowcount != 1:
+        return
     parts = [*(["comment"] if item.payload.get("comment") else []), *(["labels"] if item.payload.get("labels") else []),
              *(["closed"] if item.payload.get("close") else [])]
     db.add(JournalEntry(tenant_id=item.tenant_id, alarm_id=item.alarm_id, author_label="Nexum", type="sync",
@@ -174,8 +211,10 @@ async def _sent(db: AsyncSession, item: OutboxItem, alarm: Alarm, connector: Con
 
 async def _dead(db: AsyncSession, item: OutboxItem, alarm: Alarm | None, connector: Connector | None,
                 error: ConnectorError) -> None:
-    await db.execute(update(OutboxItem).where(OutboxItem.id == item.id).values(
+    res = await db.execute(update(OutboxItem).where(OutboxItem.id == item.id, *_mine(item)).values(
         status="dead", last_error_code=error.code, last_error=str(error)[:500], version=OutboxItem.version + 1))
+    if res.rowcount != 1:
+        return
     if alarm is None or connector is None:
         emit("source.update.failed", outbox_id=str(item.id), error_code=error.code, attempts=item.attempts)
         return
@@ -202,10 +241,13 @@ async def _deliver_playbook(db: AsyncSession, item: OutboxItem, alarm: Alarm | N
     return await playbooks.deliver(db, item, alarm)
 
 
-async def resend(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, item_id: uuid.UUID, version: int) -> OutboxItem:
-    """Send a dead item again (after the cause is fixed: permissions, connector settings)."""
+async def resend(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, item_id: uuid.UUID, version: int,
+                 kind: str) -> OutboxItem:
+    """Send a dead item again (after the cause is fixed: permissions, connector settings). `kind`: the route's own
+    kind of item (each route checks the permission for its kind: a source update never restarts a playbook)."""
     alarm = await get_alarm(db, actor, alarm_id)
-    item = await db.scalar(select(OutboxItem).where(OutboxItem.id == item_id, OutboxItem.alarm_id == alarm.id))
+    item = await db.scalar(select(OutboxItem).where(OutboxItem.id == item_id, OutboxItem.alarm_id == alarm.id,
+                                                    OutboxItem.kind == kind))
     if item is None:
         raise NotFound("outbox_item_not_found", "Update not found.")
     res = await db.execute(update(OutboxItem).where(

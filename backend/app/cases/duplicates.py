@@ -48,13 +48,20 @@ async def detect(db: AsyncSession, connector: Connector, alarm_ids: list[uuid.UU
     found = 0
     for alarm_id in alarm_ids:
         alarm = await db.get(Alarm, alarm_id)
-        if alarm is None or alarm.duplicate_of is not None or alarm.state not in OPEN_STATES:
+        if alarm is None or alarm.duplicate_of is not None or alarm.state != "new":
             continue
         original = await _original(db, alarm, timedelta(hours=rules["duplicate_window_hours"]), rules["hub_threshold"])
         if original is None:
             continue
-        await mark(db, alarm, original)
-        found += 1
+        # The series' first is locked and read again: closed meanwhile (its close_for could not see this alarm),
+        # it starts no series; while locked, a close waits and then closes this alarm with it.
+        original = await db.scalar(select(Alarm).where(
+            Alarm.id == original.id, Alarm.state.in_(OPEN_STATES), Alarm.duplicate_of.is_(None))
+            .with_for_update(read=True).execution_options(populate_existing=True))
+        if original is None:
+            continue
+        if await mark(db, alarm, original):
+            found += 1
     return found
 
 
@@ -82,15 +89,21 @@ async def _original(db: AsyncSession, alarm: Alarm, window: timedelta = WINDOW, 
     return None
 
 
-async def mark(db: AsyncSession, alarm: Alarm, original: Alarm) -> None:
+async def mark(db: AsyncSession, alarm: Alarm, original: Alarm) -> bool:
+    """Make a new alarm an occurrence of the series' first; False when it is no longer new and alone (an analyst
+    acted on it meanwhile): the state machine only goes from new to in_series."""
     values: dict = {"duplicate_of": original.id, "state": "in_series", "version": Alarm.version + 1}
     if original.case_id is not None:
         values["case_id"] = original.case_id
         values["case_status"] = original.case_status
-    await db.execute(update(Alarm).where(Alarm.id == alarm.id).values(**values))
-    # A series is one level deep: what repeated this alarm now repeats the series' first.
+    res = await db.execute(update(Alarm).where(Alarm.id == alarm.id, Alarm.state == "new",
+                                               Alarm.duplicate_of.is_(None)).values(**values))
+    if res.rowcount != 1:
+        return False
+    # A series is one level deep: what repeated this alarm now repeats the series' first, in the first's case.
+    moved = {k: v for k, v in values.items() if k in ("case_id", "case_status")}
     await db.execute(update(Alarm).where(Alarm.duplicate_of == alarm.id).values(
-        duplicate_of=original.id, version=Alarm.version + 1))
+        duplicate_of=original.id, version=Alarm.version + 1, **moved))
     db.add(JournalEntry(tenant_id=alarm.tenant_id, alarm_id=alarm.id, author_label="Nexum", type="enrichment",
                         body=f"Duplicate of {alarm_label(original)}: same detection on the same entity within 24 hours. "
                              "In series: closed when that alarm is closed or its verdict approved.",
@@ -98,7 +111,7 @@ async def mark(db: AsyncSession, alarm: Alarm, original: Alarm) -> None:
     await audit.record(db, system_actor(), "alarm.duplicate.detected", tenant_id=alarm.tenant_id, target_type="alarm",
                        target_id=alarm.id, target_label=(alarm_label(alarm) + " " + alarm.title[:200]).strip(),
                        changes={"duplicate_of": str(original.id)})
-    emit("alarm.duplicate.detected", alarm_id=str(alarm.id), duplicate_of=str(original.id))
+    return True
 
 
 async def close_for(db: AsyncSession, alarm: Alarm, label: str, *, with_case: bool, send: bool,
