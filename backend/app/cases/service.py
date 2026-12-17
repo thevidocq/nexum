@@ -176,6 +176,7 @@ async def merge_proposals(db: AsyncSession, case: Case) -> list[dict[str, Any]]:
         other = others.get(p.other_case_id if p.case_id == case.id else p.case_id)
         if other is not None:
             out.append({"id": str(p.id), "case_id": str(other.id), "ref": case_label(other), "title": other.title,
+                        "subjects": other.subjects or [],
                         "version": other.version, "alarm_ref": refs.get(p.alarm_id), "created_at": p.created_at})
     return out
 

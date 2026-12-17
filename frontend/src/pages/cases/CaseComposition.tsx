@@ -1,0 +1,45 @@
+import { useTranslation } from "react-i18next";
+import type { Verdict } from "../../api/types";
+import type { CaseDetail } from "./api";
+
+/** The alarms of a case still to verify, as the investigation assessed them. */
+export interface Pending { id: string; ref: string | null; title: string; linked: boolean; role: string | null; assessed: boolean }
+
+export function pendingOf(kase: CaseDetail, verdict: Verdict): Pending[] {
+  const linked = new Map((verdict.chain?.alarms ?? []).map((x) => [x.alarm_id, x.role]));
+  const assessed = new Set(verdict.chain?.assessed ?? []);
+  return kase.alarms.filter((a) => !a.duplicate_of && a.case_status === "to_verify" && a.id !== kase.lead_alarm_id)
+    .map((a) => ({ id: a.id, ref: a.ref, title: a.title, linked: linked.has(a.id), role: linked.get(a.id) || null,
+      assessed: assessed.has(a.id) }));
+}
+
+/** What the approval does to the case: one line per alarm to verify, checked as the investigation proposes (linked
+ *  to the chain). Approving confirms the checked ones; the assessed ones left unchecked leave the case and never rejoin
+ *  it automatically; the ones that arrived after the investigation stay to verify unless checked. */
+export function CaseComposition({ pending, chosen, onChange, readOnly }: {
+  pending: Pending[]; chosen: Set<string>; onChange: (next: Set<string>) => void; readOnly: boolean;
+}) {
+  const { t } = useTranslation();
+  const flip = (id: string) => { const n = new Set(chosen); if (n.has(id)) n.delete(id); else n.add(id); onChange(n); };
+  return (
+    <div className="vband-update case-composition">
+      <div className="vband-update-title">{t("cases.composition_title", { count: pending.length })}</div>
+      <table className="case-tbl">
+        <colgroup><col style={{ width: 36 }} /><col style={{ width: 70 }} /><col /><col className="c-assess" /></colgroup>
+        <tbody>
+          {pending.map((p) => (
+            <tr key={p.id}>
+              <td><input type="checkbox" aria-label={p.ref ?? p.title} checked={chosen.has(p.id)} disabled={readOnly}
+                onChange={() => flip(p.id)} /></td>
+              <td className="m">{p.ref ?? "—"}</td>
+              <td>{p.title}</td>
+              <td className="muted">{p.linked ? t("cases.assess_linked", { role: p.role || t("cases.assess_linked_norole") })
+                : p.assessed ? t("cases.assess_not_linked") : t("cases.assess_later")}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <div className="muted case-composition-note">{t("cases.composition_note")}</div>
+    </div>
+  );
+}

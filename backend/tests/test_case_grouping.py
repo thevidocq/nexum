@@ -248,10 +248,14 @@ async def test_the_analyst_chooses_the_case_alarms_at_approval(client):
     lead = _case(case_id, "lead_alarm_id")
     others = [a for a in (w["alarm"], a1, a2) if a != lead]
     verdict = {"chain": {"alarms": [{"alarm_id": str(a)} for a in others], "assessed": [str(a) for a in others]}}
+    later = _alarm(w, "Mailbox export", hours_ago=0.1, account="a.ferri")
+    await _group()
+    assert _row(later, "case_id") == case_id
     async with session_scope("tenant", w["tid"]) as db:
         await chains.confirm(db, await db.get(Alarm, lead), verdict, "Ana", chosen=[others[0]])
         await db.commit()
     assert _row(others[0], "case_status") == "confirmed" and _row(others[1], "case_id") is None
+    assert _row(later, "case_status") == "to_verify"  # not assessed and not chosen: stays to verify
 
 
 async def test_duplicates_and_cases_use_the_event_time(client):

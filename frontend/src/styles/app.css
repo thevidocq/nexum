@@ -1068,3 +1068,11 @@ pre.query { margin: 8px 0 0; padding: 10px 12px; border-radius: 6px; background:
 .step-evidence ul { margin: 4px 0 0; padding-left: 18px; list-style: none; padding-left: 0; }
 .phase-mark.info { color: color-mix(in srgb, var(--accent-text) 80%, var(--muted)); }
 .phase-mark .phase-change { color: var(--muted); margin-left: 6px; }
+
+/* Case composition in the verdict band; merge proposals on the case overview. */
+.case-composition .case-tbl { margin-top: 6px; }
+.case-composition .c-assess { width: 34%; }
+.case-composition-note { font-size: 12px; margin-top: 6px; }
+.merge-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 4px 0; }
+.merge-actions { margin-left: auto; display: flex; gap: 8px; }
+.queue .c-composition { width: 170px; }

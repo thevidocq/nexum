@@ -134,7 +134,8 @@ async def propose(db: AsyncSession, alarm_id: uuid.UUID, verdict: dict[str, Any]
 async def confirm(db: AsyncSession, alarm: Alarm, verdict: dict[str, Any], label: str, actor: Actor | None = None,
                   chosen: list[uuid.UUID] | None = None) -> list[Alarm]:
     """At the approval of the lead's verdict: the case is confirmed, its alarms confirmed or taken out (`chosen`: the
-    analyst's choice among the alarms to verify; none: as the verdict links them). Returns the alarms newly
+    analyst's choice among the alarms to verify; none: as the verdict links them; an alarm the run did not assess
+    stays to verify unless chosen). Returns the alarms newly
     confirmed, the lead aside. Nothing for an alarm that is not the lead of a case."""
     if alarm.case_id is None:
         return []
@@ -155,7 +156,7 @@ async def confirm(db: AsyncSession, alarm: Alarm, verdict: dict[str, Any], label
             await db.execute(update(Alarm).where(Alarm.duplicate_of == a.id, Alarm.case_id == case.id)
                              .values(case_status="confirmed"))
             confirmed.append(a)
-        elif str(a.id) in assessed or chosen is not None:
+        elif str(a.id) in assessed:  # assessed and left out; one that arrived later stays to verify
             await take_out(db, case, a, by=label, actor=actor, why="verdict")
     await db.execute(update(Alarm).where(Alarm.id == alarm.id).values(case_status="confirmed"))
     await db.execute(update(Alarm).where(Alarm.duplicate_of == alarm.id, Alarm.case_id == case.id)

@@ -9,13 +9,16 @@ import { Markdown } from "../../components/Markdown";
 import { Modal } from "../../components/Modal";
 import { formatDateTime } from "../../i18n";
 import type { InvestigationApi } from "./useInvestigation";
+import { CaseComposition, pendingOf } from "../cases/CaseComposition";
+import type { CaseDetail } from "../cases/api";
 
 /** The verdict band under the alarm's title, on every tab: the latest investigation's proposed verdict and the
  *  analyst's decision on it (approve as proposed or edited, reject with a reason). It holds only what the decision
  *  needs: the answers to the questions sit under them in the classification and the evidence on its screening step.
  *  Closing the incident stays a separate action of the analyst. `scope`: the case's name and alarm count on
- *  a case page. `extra`: shown at the bottom of the band (the playbooks). */
-export function VerdictCard({ run, inv, source, canDecide, scope, notice, extra, changed }: {
+ *  a case page. `extra`: shown at the bottom of the band (the playbooks). `kase`: on a case page, the case, whose
+ *  alarms to verify the approval confirms or takes out. */
+export function VerdictCard({ run, inv, source, canDecide, scope, notice, extra, changed, kase }: {
   run: Investigation;
   inv: InvestigationApi;
   source: string;
@@ -26,6 +29,7 @@ export function VerdictCard({ run, inv, source, canDecide, scope, notice, extra,
   extra?: ReactNode;
   /** The verdict changed after the analyst's request or rejection: what it was before. */
   changed?: string;
+  kase?: CaseDetail;
 }) {
   const { t } = useTranslation();
   const v = run.result?.verdict;
@@ -38,9 +42,11 @@ export function VerdictCard({ run, inv, source, canDecide, scope, notice, extra,
   useLayoutEffect(() => { if (box.current && !full) setLong(box.current.scrollHeight > box.current.clientHeight + 1); });
   const [rejecting, setRejecting] = useState(false);
   const [acking, setAcking] = useState<{ comment?: string } | null>(null);
+  const open = run.review_state === "awaiting" || run.review_state === "needs_analyst";
+  const pending = kase && v && open ? pendingOf(kase, v) : []; // a case page is its lead alarm's page
+  const [chosen, setChosen] = useState<Set<string>>(() => new Set(pending.filter((p) => p.linked).map((p) => p.id)));
   if (!v) return null;
 
-  const open = run.review_state === "awaiting" || run.review_state === "needs_analyst";
   const update = run.approved_update ?? v.source_update;
   const error = inv.approve.error ?? inv.reject.error ?? inv.resend.error;
   const note = !run.source_accepts_updates ? "investigation.note_no_updates"
@@ -48,7 +54,8 @@ export function VerdictCard({ run, inv, source, canDecide, scope, notice, extra,
   const pct = Math.round(v.confidence * 100);
   // Block mode: a flagged verdict is approved only once the analyst confirms the issues were reviewed.
   const needsAck = v.check?.status === "issues" && v.check.mode === "block";
-  const doApprove = (c: string | undefined, acknowledge = false) => inv.approve.mutate({ run, comment: c, acknowledge },
+  const doApprove = (c: string | undefined, acknowledge = false) => inv.approve.mutate({ run, comment: c, acknowledge,
+    caseAlarms: pending.length ? [...chosen] : undefined },
     { onSuccess: () => { setMode("view"); setAcking(null); } });
   const approveOrAsk = (c?: string) => (needsAck ? setAcking({ comment: c }) : doApprove(c));
   const submitEdit = () => approveOrAsk(comment);
@@ -99,6 +106,7 @@ export function VerdictCard({ run, inv, source, canDecide, scope, notice, extra,
           <p className="vband-summary">{v.summary}</p>
           <ModelLine runs={[run]} />
           <CheckNotice check={v.check} />
+          {pending.length > 0 && <CaseComposition pending={pending} chosen={chosen} onChange={setChosen} readOnly={!canDecide} />}
           {mode === "view" && (
             <div className="vband-update">
               <div className="vband-update-title">{t(run.review_state === "approved" ? "investigation.approved_update_title" : "investigation.update_title", { source })}</div>

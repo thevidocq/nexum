@@ -5,6 +5,7 @@ import { Icon } from "../../../components/Icon";
 import { formatDateTime } from "../../../i18n";
 import { RunActivity } from "../RunActivity";
 import type { InvestigationApi } from "../useInvestigation";
+import type { CaseDetail } from "../../cases/api";
 import { VerdictCard } from "../VerdictCard";
 import { PlaybooksPanel } from "./PlaybooksPanel";
 import { isBusy } from "./steps";
@@ -14,9 +15,9 @@ import { verdictLabel } from "./StepTable";
  *  Running: its phases (classification, screening, verdict) with the one spinner, the time and Stop. Done: the
  *  verdict to decide on. Failed or stopped: why, and Start again. None yet: Start. */
 export function InvestigationBand({ alarmId, runs, inv, source, canDecide, canStart, canRunPlaybooks, scope,
-  newOccurrences = [] }: {
+  newOccurrences = [], kase }: {
   alarmId: string; runs: Investigation[]; inv: InvestigationApi; source: string; canDecide: boolean; canStart: boolean;
-  canRunPlaybooks: boolean; scope?: string; newOccurrences?: Occurrence[];
+  canRunPlaybooks: boolean; scope?: string; newOccurrences?: Occurrence[]; kase?: CaseDetail;
 }) {
   const { t } = useTranslation();
   const latest = runs[0];
@@ -105,6 +106,7 @@ export function InvestigationBand({ alarmId, runs, inv, source, canDecide, canSt
   return (
     <VerdictCard key={`${latest.id}:${latest.version}`} run={latest} inv={inv} source={source} canDecide={canDecide}
       scope={scope} changed={changed} notice={after ? t("investigation.new_occurrences", { count: after }) : undefined}
+      kase={kase}
       extra={<PlaybooksPanel alarmId={alarmId} canRun={canRunPlaybooks} />} />
   );
 }

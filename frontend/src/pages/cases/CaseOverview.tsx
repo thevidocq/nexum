@@ -9,6 +9,7 @@ import { useToast } from "../../components/Feedback";
 import { formatDateTime } from "../../i18n";
 import { type CaseAlarm, type CaseDetail, tacticLabel } from "./api";
 import { formatShort, formatSpan } from "./name";
+import { MergeProposals } from "./MergeProposals";
 
 /** A case at a glance: what happened (summary, tactics in time order, window, products), the chain (its alarms in time
  *  order with their role, the duplicates under the alarm they repeat, what the approval of the verdict does), and the
@@ -23,8 +24,11 @@ export function CaseOverview({ kase, lead, canWrite, runs }: {
   const span = formatSpan(kase.first_event_at, kase.last_event_at);
   const refs = chain.map((a) => a.ref ?? "—").join(", ");
   const dupRefs = kase.alarms.filter((a) => a.duplicate_of).map((a) => a.ref ?? "—").join(", ");
+  const confirmedRefs = chain.filter((a) => a.case_status !== "to_verify" || a.id === kase.lead_alarm_id)
+    .map((a) => a.ref ?? "—").join(", ");
   return (
     <section className="panel overview-card">
+      {kase.merge_proposals.length > 0 && <MergeProposals kase={kase} canWrite={canWrite} />}
       <div className="pgroup">
         <h3 className="pgroup-h">{t("cases.summary")}</h3>
         {(verdict?.summary || lead.description) && <p className="ov-lead">{verdict?.summary || lead.description}</p>}
@@ -39,8 +43,8 @@ export function CaseOverview({ kase, lead, canWrite, runs }: {
             {span && <span className="muted"> · {span}</span>}
           </Row>
           {kase.products.length > 0 && <Row label={t("alarm.products")}>{kase.products.join(", ")}</Row>}
-          <Row label={t("cases.on_approval")}>{dupRefs ? t("cases.on_approval_text_dups", { refs, dups: dupRefs })
-            : t("cases.on_approval_text", { refs })}</Row>
+          <Row label={t("cases.on_approval")}>{kase.to_verify > 0 ? t("cases.on_approval_to_verify", { refs: confirmedRefs })
+            : dupRefs ? t("cases.on_approval_text_dups", { refs, dups: dupRefs }) : t("cases.on_approval_text", { refs })}</Row>
         </div>
       </div>
 
@@ -51,10 +55,11 @@ export function CaseOverview({ kase, lead, canWrite, runs }: {
         </h3>
         <table className="case-tbl">
           <colgroup><col style={{ width: 100 }} /><col style={{ width: 70 }} /><col /><col style={{ width: 150 }} />
-            <col style={{ width: 190 }} />{canWrite && <col style={{ width: 64 }} />}</colgroup>
+            <col style={{ width: 190 }} /><col style={{ width: 120 }} />{canWrite && <col style={{ width: 64 }} />}</colgroup>
           <thead><tr>
             <th>{t("cases.col_time")}</th><th>{t("alarms.col_id")}</th><th>{t("cases.col_role")}</th>
-            <th>{t("cases.col_tactic")}</th><th>{t("cases.col_severity_state")}</th>{canWrite && <th />}
+            <th>{t("cases.col_tactic")}</th><th>{t("cases.col_severity_state")}</th><th>{t("cases.col_in_case")}</th>
+            {canWrite && <th />}
           </tr></thead>
           <tbody>
             {chain.map((a) => (
@@ -67,6 +72,7 @@ export function CaseOverview({ kase, lead, canWrite, runs }: {
                     <td className="t">{t("cases.duplicate_line", { ref: a.ref ?? "—", time: formatShort(d.first_event_at) })}</td>
                     <td />
                     <td>{d.state === "closed" ? t(`outcome.${d.outcome ?? "duplicate"}`) : t("cases.closes_on_approval")}</td>
+                    <td />
                     {canWrite && <td />}
                   </tr>
                 ))}
@@ -120,6 +126,7 @@ function ChainRow({ kase, alarm: a, canWrite, lead }: { kase: CaseDetail; alarm:
         {a.role && <div className="why">{a.role}</div>}</td>
       <td>{a.mitre_tactics.map(tacticLabel).join(", ") || "—"}</td>
       <td><SeverityLabel severity={a.severity} /> · {t(`state.${a.state}`)}</td>
+      <td>{lead ? t("cases.lead") : t(`cases.member_${a.case_status ?? "confirmed"}`)}</td>
       {canWrite && <td>{!lead && a.state !== "closed" && (
         <button type="button" className="link-btn" disabled={detach.isPending} onClick={() => detach.mutate()}>{t("cases.detach")}</button>
       )}</td>}

@@ -140,6 +140,8 @@ export function AlarmPage({ id, kase }: { id: string; kase?: CaseDetail }) {
               title={t("alarm.open_in_source_named", { source })}>{a.external_ref}</a>
           : <span className="mono">{a.external_ref}</span>}</>}</span>}
         <span>{kase ? t("alarm.opened_ago", { age: formatRelative(kase.created_at) }) : age}</span>
+        {kase && <span>{t(`cases.status_${kase.status}`)}</span>}
+        {kase?.continues && <span>{t("cases.continues")} <Link className="mono" to={`/cases/${kase.continues.id}`}>{kase.continues.ref}</Link></span>}
         {!kase && a.case && <span>{t("alarms.in_case")} <Link className="mono" to={`/cases/${a.case.id}`} title={t("cases.open_case")}>{a.case.ref}</Link></span>}
         </div>}>
         <div className="head-actions">
@@ -159,7 +161,7 @@ export function AlarmPage({ id, kase }: { id: string; kase?: CaseDetail }) {
         <InvestigationBand alarmId={a.id} runs={runs} inv={inv} source={source} canDecide={can("alarm.handle") && open}
           canStart={can("alarm.handle") && open} canRunPlaybooks={can("playbook.run") && open}
           scope={kase ? t("cases.scope", { ref: kase.ref, count: kase.alarm_count }) : undefined}
-          newOccurrences={a.series} />
+          newOccurrences={a.series} kase={kase} />
       )}
 
       <div className="tabs page-tabs" role="tablist">
