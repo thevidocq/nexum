@@ -5,11 +5,11 @@ one, and is not investigated on its own: it is closed as a duplicate when the ve
 approved (app.investigation.review).
 
 Generic values never make a duplicate: private, loopback and link-local IP addresses, values shorter than 3
-characters, and values shared by more than MAX_FANOUT open alarms in the window (gateways, scanners). Every
+characters, and values shared by more than MAX_FANOUT open alarms in the window (gateways, scanners). Values match
+by the keys of app.cases.keys (an account as UPN, DOMAIN\\name or bare name; a host as short name or FQDN). Every
 detection has its audit record and a journal entry on the alarm, in the ingestion transaction.
 """
 
-import ipaddress
 import uuid
 from datetime import timedelta
 
@@ -17,6 +17,7 @@ from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai import settings as ai_settings
+from app.cases.keys import MAX_FANOUT, joinable, sharing
 from app.core.logging import emit
 from app.domain.alarm_states import OPEN_STATES
 from app.models import Alarm, AlarmEntity, Connector, JournalEntry
@@ -24,22 +25,6 @@ from app.services import audit
 from app.services.context import system_actor
 
 WINDOW = timedelta(hours=24)
-# A value seen in more open alarms than this within the window (a VPN gateway, a scanner, a shared mailbox) says
-# nothing about one story: it never joins alarms.
-MAX_FANOUT = 15
-
-
-def joinable(type_: str, value: str) -> bool:
-    value = (value or "").strip()
-    if len(value) < 3:
-        return False
-    if type_ == "ip":
-        try:
-            ip = ipaddress.ip_address(value)
-        except ValueError:
-            return False
-        return ip.is_global
-    return True
 
 
 def detection(alarm: Alarm) -> str:
@@ -73,29 +58,24 @@ async def detect(db: AsyncSession, connector: Connector, alarm_ids: list[uuid.UU
 async def _original(db: AsyncSession, alarm: Alarm) -> Alarm | None:
     """The first open alarm of the same series, if the alarm repeats one. "First" is by creation, then by id: alarms
     imported together (the same instant) still have one first, never each other or themselves."""
-    values = {e.value.lower() for e in (await db.scalars(select(AlarmEntity).where(AlarmEntity.alarm_id == alarm.id))).all()
-              if joinable(e.type, e.value)}
-    if not values:
-        return None
+    entities = [(e.type, e.value) for e in (await db.scalars(
+        select(AlarmEntity).where(AlarmEntity.alarm_id == alarm.id))).all()]
     since = alarm.created_at - WINDOW
-    rows = (await db.execute(
-        select(Alarm, AlarmEntity.type, AlarmEntity.value)
-        .join(AlarmEntity, AlarmEntity.alarm_id == Alarm.id)
-        .where(Alarm.organization_id == alarm.organization_id, Alarm.state.in_(OPEN_STATES),
-               Alarm.created_at >= since,
-               or_(Alarm.created_at < alarm.created_at, and_(Alarm.created_at == alarm.created_at, Alarm.id < alarm.id)),
-               func.lower(AlarmEntity.value).in_(list(values)))
-        .order_by(Alarm.created_at, Alarm.id).limit(300))).all()
-    fanout: dict[str, set[uuid.UUID]] = {}
-    for other, _, value in rows:
-        fanout.setdefault(value.lower(), set()).add(other.id)
+    shared = await sharing(db, entities, Alarm.organization_id == alarm.organization_id,
+                           Alarm.state.in_(OPEN_STATES), Alarm.created_at >= since,
+                           or_(Alarm.created_at < alarm.created_at,
+                               and_(Alarm.created_at == alarm.created_at, Alarm.id < alarm.id)), types=None)
+    if not shared:
+        return None
     mine = detection(alarm)
-    for other, type_, value in rows:
-        if joinable(type_, value) and len(fanout[value.lower()]) <= MAX_FANOUT and detection(other) == mine:
-            if other.duplicate_of is None:
-                return other
-            first = await db.get(Alarm, other.duplicate_of)
-            return first if first is not None and first.state in OPEN_STATES and first.id != alarm.id else other
+    for other in (await db.scalars(select(Alarm).where(Alarm.id.in_(list(shared)))
+                                   .order_by(Alarm.created_at, Alarm.id))).all():
+        if detection(other) != mine:
+            continue
+        if other.duplicate_of is None:
+            return other
+        first = await db.get(Alarm, other.duplicate_of)
+        return first if first is not None and first.state in OPEN_STATES and first.id != alarm.id else other
     return None
 
 
