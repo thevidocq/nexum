@@ -765,8 +765,14 @@ pre.query { margin: 8px 0 0; padding: 10px 12px; border-radius: 6px; background:
 .query-meta a { display: inline-flex; align-items: center; gap: 4px; }
 .sample { margin-top: 8px; max-height: 320px; overflow: auto; border: 1px solid var(--border); border-radius: 6px; }
 .sample .tbl td { font-size: 12px; white-space: nowrap; max-width: 360px; overflow: hidden; text-overflow: ellipsis; }
-.follow-up { display: flex; gap: 8px; padding: 10px 12px; }
-.follow-up .input { flex: 1; }
+/* Ask the agent: a panel with its header like the phases above; on phones the button goes under the field. */
+.follow-up-row { display: flex; gap: 8px; }
+.follow-up-row .input { flex: 1; min-width: 0; }
+@media (max-width: 640px) {
+  .follow-up-row { flex-direction: column; }
+  .follow-up-row .input { min-height: 40px; }
+  .follow-up-row .btn { align-self: flex-end; }
+}
 .send-state.sent { color: var(--ok-text); }
 .send-state.dead { color: var(--danger-text, var(--danger)); }
 .journal.timeline > li.run-sep { padding: 6px 0 2px; font-size: 12px; color: var(--muted); }
