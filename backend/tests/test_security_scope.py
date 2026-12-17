@@ -22,17 +22,15 @@ def _row(level: str, url: str | None, key: str | None = None) -> AiSettings:
                       mentis_key_enc=crypto.encrypt(key) if key else None)
 
 
-def test_a_mentis_key_goes_only_to_the_address_it_was_saved_with():
+def test_mentis_is_each_tenants_own_connection():
+    # A platform Mentis (stored before 0.9) is never inherited: a tenant without its own has no Mentis.
     platform = _row("platform", "https://mentis.mssp.example", "platform-key")
-    assert resolve_rows(platform, None, None).mentis_key == "platform-key"
-    # The tenant keeps the platform's address (e.g. to change the wait): the platform key still applies.
+    none = resolve_rows(platform, None, None)
+    assert none.values["mentis"]["url"] is None and none.mentis_key is None and none.mode == "llm"
     same = resolve_rows(platform, _row("tenant", "https://mentis.mssp.example"), None)
-    assert same.mentis_key == "platform-key" and same.mentis_key_source == "platform"
-    # Another address without its own key: no key at all, never the platform's.
-    other = resolve_rows(platform, _row("tenant", "https://attacker.example"), None)
-    assert other.values["mentis"]["url"] == "https://attacker.example" and other.mentis_key is None
+    assert same.mentis_key is None  # the same address without the tenant's own key: no key
     own = resolve_rows(platform, _row("tenant", "https://mentis.tenant.example", "tenant-key"), None)
-    assert own.mentis_key == "tenant-key"
+    assert own.mentis_key == "tenant-key" and own.mentis_key_source == "tenant"
 
 
 async def test_the_mentis_test_never_sends_the_stored_key_to_a_typed_address(client, monkeypatch):
