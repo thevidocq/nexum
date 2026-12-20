@@ -42,6 +42,7 @@ export function StepTable({ parts, verdictRun, inv, source, canAct, focus }: {
     return n;
   });
   if (all.length === 0 && !parts.some((p) => p.request)) return <div className="empty">{t("investigation.no_steps")}</div>;
+  let stripe = 0;
   return (
     <table className="tbl step-table">
       <colgroup>
@@ -54,6 +55,7 @@ export function StepTable({ parts, verdictRun, inv, source, canAct, focus }: {
         <th>{t("investigation.col_in_verdict")}</th><th>{t("investigation.col_time")}</th>
       </tr></thead>
       <tbody>
+        {/* Alternate rows have a shade (a step's detail takes its row's): steps open next to each other stay apart. */}
         {parts.map((p) => (
           <Fragment key={p.run.id}>
             {p.request && (() => {
@@ -61,9 +63,10 @@ export function StepTable({ parts, verdictRun, inv, source, canAct, focus }: {
               const k = key(p, r.seq);
               const isOpen = open.has(k);
               const answer = r.data.rejection ? null : requestAnswer(verdictRun, r.data.text ?? "");
+              const alt = stripe++ % 2 === 1 ? " alt" : "";
               return (
                 <Fragment>
-                  <tr className={`step-row request-row${isOpen ? " open" : ""}`} onClick={() => toggle(k)} aria-expanded={isOpen}>
+                  <tr className={`step-row request-row${alt}${isOpen ? " open" : ""}`} onClick={() => toggle(k)} aria-expanded={isOpen}>
                     <td className="mono muted">{r.seq + p.offset}</td>
                     <td><span className="step-type"><span className="chev"><Icon name="chevron" size={12} /></span>
                       {t(r.data.rejection ? "investigation.action_rejection" : "investigation.action_request")}</span></td>
@@ -74,7 +77,7 @@ export function StepTable({ parts, verdictRun, inv, source, canAct, focus }: {
                     <td className="mono muted">{formatTime(r.created_at)}</td>
                   </tr>
                   {isOpen && (
-                    <tr className="step-detail-row"><td colSpan={7}>
+                    <tr className={`step-detail-row${alt}`}><td colSpan={7}>
                       <div className="step-detail">
                         <div className="step-reason"><span className="step-label">{t(r.data.rejection
                           ? "investigation.rejected_request_by" : "investigation.request_by", { who: r.data.by })}</span>{r.data.text}
@@ -92,9 +95,10 @@ export function StepTable({ parts, verdictRun, inv, source, canAct, focus }: {
               const n = s.seq + p.offset;
               const k = key(p, s.seq);
               const isOpen = open.has(k);
+              const alt = stripe++ % 2 === 1 ? " alt" : "";
               return (
                 <Fragment key={k}>
-                  <tr className={`step-row${isOpen ? " open" : ""}`} data-status={s.status} id={`step-${n}`}
+                  <tr className={`step-row${alt}${isOpen ? " open" : ""}`} data-status={s.status} id={`step-${n}`}
                     onClick={() => toggle(k)} aria-expanded={isOpen}>
                     <td className="mono muted">{n}</td>
                     <td><span className="step-type"><span className="chev"><Icon name="chevron" size={12} /></span>{t(`investigation.action_${action(s)}`)}</span></td>
@@ -105,7 +109,7 @@ export function StepTable({ parts, verdictRun, inv, source, canAct, focus }: {
                     <td className="mono muted">{formatTime(s.created_at)}</td>
                   </tr>
                   {isOpen && (
-                    <tr className="step-detail-row">
+                    <tr className={`step-detail-row${alt}`}>
                       <td colSpan={7}><StepDetail run={p.run} row={row} evidence={evidence.get(s.seq) ?? []} inv={inv} source={source} canAct={canAct && p.run.id === latest?.id} /></td>
                     </tr>
                   )}

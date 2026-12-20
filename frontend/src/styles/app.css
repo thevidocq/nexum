@@ -892,20 +892,20 @@ pre.query { margin: 8px 0 0; padding: 10px 12px; border-radius: 6px; background:
 .step-table .c-q { width: 100px; } .step-table .c-time { width: 72px; }
 .step-table th:first-child, .step-table td:first-child { padding-left: 16px; }
 .step-row { cursor: pointer; }
-.step-row:hover { background: var(--hover); }
 .step-row .step-type { display: inline-flex; align-items: center; gap: 6px; }
 .step-row .chev { display: inline-flex; color: var(--muted); transform: rotate(-90deg); transition: transform .12s; }
 .step-row.open .chev { transform: none; }
-.step-row.open { background: var(--raised); }
-/* An open row still answers the pointer: a lighter shade than open (open and hover share --raised otherwise). */
-.step-row.open:hover { background: var(--selected); }
+/* Striped: alternate rows have a shade and an open step's detail takes its row's, so steps open next to each other
+   stay apart; the pointer lightens any row. */
+.step-row.alt, .step-table .step-detail-row.alt > td { background: color-mix(in srgb, var(--raised) 70%, var(--panel)); }
+.step-row:hover, .step-row.alt:hover { background: var(--selected); }
 .step-row .step-goal { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .step-row[data-status="held"] td:first-child { box-shadow: inset 2px 0 0 var(--warn); }
 /* The analyst's request (or rejection) in the screening: a row like the others, marked by the accent bar and tint. */
 .step-row.request-row td { background: color-mix(in srgb, var(--accent) 7%, transparent); }
 .step-row.request-row td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
 .step-row.request-row .step-type { color: var(--accent-text); font-weight: 600; }
-.step-table .step-detail-row > td { padding: 10px 16px 14px 56px; background: var(--raised); }
+.step-table .step-detail-row > td { padding: 10px 16px 14px 56px; }
 .step-detail { font-size: 13px; color: var(--text-body); }
 .step-detail .step-purpose { margin-bottom: 6px; }
 

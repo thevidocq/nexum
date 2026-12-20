@@ -57,7 +57,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 - **Screening table: *In the verdict* column** (was *Questions*): the questions a step answers and its evidence on one line (*Q1, Q4 · E2*), plain text; the *Result* column says only how the step went (the *evidence* tag under it is gone).
 
 ### Fixed
-- Screening: an open step row now changes colour on hover (open and hover had the same shade).
+- Screening: striped rows (an open step's detail takes its row's shade), so steps open next to each other stay apart; any row lightens on hover.
 - Last points of the review:
   - One lock order for cases and alarms (cases first, then alarms; `app/cases/locks.py`): grouping, chains, merge and approval can no longer deadlock each other.
   - Stale connectors: no successful run for three poll intervals marks the connector failing with a platform event (`check_stale_connectors`); an abandoned run counts as a failure.
