@@ -12,8 +12,8 @@ from app.ingestion import queue
 from app.models import Alarm, Connector, ConnectorState, Tenant
 
 
-async def platform_status(db: AsyncSession) -> dict:
-    """Must run in platform scope."""
+async def platform_status(db: AsyncSession, *, with_tenants: bool = True) -> dict:
+    """Must run in platform scope. `with_tenants=False`: the components only (a tenant's System status)."""
     components: list[dict] = []
     head = await db.scalar(text("SELECT version_num FROM alembic_version"))
     components.append({"name": "database", "status": "ok", "detail": f"migration {head}"})
@@ -44,6 +44,9 @@ async def platform_status(db: AsyncSession) -> dict:
         status = "ok" if n and (service != "scheduler" or leader) else "failing"
         components.append({"name": service, "status": status, "detail": f"{n}"})
 
+    if not with_tenants:
+        return {"generated_at": datetime.now(UTC), "components": components, "instances": instances, "jobs": jobs,
+                "tenants": []}
     since = datetime.now(UTC) - timedelta(hours=24)
     alarms = (select(Alarm.tenant_id, func.count().label("n")).where(Alarm.created_at >= since)
               .group_by(Alarm.tenant_id).subquery())

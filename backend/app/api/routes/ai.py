@@ -1,12 +1,11 @@
 """AI analysis: settings (platform, tenant, organization), language model providers, usage, analysis runs."""
 
 import uuid
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from typing import Any
 
 from fastapi import APIRouter, Depends, Response
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select
 
 from app.ai import llm, mentis, providers
 from app.ai import settings as ai_settings
@@ -15,7 +14,7 @@ from app.api.schemas import Out
 from app.core import crypto
 from app.core.errors import Invalid
 from app.core.permissions import Perm
-from app.models import AiRequest, LlmProvider
+from app.models import LlmProvider
 from app.models.ai import PROVIDER_KINDS
 from app.services import tenancy
 
@@ -118,21 +117,6 @@ class TestOut(Out):
 class MentisTestIn(BaseModel):
     url: str | None = Field(None, max_length=300)
     key: str | None = Field(None, max_length=500)
-
-
-class ServiceUsageOut(Out):
-    key: str
-    kind: str  # "llm" | "mentis"
-    label: str
-    requests_24h: int
-    errors_24h: int
-    p95_ms: int | None
-    tokens_today: int
-    tokens_limit: int | None
-
-
-class UsageOut(Out):
-    services: list[ServiceUsageOut]
 
 
 def _provider_out(p: LlmProvider, *, hide: bool = False) -> ProviderOut:
@@ -399,38 +383,3 @@ async def test_platform_provider(provider_id: uuid.UUID, s: Signed = Depends(PLA
 
 # --- Usage and runs --------------------------------------------------------------------------
 
-@router.get("/ai/usage", response_model=UsageOut)
-async def usage(s: Signed = Depends(require(Perm.CONNECTOR_READ))) -> UsageOut:
-    """AI services in use by the tenant, for System status."""
-    tid = tenant_of(s)
-    since = datetime.now(UTC) - timedelta(hours=24)
-    day_start = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
-    conf = await ai_settings.resolve(s.db, tid)
-    rows = (await s.db.execute(
-        select(AiRequest.service, AiRequest.provider_id, AiRequest.model, func.count(),
-               func.count().filter(AiRequest.outcome != "succeeded"),
-               func.percentile_cont(0.95).within_group(AiRequest.duration_ms),
-               func.coalesce(func.sum(AiRequest.input_tokens + AiRequest.output_tokens)
-                             .filter(AiRequest.created_at >= day_start), 0))
-        .where(AiRequest.tenant_id == tid, AiRequest.created_at >= since)
-        .group_by(AiRequest.service, AiRequest.provider_id, AiRequest.model))).all()
-    names = {p.id: p.name for p in await providers.list_own(s.db, tid)} | \
-        {p.id: p.name for p in await providers.list_shared()}
-    out: dict[str, ServiceUsageOut] = {}
-    for service, pid, model, n, errors, p95, tokens in rows:
-        key = f"{service}:{pid or ''}"
-        label = f"{names.get(pid, '—')} · {model}" if service == "llm" else (conf.values["mentis"]["url"] or "Mentis")
-        out[key] = ServiceUsageOut(key=key, kind=service, label=label, requests_24h=n, errors_24h=errors,
-                                   p95_ms=round(p95) if p95 is not None else None, tokens_today=int(tokens),
-                                   tokens_limit=conf.values["limits"]["tokens_per_day"] if service == "llm" else None)
-    default = conf.values["provider"]["provider_id"]
-    if default and f"llm:{default}" not in out:
-        acc = await providers.access(s.db, tid, default)
-        if acc:
-            out[f"llm:{default}"] = ServiceUsageOut(key=f"llm:{default}", kind="llm", label=f"{acc.name} · {acc.model}",
-                                                    requests_24h=0, errors_24h=0, p95_ms=None, tokens_today=0,
-                                                    tokens_limit=conf.values["limits"]["tokens_per_day"])
-    if conf.values["mentis"]["url"] and not any(v.kind == "mentis" for v in out.values()):
-        out["mentis:"] = ServiceUsageOut(key="mentis:", kind="mentis", label=conf.values["mentis"]["url"],
-                                         requests_24h=0, errors_24h=0, p95_ms=None, tokens_today=0, tokens_limit=None)
-    return UsageOut(services=sorted(out.values(), key=lambda x: (x.kind, x.label)))
