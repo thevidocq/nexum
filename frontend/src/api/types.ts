@@ -408,9 +408,22 @@ export interface ModelLimits { context_window?: number | null; source?: "provide
 
 export interface AiTest { ok: boolean; error_code: string | null; message: string | null; duration_ms: number | null }
 
-export interface AiUsage {
-  services: { key: string; kind: "llm" | "mentis"; label: string; requests_24h: number; errors_24h: number;
-    p95_ms: number | null; tokens_today: number; tokens_limit: number | null }[];
+
+/** System status of the tenant (GET /api/v1/status): the whole Nexum stack as it serves this tenant. */
+export type StackState = "ok" | "degraded" | "failing";
+export type ServiceState = "ok" | "errors" | "failing" | "idle" | "unconfigured";
+export interface TenantStatus {
+  generated_at: string;
+  overall: StackState;
+  platform: { name: "api" | "worker" | "scheduler" | "database" | "redis" | "queue"; status: "ok" | "failing"; detail: string | null;
+    count: number | null; queued: number | null; pending: number | null }[];
+  ai: { key: string; kind: "llm" | "mentis"; uses: string[]; label: string; status: ServiceState;
+    last_ok_at: string | null; last_error_at: string | null; last_error_code: string | null;
+    requests_24h: number; errors_24h: number; p95_ms: number | null; tokens_today: number; tokens_limit: number | null }[];
+  integrations: { id: string; name: string; organization: Ref; plugin_label: string; status: ServiceState;
+    last_action_at: string | null; sent_24h: number; failed_24h: number; last_error_code: string | null }[];
+  pipeline: { name: "analyses" | "grouping" | "source_updates" | "playbooks" | "quarantine"; status: "ok" | "degraded" | "failing";
+    waiting: number; running: number | null; failed_24h: number; last_at: string | null; oldest_at: string | null }[];
 }
 
 // --- Investigation agent ------------------------------------------------------------------------------------

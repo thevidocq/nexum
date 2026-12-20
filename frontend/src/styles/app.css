@@ -154,7 +154,7 @@ h2 { margin: 0; font-size: 14px; font-weight: 600; }
 /* Shell, as in Mentis: full-height sidebar (brand, context, navigation, account) beside the page.
    On desktop the sidebar folds into a rail of icons (button in the brand bar; remembered per browser).
    Below 900 px: a top bar with the menu button opens the sidebar as a drawer. */
-:root { --sidebar-w: 270px; --rail-w: 60px; --head-h: 56px; --foot-h: 56px; --page-max: 1560px; }
+:root { --sidebar-w: 300px; --rail-w: 60px; --head-h: 56px; --foot-h: 56px; --page-max: 1560px; }
 .app { display: flex; height: 100%; }
 .topbar { display: none; }
 .wordmark { font-size: 16px; font-weight: 700; letter-spacing: 3px; color: var(--text); }
@@ -212,7 +212,9 @@ h2 { margin: 0; font-size: 14px; font-weight: 600; }
   .app.rail .account-card { flex: none; }
 }
 /* Page: header and content share one readable width, centered beside the menu. */
-.main { flex: 1 1 auto; min-width: 0; overflow-y: auto; padding: 20px 24px 32px; display: flex; flex-direction: column; gap: 14px; }
+/* Side margins grow with the window: 24 px at 900 px, 100 px from 1200 px (the page never runs edge to edge). */
+.main { flex: 1 1 auto; min-width: 0; overflow-y: auto; padding: 20px clamp(24px, calc(25vw - 200px), 100px) 32px;
+  display: flex; flex-direction: column; gap: 14px; }
 /* The page scrolls; its blocks keep their height (a tab bar that scrolls sideways would otherwise shrink to nothing). */
 .main > * { flex-shrink: 0; }
 .main > :not(.modal-backdrop):not(.toast-stack):not(.side-panel) { width: 100%; max-width: var(--page-max); margin-left: auto; margin-right: auto; }
@@ -465,6 +467,45 @@ h1.sev-mark.low { border-left-color: var(--sev-low); }
 @media (max-width: 900px) {
   .ai-grid, .mode-row { grid-template-columns: minmax(0, 1fr); }
   .mode-hint { margin-top: 0; }
+}
+
+/* A state (dot and word) in a summary tile, in the text font. */
+.stat-state { font-family: var(--sans); font-size: 15px; font-weight: 500; }
+.stat-state .sev { font-family: inherit; }
+
+/* AI analysis settings: sub-tabs for the groups, sections of rows (setting | control), save bar. */
+.set-content { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.subtabs { display: flex; flex-wrap: wrap; gap: 0; align-self: flex-start; border: 1px solid var(--border); border-radius: 6px;
+  overflow: hidden; }
+.subtabs button { position: relative; background: none; border: 0; border-left: 1px solid var(--border); color: var(--muted);
+  font: inherit; font-size: 12px; font-weight: 500; padding: 6px 14px; cursor: pointer; }
+.subtabs button:first-child { border-left: 0; }
+.subtabs button:hover { color: var(--text); background: var(--hover); }
+.subtabs button[aria-selected="true"] { color: var(--text-strong); background: var(--selected); }
+.subtab-changed { display: inline-block; width: 6px; height: 6px; margin-left: 6px; border-radius: 50%; background: var(--accent);
+  vertical-align: middle; }
+.set-sec, #set-models { scroll-margin-top: 16px; }
+.set-status { display: inline-flex; align-items: center; gap: 10px; font-size: 12px; font-weight: 400; color: var(--muted); }
+.set-intro { margin: 0; padding: 12px 16px 0; font-size: 12px; line-height: 1.55; color: var(--muted); }
+.set-rows { display: flex; flex-direction: column; }
+.set-row { display: grid; grid-template-columns: minmax(0, 1fr) clamp(220px, 38%, 380px); gap: 32px; align-items: center;
+  padding: 14px 16px; border-top: 1px solid var(--row-border); }
+.set-rows > .set-row:first-child, .set-sub + .set-row { border-top: 0; }
+.set-row.wide { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.set-label .lbl { font-size: 13px; font-weight: 500; color: var(--text); }
+.set-label .desc { margin-top: 3px; font-size: 12px; line-height: 1.5; color: var(--muted); }
+.set-ctl { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.set-ctl .input.num { max-width: 140px; }
+.set-fixed { font-size: 13px; color: var(--text-2); }
+.set-sub { padding: 14px 16px 2px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase;
+  color: var(--nav-section); border-top: 1px solid var(--divider); }
+.set-rows > .set-sub:first-child { border-top: 0; }
+.save-bar { position: sticky; bottom: 0; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 10px 16px; background: var(--raised); border: 1px solid var(--border); border-radius: 8px;
+  box-shadow: 0 -6px 18px var(--shadow); font-size: 13px; }
+.save-bar-actions { display: flex; gap: 8px; }
+@media (max-width: 760px) {
+  .set-row { grid-template-columns: minmax(0, 1fr); gap: 8px; }
 }
 
 /* Menu button: shown only on narrow screens */
@@ -851,18 +892,20 @@ pre.query { margin: 8px 0 0; padding: 10px 12px; border-radius: 6px; background:
 .step-table .c-q { width: 100px; } .step-table .c-time { width: 72px; }
 .step-table th:first-child, .step-table td:first-child { padding-left: 16px; }
 .step-row { cursor: pointer; }
-.step-row:hover { background: var(--hover); }
 .step-row .step-type { display: inline-flex; align-items: center; gap: 6px; }
 .step-row .chev { display: inline-flex; color: var(--muted); transform: rotate(-90deg); transition: transform .12s; }
 .step-row.open .chev { transform: none; }
-.step-row.open { background: var(--raised); }
+/* Striped: alternate rows have a shade and an open step's detail takes its row's, so steps open next to each other
+   stay apart; the pointer lightens any row. */
+.step-row.alt, .step-table .step-detail-row.alt > td { background: color-mix(in srgb, var(--raised) 70%, var(--panel)); }
+.step-row:hover, .step-row.alt:hover { background: var(--selected); }
 .step-row .step-goal { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .step-row[data-status="held"] td:first-child { box-shadow: inset 2px 0 0 var(--warn); }
 /* The analyst's request (or rejection) in the screening: a row like the others, marked by the accent bar and tint. */
 .step-row.request-row td { background: color-mix(in srgb, var(--accent) 7%, transparent); }
 .step-row.request-row td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
 .step-row.request-row .step-type { color: var(--accent-text); font-weight: 600; }
-.step-table .step-detail-row > td { padding: 10px 16px 14px 56px; background: var(--raised); }
+.step-table .step-detail-row > td { padding: 10px 16px 14px 56px; }
 .step-detail { font-size: 13px; color: var(--text-body); }
 .step-detail .step-purpose { margin-bottom: 6px; }
 

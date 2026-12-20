@@ -592,6 +592,62 @@ class JobsOut(Out):
     pending: int | None
 
 
+class StackComponentOut(Out):
+    name: Literal["api", "worker", "scheduler", "database", "redis", "queue"]
+    status: Literal["ok", "failing"]
+    detail: str | None = None
+    count: int | None = None  # instances (worker, scheduler)
+    queued: int | None = None  # job queue: waiting, then delivered and not yet done
+    pending: int | None = None
+
+
+class StackServiceOut(Out):
+    key: str
+    kind: Literal["llm", "mentis"]
+    uses: list[str]
+    label: str
+    status: Literal["ok", "errors", "failing", "idle", "unconfigured"]
+    last_ok_at: datetime | None
+    last_error_at: datetime | None
+    last_error_code: str | None
+    requests_24h: int
+    errors_24h: int
+    p95_ms: int | None
+    tokens_today: int
+    tokens_limit: int | None
+
+
+class StackIntegrationOut(Out):
+    id: uuid.UUID
+    name: str
+    organization: Ref
+    plugin_label: str
+    status: Literal["ok", "errors", "failing", "idle", "unconfigured"]
+    last_action_at: datetime | None
+    sent_24h: int
+    failed_24h: int
+    last_error_code: str | None
+
+
+class StackActivityOut(Out):
+    name: Literal["analyses", "grouping", "source_updates", "playbooks", "quarantine"]
+    status: Literal["ok", "degraded", "failing"]
+    waiting: int
+    running: int | None
+    failed_24h: int
+    last_at: datetime | None
+    oldest_at: datetime | None
+
+
+class TenantStatusOut(Out):
+    generated_at: datetime
+    overall: Literal["ok", "degraded", "failing"]
+    platform: list[StackComponentOut]
+    ai: list[StackServiceOut]
+    integrations: list[StackIntegrationOut]
+    pipeline: list[StackActivityOut]
+
+
 class PlatformStatusOut(Out):
     generated_at: datetime
     components: list[ComponentOut]

@@ -41,6 +41,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 - Trace: what Mentis said is shown inside the step it belongs to (closed by default, with question and sources): in the classification, in the screening step that raised the question, and the enrichment of what emerged inside the verdict.
 
 ### Changed
+- AI analysis settings (tenant, organization, platform) reorganized: groups as sub-tabs, every section a list of rows (setting | control) with its source on the right, one save bar for all changes.
+- System status covers the whole stack: Nexum platform, sources, every AI model in use (a missing model shows as not configured instead of disappearing) and Mentis, integrations, processing (investigations, grouping, updates to the sources, playbooks, quarantine). New endpoint `GET /api/v1/status`, replacing `GET /api/v1/ai/usage`.
+- Sidebar 30 px wider; the page keeps side margins (100 px from 1200 px wide, less on narrower windows).
 - Mentis is each tenant's own connection: the platform Mentis (address and key) is no longer inherited by tenants, and is removed (migration 0031). A tenant without its own Mentis runs without it.
 - The chain role in the verdict is a short kill chain stage label (1–4 words).
 - **Case working screens for the 0.9 model:** *Cases* view *To verify* and *Composition* column; case page header with status and *Continues CASE-n*, alarms to verify in the properties bar; in the verdict band the **case alarms to verify** with the investigation's assessment and a checkbox each (approval confirms the checked ones, `case_alarms`); merge proposals on the overview (*Dismiss*, *Merge into CASE-n*); *In the case* column; *Take out* replaces *Detach*. Backend: an alarm the run did not assess stays to verify at approval unless the analyst checks it; merge proposals carry the other case's subjects.
@@ -54,6 +57,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 - **Screening table: *In the verdict* column** (was *Questions*): the questions a step answers and its evidence on one line (*Q1, Q4 · E2*), plain text; the *Result* column says only how the step went (the *evidence* tag under it is gone).
 
 ### Fixed
+- Screening: striped rows (an open step's detail takes its row's shade), so steps open next to each other stay apart; any row lightens on hover.
 - Last points of the review:
   - One lock order for cases and alarms (cases first, then alarms; `app/cases/locks.py`): grouping, chains, merge and approval can no longer deadlock each other.
   - Stale connectors: no successful run for three poll intervals marks the connector failing with a platform event (`check_stale_connectors`); an abandoned run counts as a failure.
