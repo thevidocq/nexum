@@ -19,6 +19,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
@@ -48,6 +49,8 @@ class Alarm(Base):
         Index("ix_alarms_organization", "tenant_id", "organization_id", "created_at"),
         Index("ix_alarms_owner", "tenant_id", "owner_id", "state"),
         Index("ix_alarms_closed_at", "tenant_id", "closed_at"),
+        # The queue's time range: when the source detected it, or when Nexum received it (migration 0034).
+        Index("ix_alarms_detected", "tenant_id", text("coalesce(source_created_at, created_at)")),
     )
 
     id: Mapped[uuid.UUID] = uuid_pk()

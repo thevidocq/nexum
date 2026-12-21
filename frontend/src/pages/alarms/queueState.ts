@@ -18,13 +18,14 @@ export function alarmQueueUrl(state: AlarmQueueState | null, canUseAi: boolean):
   state.severity.forEach((s) => p.append("severity", s));
   if (state.organization_id) p.set("organization_id", state.organization_id);
   if (state.connector_id) p.set("connector_id", state.connector_id);
+  if (state.time) p.set("time", state.time);
   const qs = p.toString();
   return qs ? `/alarms?${qs}` : "/alarms";
 }
 
 const same = (a: AlarmQueueState | null | undefined, b: AlarmQueueState) =>
   !!a && a.view === b.view && a.sort === b.sort && a.organization_id === b.organization_id
-  && a.connector_id === b.connector_id && [...a.severity].sort().join() === [...b.severity].sort().join();
+  && a.connector_id === b.connector_id && (a.time ?? null) === (b.time ?? null) && [...a.severity].sort().join() === [...b.severity].sort().join();
 
 /** Saves the queue's state on the account once it settles; off for a list opened from an alarm (related alarms). */
 export function useSaveAlarmQueueState(state: AlarmQueueState, enabled: boolean): void {

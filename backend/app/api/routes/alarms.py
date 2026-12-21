@@ -1,6 +1,7 @@
 """Alarm queue, detail and handling."""
 
 import uuid
+from datetime import datetime
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Header, Query, Request, Response
@@ -32,6 +33,7 @@ from app.api.schemas import (
     StateIn,
     VersionIn,
 )
+from app.core.errors import Invalid
 from app.core.permissions import Perm
 from app.investigation import service as investigations
 from app.models import Alarm, AlarmEntity, Case, Connector, Organization, User
@@ -121,9 +123,16 @@ def queue_filters(
     owner_id: uuid.UUID | None = None,
     q: str | None = Query(None, max_length=200),
     related_to: uuid.UUID | None = None,
+    since: datetime | None = Query(None, alias="from"),
+    until: datetime | None = Query(None, alias="to"),
 ) -> Filters:
+    for v in (since, until):
+        if v is not None and v.tzinfo is None:
+            raise Invalid("invalid_time_range", "Times need a time zone (ISO 8601 with offset or Z).")
+    if since and until and since >= until:
+        raise Invalid("invalid_time_range", "The end of the time range is before its start.")
     return Filters(view=view, severity=severity, state=state, organization_id=organization_id, connector_id=connector_id,
-                   owner_id=owner_id, q=q or None, related_to=related_to)
+                   owner_id=owner_id, q=q or None, related_to=related_to, since=since, until=until)
 
 
 @router.get("", response_model=AlarmPage)
