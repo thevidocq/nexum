@@ -78,7 +78,11 @@ export function AlarmPage({ id, kase }: { id: string; kase?: CaseDetail }) {
     void qc.invalidateQueries({ queryKey: ["journal", id] });
     void qc.invalidateQueries({ queryKey: ["alarms"] });
     void qc.invalidateQueries({ queryKey: ["alarm-counts"] });
-    if (kase) void qc.invalidateQueries({ queryKey: ["case", kase.id] });
+    if (kase) {
+      void qc.invalidateQueries({ queryKey: ["case", kase.id] });
+      void qc.invalidateQueries({ queryKey: ["cases"] });
+      void qc.invalidateQueries({ queryKey: ["case-counts"] });
+    }
   };
   const act = useMutation({
     mutationFn: ({ path, body }: { path: string; body?: unknown }) => api.post<Alarm>(`/api/v1/alarms/${id}/${path}`, body),

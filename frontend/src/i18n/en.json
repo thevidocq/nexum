@@ -174,7 +174,8 @@
     "reset_link": "Password reset link",
     "reset_mfa": "Reset two-factor",
     "disable": "Disable",
-    "enable": "Enable"
+    "enable": "Enable",
+    "withdraw_invitation": "Withdraw invitation"
   },
   "tenants": {
     "title": "Tenants",
@@ -388,7 +389,9 @@
     "tuning_not_found": "This tuning proposal no longer exists.",
     "connector_credentials_again": "Enter the credentials again: the address they are sent to has changed.",
     "unknown_outcome": "The worker stopped while sending: check the source before sending again.",
-    "stale": "No successful run for three poll intervals."
+    "stale": "No successful run for three poll intervals.",
+    "playbook_failed": "The playbook could not be started.",
+    "invalid_organization_name": "The name needs at least 2 characters."
   },
   "severity": {
     "critical": "Critical",
@@ -814,9 +817,12 @@
     "s_idle": "No requests in 24 h",
     "s_errors": "Errors",
     "s_degraded": "Degraded",
-    "s_failing": "Unreachable",
+    "s_failing": "Failing",
     "s_unconfigured": "Not configured",
-    "migration": "migration {{head}}"
+    "migration": "migration {{head}}",
+    "s_off": "Not in use",
+    "s_unreachable": "Unreachable",
+    "tokens_used": "Tokens today: {{today}} / {{limit}}"
   },
   "ai": {
     "title": "AI analysis",
@@ -1024,7 +1030,10 @@
     "group_limits": "Limits",
     "unsaved_one": "{{count}} unsaved change",
     "unsaved_other": "{{count}} unsaved changes",
-    "changed": "Changed"
+    "changed": "Changed",
+    "mode_llm": "language model",
+    "mode_agent": "agent",
+    "mode_mentis": "Mentis"
   },
   "trend": {
     "title": "Trend",
@@ -1088,7 +1097,50 @@
     "user.invited": "User invited",
     "user.role.changed": "Role changed",
     "user.scope.changed": "Organizations of the user changed",
-    "user.updated": "User changed"
+    "user.updated": "User changed",
+    "settings.changed": "Settings changed",
+    "connector.disabled": "Source disabled",
+    "connector.test.succeeded": "Source test succeeded",
+    "sync.job.retried": "Failed job retried",
+    "alarm.linked": "Alarm linked",
+    "alarm.sla.breached": "SLA breached",
+    "incident.created": "Incident created",
+    "incident.updated": "Incident updated",
+    "incident.closed": "Incident closed",
+    "incident.alarm_added": "Alarm added to incident",
+    "source.query.run": "Query run on the source",
+    "investigation.verdict.approved": "Verdict approved",
+    "investigation.verdict.rejected": "Verdict rejected",
+    "investigation.query.dismissed": "Held query dismissed",
+    "investigation.stopped": "Investigation stopped",
+    "integration.created": "Integration added",
+    "integration.updated": "Integration changed",
+    "integration.deleted": "Integration deleted",
+    "integration.tested": "Integration tested",
+    "alarm.duplicate.detected": "Duplicate detected",
+    "alarm.duplicate.closed": "Duplicates closed",
+    "alarm.duplicate.separated": "Occurrence separated",
+    "case.created": "Case created",
+    "case.alarm.added": "Alarm added to case",
+    "case.alarm.removed": "Alarm taken out of case",
+    "case.merged": "Cases merged",
+    "case.dissolved": "Case dissolved",
+    "case.verdict.propagated": "Verdict applied to case alarms",
+    "case.merge.proposed": "Case merge proposed",
+    "case.merge.dismissed": "Case merge dismissed",
+    "case.lead.changed": "Case lead changed",
+    "case.confirmed": "Case confirmed",
+    "tuning.proposal.created": "Tuning proposed",
+    "tuning.proposal.accepted": "Tuning accepted",
+    "tuning.proposal.dismissed": "Tuning dismissed",
+    "playbook.run.requested": "Playbook requested",
+    "playbook.run.started": "Playbook started",
+    "playbook.run.failed": "Playbook failed",
+    "playbook.run.resent": "Playbook sent again",
+    "platform.integrations.changed": "Integration types changed",
+    "source.update.sent": "Update sent to the source",
+    "source.update.failed": "Update to the source failed",
+    "source.update.resent": "Update sent again"
   },
   "entity_fields": {
     "friendly_name": "Name",
@@ -1304,7 +1356,6 @@
     "check_main_alarm_absent": "The verdict names none of the main alarm's entities: it may concern another alarm.",
     "check_not_main_alarm": "The verdict does not assess the main alarm.",
     "check_ack_title": "Approval with issues",
-    "check_ack_text": "The verdict check reported {{count}} issues. By approving, you confirm you have reviewed them.",
     "check_ack_confirm": "I have reviewed the issues: approve",
     "activity_check": "Checking the verdict ({{detail}})",
     "mentis_unanswered_classification": "The classification rests on the model alone: Mentis did not provide the organization's context.",
@@ -1315,7 +1366,9 @@
     "cls_checking": "Under check",
     "cls_done": "Done",
     "col_in_verdict": "In the verdict",
-    "check_evidence_without_step": "Evidence E{{n}} cites no step that showed data: refused, failed or held steps do not count."
+    "check_evidence_without_step": "Evidence E{{n}} cites no step that showed data: refused, failed or held steps do not count.",
+    "check_ack_text_one": "The verdict check reported {{count}} issue. By approving, you confirm you have reviewed it.",
+    "check_ack_text_other": "The verdict check reported {{count}} issues. By approving, you confirm you have reviewed them."
   },
   "schema": {
     "title": "Source schema",
@@ -1467,7 +1520,12 @@
     "scope_one": "{{ref}} · {{count}} alarm",
     "scope_other": "{{ref}} · {{count}} alarms",
     "span_minutes": "{{m}} min",
-    "span_hours": "{{h}} h {{m}} min"
+    "span_hours": "{{h}} h {{m}} min",
+    "reason_manual": "added by hand",
+    "reason_chain": "linked by the investigation",
+    "reason_grouping": "grouped at arrival",
+    "reason_reopen": "case reopened",
+    "gone": "This case no longer exists (dissolved or merged)."
   },
   "attack_graph": {
     "title": "Attack graph",

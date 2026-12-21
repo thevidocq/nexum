@@ -3,13 +3,14 @@ import { Fragment, useEffect, useMemo, useState, type FormEvent, type ReactNode 
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router-dom";
 import { api } from "../../api/client";
+import { formatNumber } from "../../i18n";
 import type { AiLevelView, AiProvider, AiSection, AiTest, AiValues } from "../../api/types";
 import { SEVERITIES } from "../../components/AlarmBits";
 import { SecretInput } from "../../components/SecretInput";
 import { ErrorAlert, useToast } from "../../components/Feedback";
 import { CorrelationSettings } from "./CorrelationSettings";
 import { Row, SaveBar, SetSection, Toggle } from "./SettingsLayout";
-import { onInt } from "./intInput";
+import { IntInput } from "./IntInput";
 import { settingWhere } from "./settingsLabels";
 
 type Draft = Partial<{ [K in AiSection]: AiValues[K] }>;
@@ -46,30 +47,38 @@ export function LevelEditor({ view, endpoint, onSaved, providers, testMentis, mo
 
   const save = useMutation({
     mutationFn: () => {
+      // Only what changed: a section customized or edited (its value), or restored (null). An unchanged section is
+      // not sent, so a value stored earlier that is no longer valid (a model since removed) never blocks a save.
       const sections: Record<string, unknown> = {};
-      for (const s of view.sections) {
-        if (s in draft) sections[s] = draft[s];
-        else if (s in view.own) sections[s] = null;
-      }
-      return api.patch<AiLevelView>(endpoint, { version: view.version, sections, mentis_key: key || null });
+      for (const s of changedSections) sections[s] = s in draft ? draft[s] : null;
+      return api.patch<AiLevelView>(endpoint, { version: view.version, sections, mentis_key: mentisKey || null });
     },
     onSuccess: (v) => { onSaved(v); toast.success(t("common.saved")); },
   });
-  const changed = view.sections.filter((s) => JSON.stringify(draft[s] ?? null) !== JSON.stringify(base[s] ?? null)).length
-    + (key ? 1 : 0);
+  const changedSections = view.sections.filter((s) => JSON.stringify(draft[s] ?? null) !== JSON.stringify(base[s] ?? null));
+  const mentisKey = top || "mentis" in draft ? key : "";  // a key typed before Mentis was restored is not sent
+  const changed = changedSections.length + (mentisKey ? 1 : 0);
 
-  const value = <K extends AiSection>(s: K): AiValues[K] => (draft[s] as AiValues[K] | undefined) ?? view.effective[s];
+  // Not customized here: the value inherited from the level above (also right after "Restore", before saving).
+  const value = <K extends AiSection>(s: K): AiValues[K] =>
+    (draft[s] as AiValues[K] | undefined) ?? (top ? view.effective[s] : view.inherited[s]);
   const set = <K extends AiSection>(s: K, patch: Partial<AiValues[K]>) =>
     setDraft((d) => ({ ...d, [s]: { ...value(s), ...patch } }));
   const custom = (s: AiSection) => top || s in draft;
   const status = (s: AiSection) => top ? null : (
     custom(s)
-      ? <><span>{t("ai.customized")}</span><button type="button" className="link-btn" onClick={() => setDraft((d) => { const n = { ...d }; delete n[s]; return n; })}>{t(view.level === "organization" ? "ai.restore_tenant" : "ai.restore_platform")}</button></>
-      : <><span>{t(`ai.inherited_${view.source[s] === "default" ? "default" : view.source[s]}`)}</span><button type="button" className="link-btn" onClick={() => setDraft((d) => ({ ...d, [s]: { ...view.effective[s] } }))}>{t("ai.customize")}</button></>
+      ? <><span>{t("ai.customized")}</span><button type="button" className="link-btn" onClick={() => {
+          setDraft((d) => { const n = { ...d }; delete n[s]; return n; });
+          if (s === "mentis") setKey("");
+        }}>{t(view.level === "organization" ? "ai.restore_tenant" : "ai.restore_platform")}</button></>
+      : <><span>{t(`ai.inherited_${view.inherited_source[s] === "default" ? "default" : view.inherited_source[s]}`)}</span><button type="button" className="link-btn" onClick={() => setDraft((d) => ({ ...d, [s]: { ...value(s) } }))}>{t("ai.customize")}</button></>
   );
   const has = (s: AiSection) => view.sections.includes(s);
   const ro = (s: AiSection) => !custom(s);
   const enforced = view.enforced;
+  // A stored model that is gone or disabled is shown as such (never as "No model").
+  const unavailable = (id: string | null) => id && !providers.some((p) => p.id === id && p.enabled)
+    ? <option value={id}>{t("ai.provider_unavailable")}</option> : null;
   const modelOptions = providers.filter((p) => p.enabled).map((p) => (
     <option key={p.id} value={p.id}>{p.name} · {p.model}{p.scope === "platform" && !top ? ` (${t("ai.platform_provider")})` : ""}</option>
   ));
@@ -81,8 +90,7 @@ export function LevelEditor({ view, endpoint, onSaved, providers, testMentis, mo
           <select className="input" disabled={ro("provider")} value={value("provider").provider_id ?? ""}
             onChange={(e) => set("provider", { provider_id: e.target.value || null })}>
             <option value="">{t("ai.no_provider")}</option>
-            {value("provider").provider_id && !providers.some((p) => p.id === value("provider").provider_id) &&
-              <option value={value("provider").provider_id ?? ""}>{t("ai.provider_unavailable")}</option>}
+            {unavailable(value("provider").provider_id)}
             {modelOptions}
           </select>
         </Row>
@@ -105,6 +113,7 @@ export function LevelEditor({ view, endpoint, onSaved, providers, testMentis, mo
             value={value("verdict_check").provider_id ?? ""}
             onChange={(e) => set("verdict_check", { provider_id: e.target.value || null })}>
             <option value="">{t("ai.check_model_same")}</option>
+            {unavailable(value("verdict_check").provider_id)}
             {modelOptions}
           </select>
         </Row>
@@ -123,12 +132,12 @@ export function LevelEditor({ view, endpoint, onSaved, providers, testMentis, mo
           </Row>
         )}
         <Row label={t("ai.mentis_wait")} hint={t("ai.mentis_wait_hint")}>
-          <input className="input mono num" type="number" step={1} min={1} max={15} disabled={ro("mentis")}
-            value={value("mentis").answer_minutes} onChange={(e) => onInt(e, (n) => set("mentis", { answer_minutes: n }))} />
+          <IntInput min={1} max={15} disabled={ro("mentis")}
+            value={value("mentis").answer_minutes} onChange={(n) => set("mentis", { answer_minutes: n })} />
         </Row>
         <Row label={t("ai.mentis_consultations")} hint={t("ai.mentis_consultations_hint")}>
-          <input className="input mono num" type="number" step={1} min={0} max={20} disabled={ro("mentis")}
-            value={value("mentis").max_consultations} onChange={(e) => onInt(e, (n) => set("mentis", { max_consultations: n }))} />
+          <IntInput min={0} max={20} disabled={ro("mentis")}
+            value={value("mentis").max_consultations} onChange={(n) => set("mentis", { max_consultations: n })} />
         </Row>
         {testMentis && !ro("mentis") && (
           <Row label={t("ai.test")}><TestButton endpoint={testMentis} body={{ url: value("mentis").url, key: key || null }} /></Row>
@@ -163,9 +172,8 @@ export function LevelEditor({ view, endpoint, onSaved, providers, testMentis, mo
           </select>
         </Row>
         <Row label={t("ai.approval_threshold")}>
-          <input className="input mono num" type="number" step={1} min={50} max={100}
-            disabled={ro("approval") || value("approval").source_updates !== "automatic"} value={value("approval").auto_min_confidence}
-            onChange={(e) => onInt(e, (n) => set("approval", { auto_min_confidence: n }))} />
+          <IntInput min={50} max={100}
+            disabled={ro("approval") || value("approval").source_updates !== "automatic"} value={value("approval").auto_min_confidence} onChange={(n) => set("approval", { auto_min_confidence: n })} />
         </Row>
         <Row label={t("ai.approval_queries")}>
           <select className="input" disabled={ro("approval")} value={value("approval").queries}
@@ -195,16 +203,13 @@ export function LevelEditor({ view, endpoint, onSaved, providers, testMentis, mo
     queries: () => (
       <SetSection id="queries" title={t("ai.queries_title")} status={status("queries")} intro={t("ai.queries_hint")}>
         <Row label={t("ai.max_window_hours")}>
-          <input className="input mono num" type="number" min={1} max={2160} step={1} disabled={ro("queries")} value={value("queries").max_window_hours}
-            onChange={(e) => onInt(e, (n) => set("queries", { max_window_hours: n }))} />
+          <IntInput min={1} max={2160} disabled={ro("queries")} value={value("queries").max_window_hours} onChange={(n) => set("queries", { max_window_hours: n })} />
         </Row>
         <Row label={t("ai.max_rows")}>
-          <input className="input mono num" type="number" min={1} max={50000} step={1} disabled={ro("queries")} value={value("queries").max_rows}
-            onChange={(e) => onInt(e, (n) => set("queries", { max_rows: n }))} />
+          <IntInput min={1} max={50000} disabled={ro("queries")} value={value("queries").max_rows} onChange={(n) => set("queries", { max_rows: n })} />
         </Row>
         <Row label={t("ai.max_queries")}>
-          <input className="input mono num" type="number" min={1} max={200} step={1} disabled={ro("queries")} value={value("queries").max_queries}
-            onChange={(e) => onInt(e, (n) => set("queries", { max_queries: n }))} />
+          <IntInput min={1} max={200} disabled={ro("queries")} value={value("queries").max_queries} onChange={(n) => set("queries", { max_queries: n })} />
         </Row>
         <Row label={t("ai.allowed_tables")} hint={t("ai.allowed_tables_hint")}>
           <textarea className="input mono" rows={3} disabled={ro("queries")} value={value("queries").allowed_tables.join("\n")}
@@ -238,24 +243,22 @@ export function LevelEditor({ view, endpoint, onSaved, providers, testMentis, mo
             onChange={(v) => set("tuning", { enabled: v })} />
         </Row>
         <Row label={t("ai.tuning_min")}>
-          <input className="input mono num" type="number" step={1} min={2} max={100} disabled={ro("tuning") || !value("tuning").enabled}
-            value={value("tuning").min_false_positives} onChange={(e) => onInt(e, (n) => set("tuning", { min_false_positives: n }))} />
+          <IntInput min={2} max={100} disabled={ro("tuning") || !value("tuning").enabled}
+            value={value("tuning").min_false_positives} onChange={(n) => set("tuning", { min_false_positives: n })} />
         </Row>
         <Row label={t("ai.tuning_days")}>
-          <input className="input mono num" type="number" step={1} min={1} max={180} disabled={ro("tuning") || !value("tuning").enabled}
-            value={value("tuning").window_days} onChange={(e) => onInt(e, (n) => set("tuning", { window_days: n }))} />
+          <IntInput min={1} max={180} disabled={ro("tuning") || !value("tuning").enabled}
+            value={value("tuning").window_days} onChange={(n) => set("tuning", { window_days: n })} />
         </Row>
       </SetSection>
     ),
     limits: () => (
       <SetSection id="limits" title={t("ai.limits_title")} status={status("limits")} intro={t("ai.audit_note")}>
-        <Row label={t("ai.analyses_per_hour")} hint={top ? undefined : t("ai.platform_max", { n: enforced.max_analyses_per_hour.toLocaleString() })}>
-          <input className="input mono num" type="number" step={1} min={0} disabled={ro("limits")} value={value("limits").analyses_per_hour}
-            onChange={(e) => onInt(e, (n) => set("limits", { analyses_per_hour: n }))} />
+        <Row label={t("ai.analyses_per_hour")} hint={top ? undefined : t("ai.platform_max", { n: formatNumber(enforced.max_analyses_per_hour) })}>
+          <IntInput min={0} disabled={ro("limits")} value={value("limits").analyses_per_hour} onChange={(n) => set("limits", { analyses_per_hour: n })} />
         </Row>
-        <Row label={t("ai.tokens_per_day")} hint={top ? undefined : t("ai.platform_max", { n: enforced.max_tokens_per_day.toLocaleString() })}>
-          <input className="input mono num" type="number" min={0} step={1} disabled={ro("limits")} value={value("limits").tokens_per_day}
-            onChange={(e) => onInt(e, (n) => set("limits", { tokens_per_day: n }))} />
+        <Row label={t("ai.tokens_per_day")} hint={top ? undefined : t("ai.platform_max", { n: formatNumber(enforced.max_tokens_per_day) })}>
+          <IntInput min={0} disabled={ro("limits")} value={value("limits").tokens_per_day} onChange={(n) => set("limits", { tokens_per_day: n })} />
         </Row>
       </SetSection>
     ),
@@ -265,12 +268,10 @@ export function LevelEditor({ view, endpoint, onSaved, providers, testMentis, mo
           <Toggle label={t("common.enabled")} checked={value("enforced").no_raw_logs} onChange={(v) => set("enforced", { no_raw_logs: v })} />
         </Row>
         <Row label={t("ai.max_analyses_per_hour")}>
-          <input className="input mono num" type="number" step={1} min={0} value={value("enforced").max_analyses_per_hour}
-            onChange={(e) => onInt(e, (n) => set("enforced", { max_analyses_per_hour: n }))} />
+          <IntInput min={0} value={value("enforced").max_analyses_per_hour} onChange={(n) => set("enforced", { max_analyses_per_hour: n })} />
         </Row>
         <Row label={t("ai.max_tokens_per_day")}>
-          <input className="input mono num" type="number" min={0} step={1} value={value("enforced").max_tokens_per_day}
-            onChange={(e) => onInt(e, (n) => set("enforced", { max_tokens_per_day: n }))} />
+          <IntInput min={0} value={value("enforced").max_tokens_per_day} onChange={(n) => set("enforced", { max_tokens_per_day: n })} />
         </Row>
       </SetSection>
     ),
@@ -283,20 +284,31 @@ export function LevelEditor({ view, endpoint, onSaved, providers, testMentis, mo
   const current = groups.find((g) => g.id === params.get("group")) ?? groups[0];
   const pick = (id: string) => setParams((p) => { const n = new URLSearchParams(p); n.set("group", id); return n; }, { replace: true });
   const dirty = (g: typeof groups[number]) => g.sections.some((s) => JSON.stringify(draft[s] ?? null) !== JSON.stringify(base[s] ?? null))
-    || (g.id === "knowledge" && !!key);
+    || (g.id === "knowledge" && !!mentisKey);
 
   return (
     <form className="set-content" onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate(); }}>
-      <div className="subtabs" role="tablist" aria-label={t("ai.title")}>
+      <div className="subtabs" role="tablist" aria-label={t("ai.title")} onKeyDown={(e) => {
+        const i = groups.findIndex((g) => g.id === current.id);
+        const next = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: groups.length - 1 }[e.key];
+        if (next == null) return;
+        e.preventDefault();
+        const g = groups[(next + groups.length) % groups.length];
+        pick(g.id);
+        document.getElementById(`ai-tab-${g.id}`)?.focus();
+      }}>
         {groups.map((g) => (
-          <button key={g.id} type="button" role="tab" aria-selected={g.id === current.id} onClick={() => pick(g.id)}>
-            {t(`ai.group_${g.id}`)}{dirty(g) && <span className="subtab-changed" aria-label={t("ai.changed")} />}
+          <button key={g.id} id={`ai-tab-${g.id}`} type="button" role="tab" aria-selected={g.id === current.id}
+            aria-controls="ai-tabpanel" tabIndex={g.id === current.id ? 0 : -1} onClick={() => pick(g.id)}>
+            {t(`ai.group_${g.id}`)}{dirty(g) && <><span className="subtab-changed" aria-hidden="true" /><span className="sr-only">{t("ai.changed")}</span></>}
           </button>
         ))}
       </div>
       <ErrorAlert error={save.error} where={settingWhere(t)} />
-      {current.models}
-      {current.sections.map((s) => <Fragment key={s}>{sections[s]()}</Fragment>)}
+      <div id="ai-tabpanel" role="tabpanel" aria-labelledby={`ai-tab-${current.id}`} className="set-content">
+        {current.models}
+        {current.sections.map((s) => <Fragment key={s}>{sections[s]()}</Fragment>)}
+      </div>
       <SaveBar count={changed} saving={save.isPending}
         onDiscard={() => { setDraft(base); setKey(""); save.reset(); }} />
     </form>

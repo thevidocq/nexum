@@ -251,12 +251,16 @@ async def level_view(db: AsyncSession, level: str, tenant_id: uuid.UUID | None,
                      organization_id: uuid.UUID | None) -> dict[str, Any]:
     """What a settings page shows: the level's own sections, the effective values and where each comes from."""
     row = await (_platform_row() if level == "platform" else _row(db, level, tenant_id, organization_id))
+    # `inherited`: what each section would be without this level's own value (shown when a section is restored
+    # before saving).
     if level == "platform":
-        effective = resolve_rows(row, None, None)
+        effective = inherited = resolve_rows(row, None, None)
     elif level == "tenant":
-        effective = resolve_rows(await _platform_row(), row, None)
+        platform = await _platform_row()
+        effective, inherited = resolve_rows(platform, row, None), resolve_rows(platform, None, None)
     else:
-        effective = resolve_rows(await _platform_row(), await _row(db, "tenant", tenant_id, None), row)
+        platform, tenant = await _platform_row(), await _row(db, "tenant", tenant_id, None)
+        effective, inherited = resolve_rows(platform, tenant, row), resolve_rows(platform, tenant, None)
     return {
         "level": level,
         "version": row.version if row else 0,
@@ -264,6 +268,8 @@ async def level_view(db: AsyncSession, level: str, tenant_id: uuid.UUID | None,
         "own": {k: _stored(k, v) for k, v in (row.data if row else {}).items() if k in LEVEL_SECTIONS[level]},
         "effective": effective.values,
         "source": effective.source,
+        "inherited": inherited.values,
+        "inherited_source": inherited.source,
         "enforced": effective.enforced,
         "mentis_key_set": bool(row and row.mentis_key_enc),
         "mentis_key_hint": crypto.hint(crypto.decrypt(row.mentis_key_enc)) if row and row.mentis_key_enc else None,
@@ -292,7 +298,9 @@ async def save_level(db: AsyncSession, actor: Actor, level: str, tenant_id: uuid
         else:
             data[section] = _check(section, value)
     if level != "platform":
-        await _check_limits(data)
+        # Only what is being saved: a stored value the platform has since tightened past never blocks other
+        # sections (it is clamped when resolved).
+        await _check_limits({k: v for k, v in data.items() if sections.get(k) is not None})
     old_url = ((before.get("mentis") or {}).get("url"))
     new_url = ((data.get("mentis") or {}).get("url"))
     if row is not None and row.mentis_key_enc and mentis_key is None and new_url and new_url != old_url:

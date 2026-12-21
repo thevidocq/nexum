@@ -91,7 +91,7 @@ export function InvestigationTab({ runs, inv, source, canAct, focus, kase }: {
         )}
       </div>
       {/* A follow-up builds on an investigation; a failed one starts again from the band. */}
-      {latest.status !== "failed" && <FollowUp inv={inv} busy={isBusy(latest)} />}
+      {canAct && latest.status !== "failed" && <FollowUp inv={inv} busy={isBusy(latest)} />}
     </div>
   );
 }

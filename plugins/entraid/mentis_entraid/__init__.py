@@ -22,6 +22,7 @@ from app.connectors.contract import (
     Operation,
     Param,
     Record,
+    capped,
     clip,
     status_error,
 )
@@ -102,12 +103,12 @@ class EntraId(Connector):
                              {"$filter": "riskState eq 'atRisk'", "$top": "50"}).get("value") or []
             order = {"high": 0, "medium": 1, "low": 2}
             rows = sorted((r for r in rows if isinstance(r, dict)), key=lambda r: order.get(str(r.get("riskLevel")), 3))
-            return [Record(kind=USER, id=clip(r.get("userPrincipalName"), 254) or clip(r.get("id"), 64),
+            return capped([Record(kind=USER, id=clip(r.get("userPrincipalName"), 254) or clip(r.get("id"), 64),
                            title=clip(r.get("userDisplayName"), 120), url=_user_url(r.get("id")),
                            fields={k: v for k, v in {"Risk level": clip(r.get("riskLevel"), 20), "Risk state": clip(r.get("riskState"), 30),
                                                      "Risk detail": clip(r.get("riskDetail"), 80),
                                                      "Risk updated": clip(r.get("riskLastUpdatedDateTime"), 40)}.items() if v})
-                    for r in rows[:10]]
+                    for r in rows[:11]], 10)  # a cut list is marked, never taken as complete
         raise ConnectorError(f"Unknown operation {operation}", retryable=False)
 
     # --- Requests --------------------------------------------------------------------------

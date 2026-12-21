@@ -147,3 +147,15 @@ async def test_the_journal_keeps_the_order_of_writing(client):
               if e["body"].startswith("entry ")]
     assert bodies == [f"entry {n}" for n in reversed(range(6))]
     assert alarm_service and system_actor
+
+
+def test_every_audited_event_has_a_label_in_both_languages():
+    import json
+    from pathlib import Path
+
+    from app.core.events import EVENTS
+    root = Path(__file__).resolve().parents[2] / "frontend" / "src" / "i18n"
+    audited = {name for name, spec in EVENTS.items() if spec.audit}
+    for lang in ("en", "it"):
+        labels = json.loads((root / f"{lang}.json").read_text())["audit_actions"]
+        assert not audited - set(labels), (lang, sorted(audited - set(labels)))

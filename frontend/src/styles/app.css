@@ -358,8 +358,11 @@ pre.raw { margin: 0; background: var(--field); border: 1px solid var(--border); 
   color: var(--text-code); overflow: auto; max-height: 640px; }
 .modal.wide { max-width: 720px; }
 /* Key figures: one band divided into cells (no loose cards, so a short last row never looks orphaned). */
-.summary-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); border: 1px solid var(--divider);
+/* Full rows only (6, then 3, then 2 on phones): never one tile alone on a row. */
+.summary-wrap { container-type: inline-size; }
+.summary-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); border: 1px solid var(--divider);
   border-radius: 8px; background: var(--panel); overflow: hidden; }
+@container (max-width: 820px) { .summary-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .summary-grid > .stat { border: 0; border-radius: 0; background: transparent; box-shadow: 1px 0 0 var(--divider), 0 1px 0 var(--divider); }
 .stat { padding: 10px 14px; }
 .stat .v { font-family: var(--mono); font-size: 18px; margin-top: 4px; }
@@ -393,7 +396,8 @@ h1.sev-mark.low { border-left-color: var(--sev-low); }
 .menu-group:not(:first-child) { margin-top: 4px; border-top: 1px solid var(--border); }
 .menu-list button { display: block; width: 100%; text-align: left; height: 32px; padding: 0 12px; white-space: nowrap; border: 0; border-radius: 6px;
   background: transparent; color: var(--text); font: inherit; font-size: 13px; cursor: pointer; }
-@media (hover: hover) { .menu-list button:hover, .menu-list button:focus-visible { background: var(--hover); outline: none; } }
+@media (hover: hover) { .menu-list button:hover { background: var(--hover); } }
+.menu-list button:focus-visible { background: var(--hover); outline: none; }
 .menu-list button:disabled { color: var(--muted); cursor: default; }
 .crumb a { color: inherit; }
 @media (hover: hover) { .crumb a:hover { color: var(--text-2); } }
@@ -433,7 +437,8 @@ h1.sev-mark.low { border-left-color: var(--sev-low); }
 .filter-list.right { right: 0; }
 .filter-list > button { display: flex; align-items: center; width: 100%; height: 32px; padding: 0 10px; border: 0; border-radius: 4px;
   background: transparent; color: var(--text); font: 13px var(--sans); text-align: left; cursor: pointer; }
-@media (hover: hover) { .filter-list > button:hover, .filter-list > button:focus-visible { background: var(--hover); outline: none; } }
+@media (hover: hover) { .filter-list > button:hover { background: var(--hover); } }
+.filter-list > button:focus-visible { background: var(--hover); outline: none; }
 .filter-list > button.selected { box-shadow: inset 2px 0 0 var(--accent); color: var(--text-strong); }
 .filter-group { padding: 8px 10px 4px; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
 .filter-sep { height: 1px; background: var(--divider); margin: 4px 0; }
@@ -473,6 +478,9 @@ h1.sev-mark.low { border-left-color: var(--sev-low); }
   .mode-hint { margin-top: 0; }
 }
 
+/* Text for screen readers only. */
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
 /* A state (dot and word) in a summary tile, in the text font. */
 .stat-state { font-family: var(--sans); font-size: 15px; font-weight: 500; }
 .stat-state .sev { font-family: inherit; }
@@ -504,6 +512,10 @@ h1.sev-mark.low { border-left-color: var(--sev-low); }
 .set-sub { padding: 14px 16px 2px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase;
   color: var(--nav-section); border-top: 1px solid var(--divider); }
 .set-rows > .set-sub:first-child { border-top: 0; }
+@media (max-width: 900px) {
+  .subtabs { flex-wrap: nowrap; overflow-x: auto; max-width: 100%; scrollbar-width: none; }
+  .subtabs button { flex: none; }
+}
 .save-bar { position: sticky; bottom: 0; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 12px;
   padding: 10px 16px; background: var(--raised); border: 1px solid var(--border); border-radius: 8px;
   box-shadow: 0 -6px 18px var(--shadow); font-size: 13px; }
@@ -685,7 +697,7 @@ h1.sev-mark + .page-sub { padding-left: 15px; }
 .side-panel-title h2 { font-size: 14px; }
 .side-panel-body { flex: 1; min-height: 0; overflow-y: auto; padding: 18px 20px; display: flex; flex-direction: column; gap: 18px; }
 @media (min-width: 901px) {
-  .side-panel-open .main { margin-right: var(--side-panel-w); }
+  .side-panel-open .main { margin-right: var(--side-panel-w); padding-left: 24px; padding-right: 24px; }
 }
 @media (max-width: 900px) {
   .side-panel { left: 0; width: auto; z-index: 45; border-left: 0; }
@@ -892,7 +904,7 @@ pre.query { margin: 8px 0 0; padding: 10px 12px; border-radius: 6px; background:
 .bulk-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 16px; border-bottom: 1px solid var(--border); font-size: 13px; }
 
 .step-table { width: 100%; table-layout: fixed; }
-.step-table .c-n { width: 44px; } .step-table .c-action { width: 120px; } .step-table .c-source { width: 260px; } .step-table .c-out { width: 110px; }
+.step-table .c-n { width: 44px; } .step-table .c-action { width: 120px; } .step-table .c-source { width: 200px; } .step-table .c-out { width: 110px; }
 .step-table .c-q { width: 100px; } .step-table .c-time { width: 72px; }
 .step-table th:first-child, .step-table td:first-child { padding-left: 16px; }
 .step-row { cursor: pointer; }
@@ -910,6 +922,9 @@ pre.query { margin: 8px 0 0; padding: 10px 12px; border-radius: 6px; background:
 .step-row.request-row td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
 .step-row.request-row .step-type { color: var(--accent-text); font-weight: 600; }
 .step-table .step-detail-row > td { padding: 10px 16px 14px 56px; }
+/* The step table scrolls sideways below its minimum width (the panel clips overflow). */
+.step-wrap { overflow-x: auto; }
+.step-wrap > .step-table { min-width: 760px; }
 .step-detail { font-size: 13px; color: var(--text-body); }
 .step-detail .step-purpose { margin-bottom: 6px; }
 

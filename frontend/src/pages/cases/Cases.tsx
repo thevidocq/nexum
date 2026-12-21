@@ -12,8 +12,9 @@ import { AiVerdictCell } from "../alarms/AiVerdictCell";
 import { type CaseItem, type CaseView, tacticLabel } from "./api";
 import { useCaseName } from "./name";
 
-const DECIDE: CaseView[] = ["to_verify", "awaiting", "needs_analyst", "running"];
-const WORK: CaseView[] = ["open", "mine", "all"];
+// To verify comes from grouping at arrival (no AI needed); the other decisions come from the lead's investigation.
+const DECIDE: CaseView[] = ["awaiting", "needs_analyst", "running"];
+const WORK: CaseView[] = ["to_verify", "open", "mine", "all"];
 const REFRESH_MS = 30_000;
 
 /** Cases: the alarms of one threat, grouped at arrival or linked by the investigation, by view (to verify; what waits

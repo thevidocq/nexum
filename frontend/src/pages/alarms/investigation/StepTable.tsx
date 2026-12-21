@@ -44,6 +44,7 @@ export function StepTable({ parts, verdictRun, inv, source, canAct, focus }: {
   if (all.length === 0 && !parts.some((p) => p.request)) return <div className="empty">{t("investigation.no_steps")}</div>;
   let stripe = 0;
   return (
+    <div className="step-wrap">
     <table className="tbl step-table">
       <colgroup>
         <col className="c-n" /><col className="c-action" /><col className="c-source" /><col />
@@ -120,6 +121,7 @@ export function StepTable({ parts, verdictRun, inv, source, canAct, focus }: {
         ))}
       </tbody>
     </table>
+    </div>
   );
 }
 

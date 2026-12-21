@@ -6,17 +6,24 @@ from tests.test_ai import _provider, world
 H = {"X-Requested-With": "nexum"}
 
 
-async def test_without_a_model_the_ai_service_shows_as_not_configured(client):
+async def test_without_a_model_ai_is_off_unless_automatic_investigations_need_it(client):
     world()
-    await sign_in(client, "lead@acme.test")
+    await sign_in(client, "admin@acme.test")
     r = await client.get("/api/v1/status")
     assert r.status_code == 200, r.text
     d = r.json()
     assert [c["name"] for c in d["platform"]] == ["api", "worker", "scheduler", "database", "redis", "queue"]
     assert [p["name"] for p in d["pipeline"]] == ["analyses", "grouping", "source_updates", "playbooks", "quarantine"]
-    llm = [s for s in d["ai"] if s["kind"] == "llm"]
-    assert len(llm) == 1 and llm[0]["status"] == "unconfigured"
-    assert d["overall"] in ("degraded", "failing")
+    [llm] = [s for s in d["ai"] if s["kind"] == "llm"]
+    assert llm["status"] == "off"  # a tenant that does not use AI is not degraded by it
+    t = (await client.get("/api/v1/ai/settings")).json()
+    r = await client.patch("/api/v1/ai/settings", headers=H, json={"version": t["version"], "sections": {
+        "automatic": {"enabled": True, "min_severity": "low"}}})
+    assert r.status_code == 200, r.text
+    d = (await client.get("/api/v1/status")).json()
+    [llm] = [s for s in d["ai"] if s["kind"] == "llm"]
+    assert llm["status"] == "unconfigured" and d["overall"] in ("degraded", "failing")
+    assert d["tokens"]["today"] == 0
 
 
 async def test_every_model_in_use_is_listed_with_its_state(client):

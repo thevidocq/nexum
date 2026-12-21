@@ -117,7 +117,9 @@ class Defender(Connector):
             return [self._alert(a)]
         if operation == "open_alerts":
             since = (datetime.now(UTC) - timedelta(days=7)).strftime("%Y-%m-%dT%H:%M:%SZ")
-            rows = self._get(ctx, "/api/alerts", {"$filter": f"alertCreationTime ge {since}", "$top": "100"}).get("value") or []
+            # Open ones, newest first, filtered by the product (not from an arbitrary 100).
+            rows = self._get(ctx, "/api/alerts", {"$filter": f"alertCreationTime ge {since} and status ne 'Resolved'",
+                                                  "$orderby": "alertCreationTime desc", "$top": "100"}).get("value") or []
             level = (args.get("min_severity") or "").capitalize()
             floor = LEVELS.index(level) if level in LEVELS else 0
             rows = [a for a in rows if isinstance(a, dict) and a.get("status") != "Resolved"

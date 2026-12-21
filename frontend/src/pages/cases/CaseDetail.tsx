@@ -1,8 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
+import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { useParams } from "react-router-dom";
-import { api } from "../../api/client";
-import { ErrorAlert } from "../../components/Feedback";
+import { useNavigate, useParams } from "react-router-dom";
+import { ApiError, api } from "../../api/client";
+import { ErrorAlert, useToast } from "../../components/Feedback";
 import { AlarmPage } from "../alarms/Detail";
 import type { CaseDetail as Detail } from "./api";
 
@@ -11,7 +12,20 @@ import type { CaseDetail as Detail } from "./api";
 export function CaseDetail() {
   const { t } = useTranslation();
   const { id = "" } = useParams();
-  const q = useQuery({ queryKey: ["case", id], queryFn: () => api.get<Detail>(`/api/v1/cases/${id}`), refetchInterval: 30_000 });
+  const navigate = useNavigate();
+  const toast = useToast();
+  const q = useQuery({ queryKey: ["case", id], queryFn: () => api.get<Detail>(`/api/v1/cases/${id}`), refetchInterval: 30_000,
+    retry: (n, e) => !(e instanceof ApiError && e.status === 404) && n < 3 });
+  const last = useRef<Detail | null>(null);
+  if (q.data) last.current = q.data;
+  // Dissolved or merged while open (an approval took out its alarms, another analyst merged it): back to the former
+  // lead alarm, or to the cases, with a note.
+  useEffect(() => {
+    if (!(q.error instanceof ApiError && q.error.status === 404 && q.error.code === "case_not_found")) return;
+    toast.success(t("cases.gone"));
+    const lead = last.current?.lead_alarm_id;
+    navigate(lead ? `/alarms/${lead}` : "/cases", { replace: true });
+  }, [q.error]); // eslint-disable-line react-hooks/exhaustive-deps
   if (q.error) return <ErrorAlert error={q.error} />;
   if (!q.data) return <div className="muted">{t("common.loading")}</div>;
   const lead = q.data.lead_alarm_id ?? q.data.alarms.find((a) => !a.duplicate_of)?.id;

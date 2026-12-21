@@ -83,9 +83,11 @@ class SoarWebhook(Connector):
         if not 200 <= r.status < 300:
             e = status_error(PRODUCT, r.status)
             raise ConnectorError(str(e), retryable=False, public=e.public)
+        # A 2xx is a start, whatever the body: an empty or plain-text answer ("OK") is not a failure (a failure here
+        # would offer "Send again" and start it twice).
         try:
             body = r.json()
-        except ValueError:
+        except (ValueError, ConnectorError):
             body = None
         body = body if isinstance(body, dict) else {}
         url = body.get("url") if isinstance(body.get("url"), str) and body["url"].startswith("https://") else None

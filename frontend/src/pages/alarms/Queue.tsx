@@ -50,6 +50,7 @@ export function AlarmQueue() {
   const toggle = (id: string) => setSelected((x) => { const n = new Set(x); if (n.has(id)) n.delete(id); else n.add(id); return n; });
 
   const update = (changes: Record<string, string | string[] | null>) => {
+    setSelected(new Set());  // a selection belongs to the list it was made on
     const next = new URLSearchParams(params);
     for (const [k, v] of Object.entries(changes)) {
       next.delete(k);

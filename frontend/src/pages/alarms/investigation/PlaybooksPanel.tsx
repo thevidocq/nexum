@@ -3,12 +3,15 @@ import { useTranslation } from "react-i18next";
 import { ErrorAlert } from "../../../components/Feedback";
 import { formatDateTime } from "../../../i18n";
 import { usePlaybooks, type PlaybookRun } from "./usePlaybooks";
+import { useAuth } from "../../../auth/AuthContext";
 
 /** Remediation through the organization's SOAR: pick a playbook, confirm, and follow its start. The start goes
  *  through the outbox and runs once; a failed one is started again only by the analyst. */
 export function PlaybooksPanel({ alarmId, canRun }: { alarmId: string; canRun: boolean }) {
   const { t } = useTranslation();
   const pb = usePlaybooks(alarmId, canRun);
+  // A failed start can be sent again after the alarm is closed (approve, close, then the SOAR refuses).
+  const canResend = useAuth().can("playbook.run");
   const [choice, setChoice] = useState("");
   const [confirming, setConfirming] = useState(false);
   const sources = pb.sources.data ?? [];
@@ -62,7 +65,8 @@ export function PlaybooksPanel({ alarmId, canRun }: { alarmId: string; canRun: b
             <th>{t("playbooks.col_playbook")}</th><th>{t("playbooks.col_soar")}</th><th>{t("playbooks.col_state")}</th>
             <th>{t("playbooks.col_by")}</th><th>{t("playbooks.col_time")}</th>
           </tr></thead>
-          <tbody>{runs.map((r) => <RunRow key={r.id} run={r} canRun={canRun} onResend={() => pb.resend.mutate(r)} />)}</tbody>
+          <tbody>{runs.map((r) => <RunRow key={r.id} run={r} canResend={canResend} resending={pb.resend.isPending}
+            onResend={() => pb.resend.mutate(r)} />)}</tbody>
         </table>
       )}
       <ErrorAlert error={pb.resend.error} />
@@ -70,7 +74,9 @@ export function PlaybooksPanel({ alarmId, canRun }: { alarmId: string; canRun: b
   );
 }
 
-function RunRow({ run, canRun, onResend }: { run: PlaybookRun; canRun: boolean; onResend: () => void }) {
+function RunRow({ run, canResend, resending, onResend }: {
+  run: PlaybookRun; canResend: boolean; resending: boolean; onResend: () => void;
+}) {
   const { t } = useTranslation();
   return (
     <tr>
@@ -81,7 +87,7 @@ function RunRow({ run, canRun, onResend }: { run: PlaybookRun; canRun: boolean; 
           <>{t("playbooks.state_started")}{run.run_url && <>{" · "}<a href={run.run_url} target="_blank" rel="noreferrer">{run.run_id || t("playbooks.open")}</a></>}</>
         ) : run.status === "dead" ? (
           <span className="danger-text" title={run.last_error ?? ""}>{t("playbooks.state_failed")}
-            {canRun && <>{" · "}<button type="button" className="link-btn" onClick={onResend}>{t("playbooks.send_again")}</button></>}</span>
+            {canResend && <>{" · "}<button type="button" className="link-btn" disabled={resending} onClick={onResend}>{t("playbooks.send_again")}</button></>}</span>
         ) : <span className="muted">{t("playbooks.state_pending")}</span>}
         {run.status === "dead" && run.last_error && <div className="hint">{run.last_error}</div>}
       </td>

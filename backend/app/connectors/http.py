@@ -87,6 +87,10 @@ def _vendor_message(resp: httpx.Response) -> str | None:
         if err.get("message"):
             parts.append(str(err["message"]))
         err = err.get("innererror") or err.get("innerError")
+    # Splunk: {"messages": [{"type": "FATAL", "text": "..."}]}
+    for m in (body.get("messages") or [])[:4] if isinstance(body, dict) and isinstance(body.get("messages"), list) else []:
+        if isinstance(m, dict) and m.get("text"):
+            parts.append(str(m["text"]))
     return " ".join(parts)[:500] or None
 
 

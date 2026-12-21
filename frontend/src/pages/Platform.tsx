@@ -10,6 +10,7 @@ import { formatDateTime } from "../i18n";
 import { PageHead } from "../layouts/Shell";
 import { StatusTag } from "./Users";
 import { LanguageOptions } from "../components/LanguageOptions";
+import { ConfirmButton } from "../components/ConfirmButton";
 
 export function Tenants() {
   const { t } = useTranslation();
@@ -143,6 +144,7 @@ function TenantManage({ tenant, onClose }: { tenant: Tenant; onClose: () => void
     mutationFn: () => api.post<{ invitation: Link }>(`/api/v1/platform/tenants/${tenant.id}/admins`, invite),
     onSuccess: (res) => {
       void qc.invalidateQueries({ queryKey: ["tenant-admins", tenant.id] });
+      void qc.invalidateQueries({ queryKey: ["tenants"] });
       setLink(res.invitation);
     },
   });
@@ -154,10 +156,11 @@ function TenantManage({ tenant, onClose }: { tenant: Tenant; onClose: () => void
   return (
     <Modal title={tenant.name} onClose={onClose} footer={
       <>
-        <button className={`btn ${tenant.status === "active" ? "danger" : ""}`} type="button" style={{ marginRight: "auto" }}
-          onClick={() => update.mutate(tenant.status === "active" ? "suspended" : "active")}>
-          {tenant.status === "active" ? t("tenants.suspend") : t("tenants.reactivate")}
-        </button>
+        {tenant.status === "active"
+          ? <ConfirmButton className="btn danger" style={{ marginRight: "auto" }} label={t("tenants.suspend")}
+            disabled={update.isPending} onConfirm={() => update.mutate("suspended")} />
+          : <button className="btn" type="button" style={{ marginRight: "auto" }} disabled={update.isPending}
+            onClick={() => update.mutate("active")}>{t("tenants.reactivate")}</button>}
         <button className="btn" type="button" onClick={onClose}>{t("common.cancel")}</button>
         <button className="btn primary" type="button" onClick={() => update.mutate(undefined)} disabled={update.isPending}>{t("common.save")}</button>
       </>

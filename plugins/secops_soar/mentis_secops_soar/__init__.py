@@ -101,7 +101,14 @@ class SecOpsSoar(Connector):
         if r.status not in (200, 201, 204):
             e = status_error(PRODUCT, r.status)
             raise ConnectorError(str(e), retryable=e.retryable and not action, public=e.public)
-        return r.json() if r.status != 204 else {}
+        if r.status == 204 or not (r.text or "").strip():
+            return {}
+        try:
+            return r.json()
+        except (ValueError, ConnectorError):
+            if action:  # done: a body that is not JSON does not undo it (never reported as failed, never sent twice)
+                return {}
+            raise
 
 
 connector = SecOpsSoar()

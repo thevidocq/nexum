@@ -212,7 +212,8 @@ async def _sent(db: AsyncSession, item: OutboxItem, alarm: Alarm, connector: Con
 async def _dead(db: AsyncSession, item: OutboxItem, alarm: Alarm | None, connector: Connector | None,
                 error: ConnectorError) -> None:
     res = await db.execute(update(OutboxItem).where(OutboxItem.id == item.id, *_mine(item)).values(
-        status="dead", last_error_code=error.code, last_error=str(error)[:500], version=OutboxItem.version + 1))
+        status="dead", last_error_code=error.code, last_error=str(error)[:500], failed_at=now(),
+        version=OutboxItem.version + 1))
     if res.rowcount != 1:
         return
     if alarm is None or connector is None:

@@ -322,8 +322,9 @@ PLUGIN = ConnectorType(
     type_id="sentinel",
     category="siem",
     fields=(
-        FieldSpec("cloud", "select", options=tuple(CLOUDS), default="public"),
-        FieldSpec("tenant_id", max_length=64),
+        # The secret is sent to the cloud's login host, for this Entra tenant: changing either asks for it again.
+        FieldSpec("cloud", "select", options=tuple(CLOUDS), default="public", binds_secrets=True),
+        FieldSpec("tenant_id", max_length=64, binds_secrets=True),
         FieldSpec("client_id", max_length=64),
         FieldSpec("client_secret", "secret", max_length=500),
         FieldSpec("subscription_id", max_length=64),

@@ -606,7 +606,7 @@ class StackServiceOut(Out):
     kind: Literal["llm", "mentis"]
     uses: list[str]
     label: str
-    status: Literal["ok", "errors", "failing", "idle", "unconfigured"]
+    status: Literal["ok", "errors", "failing", "idle", "unconfigured", "off"]
     last_ok_at: datetime | None
     last_error_at: datetime | None
     last_error_code: str | None
@@ -614,7 +614,11 @@ class StackServiceOut(Out):
     errors_24h: int
     p95_ms: int | None
     tokens_today: int
-    tokens_limit: int | None
+
+
+class StackTokensOut(Out):
+    today: int
+    limit: int | None
 
 
 class StackIntegrationOut(Out):
@@ -644,6 +648,7 @@ class TenantStatusOut(Out):
     overall: Literal["ok", "degraded", "failing"]
     platform: list[StackComponentOut]
     ai: list[StackServiceOut]
+    tokens: StackTokensOut
     integrations: list[StackIntegrationOut]
     pipeline: list[StackActivityOut]
 
