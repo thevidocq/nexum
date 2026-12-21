@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import { AuthProvider, useAuth } from "./auth/AuthContext";
 import { ToastProvider } from "./components/Feedback";
 import { Shell } from "./layouts/Shell";
-import { Account } from "./pages/Account";
+import { Account } from "./pages/account/Account";
 import { AlarmDetail } from "./pages/alarms/Detail";
 import { AlarmQueue } from "./pages/alarms/Queue";
 import { alarmQueueUrl } from "./pages/alarms/queueState";

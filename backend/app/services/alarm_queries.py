@@ -36,6 +36,13 @@ class Filters:
     owner_id: uuid.UUID | None = None
     q: str | None = None
     related_to: uuid.UUID | None = None  # alarms related to this one (see related_condition)
+    since: datetime | None = None  # time range on detected_at (the source's creation time, else the arrival)
+    until: datetime | None = None
+
+
+def detected_at():
+    """When the alarm happened: its creation in the source, else its arrival in Nexum (index ix_alarms_detected)."""
+    return func.coalesce(Alarm.source_created_at, Alarm.created_at)
 
 
 Occurrence = aliased(Alarm)  # an alarm that repeats another (its series' original)
@@ -112,6 +119,10 @@ def apply_filters(q: Select, f: Filters, actor: Actor) -> Select:
         q = q.where(Alarm.connector_id.in_(f.connector_id))
     if f.owner_id:
         q = q.where(Alarm.owner_id == f.owner_id)
+    if f.since:
+        q = q.where(detected_at() >= f.since)
+    if f.until:
+        q = q.where(detected_at() < f.until)
     if f.q:
         term = f.q.strip()
         q = q.where(or_(

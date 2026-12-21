@@ -119,7 +119,12 @@
     "this_session": "Questa sessione",
     "end_session": "Chiudi",
     "interface": "Interfaccia",
-    "browser_on": "{{browser}} su {{os}}"
+    "browser_on": "{{browser}} su {{os}}",
+    "security": "Sicurezza",
+    "email_desc": "L'indirizzo con cui accedi; lo può cambiare solo un amministratore.",
+    "name_desc": "Come compari nel journal, nelle assegnazioni e nell'audit log.",
+    "language_desc": "Lingua dell'interfaccia, per te su ogni browser.",
+    "mfa_desc": "Codice dell'app di autenticazione chiesto a ogni accesso. Un amministratore può reimpostarlo."
   },
   "organizations": {
     "title": "Organizzazioni",
@@ -391,7 +396,8 @@
     "unknown_outcome": "Il worker si è fermato durante l'invio: verifica la sorgente prima di inviare di nuovo.",
     "stale": "Nessuna esecuzione riuscita da tre intervalli di polling.",
     "playbook_failed": "Il playbook non è stato avviato.",
-    "invalid_organization_name": "Il nome deve avere almeno 2 caratteri."
+    "invalid_organization_name": "Il nome deve avere almeno 2 caratteri.",
+    "invalid_time_range": "La fine del periodo è prima dell'inizio."
   },
   "severity": {
     "critical": "Critica",
@@ -1562,5 +1568,34 @@
     "command_and_control": "Comando e controllo",
     "exfiltration": "Esfiltrazione",
     "impact": "Impatto"
+  },
+  "time": {
+    "title": "Periodo",
+    "tab_presets": "Preimpostati",
+    "tab_relative": "Relativo",
+    "tab_dates": "Intervallo di date",
+    "tab_datetime": "Data e ora",
+    "all": "Tutto il periodo",
+    "today": "Oggi",
+    "yesterday": "Ieri",
+    "week": "Questa settimana",
+    "last_m_one": "Ultimo minuto",
+    "last_m_other": "Ultimi {{count}} minuti",
+    "last_h_one": "Ultima ora",
+    "last_h_other": "Ultime {{count}} ore",
+    "last_d_one": "Ultimo giorno",
+    "last_d_other": "Ultimi {{count}} giorni",
+    "last": "Ultimi",
+    "amount": "Quantità",
+    "unit": "Unità",
+    "unit_m": "minuti",
+    "unit_h": "ore",
+    "unit_d": "giorni",
+    "until_now": "Fino ad ora.",
+    "apply": "Applica",
+    "from": "Da",
+    "to": "A",
+    "order": "La fine è prima dell'inizio.",
+    "local": "Ora locale ({{zone}})."
   }
 }

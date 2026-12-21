@@ -296,3 +296,24 @@ async def test_taking_an_alarm_you_own_is_a_no_op(client):
         taken = c.execute("SELECT count(*) FROM journal_entries WHERE alarm_id = %s AND details->>'event' = 'taken'",
                           (w["a1"],)).fetchone()[0]
     assert taken == 1
+
+
+async def test_time_range_filters_on_the_source_time_else_the_arrival(client):
+    from datetime import UTC, datetime, timedelta
+    from urllib.parse import quote
+    w = world()
+    with owner_conn() as c:  # a1 detected by the source two days ago, arrived now; a2 has no source time
+        c.execute("UPDATE alarms SET source_created_at = now() - interval '2 days' WHERE id = %s", (w["a1"],))
+        c.execute("UPDATE alarms SET source_created_at = NULL WHERE id = %s", (w["a2"],))
+    await sign_in(client, "ana@acme.test")
+    now = datetime.now(UTC)
+    since = quote((now - timedelta(hours=1)).isoformat())
+    titles = [i["title"] for i in (await client.get(f"/api/v1/alarms?from={since}")).json()["items"]]
+    assert titles == ["Encoded PowerShell"]
+    until = quote((now - timedelta(days=1)).isoformat())
+    assert [i["title"] for i in (await client.get(f"/api/v1/alarms?to={until}")).json()["items"]] == ["Impossible travel"]
+    assert (await client.get(f"/api/v1/alarms/severity-counts?from={since}")).json()["critical"] == 0
+    r = await client.get(f"/api/v1/alarms?from={since}&to={until}")  # the end before the start
+    assert r.status_code == 422 and r.json()["error"]["code"] == "invalid_time_range"
+    r = await client.get("/api/v1/alarms?from=2026-12-01T10:00:00")  # no time zone
+    assert r.status_code == 422 and r.json()["error"]["code"] == "invalid_time_range"

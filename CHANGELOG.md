@@ -6,13 +6,17 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
-### Changed
-
-- **No daily token limit by default:** `tokens_per_day` and the platform maximum default to 0, which means no limit (the model is the organization's own). A level with an explicit value keeps it; a platform maximum other than 0 caps every level.
-
 ### Added
 
 - **Investigations in parallel** (Platform › AI analysis › Enforced rules, default 2): AI investigations running at once on the whole platform, whatever the number of workers; the others wait in the queue.
+- **Time range in the alarm queue**, as in a SIEM: at the end of the search row, presets, relative (last n minutes/hours/days), date range, date and time range. Filters on the source's creation time, else the arrival (`from`/`to` on the queue and severity counts, migration **0034** index `ix_alarms_detected`); relative ranges are kept with the saved queue state.
+
+### Changed
+
+- **No daily token limit by default:** `tokens_per_day` and the platform maximum default to 0, which means no limit (the model is the organization's own). A level with an explicit value keeps it; a platform maximum other than 0 caps every level.
+- **Account page rebuilt** as one column of setting rows (Profile, Interface, Security, Active sessions); the password form opens in its row, compact, with the rules checked as typed and the mismatch shown under the field. Split into `pages/account/`.
+- **Alarm queue toolbar:** the search has its own row under the filters, as wide as the queue; the filter rows fit on one line.
+- **Filter menus:** the selected item is bold, without the accent bar on the left.
 
 ### Fixed (review round 3)
 

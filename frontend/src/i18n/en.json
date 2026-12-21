@@ -119,7 +119,12 @@
     "this_session": "This session",
     "end_session": "End",
     "interface": "Interface",
-    "browser_on": "{{browser}} on {{os}}"
+    "browser_on": "{{browser}} on {{os}}",
+    "security": "Security",
+    "email_desc": "Your sign-in address; only an administrator can change it.",
+    "name_desc": "How you appear in the journal, in assignments and in the audit log.",
+    "language_desc": "Language of the interface, for you on every browser.",
+    "mfa_desc": "Code from the authenticator app asked at every sign-in. An administrator can reset it."
   },
   "organizations": {
     "title": "Organizations",
@@ -391,7 +396,8 @@
     "unknown_outcome": "The worker stopped while sending: check the source before sending again.",
     "stale": "No successful run for three poll intervals.",
     "playbook_failed": "The playbook could not be started.",
-    "invalid_organization_name": "The name needs at least 2 characters."
+    "invalid_organization_name": "The name needs at least 2 characters.",
+    "invalid_time_range": "The end of the time range is before its start."
   },
   "severity": {
     "critical": "Critical",
@@ -1562,5 +1568,34 @@
     "command_and_control": "Command and control",
     "exfiltration": "Exfiltration",
     "impact": "Impact"
+  },
+  "time": {
+    "title": "Time range",
+    "tab_presets": "Presets",
+    "tab_relative": "Relative",
+    "tab_dates": "Date range",
+    "tab_datetime": "Date and time range",
+    "all": "All time",
+    "today": "Today",
+    "yesterday": "Yesterday",
+    "week": "This week",
+    "last_m_one": "Last minute",
+    "last_m_other": "Last {{count}} minutes",
+    "last_h_one": "Last hour",
+    "last_h_other": "Last {{count}} hours",
+    "last_d_one": "Last day",
+    "last_d_other": "Last {{count}} days",
+    "last": "Last",
+    "amount": "Amount",
+    "unit": "Unit",
+    "unit_m": "minutes",
+    "unit_h": "hours",
+    "unit_d": "days",
+    "until_now": "Until now.",
+    "apply": "Apply",
+    "from": "From",
+    "to": "To",
+    "order": "The end is before the start.",
+    "local": "Local time ({{zone}})."
   }
 }
