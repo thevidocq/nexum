@@ -37,8 +37,9 @@ export function setLanguage(lang: string): void {
 document.documentElement.lang = i18n.language;
 
 /** Numbers in the user's language (24.576 in Italian, 24,576 in English). */
-export function formatNumber(n: number): string {
-  return n.toLocaleString(i18n.language === "it" ? "it-IT" : "en-GB");
+export function formatNumber(n: number, decimals?: number): string {
+  return n.toLocaleString(i18n.language === "it" ? "it-IT" : "en-GB",
+    decimals == null ? undefined : { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
 }
 
 /** Dates and times in the user's language and time zone. */

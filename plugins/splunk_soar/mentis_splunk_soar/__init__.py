@@ -89,7 +89,9 @@ class SplunkSoar(Connector):
         body = self._req(ctx, "POST", "/rest/container", json={
             "name": clip(f"{args.get('alarm_ref')} {args.get('alarm_title')}".strip(), 200) or "Nexum alarm",
             "label": str(ctx.config.get("label") or "events")[:60], "severity": SEVERITY.get(args.get("alarm_severity") or "", "medium"),
-            "source_data_identifier": f"nexum-{args.get('alarm_ref')}"[:200], "description": description[:2000]}, action=True)
+            # Unique per Nexum alarm (its URL holds its id): an incident number repeats across organizations.
+            "source_data_identifier": f"nexum-{args.get('alarm_url') or args.get('alarm_ref')}"[:200],
+            "description": description[:2000]}, action=True)
         ident = body.get("id") or body.get("existing_container_id")
         if not isinstance(ident, int):
             raise ConnectorError("Splunk SOAR: the container could not be made", retryable=False, public=True)

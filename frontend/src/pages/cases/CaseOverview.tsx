@@ -128,7 +128,7 @@ function ChainRow({ kase, alarm: a, canWrite, lead }: { kase: CaseDetail; alarm:
       <td>{a.mitre_tactics.map(tacticLabel).join(", ") || "—"}</td>
       <td><SeverityLabel severity={a.severity} /> · {t(`state.${a.state}`)}</td>
       <td>{lead ? t("cases.lead") : t(`cases.member_${a.case_status ?? "confirmed"}`)}</td>
-      {canWrite && <td>{!lead && a.state !== "closed" && (
+      {canWrite && <td>{a.state !== "closed" && (
         <button type="button" className="link-btn" disabled={detach.isPending} onClick={() => detach.mutate()}>{t("cases.detach")}</button>
       )}</td>}
     </tr>

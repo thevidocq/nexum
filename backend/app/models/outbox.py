@@ -27,6 +27,7 @@ class OutboxItem(Base):
                         "(kind = 'playbook_run' AND integration_id IS NOT NULL)", name="target"),
         Index("ix_outbox_due", "status", "next_attempt_at"),
         Index("ix_outbox_alarm", "alarm_id", "created_at"),
+        Index("ix_outbox_integration", "integration_id", "status"),
     )
 
     id: Mapped[uuid.UUID] = uuid_pk()
@@ -49,6 +50,7 @@ class OutboxItem(Base):
     next_attempt_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     claimed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    failed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # when it went to the dead letter
     last_error_code: Mapped[str | None] = mapped_column(String(40))
     last_error: Mapped[str | None] = mapped_column(Text)
     created_label: Mapped[str] = mapped_column(String(254), nullable=False)  # who approved it

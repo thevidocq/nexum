@@ -335,7 +335,7 @@ class Stubborn(Fakes):
             return triage
         self.sent.append(body)
         n = len(self.sent)
-        name, args = ("query_source", {"query": "SigninLogs | where TimeGenerated >= datetime(2026-01-01)",
+        name, args = ("query_source", {"query": "SigninLogs | mv-expand x",
                                        "purpose": "History"}) if n <= 2 else ("propose_verdict", {
             "outcome": "benign", "confidence": 0.5, "summary": "s", "evidence": [], "category": "identity_access",
             "severity": {"value": "low", "reason": "r"}, "events": [], "source_update": {"comment": "c"}})

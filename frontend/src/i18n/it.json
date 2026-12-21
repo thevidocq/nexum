@@ -174,7 +174,8 @@
     "reset_link": "Link per reimpostare la password",
     "reset_mfa": "Azzera secondo fattore",
     "disable": "Disattiva",
-    "enable": "Riattiva"
+    "enable": "Riattiva",
+    "withdraw_invitation": "Ritira l'invito"
   },
   "tenants": {
     "title": "Tenant",
@@ -388,7 +389,9 @@
     "tuning_not_found": "Questa proposta di tuning non esiste più.",
     "connector_credentials_again": "Inserisci di nuovo le credenziali: l'indirizzo a cui vengono inviate è cambiato.",
     "unknown_outcome": "Il worker si è fermato durante l'invio: verifica la sorgente prima di inviare di nuovo.",
-    "stale": "Nessuna esecuzione riuscita da tre intervalli di polling."
+    "stale": "Nessuna esecuzione riuscita da tre intervalli di polling.",
+    "playbook_failed": "Il playbook non è stato avviato.",
+    "invalid_organization_name": "Il nome deve avere almeno 2 caratteri."
   },
   "severity": {
     "critical": "Critica",
@@ -814,9 +817,12 @@
     "s_idle": "Nessuna richiesta 24 h",
     "s_errors": "Errori",
     "s_degraded": "Degradato",
-    "s_failing": "Non raggiungibile",
+    "s_failing": "In errore",
     "s_unconfigured": "Non configurato",
-    "migration": "migrazione {{head}}"
+    "migration": "migrazione {{head}}",
+    "s_off": "Non in uso",
+    "s_unreachable": "Non raggiungibile",
+    "tokens_used": "Token oggi: {{today}} / {{limit}}"
   },
   "ai": {
     "title": "Analisi AI",
@@ -1024,7 +1030,10 @@
     "group_limits": "Limiti",
     "unsaved_one": "{{count}} modifica non salvata",
     "unsaved_other": "{{count}} modifiche non salvate",
-    "changed": "Modificato"
+    "changed": "Modificato",
+    "mode_llm": "modello linguistico",
+    "mode_agent": "agente",
+    "mode_mentis": "Mentis"
   },
   "trend": {
     "title": "Andamento",
@@ -1088,7 +1097,50 @@
     "user.invited": "Utente invitato",
     "user.role.changed": "Ruolo cambiato",
     "user.scope.changed": "Organizzazioni dell'utente cambiate",
-    "user.updated": "Utente modificato"
+    "user.updated": "Utente modificato",
+    "settings.changed": "Impostazioni modificate",
+    "connector.disabled": "Sorgente disattivata",
+    "connector.test.succeeded": "Test della sorgente riuscito",
+    "sync.job.retried": "Job fallito riprovato",
+    "alarm.linked": "Allarme collegato",
+    "alarm.sla.breached": "SLA superato",
+    "incident.created": "Incidente creato",
+    "incident.updated": "Incidente aggiornato",
+    "incident.closed": "Incidente chiuso",
+    "incident.alarm_added": "Allarme aggiunto all'incidente",
+    "source.query.run": "Query eseguita sulla sorgente",
+    "investigation.verdict.approved": "Verdetto approvato",
+    "investigation.verdict.rejected": "Verdetto rifiutato",
+    "investigation.query.dismissed": "Query in attesa scartata",
+    "investigation.stopped": "Indagine interrotta",
+    "integration.created": "Integrazione aggiunta",
+    "integration.updated": "Integrazione modificata",
+    "integration.deleted": "Integrazione eliminata",
+    "integration.tested": "Integrazione verificata",
+    "alarm.duplicate.detected": "Duplicato rilevato",
+    "alarm.duplicate.closed": "Duplicati chiusi",
+    "alarm.duplicate.separated": "Occorrenza separata",
+    "case.created": "Caso creato",
+    "case.alarm.added": "Allarme aggiunto al caso",
+    "case.alarm.removed": "Allarme tolto dal caso",
+    "case.merged": "Casi uniti",
+    "case.dissolved": "Caso sciolto",
+    "case.verdict.propagated": "Verdetto applicato agli allarmi del caso",
+    "case.merge.proposed": "Unione di casi proposta",
+    "case.merge.dismissed": "Unione di casi scartata",
+    "case.lead.changed": "Allarme principale del caso cambiato",
+    "case.confirmed": "Caso confermato",
+    "tuning.proposal.created": "Tuning proposto",
+    "tuning.proposal.accepted": "Tuning accettato",
+    "tuning.proposal.dismissed": "Tuning scartato",
+    "playbook.run.requested": "Playbook richiesto",
+    "playbook.run.started": "Playbook avviato",
+    "playbook.run.failed": "Playbook fallito",
+    "playbook.run.resent": "Playbook inviato di nuovo",
+    "platform.integrations.changed": "Tipi di integrazione modificati",
+    "source.update.sent": "Aggiornamento inviato alla sorgente",
+    "source.update.failed": "Aggiornamento verso la sorgente fallito",
+    "source.update.resent": "Aggiornamento inviato di nuovo"
   },
   "entity_fields": {
     "friendly_name": "Nome",
@@ -1304,7 +1356,6 @@
     "check_main_alarm_absent": "Il verdetto non cita nessuna entità dell'allarme principale: potrebbe riguardare un altro allarme.",
     "check_not_main_alarm": "Il verdetto non valuta l'allarme principale.",
     "check_ack_title": "Approvazione con segnalazioni",
-    "check_ack_text": "La verifica del verdetto ha riportato {{count}} segnalazioni. Approvando, confermi di averle esaminate.",
     "check_ack_confirm": "Ho esaminato le segnalazioni: approva",
     "activity_check": "Verifica del verdetto ({{detail}})",
     "mentis_unanswered_classification": "La classificazione si basa solo sul modello: Mentis non ha fornito il contesto dell'organizzazione.",
@@ -1315,7 +1366,9 @@
     "cls_checking": "In verifica",
     "cls_done": "Conclusa",
     "col_in_verdict": "Nel verdetto",
-    "check_evidence_without_step": "L'evidenza E{{n}} non cita nessun passo che abbia mostrato dati: i passi rifiutati, falliti o in attesa non contano."
+    "check_evidence_without_step": "L'evidenza E{{n}} non cita nessun passo che abbia mostrato dati: i passi rifiutati, falliti o in attesa non contano.",
+    "check_ack_text_one": "La verifica del verdetto ha riportato {{count}} segnalazione. Approvando, confermi di averla esaminata.",
+    "check_ack_text_other": "La verifica del verdetto ha riportato {{count}} segnalazioni. Approvando, confermi di averle esaminate."
   },
   "schema": {
     "title": "Schema della sorgente",
@@ -1467,7 +1520,12 @@
     "scope_one": "{{ref}} · {{count}} allarme",
     "scope_other": "{{ref}} · {{count}} allarmi",
     "span_minutes": "{{m}} min",
-    "span_hours": "{{h}} h {{m}} min"
+    "span_hours": "{{h}} h {{m}} min",
+    "reason_manual": "aggiunto a mano",
+    "reason_chain": "collegato dall'indagine",
+    "reason_grouping": "raggruppato all'arrivo",
+    "reason_reopen": "caso riaperto",
+    "gone": "Questo caso non esiste più (sciolto o unito)."
   },
   "attack_graph": {
     "title": "Attack graph",

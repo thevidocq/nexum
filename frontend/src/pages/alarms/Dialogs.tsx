@@ -50,7 +50,8 @@ export function CloseDialog({ alarm, pending, error, onSubmit, onClose }: Common
     queryFn: () => api.get<AlarmPage>(`/api/v1/alarms?view=all&limit=5&q=${encodeURIComponent(lookup)}`),
     enabled: outcome === "duplicate" && lookup.length > 0,
   });
-  const match = dup.data?.items.find((x) => x.id !== alarm.id) ?? null;
+  // The match belongs to the reference looked up: once the field is edited it is no longer valid.
+  const match = ref.trim() === lookup ? dup.data?.items.find((x) => x.id !== alarm.id) ?? null : null;
   const ready = outcome && note.trim() && (outcome !== "duplicate" || match);
 
   const submit = (e: FormEvent) => {
@@ -77,7 +78,10 @@ export function CloseDialog({ alarm, pending, error, onSubmit, onClose }: Common
           <label className="field">
             <span>{t("alarm.duplicate_of")}</span>
             <div style={{ display: "flex", gap: 8 }}>
-              <input className="input mono" value={ref} onChange={(e) => setRef(e.target.value)} placeholder={t("alarm.duplicate_placeholder")} />
+              <input className="input mono" value={ref} placeholder={t("alarm.duplicate_placeholder")}
+                onChange={(e) => setRef(e.target.value)}
+                // Enter looks the reference up (it never submits with the match of an earlier reference).
+                onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); setLookup(ref.trim()); } }} />
               <button className="btn" type="button" onClick={() => setLookup(ref.trim())}>{t("alarm.find")}</button>
             </div>
             {lookup && dup.data && (match

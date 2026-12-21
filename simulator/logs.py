@@ -7,7 +7,8 @@ same rows.
 
 Tables: SigninLogs, DeviceProcessEvents, DeviceFileEvents, DeviceLogonEvents, OfficeActivity, SecurityAlert, and
 Usage (one row per table and day with data). `SCHEMAS` is the workspace schema the metadata API answers: it also
-lists tables that exist but receive no data (Syslog, CommonSecurityLog), as in a real workspace.
+lists tables that exist but receive no data (Syslog, CommonSecurityLog), as in a real workspace. `tables()`
+returns every table of `SCHEMAS`, the ones without data empty, so a query on them answers no rows.
 """
 
 from datetime import datetime, timedelta
@@ -110,4 +111,6 @@ def tables(tl: engine.Timeline, source_key: str, now: datetime) -> dict[str, lis
             usage[(name, day)] = usage.get((name, day), 0) + 1
     out["Usage"] = [{"TimeGenerated": day, "DataType": name, "Quantity": n / 1000, "IsBillable": True}
                     for (name, day), n in sorted(usage.items(), key=lambda x: x[0][1], reverse=True)]
+    for name in SCHEMAS:
+        out.setdefault(name, [])  # tables that exist but receive no data
     return out

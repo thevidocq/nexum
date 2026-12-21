@@ -12,7 +12,7 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai import settings as ai_settings
@@ -126,10 +126,11 @@ async def deliver(db: AsyncSession, item: OutboxItem, alarm: Alarm | None) -> st
 
     bind_context(tenant_id=item.tenant_id, alarm_id=item.alarm_id)
     inst = await db.get(Integration, item.integration_id)
-    connector = instances.registry.get(inst.plugin) if inst is not None else None
+    # Only a plugin type the Super Admin still allows (items queued before it was turned off are not sent).
+    connector = await instances.usable_connector(db, inst.plugin) if inst is not None else None
     result, error = None, None
     if alarm is None or inst is None or connector is None or not inst.enabled:
-        error = "The alarm or the SOAR integration no longer exists or is turned off."
+        error = "The alarm, the SOAR integration or its type no longer exists or is turned off."
     elif not await enabled(db, alarm.tenant_id, alarm.organization_id):
         error = "Starting playbooks was turned off for this organization before the playbook started."
     else:
@@ -181,7 +182,8 @@ async def fail(tdb: AsyncSession, item: OutboxItem, alarm: Alarm | None, error: 
     analyst checks the SOAR before starting it again)."""
     name, product = (item.payload or {}).get("playbook_name") or "", (item.payload or {}).get("product") or ""
     res = await tdb.execute(update(OutboxItem).where(OutboxItem.id == item.id, *_claimed(item, claimed_at)).values(
-        status="dead", last_error_code=code, last_error=(error or "")[:500], version=OutboxItem.version + 1))
+        status="dead", last_error_code=code, last_error=(error or "")[:500], failed_at=func.now(),
+        version=OutboxItem.version + 1))
     if res.rowcount != 1:
         return  # another worker has the item since: its result stands
     if alarm is not None:

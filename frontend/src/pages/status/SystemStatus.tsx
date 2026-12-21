@@ -7,11 +7,12 @@ import type { Connector, ServiceState, TenantStatus } from "../../api/types";
 import { useAuth } from "../../auth/AuthContext";
 import { ErrorAlert } from "../../components/Feedback";
 import { SourcesTable, sourceCounts } from "../../components/SourcesTable";
-import { formatRelative, formatTime } from "../../i18n";
+import { formatNumber, formatRelative, formatTime } from "../../i18n";
 import { PageHead } from "../../layouts/Shell";
 
 const DOT: Record<string, string> = {
-  ok: "healthy", idle: "unknown", errors: "degraded", degraded: "degraded", failing: "failing", unconfigured: "failing",
+  ok: "healthy", idle: "unknown", off: "unknown", errors: "degraded", degraded: "degraded", failing: "failing",
+  unconfigured: "failing", unreachable: "failing",
 };
 
 /** System status of the tenant: the whole Nexum stack as it serves the tenant (platform services, sources, AI
@@ -28,15 +29,19 @@ export function SystemStatus() {
   const state = (s: string) => (
     <span className="sev"><span className={`dot ${DOT[s] ?? "unknown"}`} aria-hidden="true" />{t(`status.s_${s}`)}</span>
   );
-  const okCount = (xs: { status: ServiceState }[]) => xs.filter((x) => x.status === "ok" || x.status === "idle").length;
+  // "x / y" of what is in use (a service not in use counts neither way); "—" when nothing is.
+  const ratio = (xs: { status: ServiceState }[]): [string, string | undefined] => {
+    const used = xs.filter((x) => x.status !== "off");
+    const ok = used.filter((x) => x.status === "ok" || x.status === "idle").length;
+    return used.length ? [`${ok} / ${used.length}`, ok < used.length ? "var(--danger-text)" : undefined] : ["—", undefined];
+  };
   const waitingOut = d?.pipeline.filter((p) => p.name === "source_updates" || p.name === "playbooks")
     .reduce((a, p) => a + p.failed_24h, 0) ?? 0;
   const tiles: [string, ReactNode, string?][] = d ? [
     [t("status.overall"), <span className="stat-state">{state(d.overall)}</span>],
     [t("status.tile_sources"), `${n.healthy} / ${n.total}`, n.failing ? "var(--danger-text)" : n.degraded ? "var(--warn)" : undefined],
-    [t("status.tile_ai"), `${okCount(d.ai)} / ${d.ai.length}`, okCount(d.ai) < d.ai.length ? "var(--danger-text)" : undefined],
-    [t("status.tile_integrations"), `${okCount(d.integrations)} / ${d.integrations.length}`,
-      okCount(d.integrations) < d.integrations.length ? "var(--danger-text)" : undefined],
+    [t("status.tile_ai"), ...ratio(d.ai)],
+    [t("status.tile_integrations"), ...ratio(d.integrations)],
     [t("status.tile_queue"), d.pipeline.find((p) => p.name === "analyses")?.waiting ?? 0],
     [t("status.tile_outbound_failed"), waitingOut, waitingOut ? "var(--danger-text)" : undefined],
   ] : [];
@@ -50,12 +55,12 @@ export function SystemStatus() {
       </div>
       <ErrorAlert error={st.error ?? q.error} />
       {d && (
-        <section className="summary-grid" aria-label={t("status.summary")}>
+        <div className="summary-wrap"><section className="summary-grid" aria-label={t("status.summary")}>
           {tiles.map(([label, v, color]) => (
             <div key={label} className="panel stat"><div className="muted" style={{ fontSize: 12 }}>{label}</div>
               <div className="v" style={{ color }}>{v}</div></div>
           ))}
-        </section>
+        </section></div>
       )}
 
       {d && (
@@ -68,7 +73,7 @@ export function SystemStatus() {
                 {d.platform.map((c) => (
                   <tr key={c.name}>
                     <td style={{ fontWeight: 500 }}>{t(`status.c_${c.name}`)}</td>
-                    <td>{state(c.status)}</td>
+                    <td>{state(c.status === "failing" ? "unreachable" : c.status)}</td>
                     <td className="mono muted">{componentDetail(t, c)}</td>
                   </tr>
                 ))}
@@ -86,7 +91,9 @@ export function SystemStatus() {
 
       {d && (
         <section className="panel">
-          <div className="panel-head">{t("status.ai_services")}</div>
+          <div className="panel-head">{t("status.ai_services")}
+            <span className="ph-right set-status">{t("status.tokens_used", {
+              today: formatNumber(d.tokens.today), limit: d.tokens.limit ? formatNumber(d.tokens.limit) : "—" })}</span></div>
           <div className="table-wrap">
             <table className="tbl" style={{ minWidth: 980 }}>
               <thead><tr>
@@ -107,10 +114,8 @@ export function SystemStatus() {
                       <div className="muted" style={{ fontSize: 11 }}>{t(`errors.${s.last_error_code}`, { defaultValue: s.last_error_code })}</div>}</td>
                     <td className="mono muted">{s.last_ok_at ? formatRelative(s.last_ok_at) : "—"}</td>
                     <td className="mono" style={{ textAlign: "right" }}>{s.requests_24h}</td>
-                    <td className="mono" style={{ textAlign: "right" }}>{s.p95_ms == null ? "—" : `${(s.p95_ms / 1000).toFixed(1)} s`}</td>
-                    <td className="mono" style={{ textAlign: "right" }}>
-                      {s.kind === "llm" ? `${s.tokens_today.toLocaleString()}${s.tokens_limit ? ` / ${s.tokens_limit.toLocaleString()}` : ""}` : "—"}
-                    </td>
+                    <td className="mono" style={{ textAlign: "right" }}>{s.p95_ms == null ? "—" : formatSeconds(s.p95_ms)}</td>
+                    <td className="mono" style={{ textAlign: "right" }}>{s.kind === "llm" ? formatNumber(s.tokens_today) : "—"}</td>
                     <td className="mono" style={{ textAlign: "right", color: s.errors_24h ? "var(--danger-text)" : undefined }}>{s.errors_24h}</td>
                   </tr>
                 ))}
@@ -194,4 +199,8 @@ function componentDetail(t: (k: string, o?: Record<string, unknown>) => string, 
   if (c.name === "queue") return c.queued == null ? "—" : t("status.queue_detail", { queued: c.queued, pending: c.pending ?? 0 });
   if (c.name === "database" && c.detail) return t("status.migration", { head: c.detail.replace(/^migration /, "") });
   return c.detail ?? "—";
+}
+
+function formatSeconds(ms: number): string {
+  return `${formatNumber(ms / 1000, 1)} s`;
 }

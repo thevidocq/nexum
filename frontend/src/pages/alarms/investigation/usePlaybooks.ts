@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api } from "../../../api/client";
+import { ApiError, api } from "../../../api/client";
 
 export interface PlaybookSource {
   integration_id: string;
@@ -50,6 +50,7 @@ export function usePlaybooks(alarmId: string, canRun: boolean) {
   const resend = useMutation({
     mutationFn: (r: PlaybookRun) => api.post<void>(`/api/v1/alarms/${alarmId}/playbook-runs/${r.id}/resend`, { version: r.version }),
     onSuccess: done,
+    onError: (e) => { if (e instanceof ApiError && e.status === 409) done(); },  // changed meanwhile: read again
   });
   return { sources, runs, start, resend };
 }

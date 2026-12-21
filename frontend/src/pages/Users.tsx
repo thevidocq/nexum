@@ -9,6 +9,7 @@ import { Icon } from "../components/Icon";
 import { LinkBox, Modal } from "../components/Modal";
 import { formatDateTime } from "../i18n";
 import { PageHead } from "../layouts/Shell";
+import { ConfirmButton } from "../components/ConfirmButton";
 
 const ROLES: TenantRole[] = ["tenant_admin", "soc_lead", "analyst", "viewer"];
 const TENANT_WIDE: TenantRole[] = ["tenant_admin", "soc_lead"];
@@ -217,8 +218,12 @@ function UserForm({ user, organizations, onClose }: { user: User | null; organiz
         <div style={{ display: "flex", flexWrap: "wrap", gap: 8, borderTop: "1px solid var(--border)", paddingTop: 14 }}>
           {user.status === "invited" && <button className="btn small" type="button" onClick={() => action.mutate("invitation")}>{t("users.new_invite_link")}</button>}
           {user.status === "active" && <button className="btn small" type="button" onClick={() => action.mutate("reset-link")}>{t("users.reset_link")}</button>}
-          {user.mfa_enabled && <button className="btn small" type="button" onClick={() => action.mutate("reset-mfa")}>{t("users.reset_mfa")}</button>}
-          {user.status === "active" && <button className="btn small danger" type="button" onClick={() => action.mutate("disable")}>{t("users.disable")}</button>}
+          {user.mfa_enabled && <ConfirmButton className="btn small" label={t("users.reset_mfa")} disabled={action.isPending}
+            onConfirm={() => action.mutate("reset-mfa")} />}
+          {/* An invitation is withdrawn by disabling the user: the link stops working. */}
+          {(user.status === "active" || user.status === "invited") && <ConfirmButton disabled={action.isPending}
+            label={user.status === "invited" ? t("users.withdraw_invitation") : t("users.disable")}
+            onConfirm={() => action.mutate("disable")} />}
           {user.status === "disabled" && <button className="btn small" type="button" onClick={() => action.mutate("enable")}>{t("users.enable")}</button>}
         </div>
       )}

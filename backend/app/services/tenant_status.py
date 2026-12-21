@@ -10,7 +10,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai import providers
@@ -32,6 +32,8 @@ from app.models import (
 )
 from app.services import system_status
 
+LAST_SEEN = timedelta(days=30)  # how far back the last answer and last error of a service are looked for
+
 # How long work may wait before its activity is degraded, then failing.
 WAIT_LIMITS = {
     "analyses": (timedelta(minutes=10), timedelta(minutes=60)),
@@ -47,7 +49,7 @@ async def tenant_status(db: AsyncSession, tenant_id: uuid.UUID, scope: frozenset
     now = datetime.now(UTC)
     since = now - timedelta(hours=24)
     platform = await _platform()
-    ai = await _ai(db, tenant_id, scope, now, since)
+    ai, tokens = await _ai(db, tenant_id, scope, now, since)
     integrations = await _integrations(db, tenant_id, scope, since)
     pipeline = await _pipeline(db, tenant_id, scope, now, since)
     sources = (await db.execute(select(ConnectorState.health, func.count())
@@ -57,14 +59,17 @@ async def tenant_status(db: AsyncSession, tenant_id: uuid.UUID, scope: frozenset
                                 .group_by(ConnectorState.health))).all()
     if any(c["status"] != "ok" for c in platform):
         overall = "failing"
-    elif (any(s["status"] not in ("ok", "idle") for s in ai + integrations)
-          or any(p["status"] != "ok" for p in pipeline)
+    elif (any(s["status"] not in ("ok", "idle", "off") for s in ai + integrations)
+          # work waiting too long degrades the stack; failures alone mark their own row (shown there)
+          or any(p.pop("_late") for p in pipeline)
           or any(h in ("degraded", "failing") and n for h, n in sources)):
         overall = "degraded"
     else:
         overall = "ok"
-    return {"generated_at": now, "overall": overall, "platform": platform, "ai": ai, "integrations": integrations,
-            "pipeline": pipeline}
+    for p in pipeline:
+        p.pop("_late", None)
+    return {"generated_at": now, "overall": overall, "platform": platform, "ai": ai, "tokens": tokens,
+            "integrations": integrations, "pipeline": pipeline}
 
 
 async def _platform() -> list[dict[str, Any]]:
@@ -99,7 +104,10 @@ def _service_state(requests: int, errors: int, last_ok: datetime | None, last_er
 
 
 async def _ai(db: AsyncSession, tenant_id: uuid.UUID, scope: frozenset[uuid.UUID] | None, now: datetime,
-              since: datetime) -> list[dict[str, Any]]:
+              since: datetime) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Every model in use (by default, for the verdict check, for an organization, at its level) and Mentis; usage
+    limited to the user's organizations. Returns the rows and the tenant's tokens today against its daily limit
+    (the limit applies to all models together)."""
     conf = await ai_settings.resolve(db, tenant_id)
     uses: dict[str, list[str]] = {}  # provider id -> what it is used for
 
@@ -112,63 +120,77 @@ async def _ai(db: AsyncSession, tenant_id: uuid.UUID, scope: frozenset[uuid.UUID
     check = conf.values["verdict_check"]
     if check["mode"] != "off":
         use(check["provider_id"] or default, "verdict_check")
+    automatic = conf.values["automatic"]["enabled"]
     for org_id, org_name in (await db.execute(select(Organization.id, Organization.name).where(
             Organization.tenant_id == tenant_id, Organization.active.is_(True), *_in(Organization.id, scope))
             .order_by(Organization.name))).all():
         oc = await ai_settings.resolve(db, tenant_id, org_id)
+        automatic = automatic or oc.values["automatic"]["enabled"]
+        if oc.values["data"]["exclude_llm"]:
+            continue
         pid = oc.values["provider"]["provider_id"]
-        if pid and str(pid) != str(default) and not oc.values["data"]["exclude_llm"]:
+        if pid and str(pid) != str(default):
             use(pid, f"organization:{org_name}")
+        oc_check = oc.values["verdict_check"]
+        if oc_check["mode"] != "off" and oc_check["provider_id"] and \
+                str(oc_check["provider_id"]) != str(check["provider_id"] or default):
+            use(oc_check["provider_id"], f"organization:{org_name}")
 
     day_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
     ok = AiRequest.outcome == "succeeded"
+    mine = [AiRequest.tenant_id == tenant_id, *_in(AiRequest.organization_id, scope)]
     rows = (await db.execute(
         select(AiRequest.service, AiRequest.provider_id, func.count(), func.count().filter(~ok),
                func.percentile_cont(0.95).within_group(AiRequest.duration_ms),
                func.coalesce(func.sum(AiRequest.input_tokens + AiRequest.output_tokens)
                              .filter(AiRequest.created_at >= day_start), 0))
-        .where(AiRequest.tenant_id == tenant_id, AiRequest.created_at >= since)
+        .where(*mine, AiRequest.created_at >= since)
         .group_by(AiRequest.service, AiRequest.provider_id))).all()
     stats = {(s, str(p) if p else ""): (n, e, p95, tok) for s, p, n, e, p95, tok in rows}
     lasts = (await db.execute(
         select(AiRequest.service, AiRequest.provider_id, func.max(AiRequest.created_at).filter(ok),
                func.max(AiRequest.created_at).filter(~ok))
-        .where(AiRequest.tenant_id == tenant_id).group_by(AiRequest.service, AiRequest.provider_id))).all()
-    last = {(s, str(p) if p else ""): (lo, le) for s, p, lo, le in lasts}
+        .where(*mine, AiRequest.created_at >= now - LAST_SEEN)
+        .group_by(AiRequest.service, AiRequest.provider_id))).all()
+    last = {(s, str(p) if p else ""): (lo, le, p) for s, p, lo, le in lasts}
     codes = {}
-    for service, pid, at in [(s, p, le) for (s, p), (_, le) in last.items() if le]:
-        codes[(service, pid)] = await db.scalar(select(AiRequest.error_code).where(
-            AiRequest.tenant_id == tenant_id, AiRequest.service == service, AiRequest.created_at == at).limit(1))
-    tokens_limit = conf.values["limits"]["tokens_per_day"]
+    for (service, key), (_, le, pid) in last.items():
+        if le:
+            codes[(service, key)] = await db.scalar(select(AiRequest.error_code).where(
+                *mine, AiRequest.service == service, ~ok, AiRequest.created_at == le,
+                AiRequest.provider_id.is_(None) if pid is None else AiRequest.provider_id == pid).limit(1))
+    # The daily limit is the tenant's, for all models together (as check_limits counts it).
+    tokens_today = int(await db.scalar(select(func.coalesce(func.sum(
+        AiRequest.input_tokens + AiRequest.output_tokens), 0)).where(
+        AiRequest.tenant_id == tenant_id, AiRequest.service == "llm", AiRequest.created_at >= day_start)) or 0)
 
     out: list[dict[str, Any]] = []
     if not uses:
-        out.append(_row("llm:", "llm", ["default"], "", "unconfigured", None, None, None, (0, 0, None, 0), tokens_limit))
+        # No model set: a fault only if something needs one (automatic investigations); otherwise not in use.
+        out.append(_row("llm:", "llm", ["default"], "", "unconfigured" if automatic else "off", None, None, None,
+                        (0, 0, None, 0)))
     for pid, what in uses.items():
         acc = await providers.access(db, tenant_id, pid)
         n, e, p95, tok = stats.get(("llm", pid), (0, 0, None, 0))
-        lo, le = last.get(("llm", pid), (None, None))
-        state = "unconfigured" if acc is None else _service_state(n, e, lo, le)
+        lo, le, _ = last.get(("llm", pid), (None, None, None))
+        state = "unconfigured" if acc is None else _service_state(n, e, lo, le)  # set but gone or disabled
         label = f"{acc.name} · {acc.model}" if acc else ""
-        out.append(_row(f"llm:{pid}", "llm", what, label, state, lo, le, codes.get(("llm", pid)),
-                        (n, e, p95, tok), tokens_limit))
+        out.append(_row(f"llm:{pid}", "llm", what, label, state, lo, le, codes.get(("llm", pid)), (n, e, p95, tok)))
     url = conf.values["mentis"]["url"]
-    if url or ("mentis", "") in stats:
+    if url:
         n, e, p95, _ = stats.get(("mentis", ""), (0, 0, None, 0))
-        lo, le = last.get(("mentis", ""), (None, None))
-        state = _service_state(n, e, lo, le) if url else "unconfigured"
-        out.append(_row("mentis:", "mentis", ["knowledge"], url or "", state, lo, le, codes.get(("mentis", "")),
-                        (n, e, p95, 0), None))
-    return out
+        lo, le, _ = last.get(("mentis", ""), (None, None, None))
+        out.append(_row("mentis:", "mentis", ["knowledge"], url, _service_state(n, e, lo, le), lo, le,
+                        codes.get(("mentis", "")), (n, e, p95, 0)))
+    return out, {"today": tokens_today, "limit": conf.values["limits"]["tokens_per_day"]}
 
 
 def _row(key: str, kind: str, uses: list[str], label: str, status: str, last_ok: datetime | None,
-         last_error: datetime | None, code: str | None, stats: tuple, tokens_limit: int | None) -> dict[str, Any]:
+         last_error: datetime | None, code: str | None, stats: tuple) -> dict[str, Any]:
     n, e, p95, tok = stats
     return {"key": key, "kind": kind, "uses": uses, "label": label, "status": status, "last_ok_at": last_ok,
             "last_error_at": last_error, "last_error_code": code, "requests_24h": n, "errors_24h": e,
-            "p95_ms": round(p95) if p95 is not None else None, "tokens_today": int(tok),
-            "tokens_limit": tokens_limit if kind == "llm" else None}
+            "p95_ms": round(p95) if p95 is not None else None, "tokens_today": int(tok)}
 
 
 async def _integrations(db: AsyncSession, tenant_id: uuid.UUID, scope: frozenset[uuid.UUID] | None,
@@ -178,20 +200,21 @@ async def _integrations(db: AsyncSession, tenant_id: uuid.UUID, scope: frozenset
                              .where(Integration.tenant_id == tenant_id, Integration.enabled.is_(True),
                                     *_in(Integration.organization_id, scope))
                              .order_by(Organization.name, Integration.name))).all()
+    ids = [inst.id for inst, _ in rows]
+    sent, dead = OutboxItem.status == "sent", OutboxItem.status == "dead"
+    stats = {r[0]: r[1:] for r in (await db.execute(
+        select(OutboxItem.integration_id, func.count().filter(sent, OutboxItem.sent_at >= since),
+               func.count().filter(dead, OutboxItem.failed_at >= since),
+               func.max(OutboxItem.sent_at), func.max(OutboxItem.failed_at).filter(dead))
+        .where(OutboxItem.integration_id.in_(ids)).group_by(OutboxItem.integration_id))).all()} if ids else {}
     out = []
     for inst, org_name in rows:
-        sent = OutboxItem.status == "sent"
-        dead = OutboxItem.status == "dead"
-        n_sent, n_dead, last_sent, last_dead = (await db.execute(
-            select(func.count().filter(sent, OutboxItem.sent_at >= since),
-                   func.count().filter(dead, OutboxItem.created_at >= since),
-                   func.max(OutboxItem.sent_at), func.max(OutboxItem.created_at).filter(dead))
-            .where(OutboxItem.integration_id == inst.id))).one()
+        n_sent, n_dead, last_sent, last_dead = stats.get(inst.id, (0, 0, None, None))
         code = None
         if last_dead:
             code = await db.scalar(select(OutboxItem.last_error_code).where(
                 OutboxItem.integration_id == inst.id, OutboxItem.status == "dead")
-                .order_by(OutboxItem.created_at.desc()).limit(1))
+                .order_by(OutboxItem.failed_at.desc().nulls_last()).limit(1))
         if not (n_sent or n_dead):
             state = "idle"
         elif last_dead and (last_sent is None or last_dead > last_sent):
@@ -206,54 +229,60 @@ async def _integrations(db: AsyncSession, tenant_id: uuid.UUID, scope: frozenset
     return out
 
 
-def _waiting_state(name: str, now: datetime, oldest: datetime | None, failed: int) -> str:
-    degraded_after, failing_after = WAIT_LIMITS[name]
-    if oldest and now - oldest > failing_after:
-        return "failing"
-    if failed or (oldest and now - oldest > degraded_after):
-        return "degraded"
-    return "ok"
+def _activity(name: str, now: datetime, oldest: datetime | None, failed: int, **values: Any) -> dict[str, Any]:
+    """failing / degraded when its work waits too long (that degrades the stack); degraded when something failed
+    in 24 h (shown on its own row only)."""
+    degraded_after, failing_after = WAIT_LIMITS.get(name, (None, None))
+    waited = now - oldest if oldest else None
+    if waited and failing_after and waited > failing_after:
+        state, late = "failing", True
+    elif waited and degraded_after and waited > degraded_after:
+        state, late = "degraded", True
+    else:
+        state, late = ("degraded" if failed else "ok"), False
+    return {"name": name, "status": state, "_late": late, "failed_24h": failed, "oldest_at": oldest, **values}
 
 
 async def _pipeline(db: AsyncSession, tenant_id: uuid.UUID, scope: frozenset[uuid.UUID] | None, now: datetime,
                     since: datetime) -> list[dict[str, Any]]:
+    recent = now - timedelta(days=7)  # 'last completed' is looked for in the last week
     out = []
     queued, running, failed, last, oldest = (await db.execute(
         select(func.count().filter(AiRun.status == "queued"), func.count().filter(AiRun.status == "running"),
                func.count().filter(AiRun.status == "failed", AiRun.finished_at >= since,
-                                   AiRun.error_code.not_in(NOT_COUNTED)),
-               func.max(AiRun.finished_at), func.min(AiRun.created_at).filter(AiRun.status == "queued"))
-        .where(AiRun.tenant_id == tenant_id, *_in(AiRun.organization_id, scope)))).one()
-    out.append({"name": "analyses", "status": _waiting_state("analyses", now, oldest, failed), "waiting": queued,
-                "running": running, "failed_24h": failed, "last_at": last, "oldest_at": oldest})
+                                   or_(AiRun.error_code.is_(None), AiRun.error_code.not_in(NOT_COUNTED))),
+               func.max(AiRun.finished_at).filter(AiRun.finished_at >= recent),
+               func.min(AiRun.created_at).filter(AiRun.status == "queued"))
+        .where(AiRun.tenant_id == tenant_id, *_in(AiRun.organization_id, scope),
+               or_(AiRun.status.in_(("queued", "running")), AiRun.finished_at >= recent)))).one()
+    out.append(_activity("analyses", now, oldest, failed, waiting=queued, running=running, last_at=last))
 
     pending, oldest, last = (await db.execute(
         select(func.count().filter(Alarm.grouping_checked_at.is_(None)),
                func.min(Alarm.created_at).filter(Alarm.grouping_checked_at.is_(None)),
                func.max(Alarm.grouping_checked_at))
-        .where(Alarm.tenant_id == tenant_id, Alarm.created_at >= now - timedelta(days=7),
-               *_in(Alarm.organization_id, scope)))).one()
-    out.append({"name": "grouping", "status": _waiting_state("grouping", now, oldest, 0), "waiting": pending,
-                "running": None, "failed_24h": 0, "last_at": last, "oldest_at": oldest})
+        .where(Alarm.tenant_id == tenant_id, Alarm.created_at >= recent, *_in(Alarm.organization_id, scope)))).one()
+    out.append(_activity("grouping", now, oldest, 0, waiting=pending, running=None, last_at=last))
 
     for name, kind in (("source_updates", "source_update"), ("playbooks", "playbook_run")):
+        # Waiting is counted from when the item became due (a resent item is due again now), failures by when
+        # they went to the dead letter.
         waiting, sending, dead, last, oldest = (await db.execute(
             select(func.count().filter(OutboxItem.status == "pending"),
                    func.count().filter(OutboxItem.status == "sending"),
-                   func.count().filter(OutboxItem.status == "dead", OutboxItem.created_at >= since),
-                   func.max(OutboxItem.sent_at),
-                   func.min(OutboxItem.created_at).filter(OutboxItem.status.in_(("pending", "sending"))))
+                   func.count().filter(OutboxItem.status == "dead", OutboxItem.failed_at >= since),
+                   func.max(OutboxItem.sent_at).filter(OutboxItem.sent_at >= recent),
+                   func.min(OutboxItem.next_attempt_at).filter(OutboxItem.status.in_(("pending", "sending")),
+                                                               OutboxItem.next_attempt_at <= now))
             .where(OutboxItem.tenant_id == tenant_id, OutboxItem.kind == kind,
                    *([] if scope is None else [OutboxItem.alarm_id.in_(
                        select(Alarm.id).where(Alarm.organization_id.in_(list(scope))))])))).one()
-        out.append({"name": name, "status": _waiting_state(name, now, oldest, dead), "waiting": waiting,
-                    "running": sending, "failed_24h": dead, "last_at": last, "oldest_at": oldest})
+        out.append(_activity(name, now, oldest, dead, waiting=waiting, running=sending, last_at=last))
 
     new, last = (await db.execute(
         select(func.count().filter(IngestQuarantine.ts >= since), func.max(IngestQuarantine.last_seen_at))
         .where(IngestQuarantine.tenant_id == tenant_id,
                *([] if scope is None else [IngestQuarantine.connector_id.in_(
                    select(Connector.id).where(Connector.organization_id.in_(list(scope))))])))).one()
-    out.append({"name": "quarantine", "status": "degraded" if new else "ok", "waiting": 0, "running": None,
-                "failed_24h": new, "last_at": last, "oldest_at": None})
+    out.append(_activity("quarantine", now, None, new, waiting=0, running=None, last_at=last))
     return out

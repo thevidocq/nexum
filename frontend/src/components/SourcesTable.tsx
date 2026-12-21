@@ -61,6 +61,7 @@ export function SourcesTable({ sources, onOpen, groupByOrganization = false }: {
 /** Counts per health state, for a summary row. */
 export function sourceCounts(sources: Connector[]) {
   const n = (h: string) => sources.filter((c) => health(c) === h).length;
-  return { total: sources.length, healthy: n("healthy"), degraded: n("degraded"), failing: n("failing"),
+  // Switched-off sources are not counted (they are not expected to run).
+  return { total: sources.filter((c) => health(c) !== "disabled").length, healthy: n("healthy"), degraded: n("degraded"), failing: n("failing"),
     alarms: sources.reduce((s, c) => s + c.alarms_24h, 0) };
 }

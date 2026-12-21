@@ -19,6 +19,6 @@ def test_run_makes_container_then_runs(fake_http, ok):
                         ("POST", BASE + "/rest/playbook_run", ok(200, {"playbook_run_id": 99}))])
     r = ss.act(c, "run_playbook", {"playbook": "7", "alarm_ref": "#1060", "alarm_title": "Impossible travel",
                                    "alarm_severity": "high", "alarm_url": "https://nexum/alarms/1", "entities": "account: a"})
-    assert c.http.requests[0]["json"]["source_data_identifier"] == "nexum-#1060"
+    assert c.http.requests[0]["json"]["source_data_identifier"] == "nexum-https://nexum/alarms/1"  # unique per alarm
     assert c.http.requests[1]["json"] == {"container_id": 42, "playbook_id": 7, "scope": "new", "run": True}
     assert r.id == "99" and r.url == BASE + "/mission/42"

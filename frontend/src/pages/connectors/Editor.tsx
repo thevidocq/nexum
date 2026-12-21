@@ -127,7 +127,8 @@ function ConfigForm({ organizationId, connector, readOnly }: { organizationId: s
   return (
     <form className="panel" onSubmit={submit} style={{ maxWidth: 880 }}>
       <fieldset disabled={readOnly} style={{ border: 0, margin: 0, padding: 16, display: "flex", flexDirection: "column", gap: 22 }}>
-        <ErrorAlert error={save.error ?? remove.error} />
+        <ErrorAlert error={save.error ?? remove.error} where={(d) => typeof d.field === "string" && spec
+          ? t(`connector_fields.${spec.type}.${d.field}`, { defaultValue: d.field }) : null} />
         <fieldset className="section">
           <legend>{t("connectors.general")}</legend>
           <div className="grid-2">

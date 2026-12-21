@@ -25,32 +25,13 @@ from datetime import datetime
 from typing import Any
 
 from simulator import kql
+from simulator.querytext import split_pipes
 
 Row = dict[str, Any]
 
 
 class SplError(Exception):
     pass
-
-
-def _stages(text: str) -> list[str]:
-    """Split at the pipes outside quotes."""
-    out, cur, quote = [], [], ""
-    for ch in text:
-        if quote:
-            cur.append(ch)
-            if ch == quote:
-                quote = ""
-        elif ch in "\"'":
-            quote = ch
-            cur.append(ch)
-        elif ch == "|":
-            out.append("".join(cur).strip())
-            cur = []
-        else:
-            cur.append(ch)
-    out.append("".join(cur).strip())
-    return [s for s in out]
 
 
 def _match(value: Any, pattern: str) -> bool:
@@ -111,10 +92,10 @@ def _where(rows: list[Row], text: str, now: datetime) -> list[Row]:
     cond = re.sub(r"\bAND\b", "and", re.sub(r"\bOR\b", "or", text))
     cond = re.sub(r"(?<![=!<>])=(?!=)", "==", cond)
     try:
-        pred = kql._condition(kql._tokens(cond), now)  # noqa: SLF001 - the same condition subset
+        pred = kql.predicate(cond, now)  # the KQL condition grammar; any name is a field
+        return [r for r in rows if pred(r)]
     except kql.KqlError as exc:
         raise SplError(str(exc)) from exc
-    return [r for r in rows if pred(r)]
 
 
 def _fields(text: str) -> list[str]:
@@ -128,7 +109,7 @@ def run(text: str, indexes: dict[str, list[Row]], lookups: dict[str, list[Row]],
         now: datetime) -> tuple[list[str], list[Row]]:
     """Run the search; returns the field names and the rows (the rows of the time range only, already applied to
     `indexes` by the caller)."""
-    stages = _stages(text.strip())
+    stages = split_pipes(text.strip())
     if stages and stages[0] == "":
         stages = stages[1:]  # a search that starts with a command
         first = stages.pop(0) if stages else ""

@@ -11,6 +11,7 @@ import { formatDateTime } from "../../i18n";
 import type { InvestigationApi } from "./useInvestigation";
 import { CaseComposition, pendingOf } from "../cases/CaseComposition";
 import type { CaseDetail } from "../cases/api";
+import { useAuth } from "../../auth/AuthContext";
 
 /** The verdict band under the alarm's title, on every tab: the latest investigation's proposed verdict and the
  *  analyst's decision on it (approve as proposed or edited, reject with a reason). It holds only what the decision
@@ -31,6 +32,8 @@ export function VerdictCard({ run, inv, source, canDecide, scope, notice, extra,
   changed?: string;
   kase?: CaseDetail;
 }) {
+  // A failed source update can be sent again after the alarm is closed (approve, close, then the source refuses).
+  const canResend = useAuth().can("alarm.handle");
   const { t } = useTranslation();
   const v = run.result?.verdict;
   const [mode, setMode] = useState<"view" | "edit">("view");
@@ -130,7 +133,7 @@ export function VerdictCard({ run, inv, source, canDecide, scope, notice, extra,
             <button className="btn primary" type="button" disabled={inv.approve.isPending}
               onClick={() => (update.comment.trim() ? approveOrAsk() : setMode("edit"))}>{t("investigation.approve")}</button>
           </>}
-          {run.source_update?.status === "dead" && canDecide && (
+          {run.source_update?.status === "dead" && canResend && (
             <button className="btn" type="button" disabled={inv.resend.isPending}
               onClick={() => run.source_update && inv.resend.mutate(run.source_update)}>{t("investigation.send_again")}</button>
           )}

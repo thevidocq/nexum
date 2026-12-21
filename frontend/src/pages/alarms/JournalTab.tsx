@@ -82,17 +82,21 @@ export function JournalTab({ alarmId, canWrite }: { alarmId: string; canWrite: b
   const { t } = useTranslation();
   const qc = useQueryClient();
   const [body, setBody] = useDraft(alarmId);
-  const keyRef = useRef(newKey());
-  useEffect(() => { keyRef.current = newKey(); }, [alarmId]);
+  // One key per text: resending the same text reuses it (never stored twice); an edited text is a new entry.
+  const keyRef = useRef({ key: newKey(), body: "" });
+  useEffect(() => { keyRef.current = { key: newKey(), body: "" }; }, [alarmId]);
   const q = useQuery({ queryKey: ["journal", alarmId], queryFn: () => api.get<JournalEntry[]>(`/api/v1/alarms/${alarmId}/journal`) });
 
   const add = useMutation({
     // The same key until the entry is stored: a resend after a network error cannot create it twice.
-    mutationFn: () => api.create<JournalEntry>(`/api/v1/alarms/${alarmId}/journal`,
-      { type: "note", body, organization_visible: false }, keyRef.current),
+    mutationFn: () => {
+      if (keyRef.current.body !== body) keyRef.current = { key: newKey(), body };
+      return api.create<JournalEntry>(`/api/v1/alarms/${alarmId}/journal`,
+        { type: "note", body, organization_visible: false }, keyRef.current.key);
+    },
     onSuccess: () => {
       setBody("");
-      keyRef.current = newKey();
+      keyRef.current = { key: newKey(), body: "" };
       void qc.invalidateQueries({ queryKey: ["journal", alarmId] });
     },
   });

@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../../api/client";
-import { ErrorAlert } from "../../components/Feedback";
+import { ErrorAlert, useErrorText } from "../../components/Feedback";
 import { Icon } from "../../components/Icon";
 import { Modal } from "../../components/Modal";
 import { orgBase, useOrganizationIntegrations, type Integration } from "./api";
@@ -30,13 +30,14 @@ export function OrganizationIntegrations({ orgId, canManage, adding, onAdded }: 
     mutationFn: (i: Integration) => api.del(`${orgBase(orgId)}/${i.id}`),
     onSuccess: () => { setDeleting(null); reload(); },
   });
+  const errorText = useErrorText();
   const test = async (i: Integration) => {
     setTests((x) => ({ ...x, [i.id]: "running" }));
     try {
       const r = await api.post<{ ok: boolean; detail: string }>(`${orgBase(orgId)}/${i.id}/test`);
       setTests((x) => ({ ...x, [i.id]: r }));
     } catch (e) {
-      setTests((x) => ({ ...x, [i.id]: { ok: false, detail: e instanceof Error ? e.message : String(e) } }));
+      setTests((x) => ({ ...x, [i.id]: { ok: false, detail: errorText(e) } }));
     }
   };
   const d = data.data;

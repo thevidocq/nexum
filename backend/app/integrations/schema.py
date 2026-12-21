@@ -33,7 +33,15 @@ def rebinds(c: Connector, old: dict, new: dict) -> bool:
         v = (cfg or {}).get(k, props[k].get("default"))
         return v.strip().lower() if isinstance(v, str) else v
 
-    return moved or any(value(old, k) != value(new, k) for k in identity_keys(c))
+    # A URL field is compared whole (path included): on a shared host (webhook services) the path decides who
+    # receives the request.
+    def url(cfg: dict, k: str) -> str:
+        v = str((cfg or {}).get(k) or "").strip()
+        return v.rstrip("/").lower() if v else ""
+
+    urls = [k for k, p in props.items() if p.get("format") == "uri" and not p.get("secret")]
+    return (moved or any(value(old, k) != value(new, k) for k in identity_keys(c))
+            or any(url(old, k) != url(new, k) for k in urls))
 
 
 def public_schema(c: Connector) -> dict:

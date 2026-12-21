@@ -105,12 +105,20 @@ def _snap(c: Organization) -> dict:
     return {"name": c.name, "code": c.code, "description": c.description, "active": c.active}
 
 
+def _name(name: str) -> str:
+    """An organization's name, trimmed; at least 2 characters once trimmed."""
+    name = name.strip()
+    if len(name) < 2:
+        raise Invalid("invalid_organization_name", "The name needs at least 2 characters.", field="name")
+    return name
+
+
 async def create_organization(db: AsyncSession, actor: Actor, tenant_id: uuid.UUID, *, name: str, code: str,
                           description: str | None) -> Organization:
     code = code.strip().upper()
     if not CODE.match(code):
         raise Invalid("invalid_organization_code", "Use 1-24 upper-case letters, digits, '-' or '_'.")
-    c = Organization(tenant_id=tenant_id, name=name.strip(), code=code, description=(description or "").strip() or None)
+    c = Organization(tenant_id=tenant_id, name=_name(name), code=code, description=(description or "").strip() or None)
     db.add(c)
     try:
         await db.flush()
@@ -126,6 +134,8 @@ async def update_organization(db: AsyncSession, actor: Actor, tenant_id: uuid.UU
     c = await get_organization(db, tenant_id, organization_id)
     before = _snap(c)
     values = {k: v for k, v in changes.items() if v is not None}
+    if "name" in values:
+        values["name"] = _name(values["name"])
     if "code" in values:
         values["code"] = values["code"].strip().upper()
         if not CODE.match(values["code"]):

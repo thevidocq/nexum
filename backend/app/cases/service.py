@@ -31,7 +31,8 @@ def view(case: Case, organization: str | None, alarms: list[Alarm]) -> dict[str,
                                          or a.created_at)]
     return {"id": str(case.id), "number": case.number, "ref": case_label(case), "title": case.title,
             "subjects": case.subjects or [], "reason": case.reason, "severity": case.severity, "status": case.status,
-            "to_verify": sum(a.case_status == "to_verify" for a in chain),
+            # the alarms to decide (the lead's verdict decides them; the lead itself is not one of them)
+            "to_verify": sum(a.case_status == "to_verify" and a.id != case.lead_alarm_id for a in chain),
             "alarm_count": len(chain), "duplicate_count": len(alarms) - len(chain),
             "tactics": tactics(chain), "first_event_at": min(times) if times else None,
             "last_event_at": max(times) if times else None,

@@ -13,11 +13,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.cases import duplicates
 from app.cases.duplicates import alarm_label
+from app.cases.locks import lock_cases
+from app.cases.membership import relead
 from app.core.errors import Conflict, Forbidden, Invalid
 from app.core.logging import emit
 from app.core.permissions import Perm, has, is_tenant_wide
 from app.domain import alarm_states
-from app.models import Alarm, JournalEntry, User, UserOrganization
+from app.models import Alarm, Case, JournalEntry, User, UserOrganization
 from app.services import audit
 from app.services.alarm_queries import get_alarm
 from app.services.context import Actor
@@ -187,6 +189,9 @@ async def change_state(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, targ
 async def close(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, outcome: str, note: str, version: int,
                 duplicate_of: uuid.UUID | None) -> Alarm:
     _require(actor, Perm.ALARM_CLOSE)
+    # Its case first (the lock order of app/cases/locks.py): closing a case's lead hands the case to another alarm.
+    case_id = (await get_alarm(db, actor, alarm_id)).case_id
+    await lock_cases(db, [case_id])
     # Locked: an import marking a new occurrence of this alarm waits, so close_for sees it (or the import sees the
     # alarm closed and starts a new series), and no occurrence attaches while it is closed as a duplicate.
     alarm = await get_alarm(db, actor, alarm_id, for_update=True)
@@ -225,6 +230,10 @@ async def close(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, outcome: st
     # Its occurrences follow it: closed as its duplicates (the source is updated only by an approved verdict).
     await duplicates.close_for(db, alarm, actor.name or actor.label, with_case=False, send=False,
                                why=f"{alarm_label(alarm)} was closed")
+    if alarm.case_id is not None:
+        case = await db.get(Case, alarm.case_id)
+        if case is not None and case.lead_alarm_id == alarm.id:
+            await relead(db, case, actor)  # the earliest open alarm leads the case now
     return alarm
 
 

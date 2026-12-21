@@ -3,7 +3,7 @@ import type { TFunction } from "i18next";
 /** The labels the settings page shows for each section and field the server may name in `invalid_ai_setting`, so the
  *  error says where to look ("Duplicates and cases › IP address window"). */
 const SECTIONS: Record<string, string> = {
-  provider: "ai.provider_title", verdict_check: "ai.check_title", knowledge_base: "ai.kb_title",
+  provider: "ai.provider_title", mentis: "Mentis", verdict_check: "ai.check_title", knowledge_base: "ai.kb_title",
   automatic: "ai.automatic_title", data: "ai.data_title", limits: "ai.limits_title", queries: "ai.queries_title",
   investigation: "ai.investigation_title", correlation: "ai.correlation_title", tuning: "ai.tuning_title",
   approval: "ai.approval_title", playbooks: "ai.playbooks_title", enforced: "ai.enforced_title",
@@ -21,14 +21,15 @@ const FIELDS: Record<string, string> = {
   analyses_per_hour: "ai.analyses_per_hour", tokens_per_day: "ai.tokens_per_day", raw_logs: "ai.raw_logs",
   max_queries: "ai.max_queries", max_rows: "ai.max_rows", max_window_hours: "ai.max_window_hours",
   allowed_tables: "ai.allowed_tables", max_analyses_per_hour: "ai.max_analyses_per_hour",
-  max_tokens_per_day: "ai.max_tokens_per_day",
+  max_tokens_per_day: "ai.max_tokens_per_day", mentis_key: "ai.api_key", exclude_llm: "ai.exclude_llm",
+  no_raw_logs: "ai.forbid_raw_logs", grouping: "ai.correlation_grouping",
 };
 
 export function settingWhere(t: TFunction) {
   return (details: Record<string, unknown>): string | null => {
     const section = typeof details.section === "string" ? details.section : null;
     const field = typeof details.field === "string" ? details.field : null;
-    const label = (map: Record<string, string>, name: string) => (map[name] ? t(map[name]) : name);
+    const label = (map: Record<string, string>, name: string) => (map[name] ? (map[name].includes(".") ? t(map[name]) : map[name]) : name);
     const parts = [section && label(SECTIONS, section), field && label(FIELDS, field)].filter(Boolean);
     return parts.length ? parts.join(" › ") : null;
   };

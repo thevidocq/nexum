@@ -9,7 +9,7 @@ connector uses as its login and management endpoints:
     POST .../incidents/{name}/entities
     GET  .../incidents/{name}            PUT .../incidents/{name}  (labels, closing; etag checked)
     GET  .../incidents/{name}/comments   PUT .../incidents/{name}/comments/{id}
-    POST /sentinel/loganalytics/v1/workspaces/{workspace}/query      (Log Analytics query API, a subset of KQL)
+    POST /sentinel/loganalytics/v1/workspaces/{workspace}/query      (Log Analytics query API, KQL emulation)
     GET  /sentinel/loganalytics/v1/workspaces/{workspace}/metadata   (the workspace schema: tables and columns)
 
 The workspace name (management API) and the workspace id (query API) are the scenario source's key.
@@ -24,6 +24,7 @@ from fastapi import APIRouter, Header, Request
 from fastapi.responses import JSONResponse
 
 from simulator import engine, kql, logs, writes
+from simulator.kql import values as kql_values
 from simulator.state import running
 
 router = APIRouter()
@@ -254,12 +255,34 @@ def _timespan(value: str | None, now: datetime) -> tuple[datetime, datetime] | N
 
 
 def _cell(v: object) -> object:
-    return _iso(v) if isinstance(v, datetime) else v
+    if isinstance(v, datetime):
+        return _iso(v)
+    if isinstance(v, timedelta):
+        return kql_values.format_timespan(v)
+    if isinstance(v, list):
+        return [_cell(x) for x in v]
+    if isinstance(v, dict):
+        return {k: _cell(x) for k, x in v.items()}
+    return v
 
 
 def _type(v: object) -> str:
-    return "datetime" if isinstance(v, datetime) else "long" if isinstance(v, int) else \
-        "real" if isinstance(v, float) else "string"
+    if isinstance(v, bool):
+        return "bool"
+    if isinstance(v, datetime):
+        return "datetime"
+    if isinstance(v, timedelta):
+        return "timespan"
+    if isinstance(v, int):
+        return "long"
+    if isinstance(v, float):
+        return "real"
+    return "dynamic" if isinstance(v, list | dict) else "string"
+
+
+def _column_type(column: str, rows: list[dict[str, Any]]) -> str:
+    """The type of the first non-null value of the column (string when there is none)."""
+    return _type(next((r[column] for r in rows if r.get(column) is not None), None))
 
 
 @router.post("/sentinel/loganalytics/v1/workspaces/{workspace}/query")
@@ -281,13 +304,13 @@ async def query(workspace: str, request: Request, authorization: str | None = He
     data = logs.tables(tl, workspace, now)
     if span:
         data = {k: [r for r in rows if span[0] <= r["TimeGenerated"] <= span[1]] for k, rows in data.items()}
+    schemas = {name: [c for c, _ in cols] for name, cols in logs.SCHEMAS.items()}
     try:
-        columns, rows = kql.run(text, data, now)
-    except kql.KqlError as exc:
+        columns, rows = kql.run(text, data, now, schemas)
+    except Exception as exc:  # noqa: BLE001 - kql.run raises KqlError only; any failure of a query is a 400
         return _error(400, "BadArgumentError", f"Simulated KQL subset: {exc}")
-    sample = rows[0] if rows else {}
     return JSONResponse({"tables": [{"name": "PrimaryResult",
-                                     "columns": [{"name": c, "type": _type(sample.get(c))} for c in columns],
+                                     "columns": [{"name": c, "type": _column_type(c, rows)} for c in columns],
                                      "rows": [[_cell(r.get(c)) for c in columns] for r in rows]}]})
 
 

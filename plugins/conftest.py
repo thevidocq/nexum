@@ -23,6 +23,14 @@ class FakeResponse:
         self._body = body
 
     def json(self):
+        # As the real client: a body that is not JSON raises (ConnectorError there).
+        if isinstance(self._body, str):
+            import json as _json
+            try:
+                return _json.loads(self._body)
+            except ValueError:
+                from app.connectors.contract import ConnectorError
+                raise ConnectorError("The product returned an answer that is not JSON", retryable=True) from None
         return self._body
 
     @property
