@@ -257,7 +257,8 @@ export function LevelEditor({ view, endpoint, onSaved, providers, testMentis, mo
         <Row label={t("ai.analyses_per_hour")} hint={top ? undefined : t("ai.platform_max", { n: formatNumber(enforced.max_analyses_per_hour) })}>
           <IntInput min={0} disabled={ro("limits")} value={value("limits").analyses_per_hour} onChange={(n) => set("limits", { analyses_per_hour: n })} />
         </Row>
-        <Row label={t("ai.tokens_per_day")} hint={top ? undefined : t("ai.platform_max", { n: formatNumber(enforced.max_tokens_per_day) })}>
+        <Row label={t("ai.tokens_per_day")} hint={top || !enforced.max_tokens_per_day ? t("ai.zero_no_limit")
+          : `${t("ai.zero_no_limit")} ${t("ai.platform_max", { n: formatNumber(enforced.max_tokens_per_day) })}`}>
           <IntInput min={0} disabled={ro("limits")} value={value("limits").tokens_per_day} onChange={(n) => set("limits", { tokens_per_day: n })} />
         </Row>
       </SetSection>
@@ -270,8 +271,11 @@ export function LevelEditor({ view, endpoint, onSaved, providers, testMentis, mo
         <Row label={t("ai.max_analyses_per_hour")}>
           <IntInput min={0} value={value("enforced").max_analyses_per_hour} onChange={(n) => set("enforced", { max_analyses_per_hour: n })} />
         </Row>
-        <Row label={t("ai.max_tokens_per_day")}>
+        <Row label={t("ai.max_tokens_per_day")} hint={t("ai.zero_no_limit")}>
           <IntInput min={0} value={value("enforced").max_tokens_per_day} onChange={(n) => set("enforced", { max_tokens_per_day: n })} />
+        </Row>
+        <Row label={t("ai.max_parallel_runs")} hint={t("ai.max_parallel_runs_hint")}>
+          <IntInput min={1} max={100} value={value("enforced").max_parallel_runs} onChange={(n) => set("enforced", { max_parallel_runs: n })} />
         </Row>
       </SetSection>
     ),

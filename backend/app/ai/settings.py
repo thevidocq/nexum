@@ -39,7 +39,8 @@ DEFAULTS: dict[str, dict[str, Any]] = {
     # An investigation starts on its own for a new alarm of at least `min_severity`.
     "automatic": {"enabled": False, "min_severity": "high"},
     "data": {"raw_logs": False, "exclude_llm": False},
-    "limits": {"analyses_per_hour": 30, "tokens_per_day": 2_000_000},
+    # tokens_per_day 0: no daily token limit (the default: the model is often the organization's own).
+    "limits": {"analyses_per_hour": 30, "tokens_per_day": 0},
     # Queries the investigation may run on the organization's source (app.investigation.source_query).
     # Inside these limits a query runs on its own; outside them it waits for an analyst's approval.
     # `allowed_tables` empty: any table of the source.
@@ -75,8 +76,10 @@ DEFAULTS: dict[str, dict[str, Any]] = {
     # with issues back to the model once and makes approving it need an acknowledgement, "off" keeps the rules only.
     # `provider_id`: the checker model; none: the investigation's.
     "verdict_check": {"mode": "warn", "provider_id": None},
+    # Platform only. max_tokens_per_day 0: no maximum. max_parallel_runs: AI investigations running at the same time
+    # on the whole platform (every worker); the others wait in the queue.
     "enforced": {"no_raw_logs": False, "max_analyses_per_hour": 120,
-                 "max_tokens_per_day": 10_000_000},
+                 "max_tokens_per_day": 0, "max_parallel_runs": 2},
 }
 
 # Which sections each level may customize.
@@ -90,6 +93,16 @@ LEVEL_SECTIONS: dict[str, tuple[str, ...]] = {
     "organization": ("provider", "knowledge_base", "automatic", "data", "limits", "queries", "approval",
                      "investigation", "correlation", "tuning", "playbooks", "verdict_check"),
 }
+
+
+def token_limit(own: int, maximum: int) -> int:
+    """The daily token limit in force; 0 is none. A platform maximum caps a level with no limit too."""
+    if not maximum:
+        return own
+    return min(own, maximum) if own else maximum
+
+
+PARALLEL_BOUNDS = (1, 100)
 
 
 @dataclass
@@ -161,6 +174,9 @@ def _check(section: str, value: dict[str, Any]) -> dict[str, Any]:
     if section == "automatic":
         if out["min_severity"] not in SEVERITIES:
             raise Invalid("invalid_ai_setting", "Value not valid.", section=section, field="min_severity")
+    if section == "enforced" and not PARALLEL_BOUNDS[0] <= out["max_parallel_runs"] <= PARALLEL_BOUNDS[1]:
+        raise Invalid("invalid_ai_setting", f"From {PARALLEL_BOUNDS[0]} to {PARALLEL_BOUNDS[1]}.", section=section,
+                      field="max_parallel_runs")
     if section == "verdict_check" and out["mode"] not in ("warn", "block", "off"):
         raise Invalid("invalid_ai_setting", "Value not valid.", section=section, field="mode")
     if section in ("provider", "verdict_check") and out["provider_id"] is not None:
@@ -195,6 +211,11 @@ def _stored(section: str, value: dict[str, Any]) -> dict[str, Any]:
 async def _platform_row() -> AiSettings | None:
     async with session_scope("platform") as pdb:
         return await pdb.scalar(select(AiSettings).where(AiSettings.level == "platform"))
+
+
+async def parallel_runs() -> int:
+    """How many AI investigations may run at the same time on the platform (Platform › AI analysis)."""
+    return resolve_rows(await _platform_row(), None, None).enforced["max_parallel_runs"]
 
 
 async def _row(db: AsyncSession, level: str, tenant_id: uuid.UUID | None,
@@ -235,7 +256,7 @@ def resolve_rows(platform: AiSettings | None, tenant: AiSettings | None, org: Ai
         data["raw_logs"] = False
         notes.append("raw_logs_forbidden")
     limits["analyses_per_hour"] = min(limits["analyses_per_hour"], enforced["max_analyses_per_hour"])
-    limits["tokens_per_day"] = min(limits["tokens_per_day"], enforced["max_tokens_per_day"])
+    limits["tokens_per_day"] = token_limit(limits["tokens_per_day"], enforced["max_tokens_per_day"])
     return Resolved(values, source, enforced, mentis_key, mentis_key_source, notes)
 
 
@@ -337,8 +358,9 @@ async def _check_limits(data: dict[str, Any]) -> None:
     platform = await _platform_row()
     enforced = resolve_rows(platform, None, None).enforced
     limits = data.get("limits")
-    if limits and (limits["analyses_per_hour"] > enforced["max_analyses_per_hour"]
-                   or limits["tokens_per_day"] > enforced["max_tokens_per_day"]):
+    over_tokens = bool(enforced["max_tokens_per_day"]) and (
+        not limits["tokens_per_day"] or limits["tokens_per_day"] > enforced["max_tokens_per_day"]) if limits else False
+    if limits and (limits["analyses_per_hour"] > enforced["max_analyses_per_hour"] or over_tokens):
         raise Invalid("ai_limit_above_platform", "A limit is above the platform maximum.",
                       max_analyses_per_hour=enforced["max_analyses_per_hour"],
                       max_tokens_per_day=enforced["max_tokens_per_day"])

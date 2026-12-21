@@ -6,6 +6,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Changed
+
+- **No daily token limit by default:** `tokens_per_day` and the platform maximum default to 0, which means no limit (the model is the organization's own). A level with an explicit value keeps it; a platform maximum other than 0 caps every level.
+
+### Added
+
+- **Investigations in parallel** (Platform › AI analysis › Enforced rules, default 2): AI investigations running at once on the whole platform, whatever the number of workers; the others wait in the queue.
+
 ### Fixed (review round 3)
 
 - **Verdict checker and raw logs:** the checker model gets log rows only when the organization allows raw logs (before, rows reached it anyway); alarm, verdict and evidence are framed as data, not instructions, for the checker and the investigation model (alarm context and Mentis answers too).
