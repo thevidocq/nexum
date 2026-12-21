@@ -14,6 +14,8 @@ import { AiVerdictCell } from "./AiVerdictCell";
 import { BulkInvestigate } from "./BulkInvestigate";
 import { CaseMark } from "./CaseMark";
 import { QueueTrend } from "./QueueTrend";
+import { TimeRangePicker } from "../../components/TimeRangePicker";
+import { bounds } from "../../components/timeRange";
 import { useSaveAlarmQueueState } from "./queueState";
 
 // The views, in groups: what waits for a decision (by the latest investigation; with AI use only), the work by state
@@ -37,12 +39,14 @@ export function AlarmQueue() {
   const connector = params.get("connector_id") ?? "";
   const sort = params.get("sort") ?? "priority";
   const q = params.get("q") ?? "";
+  const time = params.get("time") ?? "";
   // From an alarm's footer: the alarms related to it (same organization, an entity in common, last 30 days).
   const relatedTo = params.get("related_to") ?? "";
   const relatedRef = params.get("related_ref") ?? "";
   // Where the user leaves the queue is where sign-in takes them back (not a related-alarms list).
   useSaveAlarmQueueState({ view, sort: sort === "newest" ? "newest" : "priority", severity,
-    organization_id: organization || null, connector_id: connector || null }, !relatedTo);
+    organization_id: organization || null, connector_id: connector || null,
+    time: time && !time.startsWith("abs:") ? time : null }, !relatedTo);
   const [search, setSearch] = useState(q);
   // The alarms selected for a bulk investigation (ids), kept while the list refreshes.
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -66,13 +70,23 @@ export function AlarmQueue() {
   if (connector) query.set("connector_id", connector);
   if (q) query.set("q", q);
   if (relatedTo) query.set("related_to", relatedTo);
+  if (time) query.set("time", time); // the range as chosen: in the cache key; the bounds are computed at each fetch
+  /** The request's query: the range turned into from/to now, so "last 24 hours" slides with every refresh. */
+  const at = (qs: URLSearchParams) => {
+    const out = new URLSearchParams(qs);
+    out.delete("time");
+    const b = bounds(time);
+    if (b.from) out.set("from", b.from);
+    if (b.to) out.set("to", b.to);
+    return out.toString();
+  };
 
   const counts = useQuery({ queryKey: ["alarm-counts"], queryFn: () => api.get<Record<string, number>>("/api/v1/alarms/counts"), refetchInterval: REFRESH_MS });
   const organizations = useQuery({ queryKey: ["organizations"], queryFn: () => api.get<Organization[]>("/api/v1/organizations") });
   const connectors = useQuery({ queryKey: ["connectors"], queryFn: () => api.get<Connector[]>("/api/v1/connectors"), enabled: can("connector.read") });
   const list = useInfiniteQuery({
     queryKey: ["alarms", query.toString()],
-    queryFn: ({ pageParam }) => api.get<AlarmPage>(`/api/v1/alarms?${query.toString()}${pageParam ? `&cursor=${encodeURIComponent(pageParam)}` : ""}`),
+    queryFn: ({ pageParam }) => api.get<AlarmPage>(`/api/v1/alarms?${at(query)}${pageParam ? `&cursor=${encodeURIComponent(pageParam)}` : ""}`),
     initialPageParam: "",
     getNextPageParam: (last) => last.next_cursor ?? undefined,
     refetchInterval: REFRESH_MS,
@@ -81,8 +95,8 @@ export function AlarmQueue() {
   const sevQuery = new URLSearchParams(query);
   sevQuery.delete("severity"); sevQuery.delete("sort"); sevQuery.delete("limit");
   const sevCounts = useQuery({ queryKey: ["alarm-severity-counts", sevQuery.toString()],
-    queryFn: () => api.get<Record<Severity, number>>(`/api/v1/alarms/severity-counts?${sevQuery.toString()}`), refetchInterval: REFRESH_MS });
-  const filtered = severity.length > 0 || !!organization || !!connector || !!q || !!relatedTo;
+    queryFn: () => api.get<Record<Severity, number>>(`/api/v1/alarms/severity-counts?${at(sevQuery)}`), refetchInterval: REFRESH_MS });
+  const filtered = severity.length > 0 || !!organization || !!connector || !!q || !!relatedTo || !!time;
   const rows = list.data?.pages.flatMap((p) => p.items) ?? [];
   const total = list.data?.pages[0]?.total ?? 0;
 
@@ -98,15 +112,11 @@ export function AlarmQueue() {
       <QueueTrend unassigned={counts.data?.unassigned} refreshMs={REFRESH_MS} />
 
       <section className="panel" style={{ overflow: "visible" }}>
-        <div className="toolbar" style={{ flexWrap: "wrap", rowGap: 8 }}>
+        <div className="toolbar has-search" style={{ flexWrap: "wrap", rowGap: 8 }}>
           <SelectFilter<AlarmView> label={t("alarms.view")} strong value={view} onChange={(v) => update({ view: v })}
             options={groups.flatMap(([g, views]) => views.map((v) => ({ value: v, label: t(`alarms.view_${v}`), count: counts.data?.[v],
               group: g === "rest" ? "" : t(`alarms.view_group_${g}`) })))} />
           <span className="divider" aria-hidden="true" />
-          <form onSubmit={(e) => { e.preventDefault(); update({ q: search.trim() || null }); }} style={{ flex: "0 1 260px", display: "flex" }}>
-            <input className="input" type="search" value={search} onChange={(e) => setSearch(e.target.value)}
-              placeholder={t("alarms.search")} aria-label={t("alarms.search")} />
-          </form>
           <MultiFilter<Severity> label={t("alarm.severity")} values={severity} onChange={(v) => update({ severity: v })}
             allLabel={t("alarms.all_severities")} onlyLabel={t("alarms.only_this")}
             options={SEVERITIES.map((sv) => ({ value: sv, label: <SeverityLabel severity={sv} />, short: t(`severity.${sv}`), count: sevCounts.data?.[sv] }))} />
@@ -116,16 +126,24 @@ export function AlarmQueue() {
             <SelectFilter label={t("alarm.source")} value={connector} active={!!connector} onChange={(v) => update({ connector_id: v })}
               options={[{ value: "", label: t("alarms.all_sources"), short: t("alarms.all_f") }, ...connectors.data.map((c) => ({ value: c.id, label: c.name }))]} />
           )}
-          <div style={{ marginLeft: "auto" }}>
+          <div className="toolbar-right">
             <SelectFilter label={t("alarms.sort")} value={sort} align="right" onChange={(v) => update({ sort: v })}
               options={[{ value: "priority", label: t("alarms.sort_priority") }, { value: "newest", label: t("alarms.sort_newest") }]} />
           </div>
+        </div>
+        {/* The search on its own row, as wide as the queue: titles, references and entities are long. */}
+        <div className="toolbar-search">
+          <form onSubmit={(e) => { e.preventDefault(); update({ q: search.trim() || null }); }}>
+            <input className="input" type="search" value={search} onChange={(e) => setSearch(e.target.value)}
+              placeholder={t("alarms.search")} aria-label={t("alarms.search")} />
+          </form>
+          <TimeRangePicker value={time} onChange={(v) => update({ time: v || null })} />
         </div>
         {filtered && (
           <div className="filters-applied">
             <span>{relatedTo ? t("alarms.related_to", { ref: relatedRef || "—", count: total })
               : t("alarms.filtered", { shown: total, total: counts.data?.[view] ?? total })}</span>
-            <button type="button" onClick={() => { setSearch(""); update({ severity: [], organization_id: null, connector_id: null, q: null, related_to: null, related_ref: null }); }}>
+            <button type="button" onClick={() => { setSearch(""); update({ severity: [], organization_id: null, connector_id: null, q: null, related_to: null, related_ref: null, time: null }); }}>
               {t("alarms.clear_filters")}</button>
           </div>
         )}
