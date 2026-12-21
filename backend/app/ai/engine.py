@@ -132,7 +132,7 @@ class Runner:
                                      .where(AiRequest.tenant_id == self.run.tenant_id, AiRequest.created_at >= day_start))
         if hour >= limits["analyses_per_hour"]:
             raise AnalysisFailed("ai_limit_hourly", "Hourly analysis limit reached.")
-        if tokens >= limits["tokens_per_day"]:
+        if limits["tokens_per_day"] and tokens >= limits["tokens_per_day"]:  # 0: no daily limit
             raise AnalysisFailed("ai_limit_tokens", "Daily token limit reached.")
 
     async def language(self, tenant: Tenant | None) -> str:
@@ -269,17 +269,43 @@ class Runner:
         return {"error": "unknown_tool"}
 
 
+PARALLEL_LOCK = 7_310_001  # advisory lock serializing the start of AI runs (the parallel limit is counted under it)
+WAIT_FOR_SLOT_S = 3.0
+
+
+async def _take(run_id: uuid.UUID) -> AiRun | str:
+    """Starts a queued run once fewer than the platform's parallel limit are running; until then it waits (the job
+    stays with this worker, the run stays queued: the queue and System status show it waiting). Returns the run, or
+    the status of a run that is not queued any more (taken by another worker, stopped, gone)."""
+    from app.ai.settings import parallel_runs  # settings reads providers, which build on this module
+    while True:
+        limit = await parallel_runs()
+        async with session_scope("platform") as pdb:
+            run = await pdb.get(AiRun, run_id)
+            if run is None:
+                return "missing"
+            if run.status != "queued":
+                return run.status
+            # Counted and claimed under one lock: two workers never both see a free slot.
+            await pdb.execute(select(func.pg_advisory_xact_lock(PARALLEL_LOCK)))
+            running = await pdb.scalar(select(func.count()).select_from(AiRun).where(AiRun.status == "running"))
+            if running < limit:
+                taken = await pdb.execute(update(AiRun).where(AiRun.id == run_id, AiRun.status == "queued")
+                                          .values(status="running", started_at=now()))
+                await pdb.commit()
+                if taken.rowcount != 1:
+                    return run.status
+                await pdb.refresh(run)
+                return run
+            await pdb.rollback()
+        await asyncio.sleep(WAIT_FOR_SLOT_S)
+
+
 async def run_analysis(run_id: uuid.UUID, transport: httpx.AsyncBaseTransport | None = None) -> str:
     """Run one queued investigation (worker). Returns the final status. Safe to call twice: a run is taken once."""
-    async with session_scope("platform") as pdb:
-        run = await pdb.get(AiRun, run_id)
-        if run is None:
-            return "missing"
-        taken = await pdb.execute(update(AiRun).where(AiRun.id == run_id, AiRun.status == "queued")
-                                  .values(status="running", started_at=now()))
-        await pdb.commit()
-        if taken.rowcount != 1:
-            return run.status
+    run = await _take(run_id)
+    if not isinstance(run, AiRun):
+        return run
     bind_context(tenant_id=run.tenant_id, alarm_id=run.alarm_id, run_id=run.id)
     if run.kind != "investigation":  # an analysis or a question of the retired assistant, queued before 0.6
         async with session_scope("tenant", run.tenant_id) as db:

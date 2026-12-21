@@ -58,7 +58,7 @@ PostgreSQL and Redis are on an internal network without outbound access. Contain
 | `NEXUM_COOKIE_SECURE` | `true` | `false` only for a test install over plain HTTP |
 | `NEXUM_API_WORKERS` | `4` | API processes |
 | `NEXUM_WORKER_CONCURRENCY` | `4` | Connector runs in parallel per worker container; scale with `docker compose up -d --scale worker=N` |
-| `NEXUM_WORKER_AI_CONCURRENCY` | `8` | AI runs (analyses, investigations) in parallel per worker container, on their own queue |
+| `NEXUM_WORKER_AI_CONCURRENCY` | `8` | AI runs (analyses, investigations) in parallel per worker container, on their own queue. The platform-wide limit is the setting *Investigations in parallel* (Platform › AI analysis, default 2): runs over it wait in the queue |
 | `NEXUM_LOG_LEVEL` | `info` | `debug`, `info`, `warning`, `error` |
 | `NEXUM_SIMULATOR_ENABLED` | `false` | Source simulator for tests and demos ([docs/SIMULATOR.md](docs/SIMULATOR.md)). Never `true` in production |
 

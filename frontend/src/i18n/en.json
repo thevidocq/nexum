@@ -1039,7 +1039,10 @@
     "changed": "Changed",
     "mode_llm": "language model",
     "mode_agent": "agent",
-    "mode_mentis": "Mentis"
+    "mode_mentis": "Mentis",
+    "zero_no_limit": "0: no limit.",
+    "max_parallel_runs": "Investigations in parallel",
+    "max_parallel_runs_hint": "AI investigations running at the same time on the whole platform; the others wait in the queue. Set it to what your model server handles."
   },
   "trend": {
     "title": "Trend",

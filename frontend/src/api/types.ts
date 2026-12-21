@@ -361,7 +361,8 @@ export type AiValues = {
   tuning: { enabled: boolean; min_false_positives: number; window_days: number };
   playbooks: { enabled: boolean };
   verdict_check: { mode: "warn" | "block" | "off"; provider_id: string | null };
-  enforced: { no_raw_logs: boolean; max_analyses_per_hour: number; max_tokens_per_day: number };
+  /** max_tokens_per_day 0: no maximum. max_parallel_runs: AI investigations running at once on the platform. */
+  enforced: { no_raw_logs: boolean; max_analyses_per_hour: number; max_tokens_per_day: number; max_parallel_runs: number };
 };
 
 export interface AiLevelView {

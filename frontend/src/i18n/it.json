@@ -1039,7 +1039,10 @@
     "changed": "Modificato",
     "mode_llm": "modello linguistico",
     "mode_agent": "agente",
-    "mode_mentis": "Mentis"
+    "mode_mentis": "Mentis",
+    "zero_no_limit": "0: nessun limite.",
+    "max_parallel_runs": "Indagini in parallelo",
+    "max_parallel_runs_hint": "Indagini AI che girano contemporaneamente su tutta la piattaforma; le altre aspettano in coda. Impostalo su quanto regge il server del modello."
   },
   "trend": {
     "title": "Andamento",

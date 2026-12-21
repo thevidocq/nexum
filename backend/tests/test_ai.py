@@ -313,3 +313,42 @@ async def test_a_provider_keeps_its_reasoning_setting(client):
     bad = await client.post("/api/v1/ai/providers", json={"name": "X", "kind": "openai_compatible", "model": "q",
                                                          "endpoint": "http://llm.local/v1", "reasoning": "maximum"})
     assert bad.status_code == 422
+
+
+async def test_runs_wait_for_a_free_slot_under_the_platform_parallel_limit(monkeypatch):
+    import asyncio
+    w = world()
+    monkeypatch.setattr(engine, "WAIT_FOR_SLOT_S", 0.05)
+    with owner_conn() as c:
+        c.execute("DELETE FROM ai_settings WHERE level = 'platform'")
+        c.execute("INSERT INTO ai_settings (id, level, tenant_id, data, version) VALUES (%s, 'platform', NULL, %s, 1)",
+                  (str(uuid.uuid4()), json.dumps({"enforced": {"max_parallel_runs": 1}})))
+        busy, waiting = uuid.uuid4(), uuid.uuid4()
+        other = c.execute("SELECT connector_id FROM alarms WHERE id = %s", (w["alarm"],)).fetchone()[0]
+    second = make_alarm(w["tid"], w["bo"], other, "Encoded PowerShell", "high", minutes_ago=1)
+    with owner_conn() as c:
+        for rid, status, alarm in ((busy, "running", w["alarm"]), (waiting, "queued", second)):
+            c.execute("INSERT INTO ai_runs (id, tenant_id, organization_id, alarm_id, kind, trigger, status, mode, "
+                      "investigation_id, input_tokens, output_tokens, requested_label) VALUES (%s,%s,%s,%s,"
+                      "'investigation','manual',%s,'llm',%s,0,0,'AI')", (rid, w["tid"], w["bo"], alarm, status, rid))
+    try:
+        task = asyncio.ensure_future(engine._take(waiting))
+        await asyncio.sleep(0.3)
+        assert not task.done()  # one running, limit 1: it waits, still queued
+        with owner_conn() as c:
+            assert c.execute("SELECT status FROM ai_runs WHERE id = %s", (waiting,)).fetchone()[0] == "queued"
+            c.execute("UPDATE ai_runs SET status = 'succeeded', finished_at = now() WHERE id = %s", (busy,))
+        run = await asyncio.wait_for(task, 3)
+        assert run.id == waiting and run.status == "running"
+    finally:
+        with owner_conn() as c:
+            c.execute("DELETE FROM ai_settings WHERE level = 'platform'")
+            c.execute("UPDATE ai_runs SET status = 'failed', finished_at = now() WHERE status = 'running'")
+
+
+def test_no_daily_token_limit_by_default_and_a_platform_maximum_caps_it():
+    from app.ai.settings import DEFAULTS, token_limit
+    assert DEFAULTS["limits"]["tokens_per_day"] == 0 and DEFAULTS["enforced"]["max_tokens_per_day"] == 0
+    assert DEFAULTS["enforced"]["max_parallel_runs"] == 2
+    assert token_limit(0, 0) == 0 and token_limit(5, 0) == 5
+    assert token_limit(0, 10) == 10 and token_limit(20, 10) == 10 and token_limit(5, 10) == 5

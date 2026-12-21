@@ -21,7 +21,7 @@ const FIELDS: Record<string, string> = {
   analyses_per_hour: "ai.analyses_per_hour", tokens_per_day: "ai.tokens_per_day", raw_logs: "ai.raw_logs",
   max_queries: "ai.max_queries", max_rows: "ai.max_rows", max_window_hours: "ai.max_window_hours",
   allowed_tables: "ai.allowed_tables", max_analyses_per_hour: "ai.max_analyses_per_hour",
-  max_tokens_per_day: "ai.max_tokens_per_day", mentis_key: "ai.api_key", exclude_llm: "ai.exclude_llm",
+  max_tokens_per_day: "ai.max_tokens_per_day", max_parallel_runs: "ai.max_parallel_runs", mentis_key: "ai.api_key", exclude_llm: "ai.exclude_llm",
   no_raw_logs: "ai.forbid_raw_logs", grouping: "ai.correlation_grouping",
 };
 
