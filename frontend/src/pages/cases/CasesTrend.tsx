@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { api } from "../../api/client";
+import { organizationQuery } from "../../components/pools";
 
 interface CaseTrend {
   open_by_severity: Record<"critical" | "high" | "medium" | "low", number>;
@@ -11,10 +12,10 @@ interface CaseTrend {
 const SEVS = ["critical", "high", "medium", "low"] as const;
 
 /** A compact band above the cases table: open cases by severity, how many are to verify, opened and confirmed in
- *  24 hours. The to-verify count is the operational pressure — cases still waiting for a decision. */
-export function CasesTrend({ refreshMs }: { refreshMs: number }) {
+ *  24 hours, of the filtered organizations only. The to-verify count is the operational pressure — cases still waiting for a decision. */
+export function CasesTrend({ organizationIds, ready, refreshMs }: { organizationIds: string[]; ready: boolean; refreshMs: number }) {
   const { t } = useTranslation();
-  const q = useQuery({ queryKey: ["case-trend"], queryFn: () => api.get<CaseTrend>("/api/v1/cases/trend"), refetchInterval: refreshMs });
+  const q = useQuery({ queryKey: ["case-trend", organizationIds], queryFn: () => api.get<CaseTrend>(`/api/v1/cases/trend${organizationQuery(organizationIds)}`), enabled: ready, refetchInterval: refreshMs });
   const d = q.data;
   if (!d) return null;
   const open = SEVS.reduce((n, s) => n + d.open_by_severity[s], 0);

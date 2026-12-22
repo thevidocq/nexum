@@ -4,7 +4,8 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../../api/client";
 import { SeverityLabel } from "../../components/AlarmBits";
 import { ErrorAlert } from "../../components/Feedback";
-import { MultiFilter, OrganizationFilter, SelectFilter } from "../../components/FilterMenu";
+import { MultiFilter, SelectFilter } from "../../components/FilterMenu";
+import { OrganizationFilter } from "../../components/OrganizationFilter";
 import { useAuth } from "../../auth/AuthContext";
 import { useState } from "react";
 import { SeverityLabel as _SL } from "../../components/AlarmBits";
@@ -12,7 +13,7 @@ import { TimeRangePicker } from "../../components/TimeRangePicker";
 import { bounds } from "../../components/timeRange";
 import { CasesTrend } from "./CasesTrend";
 import { PoolManager } from "../../components/PoolManager";
-import { useOrgPools, type OrgPool } from "../../components/pools";
+import { organizationQuery, useOrgPools, type OrgPool } from "../../components/pools";
 import type { Organization, Severity } from "../../api/types";
 import { formatDateTime, formatRelative } from "../../i18n";
 import { PageHead } from "../../layouts/Shell";
@@ -66,14 +67,15 @@ export function Cases() {
       for (const id of pools.organizationIds) qs.append("organization_id", id);
       return api.get<CaseItem[]>(`/api/v1/cases?${qs.toString()}`);
     } });
-  const counts = useQuery({ queryKey: ["case-counts"], refetchInterval: REFRESH_MS,
-    queryFn: () => api.get<Record<string, number>>("/api/v1/cases/counts") });
+  const orgIds = organization ? [organization] : pools.organizationIds;
+  const counts = useQuery({ queryKey: ["case-counts", orgIds], enabled: pools.ready, refetchInterval: REFRESH_MS,
+    queryFn: () => api.get<Record<string, number>>(`/api/v1/cases/counts${organizationQuery(orgIds)}`) });
   const rows = list.data ?? [];
   const groups: [string, CaseView[]][] = [...(withAi ? [["decide", DECIDE] as [string, CaseView[]]] : []), ["work", WORK]];
   return (
     <>
       <PageHead crumb={t("nav.operations")} title={t("cases.title")} />
-      <CasesTrend refreshMs={REFRESH_MS} />
+      <CasesTrend organizationIds={orgIds} ready={pools.ready} refreshMs={REFRESH_MS} />
       <section className="panel" style={{ overflow: "visible" }}>
         <div className="toolbar has-search" style={{ flexWrap: "wrap", rowGap: 8 }}>
           <SelectFilter<CaseView> label={t("alarms.view")} strong value={view} onChange={(v) => update({ view: v === "open" ? null : v })}
@@ -83,13 +85,11 @@ export function Cases() {
           <MultiFilter<Severity> label={t("alarm.severity")} values={severity} onChange={(v) => update({ severity: v })}
             allLabel={t("alarms.all_severities")} onlyLabel={t("alarms.only_this")}
             options={SEVERITIES.map((sv) => ({ value: sv, label: <_SL severity={sv} />, short: t(`severity.${sv}`) }))} />
-          <OrganizationFilter label={t("alarm.organization")} allLabel={t("alarms.all_organizations")} allShort={t("alarms.all_f")}
-            organizations={organizations.data ?? []} pools={pools.pools} orgId={organization} poolId={poolId}
+          <OrganizationFilter organizations={organizations.data ?? []} pools={pools.pools} orgId={organization} poolId={poolId}
             onAll={() => update({ organization_id: null, pool: null })}
             onOrg={(id) => update({ organization_id: id, pool: null })}
             onPool={(id) => update({ pool: id, organization_id: null })}
-            onNewPool={() => setPoolEdit("new")} onEditPool={(pp) => setPoolEdit(pp)}
-            newPoolLabel={t("pools.new")} poolsHeading={t("pools.heading")} editLabel={t("pools.edit")} />
+            onNewPool={() => setPoolEdit("new")} onEditPool={(pp) => setPoolEdit(pp)} />
         </div>
         <div className="toolbar-search">
           <form onSubmit={(e) => { e.preventDefault(); update({ q: search.trim() || null }); }}>

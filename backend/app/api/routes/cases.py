@@ -105,8 +105,8 @@ async def list_cases(
 
 
 @router.get("/cases/counts")
-async def counts(s: Signed = Depends(READ)) -> dict[str, int]:
-    rows = await service.list_cases(s.db, s.actor, open_only=True)
+async def counts(organization_id: list[uuid.UUID] | None = Query(None), s: Signed = Depends(READ)) -> dict[str, int]:
+    rows = await service.list_cases(s.db, s.actor, open_only=True, organization_id=organization_id)
     leads = [c.lead_alarm_id for c, _, _ in rows if c.lead_alarm_id]
     found = await summaries(s.db, leads) if s.actor.can(Perm.AI_USE) else {}
     items = [{**service.view(c, None, alarms), "lead": await _lead(s, c, alarms, found)} for c, _, alarms in rows]
@@ -114,9 +114,9 @@ async def counts(s: Signed = Depends(READ)) -> dict[str, int]:
 
 
 @router.get("/cases/trend")
-async def trend(s: Signed = Depends(READ)) -> dict[str, Any]:
+async def trend(organization_id: list[uuid.UUID] | None = Query(None), s: Signed = Depends(READ)) -> dict[str, Any]:
     """The band above the cases table: open cases by severity, to verify, opened and confirmed in 24 h."""
-    return await service.trend(s.db, s.actor)
+    return await service.trend(s.db, s.actor, organization_id)
 
 
 async def _detail(s: Signed, case: Case) -> dict[str, Any]:

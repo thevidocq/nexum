@@ -6,6 +6,15 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Changed
+
+- **Organization filter:** search on top, pools before the organizations, *New pool* always in view; the pool dialog has a search, *Select all* and a counter. In `components/OrganizationFilter.tsx`.
+- **Counters follow the organization filter:** the bands above Alarms and Cases and the counts in the *View* menu count only the selected organization or pool (`organization_id` on `/alarms/counts`, `/alarms/trend`, `/cases/counts`, `/cases/trend`). The badges in the side menu stay the total.
+
+### Fixed
+
+- **Bulk assign to a colleague:** the dialog called an endpoint that does not exist and listed only *me*; the right one was unreachable too (read as an alarm's id). It now uses `GET /api/v1/alarms/assignable`, with the organization of the selected alarms (no organization filter needed).
+
 ### Fixed
 
 - **Organization pools:** with a pool selected, opening or reloading a queue asked for every organization until the pools were loaded, and kept showing them under the pool's name; the queues now wait for the pool. Editing a pool always failed (its `version` was not sent). An edited pool reloads the queue; a pool that no longer exists is dropped from the filter and from the saved queue state; deleting asks for confirmation, confirms with a message and leaves another active filter alone; *Clear filters* and the filtered count include the pool. Pool rows in the menu look like the other rows, and the filter button is short again (*All*), so the toolbar stays on one line. Shared code in `components/pools.ts`.
