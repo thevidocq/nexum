@@ -16,6 +16,7 @@ the question, as before).
 """
 
 import re
+import threading
 from functools import lru_cache
 
 LANGUAGES = ("it", "en")  # Nexum's UI languages (frontend/src/i18n); Mentis reads them from MENTIS_ANSWER_LANGUAGES
@@ -31,8 +32,18 @@ ANSWER_MIN_WORDS = 8       # ... and the answer has enough words of its own
 _SAME_EVERYWHERE = re.compile(r"`[^`]*`|\b\w+://\S+|\S+@\S+|\S*\d\S*|\S+[-_.:/@\\]\S+|\b[A-Z]{2,}s?\b")
 
 
-@lru_cache(maxsize=1)
+_loading = threading.Lock()
+
+
 def _identifier():
+    """The identifier, loaded once per process. One load at a time: runs start in parallel threads, and each load
+    unpacks the whole model (about 70 MB) in the temporary directory before reading it."""
+    with _loading:
+        return _load()
+
+
+@lru_cache(maxsize=1)
+def _load():
     from py3langid.langid import MODEL_DIR, MODEL_FILE, LanguageIdentifier
 
     ident = LanguageIdentifier.from_modelpath(MODEL_DIR / MODEL_FILE, norm_probs=True)

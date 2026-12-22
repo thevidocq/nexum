@@ -148,7 +148,11 @@ class Runner:
                                                  AiRun.id != self.run.id, AiRun.question.is_not(None))
                     .order_by(AiRun.created_at.desc()).limit(4))).all() if q]
         if self.run.question:
-            written = await asyncio.to_thread(language.of_question, self.run.question, earlier[::-1])
+            try:
+                written = await asyncio.to_thread(language.of_question, self.run.question, earlier[::-1])
+            except Exception as exc:  # noqa: BLE001 - it only chooses the language: the request is worked on anyway
+                emit_error("ai.language.failed", exc)
+                written = None
             if written in LANG:
                 return written
         if own in LANG:

@@ -6,6 +6,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Fixed
+
+- **Every follow-up request failed with a server error in Docker:** recognising the language of the request unpacks a 68 MB model in `/tmp`, and the worker had 64 MB there ("No space left on device"). The worker now has 256 MB (`NEXUM_WORKER_TMP_SIZE`) and loads the model once, one load at a time. If the recognition ever fails, the request goes on in the analyst's own language and `ai.language.failed` is logged. CI runs the recognition inside the worker container.
+- **Server errors of a run name the error:** the notice and the request in the screening give its type and the run, to look up in the log. On a phone the details of a step fit the screen instead of being cut by the table.
+
 ### Changed
 
 - **An analyst always approves after a request:** with automatic approval on, the verdict that answers an analyst's follow-up or rejection is never approved on its own, nor is any new verdict whose outcome differs from the one the alarm had before.
