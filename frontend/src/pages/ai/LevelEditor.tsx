@@ -215,8 +215,11 @@ export function LevelEditor({ view, endpoint, onSaved, providers, testMentis, mo
         <Row label={t("ai.max_rows")}>
           <IntInput min={1} max={50000} disabled={ro("queries")} value={value("queries").max_rows} onChange={(n) => set("queries", { max_rows: n })} />
         </Row>
-        <Row label={t("ai.max_queries")}>
+        <Row label={t("ai.max_queries")} hint={t("ai.max_queries_hint")}>
           <IntInput min={1} max={200} disabled={ro("queries")} value={value("queries").max_queries} onChange={(n) => set("queries", { max_queries: n })} />
+        </Row>
+        <Row label={t("ai.max_queries_follow_up")} hint={t("ai.max_queries_follow_up_hint")}>
+          <IntInput min={1} max={200} disabled={ro("queries")} value={value("queries").max_queries_follow_up} onChange={(n) => set("queries", { max_queries_follow_up: n })} />
         </Row>
         <Row label={t("ai.allowed_tables")} hint={t("ai.allowed_tables_hint")}>
           <textarea className="input mono" rows={3} disabled={ro("queries")} value={value("queries").allowed_tables.join("\n")}

@@ -106,6 +106,13 @@ export function runsOf(runs: Investigation[], investigationId: string): Investig
   return runs.filter((r) => r.investigation_id === investigationId).reverse();
 }
 
+/** The run whose classification the standing verdict answers (group oldest first): the last one that classified the
+ *  alarm, up to the standing run. A rejection classifies again; a rejection that failed leaves the one before it. */
+export function classifiedRun(group: Investigation[], standing?: Investigation): Investigation | undefined {
+  const upTo = standing ? group.slice(0, group.indexOf(standing) + 1) : group;
+  return [...upTo].reverse().find((r) => r.steps.some((s) => s.kind === "triage"));
+}
+
 /** The analyst's request of a follow-up: its step, or (a run that waits, or failed before its first step) the run's
  *  own text, without a step number. */
 export type Request = Pick<InvestigationStep, "data" | "created_at"> & { seq: number | null };

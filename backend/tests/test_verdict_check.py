@@ -143,4 +143,4 @@ def test_evidence_resting_only_on_steps_that_showed_nothing_is_flagged():
     assert run._shown([2, 3, 4, 9, "3"]) == [3]  # 9 unknown, "3" not a number
     verdict = {"summary": "e.russo on OSL-WS-0012.", "evidence": [
         {"n": 1, "finding": "No sign-in.", "steps": run._shown([2])}, {"n": 2, "finding": "One row.", "steps": [3]}]}
-    assert verdict_check.rules(verdict, ALARM, STEPS) == [{"level": 1, "code": "evidence_without_step", "n": 1}]
+    assert verdict_check.rules(verdict, ALARM, STEPS) == [{"level": 1, "code": "evidence_without_step", "ns": [1]}]

@@ -35,7 +35,11 @@ type T = (key: string, opts?: Record<string, unknown>) => string;
 function issueText(i: VerdictCheck["issues"][number], t: T): string {
   if (i.code === "unknown_value") return t("investigation.check_unknown_value", { value: i.value });
   if (i.code === "main_alarm_absent") return t("investigation.check_main_alarm_absent");
-  if (i.code === "evidence_without_step") return t("investigation.check_evidence_without_step", { n: i.n });
+  if (i.code === "evidence_without_step") {
+    const ns = i.ns ?? [i.n]; // verdicts checked earlier have one issue per piece of evidence
+    return t("investigation.check_evidence_without_step", { list: ns.map((n) => `E${n}`).join(", ") });
+  }
+  if (i.code === "queries_waiting") return t("investigation.check_queries_waiting");
   if (i.code === "not_main_alarm") return [t("investigation.check_not_main_alarm"), i.text].filter(Boolean).join(" ");
   return i.text ?? "";
 }

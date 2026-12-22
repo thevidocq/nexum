@@ -40,15 +40,17 @@ _ALL = (
             "max_rows", "max_queries", "tables"),
            ("source_queryable", "tables_known", "schema_unknown", "approval_required", "integrations", "mentis")),
     Prompt("follow_up", "investigation", ("request", "questions"), required=("request",)),
+    Prompt("rejection_classification", "investigation", ("request",), required=("request",)),
     Prompt("rejection", "investigation", ("request", "questions"), required=("request",)),
     Prompt("verdict_check", "investigation", ("language",)),
     *(Prompt(f"guidance.{c}", "guidance") for c in (*GUIDED, "other")),
-    *(Prompt(f"mentis.{name}.{lang}", "mentis", variables, required=required)
-      for name, variables, required in (
-          ("classification", ("organization", "title", "category", "hypothesis", "items"), ()),
-          ("enrichment", ("organization", "items"), ("items",)),
-          ("final", ("organization", "title", "draft", "items"), ()),
-          ("request", ("organization", "title", "request"), ("request",)))
+    *(Prompt(f"mentis.{name}.{lang}", "mentis", variables, conditions, required)
+      for name, variables, conditions, required in (
+          ("classification", ("organization", "title", "category", "hypothesis", "items"), (), ()),
+          ("rejection", ("organization", "title", "category", "hypothesis", "items", "request"), (), ("request",)),
+          ("enrichment", ("organization", "items"), (), ("items",)),
+          ("final", ("organization", "title", "draft", "items", "request"), ("rejected",), ()),
+          ("request", ("organization", "title", "request"), (), ("request",)))
       for lang in MENTIS_LANGUAGES),
     Prompt("tool.query_source", "tools", ("source", "query_language"), tool="query_source"),
     Prompt("tool.describe_table", "tools", tool="describe_table"),

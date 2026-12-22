@@ -19,7 +19,7 @@ const FIELDS: Record<string, string> = {
   max_consultations: "ai.mentis_consultations", url: "ai.endpoint", customer_id: "ai.kb",
   instructions: "ai.investigation_instructions", source_updates: "ai.approval_updates", queries: "ai.approval_queries",
   analyses_per_hour: "ai.analyses_per_hour", tokens_per_day: "ai.tokens_per_day", raw_logs: "ai.raw_logs",
-  max_queries: "ai.max_queries", max_rows: "ai.max_rows", max_window_hours: "ai.max_window_hours",
+  max_queries: "ai.max_queries", max_queries_follow_up: "ai.max_queries_follow_up", max_rows: "ai.max_rows", max_window_hours: "ai.max_window_hours",
   allowed_tables: "ai.allowed_tables", max_analyses_per_hour: "ai.max_analyses_per_hour",
   max_tokens_per_day: "ai.max_tokens_per_day", max_parallel_runs: "ai.max_parallel_runs", mentis_key: "ai.api_key", exclude_llm: "ai.exclude_llm",
   no_raw_logs: "ai.forbid_raw_logs", grouping: "ai.correlation_grouping",

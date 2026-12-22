@@ -354,7 +354,7 @@ export type AiValues = {
   automatic: { enabled: boolean; min_severity: Severity };
   data: { raw_logs: boolean; exclude_llm: boolean };
   limits: { analyses_per_hour: number; tokens_per_day: number };
-  queries: { allowed_tables: string[]; max_window_hours: number; max_rows: number; max_queries: number };
+  queries: { allowed_tables: string[]; max_window_hours: number; max_rows: number; max_queries: number; max_queries_follow_up: number };
   investigation: { instructions: string };
   approval: { source_updates: "approval" | "automatic" | "never"; auto_min_confidence: number; queries: "within_limits" | "approval" };
   correlation: {
@@ -449,7 +449,7 @@ export interface VerdictCheck {
   mode: "warn" | "block" | "off";
   status: "ok" | "issues";
   judge: "ok" | "unavailable" | "off";
-  issues: { level: 1 | 2; code: "unknown_value" | "main_alarm_absent" | "evidence_without_step" | "not_main_alarm" | "unsupported"; value?: string; text?: string; n?: number }[];
+  issues: { level: 1 | 2; code: "unknown_value" | "main_alarm_absent" | "evidence_without_step" | "queries_waiting" | "not_main_alarm" | "unsupported"; value?: string; text?: string; n?: number; ns?: number[] }[];
   checker: string | null;
   retried?: boolean;
 }

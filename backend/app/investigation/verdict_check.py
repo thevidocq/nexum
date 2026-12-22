@@ -86,9 +86,8 @@ def rules(verdict: dict[str, Any], alarm_context: dict[str, Any], steps: list[di
     if values and not any(v in said.lower() for v in values):
         issues.append({"level": 1, "code": "main_alarm_absent"})
     # Evidence left with no step that showed something (it cited none, or only refused, failed or held ones).
-    for e in verdict.get("evidence") or []:
-        if not e.get("steps"):
-            issues.append({"level": 1, "code": "evidence_without_step", "n": e.get("n")})
+    if without := [e.get("n") for e in verdict.get("evidence") or [] if not e.get("steps")]:
+        issues.append({"level": 1, "code": "evidence_without_step", "ns": without})
     return issues[:MAX_ISSUES]
 
 
@@ -178,6 +177,12 @@ def feedback(issues: list[dict[str, Any]]) -> str:
             lines.append(f"- The value {i['value']} is in no step and not in the alarm: remove it or prove it.")
         elif i["code"] == "main_alarm_absent":
             lines.append("- The verdict names none of the main alarm's entities: assess the main alarm.")
+        elif i["code"] == "evidence_without_step":
+            lines.append(f"- Evidence {', '.join(str(n) for n in i['ns'])}: no step that showed data is cited. Cite one, "
+                         "or remove the evidence.")
+        elif i["code"] == "queries_waiting":
+            lines.append("- None of this run's queries has run (they wait for an analyst): say so, and conclude nothing "
+                         "from them.")
         elif i["code"] == "not_main_alarm":
             lines.append(f"- The verdict does not assess the main alarm. {i.get('text', '')}".rstrip())
         else:

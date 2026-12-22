@@ -473,7 +473,7 @@ async def test_a_verdict_without_the_comment_is_sent_back(client, simulated):
     assert inv["result"]["verdict"]["source_update"]["comment"] == "Nexum: benign, a known admin."
 
 
-async def test_a_new_investigation_has_its_own_query_budget_a_follow_up_shares_it(client, simulated):
+async def test_every_run_has_its_own_query_budget(client, simulated):
     w = world()
     with owner_conn() as c:
         c.execute("UPDATE connectors SET simulated = true, config = config || '{\"workspace_name\": \"bo-sentinel\"}' "
@@ -498,7 +498,14 @@ async def test_a_new_investigation_has_its_own_query_budget_a_follow_up_shares_i
                                 json={"request": "Other sign-ins of the account?"})).json()["id"]
     assert await engine.run_analysis(uuid.UUID(run_id), transport=Fakes()) == "succeeded"
     follow = (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[0]
-    assert first_query(follow)["data"]["reason"] == "query_budget_spent"  # shares the investigation's budget
+    assert first_query(follow)["status"] == "ok"  # a request looks at something, whatever was used before it
+    r = await client.post(f"/api/v1/alarms/{w['alarm']}/investigations/{run_id}/reject",
+                          json={"version": follow["version"], "reason": "Look again.", "investigate_again": True})
+    assert r.status_code == 204
+    again = (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[0]
+    assert await engine.run_analysis(uuid.UUID(again["id"]), transport=Fakes()) == "succeeded"
+    again = (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[0]
+    assert first_query(again)["status"] == "ok"
 
 
 class CutOff(Fakes):

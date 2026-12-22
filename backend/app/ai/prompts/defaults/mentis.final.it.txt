@@ -1,1 +1,4 @@
 Indagine su un allarme di {organization}: "{title}". Cosa mostrano i log: {draft} Elementi coinvolti: {items}. Su questo quadro complessivo, cosa dicono le nostre procedure, l'inventario degli asset, gli account e i ticket passati: è noto o atteso, chi è responsabile di ciò che è coinvolto, cosa fare e a chi fare escalation?
+[[if rejected]]
+L'analista aveva rifiutato il verdetto precedente per questo motivo: {request} La documentazione lo conferma o lo smentisce?
+[[end]]

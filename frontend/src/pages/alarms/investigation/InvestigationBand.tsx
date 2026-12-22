@@ -131,9 +131,11 @@ type Phase = (typeof PHASES)[number];
 
 
 /** Where a running investigation is: classifying until the classification is stored (a follow-up has none of its
- *  own), then screening, then the verdict once it is being written. */
+ *  own, a rejection starts from a new one), then screening, then the verdict once it is being written. */
 function phaseOf(run: Investigation): Phase {
   if (run.steps.some((s) => s.kind === "verdict")) return "verdict";
-  if (run.steps.some((s) => s.kind === "triage" && s.status !== "running") || run.question) return "screening";
+  if (run.steps.some((s) => s.kind === "triage" && s.status !== "running")) return "screening";
+  const request = run.steps.find((s) => s.kind === "request");
+  if (run.question && !request?.data.rejection) return "screening";
   return "classification";
 }

@@ -6,6 +6,16 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Changed
+
+- **A rejection starts the investigation again, led by its reason:** new classification with the reason and what was rejected in it (each point becomes a question), Mentis asked about the reason first and again before the verdict, the full number of queries spent on it point by point, and a verdict that says what was found for each point. New prompts *Rejected verdict: new classification* and *Rejected verdict* (questions to Mentis), editable as the others.
+- **Queries of its own for every run:** a rejection or a request on an investigation that had used its queries could not look at anything (every query was held, `query_budget_spent`) and wrote the verdict again in other words. A rejection now has the investigation's number, a request its own setting *Queries per follow-up request* (default 10).
+
+### Fixed
+
+- **No verdict from nothing:** a request or a rejection whose queries were all refused or failed ends as *Follow-up not carried out* (`no_new_data`), and a request leaves the verdict before it standing. A verdict whose queries all wait for an analyst says so.
+- **Verdict check:** the pieces of evidence that cite no step with data are one line, not one each.
+
 ### Fixed
 
 - **Queries on the wrong period:** a query with a time that counts from now (`ago()`, `now()`, SPL's `earliest=-4h`) read the last hours instead of the alarm's, found nothing, and the verdict said nothing had happened. It is now refused (`relative_time`) and the agent sends it again with its period in `start` and `end`; the connectors say what is relative in their language (`relative_time`). A verdict says nothing was found only of the period its queries covered.
