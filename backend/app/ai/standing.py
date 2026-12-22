@@ -3,6 +3,7 @@ that did not get to a verdict (stopped, a limit reached, a worker restarted) tak
 was to continue: that verdict is still the one shown and decided on, and the request can be sent again."""
 
 import uuid
+from datetime import datetime
 
 from sqlalchemy import and_, not_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -26,6 +27,18 @@ async def before(db: AsyncSession, run: AiRun) -> AiRun | None:
     return await db.scalar(select(AiRun).where(
         AiRun.investigation_id == run.investigation_id, AiRun.id != run.id, AiRun.created_at <= run.created_at,
         not_(failed_follow_up())).order_by(AiRun.created_at.desc()).limit(1))
+
+
+async def rejected_for(db: AsyncSession, alarm_id: uuid.UUID, reason: str, until: datetime | None = None) -> AiRun | None:
+    """The alarm's verdict that was rejected with this reason, when it is the last one (`until`: as of then): a run
+    with that text is a new investigation started by the rejection (or that one, tried again), not a follow-up."""
+    query = select(AiRun).where(AiRun.alarm_id == alarm_id, AiRun.kind == "investigation", not_(failed_follow_up()))
+    if until is not None:
+        query = query.where(AiRun.created_at < until)
+    last = await db.scalar(query.order_by(AiRun.created_at.desc()).limit(1))
+    if last is None or last.review_state != "rejected" or (last.review_reason or "").strip() != reason.strip():
+        return None
+    return last
 
 
 async def state_when_failed(db: AsyncSession, run: AiRun, error_code: str | None) -> str | None:

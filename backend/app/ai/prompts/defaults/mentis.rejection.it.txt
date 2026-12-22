@@ -1,0 +1,1 @@
+Allarme di {organization}: "{title}", classificato come {category}. Coinvolti: {items}. L'analista ha rifiutato il verdetto precedente con questo motivo: {request} Su ogni punto del motivo, cosa dicono le nostre procedure, l'inventario degli asset, gli account e i ticket passati: lo confermano o lo smentiscono, cosa è noto o atteso, cosa va verificato e chi è il responsabile?

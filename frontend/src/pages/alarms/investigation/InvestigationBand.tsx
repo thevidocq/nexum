@@ -73,6 +73,8 @@ export function InvestigationBand({ alarmId, runs, inv, source, canDecide, canSt
   }
   if (latest.status !== "succeeded" || !latest.result?.verdict) {
     const stopped = latest.error_code === "stopped";
+    // An investigation started by a rejection starts again with its reason.
+    const rejection = latest.id === latest.investigation_id ? latest.question ?? undefined : undefined;
     return (
       <section className="vband">
         <div className="vband-top">
@@ -83,7 +85,7 @@ export function InvestigationBand({ alarmId, runs, inv, source, canDecide, canSt
           </div>
           {canStart && (
             <div className="vband-actions">
-              <button className="btn" type="button" disabled={inv.start.isPending} onClick={() => inv.start.mutate(undefined)}>
+              <button className="btn" type="button" disabled={inv.start.isPending} onClick={() => inv.start.mutate(rejection)}>
                 {t("investigation.start_again")}</button>
             </div>
           )}
@@ -97,7 +99,7 @@ export function InvestigationBand({ alarmId, runs, inv, source, canDecide, canSt
   // A follow-up that changed the verdict: said in one line, with the verdict before it.
   const v = latest.result.verdict;
   const request = latest.steps.find((x) => x.kind === "request");
-  const before = request ? runs.slice(runs.indexOf(latest) + 1).find((r) => r.investigation_id === latest.investigation_id && r.result?.verdict)
+  const before = request ? runs.slice(runs.indexOf(latest) + 1).find((r) => (request.data.rejection || r.investigation_id === latest.investigation_id) && r.result?.verdict)
     ?.result?.verdict : undefined;
   const changed = before && (before.outcome !== v.outcome || Math.round(before.confidence * 100) !== Math.round(v.confidence * 100))
     ? t(request?.data.rejection ? "investigation.updated_after_rejection" : "investigation.updated_after_request",
@@ -134,6 +136,7 @@ type Phase = (typeof PHASES)[number];
  *  own), then screening, then the verdict once it is being written. */
 function phaseOf(run: Investigation): Phase {
   if (run.steps.some((s) => s.kind === "verdict")) return "verdict";
-  if (run.steps.some((s) => s.kind === "triage" && s.status !== "running") || run.question) return "screening";
+  if (run.steps.some((s) => s.kind === "triage" && s.status !== "running")) return "screening";
+  if (run.id !== run.investigation_id) return "screening";
   return "classification";
 }

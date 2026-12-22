@@ -111,7 +111,7 @@ function Classification({ run, verdict, checking }: { run: Investigation; verdic
   if (!step) {
     // The model's first reading is on its way (seconds): the section is there from the start. What is going on
     // now, and since when, is said once, in the AI band.
-    return isBusy(run) && !run.question ? (
+    return isBusy(run) ? (
       <section className="panel inv-sec">
         <h3 className="inv-h">{title}<span className="tag">{t("investigation.in_progress_tag")}</span></h3>
       </section>

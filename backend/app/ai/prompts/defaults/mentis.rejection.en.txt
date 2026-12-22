@@ -1,0 +1,1 @@
+Alarm of {organization}: "{title}", classified as {category}. Involved: {items}. The analyst rejected the previous verdict for this reason: {request} On each point of the reason, what do our procedures, asset inventory, accounts and past tickets say: do they confirm or contradict it, what is known or expected, what must be verified and who is responsible?

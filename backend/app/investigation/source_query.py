@@ -48,9 +48,10 @@ def check_limits(tables: list[str], start: datetime, end: datetime, used: int,
 
 
 async def run_query(db: AsyncSession, actor: Actor, alarm: Alarm, text: str, start: datetime, end: datetime, *,
-                    used: int = 0, approved: bool = False,
+                    used: int = 0, budget: int | None = None, approved: bool = False,
                     transport: httpx.AsyncBaseTransport | None = None) -> QueryOutcome:
-    """Run one query on the alarm's source. `used`: queries the investigation has already run."""
+    """Run one query on the alarm's source. `used`: queries the run has already made, of its `budget` (by default the
+    organization's queries per investigation)."""
     connector = await db.get(Connector, alarm.connector_id)
     if connector is None or connector.tenant_id != alarm.tenant_id:
         return _refused("source_not_found", [])
@@ -58,6 +59,8 @@ async def run_query(db: AsyncSession, actor: Actor, alarm: Alarm, text: str, sta
         return _refused("invalid_window", [])
     conf = await ai_settings.resolve(db, alarm.tenant_id, alarm.organization_id)
     limits = conf.values["queries"]
+    if budget is not None:
+        limits = {**limits, "max_queries": budget}
     client = new_client(transport)
     try:
         try:

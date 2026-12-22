@@ -9,6 +9,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai import settings as ai_settings
+from app.ai import standing
 from app.core.errors import Conflict
 from app.core.logging import emit_error
 from app.core.redis import get_redis
@@ -44,11 +45,12 @@ async def request(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, question:
     if busy:
         raise Conflict("ai_analysis_running", "An AI analysis of this alarm is already running.")
     conf = await ai_settings.resolve(db, alarm.tenant_id, alarm.organization_id)
-    # A follow-up continues the alarm's current investigation; without a question, a new investigation begins.
+    # A follow-up continues the alarm's current investigation; without a question, or with the reason of a rejection, a
+    # new investigation begins.
     run_id = uuid.uuid4()
     current = await db.scalar(select(AiRun.investigation_id).where(
         AiRun.alarm_id == alarm.id, AiRun.kind == "investigation").order_by(AiRun.created_at.desc()).limit(1)) \
-        if question else None
+        if question and await standing.rejected_for(db, alarm.id, question) is None else None
     run = AiRun(id=run_id, tenant_id=alarm.tenant_id, organization_id=alarm.organization_id, alarm_id=alarm.id,
                 mode=conf.mode, trigger="manual", status="queued", requested_by=actor.user_id,
                 kind=kind, question=question, investigation_id=current or run_id,
