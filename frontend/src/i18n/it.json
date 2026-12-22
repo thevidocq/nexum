@@ -397,7 +397,13 @@
     "stale": "Nessuna esecuzione riuscita da tre intervalli di polling.",
     "playbook_failed": "Il playbook non è stato avviato.",
     "invalid_organization_name": "Il nome deve avere almeno 2 caratteri.",
-    "invalid_time_range": "La fine del periodo è prima dell'inizio."
+    "invalid_time_range": "La fine del periodo è prima dell'inizio.",
+    "pool_conflict": "Il pool è stato modificato altrove. Chiudi e riapri per vedere la versione aggiornata.",
+    "pool_not_found": "Il pool non esiste più.",
+    "pool_empty": "Un pool richiede almeno un'organizzazione.",
+    "invalid_pool_name": "Il nome deve avere da 1 a 60 caratteri.",
+    "too_many_pools": "Hai raggiunto il massimo di 50 pool.",
+    "organization_out_of_scope": "Il pool contiene un'organizzazione fuori dal tuo ambito."
   },
   "severity": {
     "critical": "Critica",
@@ -1634,6 +1640,7 @@
     "edit_title": "Modifica pool",
     "name": "Nome",
     "name_ph": "Es. Banche, Sanità...",
-    "organizations": "Organizzazioni ({{count}})"
+    "organizations": "Organizzazioni ({{count}})",
+    "deleted": "Pool \"{{name}}\" eliminato."
   }
 }

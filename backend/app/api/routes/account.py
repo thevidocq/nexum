@@ -42,6 +42,8 @@ async def save_alarm_queue(body: AlarmQueueState, s: Signed = Depends(signed_in)
             Connector.id == body.connector_id, Connector.tenant_id == s.user.tenant_id,
             *([Connector.organization_id.in_(scope)] if scope is not None else []))):
         state["connector_id"] = None
+    if body.pool and not await pools.owns(s.db, s.actor, body.pool):
+        state["pool"] = None  # deleted meanwhile, or another user's
     await s.db.execute(update(User).where(User.id == s.user.id).values(alarm_queue_state=state))
     await s.db.commit()
     return Response(status_code=204)

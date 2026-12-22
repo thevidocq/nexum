@@ -4,7 +4,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../../api/client";
 import { SeverityLabel } from "../../components/AlarmBits";
 import { ErrorAlert } from "../../components/Feedback";
-import { MultiFilter, OrganizationFilter, SelectFilter, type OrgPool } from "../../components/FilterMenu";
+import { MultiFilter, OrganizationFilter, SelectFilter } from "../../components/FilterMenu";
 import { useAuth } from "../../auth/AuthContext";
 import { useState } from "react";
 import { SeverityLabel as _SL } from "../../components/AlarmBits";
@@ -12,6 +12,7 @@ import { TimeRangePicker } from "../../components/TimeRangePicker";
 import { bounds } from "../../components/timeRange";
 import { CasesTrend } from "./CasesTrend";
 import { PoolManager } from "../../components/PoolManager";
+import { useOrgPools, type OrgPool } from "../../components/pools";
 import type { Organization, Severity } from "../../api/types";
 import { formatDateTime, formatRelative } from "../../i18n";
 import { PageHead } from "../../layouts/Shell";
@@ -53,16 +54,16 @@ export function Cases() {
   };
   const organizations = useQuery({ queryKey: ["organizations"], enabled: can("organization.read"),
     queryFn: () => api.get<Organization[]>("/api/v1/organizations") });
-  const pools = useQuery({ queryKey: ["org-pools"], queryFn: () => api.get<OrgPool[]>("/api/v1/account/pools") });
-  const poolOrgIds = pools.data?.find((p) => p.id === poolId)?.organization_ids ?? [];
+  const pools = useOrgPools(poolId, () => update({ pool: null }));
   const withAi = can("ai.use");
-  const list = useQuery({ queryKey: ["cases", view, severity.join(","), organization, poolId, time, params.get("q") ?? ""], refetchInterval: REFRESH_MS,
+  const list = useQuery({ queryKey: ["cases", view, severity.join(","), organization, pools.organizationIds.join(","), time, params.get("q") ?? ""],
+    enabled: pools.ready, refetchInterval: REFRESH_MS,
     queryFn: () => {
       const b = bounds(time);
       const qs = new URLSearchParams([["view", view], ...(organization ? [["organization_id", organization]] : []),
         ...(params.get("q") ? [["q", params.get("q")!]] : []), ...(b.from ? [["from", b.from]] : []), ...(b.to ? [["to", b.to]] : [])]);
       for (const sv of severity) qs.append("severity", sv);
-      for (const id of poolOrgIds) qs.append("organization_id", id);
+      for (const id of pools.organizationIds) qs.append("organization_id", id);
       return api.get<CaseItem[]>(`/api/v1/cases?${qs.toString()}`);
     } });
   const counts = useQuery({ queryKey: ["case-counts"], refetchInterval: REFRESH_MS,
@@ -82,8 +83,8 @@ export function Cases() {
           <MultiFilter<Severity> label={t("alarm.severity")} values={severity} onChange={(v) => update({ severity: v })}
             allLabel={t("alarms.all_severities")} onlyLabel={t("alarms.only_this")}
             options={SEVERITIES.map((sv) => ({ value: sv, label: <_SL severity={sv} />, short: t(`severity.${sv}`) }))} />
-          <OrganizationFilter label={t("alarm.organization")} allLabel={t("alarms.all_organizations")}
-            organizations={organizations.data ?? []} pools={pools.data ?? []} orgId={organization} poolId={poolId}
+          <OrganizationFilter label={t("alarm.organization")} allLabel={t("alarms.all_organizations")} allShort={t("alarms.all_f")}
+            organizations={organizations.data ?? []} pools={pools.pools} orgId={organization} poolId={poolId}
             onAll={() => update({ organization_id: null, pool: null })}
             onOrg={(id) => update({ organization_id: id, pool: null })}
             onPool={(id) => update({ pool: id, organization_id: null })}
@@ -97,7 +98,7 @@ export function Cases() {
           </form>
           <TimeRangePicker value={time} onChange={(v) => update({ time: v || null })} />
         </div>
-        <ErrorAlert error={list.error} />
+        <ErrorAlert error={list.error ?? pools.error} />
         <div className="table-wrap">
           <table className="tbl queue">
             <colgroup><col className="c-sev" /><col className="c-id" /><col /><col className="c-composition" />{withAi && <col className="c-ai" />}
@@ -132,10 +133,10 @@ export function Cases() {
               ))}
             </tbody>
           </table>
-          {!list.isLoading && rows.length === 0 && <div className="empty">{t(view === "all" ? "cases.empty_all" : "cases.empty")}</div>}
+          {!list.isPending && rows.length === 0 && <div className="empty">{t(view === "all" ? "cases.empty_all" : "cases.empty")}</div>}
         </div>
       </section>
-      <PoolManager edit={poolEdit} organizations={organizations.data ?? []} onClose={() => setPoolEdit(null)}
+      <PoolManager edit={poolEdit} activeId={poolId} organizations={organizations.data ?? []} onClose={() => setPoolEdit(null)}
         onSelect={(id) => update({ pool: id, organization_id: null })} />
     </>
   );
