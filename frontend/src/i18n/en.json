@@ -1211,6 +1211,7 @@
     "state_rejected": "Rejected"
   },
   "investigation": {
+    "completed_at": "Analysis completed",
     "none": "The agent has not investigated this alarm yet.",
     "start": "Start investigation",
     "running": "Investigation in progress…",
