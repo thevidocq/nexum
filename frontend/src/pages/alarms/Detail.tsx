@@ -13,7 +13,7 @@ import { AssignDialog, CloseDialog, NoteDialog } from "./Dialogs";
 import { InvestigationBand } from "./investigation/InvestigationBand";
 import { InvestigationTab } from "./investigation/InvestigationTab";
 import { SeriesBand } from "./investigation/SeriesBand";
-import { isBusy } from "./investigation/steps";
+import { isBusy, standingRun } from "./investigation/steps";
 import { JournalTab } from "./JournalTab";
 import { useInvestigations } from "./useInvestigation";
 import { AlarmProperties } from "./AlarmProperties";
@@ -113,8 +113,8 @@ export function AlarmPage({ id, kase }: { id: string; kase?: CaseDetail }) {
   const transitions = handled && canAct ? next : [];
   // Start again from *More* once the latest investigation has a verdict (while it runs, the band has Stop; when it
   // failed or never ran, the band has the action).
-  const canRestart = withAi && !occurrence && can("alarm.handle") && open && !!runs[0] && !isBusy(runs[0])
-    && runs[0].status === "succeeded";
+  const canRestart = withAi && !occurrence && can("alarm.handle") && open && !isBusy(runs[0])
+    && standingRun(runs)?.status === "succeeded";
   const gState = t("alarm.state"), gOwner = t("alarm.assignment"), gAi = t("investigation.band_title"),
     gSeries = t("alarm.series_title");
   const more: MenuItem[] = [

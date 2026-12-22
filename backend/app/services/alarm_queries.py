@@ -11,6 +11,7 @@ from sqlalchemy import Select, and_, case, exists, func, or_, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
+from app.ai import standing
 from app.core.errors import Invalid, NotFound
 from app.domain.alarm_states import OPEN_STATES
 from app.models import AiRun, Alarm, AlarmEntity, Connector, Organization, User
@@ -87,7 +88,7 @@ def _like(value: str) -> str:
 
 
 def _latest_run(column):
-    return (select(column).where(AiRun.alarm_id == Alarm.id, AiRun.kind == "investigation")
+    return (select(column).where(AiRun.alarm_id == Alarm.id, AiRun.kind == "investigation", standing.counts())
             .order_by(AiRun.created_at.desc()).limit(1).correlate(Alarm).scalar_subquery())
 
 

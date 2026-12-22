@@ -16,6 +16,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai import settings as ai_settings
+from app.ai import standing
 from app.cases.membership import alarm_label, members, relead
 from app.models import AiRun, Alarm, Case
 from app.models.connectors import SEVERITIES
@@ -47,7 +48,7 @@ async def request_assessment(db: AsyncSession, case: Case) -> uuid.UUID | None:
         return None  # it ends with after_run
     # Only the lead's latest investigation can be decided: an older one left open never blocks the case.
     latest_state = await db.scalar(select(AiRun.review_state).where(
-        AiRun.alarm_id == lead.id, AiRun.kind == "investigation").order_by(AiRun.created_at.desc()).limit(1))
+        AiRun.alarm_id == lead.id, AiRun.kind == "investigation", standing.counts()).order_by(AiRun.created_at.desc()).limit(1))
     if latest_state in ("awaiting", "needs_analyst"):
         return None  # the analyst decides first; after_decision assesses what arrived
     pending = [a for a in await members(db, case.id) if a.id != lead.id and a.case_status == "to_verify"]

@@ -82,6 +82,19 @@ export function isBusy(run?: Investigation): boolean {
   return !!run && (run.status === "queued" || run.status === "running");
 }
 
+/** A follow-up that did not get to a verdict: it takes nothing away from the verdict it was to continue. */
+export function isFailedFollowUp(run: Investigation): boolean {
+  return !!run.question && run.status === "failed";
+}
+
+/** The run whose result stands (runs newest first): the latest, or the verdict before the follow-ups that failed. */
+export function standingRun(runs: Investigation[]): Investigation | undefined {
+  const latest = runs[0];
+  if (!latest || !isFailedFollowUp(latest)) return latest;
+  const before = runs.find((r) => r.investigation_id === latest.investigation_id && !isFailedFollowUp(r));
+  return before?.result?.verdict ? before : latest;
+}
+
 /** The alarm's investigations, newest first, each as its first run (a follow-up continues an investigation; starting
  *  again begins a new one). */
 export function investigationsOf(runs: Investigation[]): Investigation[] {
@@ -93,17 +106,22 @@ export function runsOf(runs: Investigation[], investigationId: string): Investig
   return runs.filter((r) => r.investigation_id === investigationId).reverse();
 }
 
+/** The analyst's request of a follow-up: its step, or (a run that waits, or failed before its first step) the run's
+ *  own text, without a step number. */
+export type Request = Pick<InvestigationStep, "data" | "created_at"> & { seq: number | null };
+
 /** A run's share of the investigation's screening: the analyst's request it answers (a follow-up), the verdict at
  *  that point, and its rows. `offset` renumbers runs from before step numbers ran across an investigation. */
 export interface ScreeningPart {
-  run: Investigation; rows: ScreeningRow[]; request: InvestigationStep | null; before: Verdict | null; offset: number;
+  run: Investigation; rows: ScreeningRow[]; request: Request | null; before: Verdict | null; offset: number;
 }
 
 export function screeningParts(group: Investigation[]): ScreeningPart[] {
   let last = 0;
   let verdict: Verdict | null = null;
   return group.map((run) => {
-    const request = run.steps.find((s) => s.kind === "request") ?? null;
+    const request: Request | null = run.steps.find((s) => s.kind === "request")
+      ?? (run.question ? { seq: null, created_at: run.created_at, data: { text: run.question, by: run.requested_label } } : null);
     const first = Math.min(...run.steps.map((s) => s.seq));
     const offset = run.steps.length && first <= last ? last - first + 1 : 0;
     last = Math.max(last, ...run.steps.map((s) => s.seq + offset));

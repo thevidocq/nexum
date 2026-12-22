@@ -1270,3 +1270,9 @@ textarea.input.prompts-text { field-sizing: content; min-height: 200px; max-heig
 .cite-passage { white-space: pre-line; }
 .cite-passage + .cite-passage { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--divider); }
 .cite-passage .md { white-space: normal; }
+/* A follow-up that failed: the verdict before it stands. */
+.vband-lost { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin: 10px 0 2px; padding: 10px 12px;
+  border: 1px solid var(--border); border-radius: 8px; font-size: 13px; overflow-wrap: anywhere; }
+.vband-lost > div:first-child { flex: 1 1 240px; min-width: 0; }
+.vband-lost b { color: var(--warn); font-weight: 600; }
+.vband-lost .sep { margin: 0 6px; }

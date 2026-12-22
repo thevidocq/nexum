@@ -7,7 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.ai import runs
+from app.ai import runs, standing
 from app.core.errors import AppError, Invalid
 from app.investigation import review
 from app.models import AiRun, InvestigationStep, OutboxItem
@@ -72,7 +72,8 @@ async def summaries(db: AsyncSession, alarm_ids: list[uuid.UUID]) -> dict[uuid.U
     review state, and from the verdict the outcome, the confidence and the questions still open."""
     if not alarm_ids:
         return {}
-    rows = (await db.scalars(select(AiRun).where(AiRun.kind == "investigation", AiRun.alarm_id.in_(alarm_ids))
+    rows = (await db.scalars(select(AiRun).where(AiRun.kind == "investigation", AiRun.alarm_id.in_(alarm_ids),
+                                                 standing.counts())
                              .ext(distinct_on(AiRun.alarm_id)).order_by(AiRun.alarm_id, AiRun.created_at.desc()))).all()
     out: dict[uuid.UUID, dict] = {}
     for run in rows:
