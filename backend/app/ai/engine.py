@@ -40,11 +40,6 @@ def now() -> datetime:
     return datetime.now(UTC)
 
 
-RELATED_TOOL = {
-    "name": "related_alarms",
-    "description": "Other alarms of the same organization in the last 30 days that share a value (user, host, IP, domain, hash).",
-    "parameters": {"type": "object", "properties": {"value": {"type": "string"}}, "required": ["value"]},
-}
 LANG = {"it": "Italian", "en": "English"}
 # The model's context window (the provider's setting): a turn is kept within CONTEXT_USE of it, its reply included;
 # a reply takes at most a quarter of it. Tokens are estimated from the text (about 3 characters each, on the safe

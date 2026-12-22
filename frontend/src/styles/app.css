@@ -1229,6 +1229,29 @@ pre.query { margin: 8px 0 0; padding: 10px 12px; border-radius: 6px; background:
 @media (hover: hover) { .pool-org:hover { background: var(--hover); } }
 .pool-org input { width: 16px; height: 16px; accent-color: var(--accent-strong); }
 .pool-org-all { color: var(--text-2); }
+/* Prompts: the list, one prompt on the whole width (text, versions). */
+.prompts-main { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.prompts-back { align-self: flex-start; font-size: 13px; }
+.prompts-tbl { min-width: 560px; }
+.prompts-name { color: var(--text-strong); font-weight: 500; text-align: left; }
+.prompts-n { padding-left: 4px; }
+.prompts-body { display: flex; flex-direction: column; gap: 12px; padding: 8px 16px 16px; min-width: 0; }
+textarea.input.prompts-text { field-sizing: content; min-height: 200px; max-height: 65vh; font-family: var(--mono); font-size: 12.5px; line-height: 1.6; }
+.prompts-vars { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+.prompts-vars > div { display: flex; flex-wrap: wrap; gap: 2px 12px; }
+.prompts-vars code { font-family: var(--mono); color: var(--text-2); }
+.prompts-fixed { border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; }
+.prompts-fixed-head { font-size: 12px; font-weight: 500; color: var(--text-2); }
+.prompts-fixed p { margin: 6px 0 0; font: 12px/1.55 var(--mono); color: var(--muted); }
+.prompts-foot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; }
+.prompts-cmp { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: 13px; color: var(--muted); }
+.prompts-cmp .input { width: 180px; }
+.prompts-diff, .prompts-preview { margin: 0; border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; font: 12px/1.65 var(--mono);
+  color: var(--text-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+.prompts-preview { max-height: 60vh; overflow: auto; }
+.prompts-diff ins { text-decoration: none; background: color-mix(in srgb, var(--ok-text) 16%, transparent); color: var(--ok-text); }
+.prompts-diff del { background: color-mix(in srgb, var(--danger) 14%, transparent); color: var(--danger-text); }
+@media (max-width: 760px) { textarea.input.prompts-text { font-size: 16px; } } /* smaller, a phone zooms in when typing */
 /* When the verdict was reached */
 .vband-time { display: flex; flex-wrap: wrap; gap: 0 5px; font-size: 12.5px; color: var(--muted); }
 .vband-time time { color: var(--text); }

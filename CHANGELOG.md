@@ -8,6 +8,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Added
 
+- **Prompts editable by the administrators, with versions** (*AI analysis › Prompts*, platform and tenant): every text sent to the language models and to Mentis (classification, investigation agent, follow-up, rejected verdict, verdict check, guidance by category, questions to Mentis, descriptions of the agent's tools) is data, no longer code. Versions with author, date and note; word-by-word comparison; restore; full preview; a notice when the text a customization started from has changed. The security rules are shown and always added; tool names and fields stay in the code. The originals ship as text files (`app/ai/prompts/defaults`) and are the texts used until now. Each run records the customized prompts it used (`ai_runs.prompts`), shown under the model. Table `prompt_versions`, append-only for the application (migration **0037**); audit `ai.prompt.saved`, `ai.prompt.activated`.
 - **Time of the analysis in the verdict:** the verdict card (alarm and case) shows when the investigation was completed and how long it took; before, the time was only in the *Investigation* and *Attack graph* tabs.
 
 ### Changed

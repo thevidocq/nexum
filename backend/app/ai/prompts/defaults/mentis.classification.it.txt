@@ -1,0 +1,1 @@
+Allarme di {organization}: "{title}", classificato come {category}: {hypothesis} Coinvolti: {items}. Cosa dicono le nostre procedure, l'inventario degli asset, gli account e i ticket passati su queste entità e su questo tipo di allarme: chi o cosa sono, quanto sono critici, cosa verificare, cosa fare e a chi fare escalation?

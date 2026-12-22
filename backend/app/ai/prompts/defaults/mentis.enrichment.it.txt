@@ -1,0 +1,1 @@
+Durante l'indagine di un allarme di {organization} sono emersi dai log questi elementi: {items}. Per ciascuno, cosa dicono l'inventario degli asset, gli account, le procedure e i ticket passati (responsabile, ruolo, se è noto o atteso, incidenti precedenti)?

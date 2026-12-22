@@ -1,0 +1,82 @@
+"""The tools of the investigation as the code reads them: names, types, allowed values. What they mean to the model
+(their descriptions) is text the administrators can edit: app.ai.prompts, group "tools"."""
+
+from typing import Any
+
+from app.ai.engine import OUTCOMES
+
+# First stage: the classification of the alarm, before any query.
+CATEGORIES = ("identity_access", "phishing_email", "malware_execution", "ransomware_impact", "lateral_movement",
+              "exfiltration", "network_threat", "policy_violation", "other")
+# The alarm's severities, lowest first: the verdict confirms, raises or lowers the alarm's.
+SEVERITIES = ("low", "medium", "high", "critical")
+# MITRE ATT&CK tactics, as a label on the events of the attack graph.
+TACTICS = ("reconnaissance", "resource_development", "initial_access", "execution", "persistence",
+           "privilege_escalation", "defense_evasion", "credential_access", "discovery", "lateral_movement",
+           "collection", "command_and_control", "exfiltration", "impact")
+EVENT_STATUSES = ("confirmed", "suspected", "ruled_out")
+
+TEXT = {"type": "string"}
+STEPS = {"type": "array", "items": {"type": "integer"}}
+
+
+def _object(required: list[str] | None = None, **properties: Any) -> dict[str, Any]:
+    return {"type": "object", "properties": properties, **({"required": required} if required else {})}
+
+
+def _list(items: dict[str, Any], **limits: Any) -> dict[str, Any]:
+    return {"type": "array", "items": items, **limits}
+
+
+def _one_of(values: Any) -> dict[str, Any]:
+    return {"type": "string", "enum": list(values)}
+
+
+TOOLS: dict[str, dict[str, Any]] = {name: {"name": name, "parameters": parameters} for name, parameters in {
+    "query_source": _object(["query", "purpose"], query=TEXT, start=TEXT, end=TEXT, purpose=TEXT),
+    "describe_table": _object(["table"], table=TEXT),
+    # `integration` gets the names of the organization's integrations at each run.
+    "integration_lookup": _object(["integration", "operation", "args"], integration=TEXT, operation=TEXT,
+                                  args={"type": "object"}, purpose=TEXT),
+    "related_alarms": _object(["value"], value=TEXT),
+    "classify_alarm": _object(["category", "hypothesis", "questions"], category=_one_of(CATEGORIES), hypothesis=TEXT,
+                              rationale=TEXT, questions=_list(TEXT, maxItems=8)),
+    "propose_verdict": _object(
+        ["outcome", "confidence", "summary", "analysis", "evidence", "questions", "category", "severity", "events",
+         "source_update"],
+        outcome=_one_of(OUTCOMES), confidence={"type": "number", "minimum": 0, "maximum": 1}, summary=TEXT,
+        source_update=_object(["comment"], comment=TEXT), analysis=TEXT,
+        evidence=_list(_object(["finding"], finding=TEXT, steps=STEPS)),
+        questions=_list(_object(["question", "status", "answer"], question=TEXT,
+                                status=_one_of(("confirmed", "ruled_out", "inconclusive")), answer=TEXT, steps=STEPS)),
+        category=_one_of(CATEGORIES), severity=_object(["value", "reason"], value=_one_of(SEVERITIES), reason=TEXT),
+        reclassification_reason=TEXT, recommendations=_list(TEXT),
+        events=_list(_object(["title", "status", "steps"], title=TEXT, time=TEXT, entities=_list(TEXT),
+                             tactic=_one_of(TACTICS), status=_one_of(EVENT_STATUSES), steps=STEPS)),
+        # Only with chain candidates (without_chain)
+        chain=_object(["alarms"], role=TEXT, alarms=_list(_object(["key", "role"], key=TEXT, role=TEXT)))),
+    "report_check": _object(["about_main_alarm", "unsupported"], about_main_alarm={"type": "boolean"},
+                            main_alarm_note=TEXT,
+                            unsupported=_list(_object(["statement", "reason"], statement=TEXT, reason=TEXT), maxItems=8)),
+}.items()}
+
+
+def with_chain(verdict: dict[str, Any], candidates: bool) -> dict[str, Any]:
+    """The verdict tool; with chain candidates, the verdict must also say which belong to the same threat."""
+    params = verdict["parameters"]
+    if candidates:
+        return {**verdict, "parameters": {**params, "required": [*params["required"], "chain"]}}
+    return {**verdict, "parameters": {**params, "properties": {k: v for k, v in params["properties"].items()
+                                                                if k != "chain"}}}
+
+
+def integration_lines(available: list[tuple[Any, Any]]) -> str:
+    """The organization's integrations: each instance with its product and read operations (the same operations as in
+    Mentis's `#` integrations)."""
+    lines = []
+    for inst, c in available:
+        ops = "; ".join(f"{o.name} ({o.description} Params: "
+                        + (", ".join(f"{k}: {p.description}" for k, p in o.params.items()) or "none") + ")"
+                        for o in c.operations)
+        lines.append(f"- {inst.name}: {c.manifest.label} ({c.manifest.type}). Operations: {ops}")
+    return "\n".join(lines)

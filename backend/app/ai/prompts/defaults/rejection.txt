@@ -1,0 +1,2 @@
+The analyst rejected the last verdict, with this reason: {request}
+Treat the reason as a claim to verify, not as established: check it in the logs (and with the organization's knowledge when you have it). Then propose the verdict again: change it where the evidence supports the analyst, keep it where it does not, and say which. When the verdict changes, the comment for the source says so first: what it was, what it is now and why (it may replace a comment already on the incident). In the verdict, answer every question: the classification's and the analyst's: {questions}

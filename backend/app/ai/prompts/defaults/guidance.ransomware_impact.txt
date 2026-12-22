@@ -1,0 +1,3 @@
+- File activity on the host: mass renames, new extensions, deletions, shadow copy removal.
+- The account that ran it and its logons on other hosts in the same period.
+- Whether the same pattern started on other devices (spread).

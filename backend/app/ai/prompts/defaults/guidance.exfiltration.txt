@@ -1,0 +1,3 @@
+- Volume and destinations of outbound data from the account or host, compared with its usual activity.
+- File access and downloads before the transfer; mailbox forwarding and external sharing.
+- Whether the destinations are known to the organization.

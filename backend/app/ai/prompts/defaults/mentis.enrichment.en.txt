@@ -1,0 +1,1 @@
+During the investigation of an alarm of {organization}, these elements emerged from the logs: {items}. For each, what do our asset inventory, accounts, procedures and past tickets say (owner, role, whether it is known or expected, earlier incidents)?

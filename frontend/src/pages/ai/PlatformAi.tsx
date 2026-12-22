@@ -19,7 +19,7 @@ export function PlatformAi() {
       <p className="muted" style={{ margin: "-6px 0 0" }}>{t("ai.platform_intro")}</p>
       <ErrorAlert error={view.error ?? providers.error} />
       {view.data && providers.data && (
-        <LevelEditor view={view.data} endpoint="/api/v1/platform/ai" providers={providers.data.filter((p) => p.shared)}
+        <LevelEditor view={view.data} endpoint="/api/v1/platform/ai" prompts="/api/v1/platform/ai/prompts" providers={providers.data.filter((p) => p.shared)}
           models={<ProvidersPanel base="/api/v1/platform/ai/providers" own={providers.data} shared={[]} queryKey={["platform-ai-providers"]} />}
           onSaved={(v) => qc.setQueryData(["platform-ai"], v)} />
       )}
