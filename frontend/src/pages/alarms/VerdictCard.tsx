@@ -7,7 +7,7 @@ import { CheckAckDialog, CheckNotice } from "./investigation/VerdictCheck";
 import { ContextNotice } from "./investigation/ContextNotice";
 import { Markdown } from "../../components/Markdown";
 import { Modal } from "../../components/Modal";
-import { formatDateTime } from "../../i18n";
+import { formatDateTime, formatDuration } from "../../i18n";
 import type { InvestigationApi } from "./useInvestigation";
 import { CaseComposition, pendingOf } from "../cases/CaseComposition";
 import type { CaseDetail } from "../cases/api";
@@ -90,6 +90,11 @@ export function VerdictCard({ run, inv, source, canDecide, scope, notice, extra,
               <span className="muted">{t("investigation.questions_done", { done: answered(v), total: v.questions!.length })}</span>
             )}
           </div>
+          {run.finished_at && (
+            <div className="vband-time">{t("investigation.completed_at")} <time dateTime={run.finished_at}>{formatDateTime(run.finished_at)}</time>
+              {run.started_at && <span>{t("investigation.duration", { time: formatDuration(Date.parse(run.finished_at) - Date.parse(run.started_at)) })}</span>}
+            </div>
+          )}
           {(v.category || v.severity) && (
             <div className="kv-pair vband-facts">
               {v.category && <div><span className="k">{t("investigation.kv_category")}</span><span className="v">
