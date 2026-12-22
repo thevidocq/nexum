@@ -14,7 +14,8 @@ Flow of a fetch run (driven by `app.ingestion.runner`):
 
 Sources that can be queried (capability `query_language`) also implement `query(...)`: one read-only query on
 the organization's source, used by the investigation (`app.investigation.source_query`, which applies the
-organization's query limits first) and `query_tables(text)`, the tables a query reads (or `InvalidQuery`).
+organization's query limits first), `query_tables(text)`, the tables a query reads (or `InvalidQuery`), and
+`relative_time(text)`, the first time in a query that counts from now: the period of a query is its window.
 """
 
 from abc import ABC, abstractmethod
@@ -154,6 +155,11 @@ class Connector(ABC):
     def query_tables(self, text: str) -> list[str]:
         """The tables (or indexes) a query reads. Raises InvalidQuery for anything but a read-only query."""
         raise InvalidQuery("This source does not answer queries.")
+
+    def relative_time(self, text: str) -> str | None:
+        """The first expression of the query that counts from the moment it runs (KQL's `ago()`), or None. An alarm
+        may be days old: such a query reads the last hours instead of the alarm's, and finds nothing."""
+        return None
 
     async def query(self, text: str, start: datetime, end: datetime, max_rows: int) -> QueryResult:
         """Run one read-only query over [start, end]. Raises ConnectorError."""

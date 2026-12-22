@@ -2,13 +2,13 @@
 Run one read-only query on the organization's source {source}, written in {query_language} (the source's query language; not SQL or any other language).
 
 [query]
-One read-only query on the source's own tables.
+One read-only query on the source's own tables. No time relative to now in it (ago(), now(), earliest=-4h): the period goes in start and end.
 
 [start]
 Window start, ISO 8601 UTC. Default: 24 h before the alarm.
 
 [end]
-Window end, ISO 8601 UTC. Default: now.
+Window end, ISO 8601 UTC. Default: 24 h after the alarm's last event, never past now.
 
 [purpose]
 What this query verifies, in one sentence.

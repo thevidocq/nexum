@@ -16,6 +16,7 @@ from app.domain.alarm_states import OPEN_STATES
 from app.models import Alarm, Case, CaseExclusion, CaseMergeProposal, JournalEntry, Organization
 from app.services import audit
 from app.services.context import Actor
+from app.services.timespan import position
 
 
 def _scoped(actor: Actor, q):
@@ -270,6 +271,8 @@ async def context_for(db: AsyncSession, alarm: Alarm, limit: int = 15) -> dict[s
                               "in_case": a.case_status or "confirmed",
                               "created_at": a.created_at.isoformat(),
                               "first_event_at": a.first_event_at.isoformat() if a.first_event_at else None,
+                              "from_this_alarm": position(a.first_event_at or a.created_at,
+                                                          alarm.first_event_at or alarm.created_at),
                               "entities": ents.get(a.id, [])[:15]} for a in others]}
 
 

@@ -1280,6 +1280,7 @@
     "retrying": "Sending to {{source}}: attempt {{n}} failed, retrying",
     "send_again": "Send again",
     "reason_approval_policy": "the organization's policy holds every query for approval",
+    "reason_relative_time": "it counts the time from now, not from the alarm",
     "reason_table_not_in_source": "the table does not exist in this source",
     "triage_severity": "proposed severity {{severity}}",
     "triage_default": "The model did not classify the alarm: default classification.",

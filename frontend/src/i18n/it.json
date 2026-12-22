@@ -1280,6 +1280,7 @@
     "retrying": "Invio a {{source}}: tentativo {{n}} non riuscito, nuovo tentativo",
     "send_again": "Invia di nuovo",
     "reason_approval_policy": "la policy dell'organizzazione richiede l'approvazione di ogni query",
+    "reason_relative_time": "conta il tempo da adesso, non dall'allarme",
     "reason_table_not_in_source": "la tabella non esiste in questa sorgente",
     "triage_severity": "severità proposta {{severity}}",
     "triage_default": "Il modello non ha classificato l'allarme: classificazione predefinita.",

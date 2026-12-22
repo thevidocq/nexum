@@ -25,6 +25,12 @@ def event_types(text: str) -> list[str]:
     return sorted(set(_EVENT_TYPE.findall(body)))
 
 
+def relative_time(text: str) -> str | None:
+    """The first function of the search that gives the current time, outside strings."""
+    found = re.search(r"\b(timestamp\.(?:current_seconds|now)|now)\s*\(", re.sub(r'"(?:[^"\\]|\\.)*"', '""', text))
+    return f"{found.group(1)}()" if found else None
+
+
 def flatten(value: Any, prefix: str = "", out: dict[str, Any] | None = None) -> dict[str, Any]:
     """A UDM event as dotted fields (`principal.ip`); lists of scalars joined, lists of objects by position 0."""
     out = {} if out is None else out

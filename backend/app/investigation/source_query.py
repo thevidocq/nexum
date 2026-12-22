@@ -75,6 +75,12 @@ async def run_query(db: AsyncSession, actor: Actor, alarm: Alarm, text: str, sta
         missing = [t for t in tables if known is not None and t.lower() not in known]
         if missing:  # not sent to the source: the table does not exist in this workspace
             return _refused("table_not_in_source", tables, f"Not in this source: {', '.join(missing)}.")
+        # A query held before this rule and approved by an analyst runs as it was approved.
+        relative = None if approved else source.relative_time(text)
+        if relative:
+            return _refused("relative_time", tables, f"'{relative}' counts from now, not from the alarm's time: the "
+                            "query would read the wrong period. Remove it and give the period in `start` and `end` "
+                            "(ISO 8601, UTC), around the alarm's events.")
         held = check_limits(tables, start, end, used, limits, conf.values["approval"]["queries"] == "approval")
         if held and not approved:
             emit("source.query.held", reason=held, tables=tables, connector_id=str(connector.id))

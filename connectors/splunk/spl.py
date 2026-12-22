@@ -46,3 +46,13 @@ def indexes(text: str) -> list[str]:
     if any("*" in n for n in names):
         raise InvalidQuery("Name each index: wildcards in index names are not allowed.")
     return sorted(set(names))
+
+
+def relative_time(text: str) -> str | None:
+    """The first time of the search that counts from now: a relative modifier (`earliest=-4h`, `latest=now`) or a
+    function (`now()`, `relative_time()`). Absolute times (epoch, "12/16/2026:15:00:00") are not."""
+    found = re.search(r"""\b((?:_index_)?(?:earliest|latest)\s*=\s*["']?(?:[-+@][^\s"'|)]*|now\b(?:\(\))?))""", text, re.I)
+    if found:
+        return found.group(1).replace('"', "").replace("'", "")
+    found = re.search(r"\b(now|time|relative_time)\s*\(", re.sub(r'"(?:[^"\\]|\\.)*"', '""', text), re.I)
+    return f"{found.group(1)}()" if found else None
