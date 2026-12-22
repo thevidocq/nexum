@@ -387,3 +387,36 @@ def test_the_prompt_insists_on_the_source_query_language():
     assert "Do not write queries in SQL or in any other query language" in text
     splunk = _prompt("it", "Org", "Splunk", "spl", limits, ["query_source"])
     assert "must be written in SPL" in splunk and "KQL" not in splunk
+
+
+async def test_the_passages_of_the_sources_are_kept_for_the_analyst_with_one_numbering(client, simulated):  # noqa: F811
+    w = await _setup(client, mentis=True)
+    url = f"/api/v1/alarms/{w['alarm']}/investigations"
+    first = (await client.post(url)).json()["id"]
+    fakes = Model()
+    assert await engine.run_analysis(uuid.UUID(first), transport=fakes) == "succeeded"
+    inv = (await client.get(url)).json()[0]
+    playbook = {"n": 1, "document": "Playbook.pdf", "version": None, "page": "3", "heading": None,
+                "passages": ["Call the IT contact on duty."]}
+    assert inv["steps"][0]["data"]["context"]["citations"] == [playbook]
+    assert [s["data"]["citations"] for s in inv["steps"] if s["kind"] == "context"] == [[playbook], [playbook]]
+    # The model reads the answers and the names of their sources, as before; not the passages.
+    assert "Call the IT contact on duty." not in json.dumps([b["messages"] for b in fakes.sent])
+
+    # A follow-up that cites another document: it does not take the number of the first one.
+    follow = await client.post(url, json={"request": "Who owns the host?"})
+    assert follow.status_code in (201, 202), follow.text
+    again = Model()
+    again.mentis = BusyMentis()
+    again.mentis.refused = 1
+    assert await engine.run_analysis(uuid.UUID(follow.json()["id"]), transport=again) == "succeeded"
+    run = (await client.get(url)).json()[0]
+    asked = next(s["data"] for s in run["steps"] if s["kind"] == "context")
+    assert asked["answer"] == "Owner: Imaging team [2]." and asked["sources"] == ["[2] Assets.xlsx (p. 2)"]
+    assert run["result"]["verdict"]["sources"] == ["[1] Playbook.pdf (p. 3)", "[2] Assets.xlsx (p. 2)"]
+
+
+def test_the_page_of_a_source_as_mentis_names_it():
+    from app.investigation.agent import _numbered
+    assert _numbered({"document": "P.pdf", "page": "Page 4", "heading": "3.2 Isolation"}, 1) == "[1] P.pdf (3.2 Isolation, p. 4)"
+    assert _numbered({"document": "A.xlsx", "page": "Sheet Hosts", "heading": "Sheet Hosts"}, 2) == "[2] A.xlsx (Sheet Hosts)"

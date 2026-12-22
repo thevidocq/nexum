@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 import type { Investigation, Occurrence } from "../../../api/types";
+import { CitationsProvider, citationsOf } from "../../../components/Citations";
 import { ErrorAlert } from "../../../components/Feedback";
 import { Icon } from "../../../components/Icon";
 import { formatDateTime } from "../../../i18n";
@@ -8,7 +9,7 @@ import type { InvestigationApi } from "../useInvestigation";
 import type { CaseDetail } from "../../cases/api";
 import { VerdictCard } from "../VerdictCard";
 import { PlaybooksPanel } from "./PlaybooksPanel";
-import { isBusy } from "./steps";
+import { isBusy, runsOf } from "./steps";
 import { verdictLabel } from "./StepTable";
 
 /** The AI band under the alarm's title, on every tab: the one place that shows where the investigation stands.
@@ -104,10 +105,12 @@ export function InvestigationBand({ alarmId, runs, inv, source, canDecide, canSt
     : undefined;
   const after = newOccurrences.filter((o) => latest.finished_at && o.created_at > latest.finished_at).length;
   return (
-    <VerdictCard key={`${latest.id}:${latest.version}`} run={latest} inv={inv} source={source} canDecide={canDecide}
-      scope={scope} changed={changed} notice={after ? t("investigation.new_occurrences", { count: after }) : undefined}
-      kase={kase}
-      extra={<PlaybooksPanel alarmId={alarmId} canRun={canRunPlaybooks} />} />
+    <CitationsProvider citations={citationsOf(runsOf(runs, latest.investigation_id))}>
+      <VerdictCard key={`${latest.id}:${latest.version}`} run={latest} inv={inv} source={source} canDecide={canDecide}
+        scope={scope} changed={changed} notice={after ? t("investigation.new_occurrences", { count: after }) : undefined}
+        kase={kase}
+        extra={<PlaybooksPanel alarmId={alarmId} canRun={canRunPlaybooks} />} />
+    </CitationsProvider>
   );
 }
 

@@ -1733,5 +1733,10 @@
     "if_approval_required": "ogni query richiede approvazione",
     "if_integrations": "l'organizzazione ha integrazioni",
     "if_mentis": "Mentis è collegato"
+  },
+  "citations": {
+    "page": "pag. {{page}}",
+    "open": "Fonte {{n}}: {{document}}",
+    "source": "Fonte {{n}}"
   }
 }

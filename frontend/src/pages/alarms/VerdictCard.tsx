@@ -5,6 +5,7 @@ import { ErrorAlert } from "../../components/Feedback";
 import { ModelLine } from "./investigation/ModelLine";
 import { CheckAckDialog, CheckNotice } from "./investigation/VerdictCheck";
 import { ContextNotice } from "./investigation/ContextNotice";
+import { CitedText } from "../../components/Citations";
 import { Markdown } from "../../components/Markdown";
 import { Modal } from "../../components/Modal";
 import { formatDateTime, formatDuration } from "../../i18n";
@@ -108,14 +109,14 @@ export function VerdictCard({ run, inv, source, canDecide, scope, notice, extra,
           )}
           {(v.reclassification_reason || v.severity?.reason) && (
             <div className="vband-why">
-              {v.reclassification_reason && <div><span className="k">{t("investigation.why_category")}</span> {v.reclassification_reason}</div>}
-              {v.severity?.reason && <div><span className="k">{t("investigation.why_severity")}</span> {v.severity.reason}</div>}
+              {v.reclassification_reason && <div><span className="k">{t("investigation.why_category")}</span> <CitedText text={v.reclassification_reason} /></div>}
+              {v.severity?.reason && <div><span className="k">{t("investigation.why_severity")}</span> <CitedText text={v.severity.reason} /></div>}
             </div>
           )}
           {changed && <div className="vband-changed">{changed}</div>}
           {notice && <div className="vband-notice">{notice}</div>}
           <ContextNotice result={run.result} />
-          <p className="vband-summary">{v.summary}</p>
+          <p className="vband-summary"><CitedText text={v.summary} /></p>
           <ModelLine runs={[run]} />
           <CheckNotice check={v.check} />
           {pending.length > 0 && <CaseComposition pending={pending} chosen={chosen} readOnly={!canDecide}

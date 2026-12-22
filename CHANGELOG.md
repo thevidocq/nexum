@@ -8,6 +8,18 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Added
 
+- **The passage behind each Mentis source:** a source number in the classification, the verdict, the answers and the source lists opens a card (pointer over it, click or tap to keep it open) with the document, its version, page and section, and the text Mentis answered from. The passages are stored on the investigation's steps (`citations`), for the analyst only: what the model reads does not change. Investigations from before show the number only.
+
+### Changed
+
+- **Steps and sources told apart:** the prompts *Investigation agent* and *Verdict proposal* ask for steps in words (step 3) and keep [1] for the sources of the organization's knowledge.
+
+### Fixed
+
+- **One numbering of the sources per investigation:** a follow-up started again from [1], so a number could stand for two documents; it now goes on from the earlier runs. Page labels as Mentis writes them (*Page 4*, *Sheet Hosts*) are no longer shown as "p. Page 4".
+
+### Added
+
 - **Prompts editable by the administrators, with versions** (*AI analysis › Prompts*, platform and tenant): every text sent to the language models and to Mentis (classification, investigation agent, follow-up, rejected verdict, verdict check, guidance by category, questions to Mentis, descriptions of the agent's tools) is data, no longer code. Versions with author, date and note; word-by-word comparison; restore; full preview; a notice when the text a customization started from has changed. The security rules are shown and always added; tool names and fields stay in the code. The originals ship as text files (`app/ai/prompts/defaults`) and are the texts used until now. Each run records the customized prompts it used (`ai_runs.prompts`), shown under the model. Table `prompt_versions`, append-only for the application (migration **0037**); audit `ai.prompt.saved`, `ai.prompt.activated`.
 - **Time of the analysis in the verdict:** the verdict card (alarm and case) shows when the investigation was completed and how long it took; before, the time was only in the *Investigation* and *Attack graph* tabs.
 

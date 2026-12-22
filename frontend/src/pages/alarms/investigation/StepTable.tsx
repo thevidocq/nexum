@@ -1,3 +1,4 @@
+import { CitedText } from "../../../components/Citations";
 import { Fragment, useEffect, useState, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import type { Investigation, InvestigationStep, Verdict } from "../../../api/types";
@@ -83,7 +84,7 @@ export function StepTable({ parts, verdictRun, inv, source, canAct, focus }: {
                         <div className="step-reason"><span className="step-label">{t(r.data.rejection
                           ? "investigation.rejected_request_by" : "investigation.request_by", { who: r.data.by })}</span>{r.data.text}
                           {answer && <div className={`qa-a ${answer.status}`}><span className="q-status">{t(`investigation.q_${answer.status}`)}</span>
-                            {answer.answer && <><span className="sep">·</span>{answer.answer}</>}</div>}</div>
+                            {answer.answer && <><span className="sep">·</span><CitedText text={answer.answer} /></>}</div>}</div>
                         {p.before && <div className="hint">{t("investigation.verdict_then", { verdict: verdictLabel(p.before, t) })}</div>}
                       </div>
                     </td></tr>
