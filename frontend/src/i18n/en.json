@@ -1625,5 +1625,15 @@
     "to": "To",
     "order": "The end is before the start.",
     "local": "Local time ({{zone}})."
+  },
+  "pools": {
+    "heading": "Pools",
+    "new": "New pool",
+    "edit": "Edit",
+    "new_title": "New pool",
+    "edit_title": "Edit pool",
+    "name": "Name",
+    "name_ph": "E.g. Banks, Healthcare...",
+    "organizations": "Organizations ({{count}})"
   }
 }

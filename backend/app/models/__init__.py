@@ -7,6 +7,7 @@ from app.models.connectors import Connector, ConnectorError, ConnectorRun, Conne
 from app.models.integration import Integration, PlatformSetting
 from app.models.investigation import InvestigationStep
 from app.models.outbox import OutboxItem
+from app.models.pools import OrganizationPool
 from app.models.source_schema import SourceSchema
 from app.models.tenancy import Organization, Tenant
 from app.models.tuning import TuningProposal
@@ -20,5 +21,5 @@ __all__ = [
     "Alarm", "AlarmEntity", "AuditRecord", "AuthSession", "Base", "Connector", "ConnectorError",
     "ConnectorRun", "ConnectorState", "InvestigationStep", "OutboxItem", "Organization", "IdempotencyKey",
     "IngestQuarantine", "JournalEntry",
-    "PlatformEvent", "SourceSchema", "Tenant", "User", "UserOrganization", "UserToken",
+    "PlatformEvent", "SourceSchema", "Tenant", "User", "UserOrganization", "UserToken", "OrganizationPool",
 ]

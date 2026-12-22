@@ -29,6 +29,7 @@ export interface AlarmQueueState {
   severity: Severity[];
   organization_id: string | null;
   connector_id: string | null;
+  pool?: string | null;
   /** A relative time range ("rel:24h", "today"); fixed dates are not kept. */
   time?: string | null;
 }

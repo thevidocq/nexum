@@ -62,6 +62,7 @@ class AlarmQueueState(BaseModel):
     severity: list[Literal["critical", "high", "medium", "low"]] = Field(default_factory=list, max_length=4)
     organization_id: uuid.UUID | None = None
     connector_id: uuid.UUID | None = None
+    pool: uuid.UUID | None = None  # a personal organization pool, when one is the active filter
     # The time range when relative ("rel:24h", "today"...); a range of fixed dates is not kept (at the next sign-in it
     # would hide every new alarm).
     time: str | None = Field(default=None, pattern=r"^(rel:\d{1,4}[mhd]|today|yesterday|week)$")

@@ -4,13 +4,14 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../../api/client";
 import { SeverityLabel } from "../../components/AlarmBits";
 import { ErrorAlert } from "../../components/Feedback";
-import { MultiFilter, SelectFilter } from "../../components/FilterMenu";
+import { MultiFilter, OrganizationFilter, SelectFilter, type OrgPool } from "../../components/FilterMenu";
 import { useAuth } from "../../auth/AuthContext";
 import { useState } from "react";
 import { SeverityLabel as _SL } from "../../components/AlarmBits";
 import { TimeRangePicker } from "../../components/TimeRangePicker";
 import { bounds } from "../../components/timeRange";
 import { CasesTrend } from "./CasesTrend";
+import { PoolManager } from "../../components/PoolManager";
 import type { Organization, Severity } from "../../api/types";
 import { formatDateTime, formatRelative } from "../../i18n";
 import { PageHead } from "../../layouts/Shell";
@@ -38,6 +39,8 @@ export function Cases() {
   const view = (params.get("view") as CaseView) || "open";
   const severity = (params.get("severity")?.split(",").filter(Boolean) ?? []) as Severity[];
   const organization = params.get("organization_id") ?? "";
+  const poolId = params.get("pool") ?? "";
+  const [poolEdit, setPoolEdit] = useState<OrgPool | "new" | null>(null);
   const time = params.get("time") ?? "";
   const [search, setSearch] = useState(params.get("q") ?? "");
   const update = (patch: Record<string, string | string[] | null>) => {
@@ -50,13 +53,16 @@ export function Cases() {
   };
   const organizations = useQuery({ queryKey: ["organizations"], enabled: can("organization.read"),
     queryFn: () => api.get<Organization[]>("/api/v1/organizations") });
+  const pools = useQuery({ queryKey: ["org-pools"], queryFn: () => api.get<OrgPool[]>("/api/v1/account/pools") });
+  const poolOrgIds = pools.data?.find((p) => p.id === poolId)?.organization_ids ?? [];
   const withAi = can("ai.use");
-  const list = useQuery({ queryKey: ["cases", view, severity.join(","), organization, time, params.get("q") ?? ""], refetchInterval: REFRESH_MS,
+  const list = useQuery({ queryKey: ["cases", view, severity.join(","), organization, poolId, time, params.get("q") ?? ""], refetchInterval: REFRESH_MS,
     queryFn: () => {
       const b = bounds(time);
       const qs = new URLSearchParams([["view", view], ...(organization ? [["organization_id", organization]] : []),
         ...(params.get("q") ? [["q", params.get("q")!]] : []), ...(b.from ? [["from", b.from]] : []), ...(b.to ? [["to", b.to]] : [])]);
       for (const sv of severity) qs.append("severity", sv);
+      for (const id of poolOrgIds) qs.append("organization_id", id);
       return api.get<CaseItem[]>(`/api/v1/cases?${qs.toString()}`);
     } });
   const counts = useQuery({ queryKey: ["case-counts"], refetchInterval: REFRESH_MS,
@@ -76,8 +82,13 @@ export function Cases() {
           <MultiFilter<Severity> label={t("alarm.severity")} values={severity} onChange={(v) => update({ severity: v })}
             allLabel={t("alarms.all_severities")} onlyLabel={t("alarms.only_this")}
             options={SEVERITIES.map((sv) => ({ value: sv, label: <_SL severity={sv} />, short: t(`severity.${sv}`) }))} />
-          <SelectFilter label={t("alarm.organization")} value={organization} active={!!organization} onChange={(v) => update({ organization_id: v })}
-            options={[{ value: "", label: t("alarms.all_organizations"), short: t("alarms.all_m") }, ...(organizations.data ?? []).map((c) => ({ value: c.id, label: c.name }))]} />
+          <OrganizationFilter label={t("alarm.organization")} allLabel={t("alarms.all_organizations")}
+            organizations={organizations.data ?? []} pools={pools.data ?? []} orgId={organization} poolId={poolId}
+            onAll={() => update({ organization_id: null, pool: null })}
+            onOrg={(id) => update({ organization_id: id, pool: null })}
+            onPool={(id) => update({ pool: id, organization_id: null })}
+            onNewPool={() => setPoolEdit("new")} onEditPool={(pp) => setPoolEdit(pp)}
+            newPoolLabel={t("pools.new")} poolsHeading={t("pools.heading")} editLabel={t("pools.edit")} />
         </div>
         <div className="toolbar-search">
           <form onSubmit={(e) => { e.preventDefault(); update({ q: search.trim() || null }); }}>
@@ -124,6 +135,8 @@ export function Cases() {
           {!list.isLoading && rows.length === 0 && <div className="empty">{t(view === "all" ? "cases.empty_all" : "cases.empty")}</div>}
         </div>
       </section>
+      <PoolManager edit={poolEdit} organizations={organizations.data ?? []} onClose={() => setPoolEdit(null)}
+        onSelect={(id) => update({ pool: id, organization_id: null })} />
     </>
   );
 }

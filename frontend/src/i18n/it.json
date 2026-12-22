@@ -1625,5 +1625,15 @@
     "to": "A",
     "order": "La fine è prima dell'inizio.",
     "local": "Ora locale ({{zone}})."
+  },
+  "pools": {
+    "heading": "Pool",
+    "new": "Nuovo pool",
+    "edit": "Modifica",
+    "new_title": "Nuovo pool",
+    "edit_title": "Modifica pool",
+    "name": "Nome",
+    "name_ph": "Es. Banche, Sanità...",
+    "organizations": "Organizzazioni ({{count}})"
   }
 }
