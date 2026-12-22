@@ -6,6 +6,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Changed
+
+- **An analyst always approves after a request:** with automatic approval on, the verdict that answers an analyst's follow-up or rejection is never approved on its own, nor is any new verdict whose outcome differs from the one the alarm had before.
+
 ### Fixed
 
 - **A follow-up that fails no longer hides the verdict:** the verdict it was to continue stays in the band, with its answers, and can still be approved or rejected; a notice says why the follow-up failed, with the request and *Try again*. The request is listed in the screening from the moment it is sent (waiting, in progress, error), and *Ask the agent* stays available. Queues and counters follow the verdict that stands (`app/ai/standing.py`); a request sent again after it failed is one question. Migration **0038** (stored follow-ups).

@@ -16,12 +16,13 @@ from tests.test_ai import _provider, world
 from tests.test_investigation import Fakes, _triage, simulated  # noqa: F401  (fixture)
 
 
-def _verdict_model(outcome: str, confidence: float):
+def _verdict_model(outcome: str, confidence: float, request: str | None = None):
     def model(body: dict) -> dict:
         msg = {"role": "assistant", "content": None, "tool_calls": [{"id": "c0", "type": "function", "function": {
             "name": "propose_verdict", "arguments": json.dumps({
                 "outcome": outcome, "confidence": confidence, "summary": "Checked the sign-ins of a.ferri.", "evidence": [],
-                "questions": [{"question": "Did the sign-in succeed?", "status": "ruled_out", "answer": "No."}],
+                "questions": [{"question": "Did the sign-in succeed?", "status": "ruled_out", "answer": "No."},
+                              *([{"question": request, "status": "ruled_out", "answer": "None."}] if request else [])],
                 "severity": {"value": "high", "reason": "r"},
                 "events": [{"title": "Sign-in", "status": "confirmed", "steps": [1, 2, 3]}],
                 "source_update": {"comment": f"Nexum: {outcome}."}})}}]}
@@ -179,3 +180,22 @@ def test_policy_holds_every_query():
     end = datetime.now(UTC)
     limits = {"allowed_tables": [], "max_window_hours": 168, "max_rows": 10, "max_queries": 20}
     assert check_limits(["SigninLogs"], end - timedelta(hours=1), end, 0, limits, every_query=True) == "approval_policy"
+
+
+async def test_after_a_request_or_a_changed_outcome_the_analyst_approves(client, simulated):  # noqa: F811
+    w = await _setup(client, {"source_updates": "automatic", "auto_min_confidence": 90})
+    url = f"/api/v1/alarms/{w['alarm']}/investigations"
+    inv = await _investigate(client, w, _verdict_model("benign", 0.95))
+    assert inv["review_state"] == "approved"  # the first verdict: the policy approves it
+    # The answer to an analyst's request, even with the same outcome.
+    ask = "Any failed sign-ins?"
+    run_id = (await client.post(url, json={"request": ask})).json()["id"]
+    model = _verdict_model("benign", 0.99, ask)
+    assert await engine.run_analysis(uuid.UUID(run_id), transport=Source(model)) == "succeeded"
+    inv = (await client.get(url)).json()[0]
+    assert inv["id"] == run_id and inv["review_state"] == "awaiting" and inv["source_update"] is None
+    # A new investigation that agrees with it is approved; one that turns a malicious verdict into a benign one is not.
+    assert (await _investigate(client, w, _verdict_model("benign", 0.95)))["review_state"] == "approved"
+    await _investigate(client, w, _verdict_model("true_positive_malicious", 0.95))
+    inv = await _investigate(client, w, _verdict_model("benign", 0.99))
+    assert inv["review_state"] == "awaiting" and inv["source_update"] is None

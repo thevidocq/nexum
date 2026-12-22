@@ -169,15 +169,31 @@ async def _propagate_to_case(db: AsyncSession, alarm: Alarm, final: dict[str, An
                            changes={"case_id": str(alarm.case_id), "alarms": queued})
 
 
+async def _analyst_decides(db: AsyncSession, run_id: uuid.UUID, proposed: str) -> bool:
+    """A verdict the policy never approves on its own: the answer to an analyst's request (a follow-up, a rejection),
+    and one that changes the outcome of the verdict the alarm had before."""
+    run = await db.get(AiRun, run_id)
+    if run is None or (run.question and run.trigger == "manual"):
+        return True
+    outcome = AiRun.result["verdict"]["outcome"].astext
+    before = await db.scalar(select(outcome).where(
+        AiRun.alarm_id == run.alarm_id, AiRun.id != run.id, AiRun.status == "succeeded", AiRun.created_at <= run.created_at,
+        outcome.is_not(None)).order_by(AiRun.created_at.desc()).limit(1))
+    return before is not None and before != proposed
+
+
 async def auto_approve(db: AsyncSession, run_id: uuid.UUID, alarm_id: uuid.UUID, verdict: dict[str, Any]) -> bool:
     """At the end of an investigation: approve it on the organization's behalf when its approval policy allows it
-    (automatic updates, a benign or false-positive verdict, confidence at the threshold or above). In the caller's
-    transaction, which has just stored the run as awaiting approval."""
+    (automatic updates, a benign or false-positive verdict, confidence at the threshold or above), except where an
+    analyst always decides (`_analyst_decides`). In the caller's transaction, which has just
+    stored the run as awaiting approval."""
     alarm = await db.get(Alarm, alarm_id)
     if alarm is None or verdict.get("needs_analyst") or verdict.get("outcome") not in AUTO_OUTCOMES:
         return False
     if (verdict.get("check") or {}).get("status") == "issues":
         return False  # a verdict the check flagged is an analyst's to approve
+    if await _analyst_decides(db, run_id, verdict["outcome"]):
+        return False
     policy = await approval_policy(db, alarm)
     if policy["source_updates"] != "automatic" or round(verdict["confidence"] * 100) < policy["auto_min_confidence"]:
         return False
