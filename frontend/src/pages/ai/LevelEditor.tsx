@@ -80,9 +80,12 @@ export function LevelEditor({ view, endpoint, onSaved, providers, testMentis, mo
   const has = (s: AiSection) => view.sections.includes(s);
   const ro = (s: AiSection) => !custom(s);
   const enforced = view.enforced;
-  // A stored model that is gone or disabled is shown as such (never as "No model").
-  const unavailable = (id: string | null) => id && !providers.some((p) => p.id === id && p.enabled)
-    ? <option value={id}>{t("ai.provider_unavailable")}</option> : null;
+  // A stored model that is disabled (by name) or gone is shown as such (never as "No model").
+  const unavailable = (id: string | null) => {
+    const stored = providers.find((p) => p.id === id);
+    if (!id || stored?.enabled) return null;
+    return <option value={id}>{stored ? t("ai.provider_inactive", { name: stored.name, model: stored.model }) : t("ai.provider_unavailable")}</option>;
+  };
   const modelOptions = providers.filter((p) => p.enabled).map((p) => (
     <option key={p.id} value={p.id}>{p.name} · {p.model}{p.scope === "platform" && !top ? ` (${t("ai.platform_provider")})` : ""}</option>
   ));
