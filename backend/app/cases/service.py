@@ -6,7 +6,7 @@ owner are those of its lead alarm (the one whose investigation is the case's).""
 import uuid
 from typing import Any
 
-from sqlalchemy import delete, func, literal, or_, select, update
+from sqlalchemy import Text, delete, func, literal, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -41,13 +41,33 @@ def view(case: Case, organization: str | None, alarms: list[Alarm]) -> dict[str,
             "created_at": case.created_at, "updated_at": case.updated_at}
 
 
-async def list_cases(db: AsyncSession, actor: Actor, *, open_only: bool = True,
+async def list_cases(db: AsyncSession, actor: Actor, *, open_only: bool = True, severity: list[str] | None = None,
+                     organization_id: uuid.UUID | None = None, q: str | None = None, since=None, until=None,
                      limit: int = 200) -> list[tuple[Case, str, list[Alarm]]]:
-    q = _scoped(actor, select(Case, Organization.name).join(Organization, Organization.id == Case.organization_id))
+    query = _scoped(actor, select(Case, Organization.name).join(Organization, Organization.id == Case.organization_id))
     if open_only:
-        q = q.where(select(func.count(Alarm.id)).where(Alarm.case_id == Case.id, Alarm.state.in_(OPEN_STATES))
-                    .scalar_subquery() > 0)
-    rows = (await db.execute(q.order_by(Case.updated_at.desc()).limit(limit))).all()
+        query = query.where(select(func.count(Alarm.id)).where(Alarm.case_id == Case.id, Alarm.state.in_(OPEN_STATES))
+                            .scalar_subquery() > 0)
+    if severity:
+        query = query.where(Case.severity.in_(severity))
+    if organization_id is not None:
+        query = query.where(Case.organization_id == organization_id)
+    if q:
+        term = q.strip()
+        like = f"%{term.lower()}%"
+        conds = [func.lower(Case.title).like(like), func.lower(func.cast(Case.subjects, Text)).like(like),
+                 func.lower(Organization.name).like(like)]
+        digits = "".join(ch for ch in term if ch.isdigit())
+        if digits:
+            conds.append(Case.number == int(digits))
+        query = query.where(or_(*conds))
+    # When the case happened: its event window (else its creation). Same basis as the alarm queue's time range.
+    when = func.coalesce(Case.last_event_at, Case.first_event_at, Case.created_at)
+    if since is not None:
+        query = query.where(when >= since)
+    if until is not None:
+        query = query.where(when < until)
+    rows = (await db.execute(query.order_by(Case.updated_at.desc()).limit(limit))).all()
     members: dict[uuid.UUID, list[Alarm]] = {c.id: [] for c, _ in rows}
     if rows:
         for a in (await db.scalars(select(Alarm).where(Alarm.case_id.in_(list(members)))
@@ -251,3 +271,20 @@ async def context_for(db: AsyncSession, alarm: Alarm, limit: int = 15) -> dict[s
                               "created_at": a.created_at.isoformat(),
                               "first_event_at": a.first_event_at.isoformat() if a.first_event_at else None,
                               "entities": ents.get(a.id, [])[:15]} for a in others]}
+
+
+async def trend(db: AsyncSession, actor: Actor) -> dict[str, Any]:
+    """The band above the cases table: open cases by severity, how many are to verify, opened and confirmed in 24h."""
+    from datetime import UTC, datetime, timedelta
+    day = datetime.now(UTC) - timedelta(hours=24)
+    open_case = (select(func.count(Alarm.id)).where(Alarm.case_id == Case.id, Alarm.state.in_(OPEN_STATES))
+                 .scalar_subquery() > 0)
+    by_sev = dict((await db.execute(_scoped(actor, select(Case.severity, func.count(Case.id)))
+                                    .where(open_case).group_by(Case.severity))).all())
+    to_verify = await db.scalar(_scoped(actor, select(func.count(Case.id)))
+                                .where(open_case, Case.status == "to_verify"))
+    opened = await db.scalar(_scoped(actor, select(func.count(Case.id))).where(Case.created_at >= day))
+    confirmed = await db.scalar(_scoped(actor, select(func.count(Case.id)))
+                                .where(Case.status == "confirmed", Case.updated_at >= day))
+    return {"open_by_severity": {s: int(by_sev.get(s, 0)) for s in ("critical", "high", "medium", "low")},
+            "to_verify": int(to_verify or 0), "opened_24h": int(opened or 0), "confirmed_24h": int(confirmed or 0)}

@@ -8,6 +8,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Added
 
+- **Cases page aligned with the alarm queue:** a widgets band (open cases by severity, to verify, opened and confirmed in 24 h, `GET /api/v1/cases/trend`), severity and organization filters, and a full-width search (case number, subjects, organization) with the time range. `GET /api/v1/cases` now accepts `severity`, `organization_id`, `q`, `from`/`to`.
 - **Bulk actions on the alarm queue:** with alarms selected, *Investigate*, *Assign* and *Close* act on all at once (`POST /api/v1/alarms/bulk`, up to 100; `{done, skipped}` with a per-alarm reason). Bulk close takes one outcome and note; bulk assign lists the organization's handlers (`GET /api/v1/alarms/assignable`).
 - **Stalled ownership:** a *Stalled* queue view and a quiet "idle Nh" marker for alarms taken in charge but left untouched past the tenant's `stalled_warn_hours` (default 4; 0 = off), tracked by `owner_active_at`. Optional automatic release back to the queue after `stalled_release_hours` (default 0 = never) via the scheduler job `release_stalled_alarms`. Tenant settings page gains a *Stalled ownership* group. Migration **0035**.
 
