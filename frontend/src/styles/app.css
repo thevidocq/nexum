@@ -1218,3 +1218,4 @@ pre.query { margin: 8px 0 0; padding: 10px 12px; border-radius: 6px; background:
 .pool-org { display: flex; align-items: center; gap: 8px; padding: 4px 6px; border-radius: 4px; cursor: pointer; }
 @media (hover: hover) { .pool-org:hover { background: var(--hover); } }
 .btn.danger-ghost { background: none; color: var(--danger-text, var(--danger)); border-color: transparent; }
+.filter-list .pool-edit { display: inline-flex; align-items: center; padding: 2px 6px; }

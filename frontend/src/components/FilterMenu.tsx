@@ -121,7 +121,8 @@ export function OrganizationFilter({ label, allLabel, organizations, pools, orgI
                 onClick={() => { onPool(p.id); close(); }}>
                 <span>{p.name}</span><span className="filter-count">{p.organization_ids.length}</span>
               </button>
-              <button type="button" className="filter-only" onClick={() => { onEditPool(p); close(); }}>{editLabel}</button>
+              <button type="button" className="filter-only pool-edit" aria-label={editLabel} title={editLabel}
+                onClick={() => { onEditPool(p); close(); }}><Icon name="pencil" size={14} /></button>
             </div>
           ))}
           <div className="filter-foot"><button type="button" onClick={() => { onNewPool(); close(); }}>+ {newPoolLabel}</button></div>
