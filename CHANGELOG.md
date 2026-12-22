@@ -6,6 +6,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Fixed
+
+- **Organization pools:** with a pool selected, opening or reloading a queue asked for every organization until the pools were loaded, and kept showing them under the pool's name; the queues now wait for the pool. Editing a pool always failed (its `version` was not sent). An edited pool reloads the queue; a pool that no longer exists is dropped from the filter and from the saved queue state; deleting asks for confirmation, confirms with a message and leaves another active filter alone; *Clear filters* and the filtered count include the pool. Pool rows in the menu look like the other rows, and the filter button is short again (*All*), so the toolbar stays on one line. Shared code in `components/pools.ts`.
+- **Dialogs:** the focus goes to the first field, not to the close button, and no longer moves when the page behind refreshes.
+- **Saved queue state:** the *Stalled* view is saved like the others (it was refused).
+
 ### Added
 
 - **Organization pools:** an analyst can save a personal, named set of organizations in the organization filter (alarms and cases) and view them at once. Per-user, stored server-side (`organization_pools`, migration **0036**; CRUD under `/api/v1/account/pools`); the queues accept several `organization_id`, and the alarm queue keeps the chosen pool in its saved state.

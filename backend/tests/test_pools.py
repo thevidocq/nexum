@@ -63,3 +63,30 @@ async def test_queue_filters_by_multiple_organizations(client):
     assert {i["title"] for i in both["items"]} == {"Alarm A", "Alarm B"}
     one = (await client.get(f"/api/v1/alarms?organization_id={w['a']}")).json()
     assert {i["title"] for i in one["items"]} == {"Alarm A"}
+
+
+async def test_update_needs_the_current_version(client):
+    w = _world()
+    await sign_in(client, "ana@pool.test")
+    pool = (await client.post("/api/v1/account/pools", json={"name": "Banche", "organization_ids": [str(w["a"])]})).json()
+    url = f"/api/v1/account/pools/{pool['id']}"
+    assert (await client.patch(url, json={"name": "X"})).status_code == 422
+    assert (await client.patch(url, json={"version": pool["version"], "name": "X"})).json()["version"] == pool["version"] + 1
+    stale = await client.patch(url, json={"version": pool["version"], "name": "Y"})
+    assert stale.status_code == 409 and stale.json()["error"]["code"] == "pool_conflict"
+
+
+async def test_saved_queue_state_keeps_only_an_own_pool(client):
+    w = _world()
+    await sign_in(client, "ana@pool.test")
+    pool = (await client.post("/api/v1/account/pools", json={"name": "Banche", "organization_ids": [str(w["a"])]})).json()
+
+    async def saved(**state):
+        assert (await client.put("/api/v1/account/alarm-queue", json=state)).status_code == 204
+        return (await client.get("/api/v1/auth/me")).json()["alarm_queue_state"]
+
+    # every view of the queue can be saved, the stalled one included
+    state = await saved(view="stalled", pool=pool["id"])
+    assert state["pool"] == pool["id"] and state["view"] == "stalled"
+    await client.delete(f"/api/v1/account/pools/{pool['id']}")
+    assert (await saved(pool=pool["id"]))["pool"] is None

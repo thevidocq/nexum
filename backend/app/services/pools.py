@@ -41,6 +41,11 @@ async def _owned(db: AsyncSession, actor: Actor, pool_id: uuid.UUID) -> Organiza
     return pool
 
 
+async def owns(db: AsyncSession, actor: Actor, pool_id: uuid.UUID) -> bool:
+    return await db.scalar(select(OrganizationPool.id).where(OrganizationPool.id == pool_id,
+                                                             OrganizationPool.user_id == actor.user_id)) is not None
+
+
 def _name(name: str) -> str:
     name = (name or "").strip()
     if not (1 <= len(name) <= NAME_MAX):

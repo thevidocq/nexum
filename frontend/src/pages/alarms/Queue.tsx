@@ -7,12 +7,13 @@ import type { AlarmPage, AlarmView, Connector, Organization, Severity } from "..
 import { useAuth } from "../../auth/AuthContext";
 import { SEVERITIES, SeverityLabel, StateTag } from "../../components/AlarmBits";
 import { ErrorAlert } from "../../components/Feedback";
-import { MultiFilter, OrganizationFilter, SelectFilter, type OrgPool } from "../../components/FilterMenu";
+import { MultiFilter, OrganizationFilter, SelectFilter } from "../../components/FilterMenu";
 import { formatDateTime, formatRelative } from "../../i18n";
 import { PageHead } from "../../layouts/Shell";
 import { AiVerdictCell } from "./AiVerdictCell";
 import { BulkActions } from "./BulkActions";
 import { PoolManager } from "../../components/PoolManager";
+import { useOrgPools, type OrgPool } from "../../components/pools";
 import { CaseMark } from "./CaseMark";
 import { QueueTrend } from "./QueueTrend";
 import { TimeRangePicker } from "../../components/TimeRangePicker";
@@ -68,21 +69,20 @@ export function AlarmQueue() {
     setParams(next, { replace: true });
   };
 
+  const pools = useOrgPools(poolId, () => update({ pool: null }));
   const query = new URLSearchParams({ view, sort, limit: "50" });
+  // A pool is sent as its organizations: they are in the cache key too, so an edited pool reloads the queue.
+  pools.organizationIds.forEach((id) => query.append("organization_id", id));
   severity.forEach((s) => query.append("severity", s));
   if (organization) query.set("organization_id", organization);
   if (connector) query.set("connector_id", connector);
   if (q) query.set("q", q);
   if (relatedTo) query.set("related_to", relatedTo);
   if (time) query.set("time", time); // the range as chosen: in the cache key; the bounds are computed at each fetch
-  if (poolId) query.set("pool", poolId); // expanded to the pool's organization ids at fetch time
   /** The request's query: the range turned into from/to now, so "last 24 hours" slides with every refresh. */
   const at = (qs: URLSearchParams) => {
     const out = new URLSearchParams(qs);
     out.delete("time");
-    // A pool is sent as its organizations, resolved at fetch time (the pool id stays only in the cache key).
-    out.delete("pool");
-    for (const id of poolOrgIds) out.append("organization_id", id);
     const b = bounds(time);
     if (b.from) out.set("from", b.from);
     if (b.to) out.set("to", b.to);
@@ -91,12 +91,10 @@ export function AlarmQueue() {
 
   const counts = useQuery({ queryKey: ["alarm-counts"], queryFn: () => api.get<Record<string, number>>("/api/v1/alarms/counts"), refetchInterval: REFRESH_MS });
   const organizations = useQuery({ queryKey: ["organizations"], queryFn: () => api.get<Organization[]>("/api/v1/organizations") });
-  const pools = useQuery({ queryKey: ["org-pools"], queryFn: () => api.get<OrgPool[]>("/api/v1/account/pools") });
-  const activePool = pools.data?.find((p) => p.id === poolId);
-  const poolOrgIds = activePool?.organization_ids ?? [];
   const connectors = useQuery({ queryKey: ["connectors"], queryFn: () => api.get<Connector[]>("/api/v1/connectors"), enabled: can("connector.read") });
   const list = useInfiniteQuery({
     queryKey: ["alarms", query.toString()],
+    enabled: pools.ready,
     queryFn: ({ pageParam }) => api.get<AlarmPage>(`/api/v1/alarms?${at(query)}${pageParam ? `&cursor=${encodeURIComponent(pageParam)}` : ""}`),
     initialPageParam: "",
     getNextPageParam: (last) => last.next_cursor ?? undefined,
@@ -105,9 +103,9 @@ export function AlarmQueue() {
   // Counts for the severity menu: every filter but severity.
   const sevQuery = new URLSearchParams(query);
   sevQuery.delete("severity"); sevQuery.delete("sort"); sevQuery.delete("limit");
-  const sevCounts = useQuery({ queryKey: ["alarm-severity-counts", sevQuery.toString()],
+  const sevCounts = useQuery({ queryKey: ["alarm-severity-counts", sevQuery.toString()], enabled: pools.ready,
     queryFn: () => api.get<Record<Severity, number>>(`/api/v1/alarms/severity-counts?${at(sevQuery)}`), refetchInterval: REFRESH_MS });
-  const filtered = severity.length > 0 || !!organization || !!connector || !!q || !!relatedTo || !!time;
+  const filtered = severity.length > 0 || !!organization || !!poolId || !!connector || !!q || !!relatedTo || !!time;
   const rows = list.data?.pages.flatMap((p) => p.items) ?? [];
   const total = list.data?.pages[0]?.total ?? 0;
 
@@ -131,8 +129,8 @@ export function AlarmQueue() {
           <MultiFilter<Severity> label={t("alarm.severity")} values={severity} onChange={(v) => update({ severity: v })}
             allLabel={t("alarms.all_severities")} onlyLabel={t("alarms.only_this")}
             options={SEVERITIES.map((sv) => ({ value: sv, label: <SeverityLabel severity={sv} />, short: t(`severity.${sv}`), count: sevCounts.data?.[sv] }))} />
-          <OrganizationFilter label={t("alarm.organization")} allLabel={t("alarms.all_organizations")}
-            organizations={organizations.data ?? []} pools={pools.data ?? []} orgId={organization} poolId={poolId}
+          <OrganizationFilter label={t("alarm.organization")} allLabel={t("alarms.all_organizations")} allShort={t("alarms.all_f")}
+            organizations={organizations.data ?? []} pools={pools.pools} orgId={organization} poolId={poolId}
             onAll={() => update({ organization_id: null, pool: null })}
             onOrg={(id) => update({ organization_id: id, pool: null })}
             onPool={(id) => update({ pool: id, organization_id: null })}
@@ -159,11 +157,11 @@ export function AlarmQueue() {
           <div className="filters-applied">
             <span>{relatedTo ? t("alarms.related_to", { ref: relatedRef || "—", count: total })
               : t("alarms.filtered", { shown: total, total: counts.data?.[view] ?? total })}</span>
-            <button type="button" onClick={() => { setSearch(""); update({ severity: [], organization_id: null, connector_id: null, q: null, related_to: null, related_ref: null, time: null }); }}>
+            <button type="button" onClick={() => { setSearch(""); update({ severity: [], organization_id: null, pool: null, connector_id: null, q: null, related_to: null, related_ref: null, time: null }); }}>
               {t("alarms.clear_filters")}</button>
           </div>
         )}
-        <ErrorAlert error={list.error} />
+        <ErrorAlert error={list.error ?? pools.error} />
         {can("alarm.handle") && (
           <BulkActions selected={[...selected]} organizationId={organization || null}
             onDone={() => setSelected(new Set())} onClear={() => setSelected(new Set())} />
@@ -221,7 +219,7 @@ export function AlarmQueue() {
               ))}
             </tbody>
           </table>
-          {!list.isLoading && rows.length === 0 && <div className="empty">{t("alarms.empty")}</div>}
+          {!list.isPending && rows.length === 0 && <div className="empty">{t("alarms.empty")}</div>}
         </div>
         <div className="toolbar" style={{ borderBottom: 0, borderTop: "1px solid var(--border)" }}>
           <span className="muted" style={{ fontSize: 12 }}>{t("alarms.shown", { shown: rows.length, total })}</span>
@@ -232,7 +230,7 @@ export function AlarmQueue() {
           )}
         </div>
       </section>
-      <PoolManager edit={poolEdit} organizations={organizations.data ?? []} onClose={() => setPoolEdit(null)}
+      <PoolManager edit={poolEdit} activeId={poolId} organizations={organizations.data ?? []} onClose={() => setPoolEdit(null)}
         onSelect={(id) => update({ pool: id, organization_id: null })} />
     </>
   );
