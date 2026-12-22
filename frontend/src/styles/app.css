@@ -1212,3 +1212,9 @@ pre.query { margin: 8px 0 0; padding: 10px 12px; border-radius: 6px; background:
 .dialog-lead { margin: 0 0 4px; font-size: 13px; color: var(--muted); }
 .setting-group { border-top: 1px solid var(--divider); padding-top: 16px; margin-top: 4px; }
 .setting-group-head { font-weight: 600; color: var(--text-strong); margin-bottom: 4px; }
+/* Organization pools */
+.filter-list .pool-pick { flex: 1; text-align: left; display: flex; justify-content: space-between; align-items: center; }
+.pool-orgs { display: flex; flex-direction: column; gap: 2px; max-height: 240px; overflow-y: auto; border: 1px solid var(--border); border-radius: 6px; padding: 6px; }
+.pool-org { display: flex; align-items: center; gap: 8px; padding: 4px 6px; border-radius: 4px; cursor: pointer; }
+@media (hover: hover) { .pool-org:hover { background: var(--hover); } }
+.btn.danger-ghost { background: none; color: var(--danger-text, var(--danger)); border-color: transparent; }

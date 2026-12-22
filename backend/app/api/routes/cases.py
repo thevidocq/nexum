@@ -76,7 +76,7 @@ def _in_view(view: str, item: dict[str, Any], user_id: uuid.UUID | None) -> bool
 async def list_cases(
     view: str = Query("open"),
     severity: list[str] = Query(default=[]),
-    organization_id: uuid.UUID | None = None,
+    organization_id: list[uuid.UUID] | None = Query(None),
     q: str | None = Query(None, max_length=200),
     since: datetime | None = Query(None, alias="from"),
     until: datetime | None = Query(None, alias="to"),

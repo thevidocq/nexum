@@ -42,7 +42,7 @@ def view(case: Case, organization: str | None, alarms: list[Alarm]) -> dict[str,
 
 
 async def list_cases(db: AsyncSession, actor: Actor, *, open_only: bool = True, severity: list[str] | None = None,
-                     organization_id: uuid.UUID | None = None, q: str | None = None, since=None, until=None,
+                     organization_id: list[uuid.UUID] | None = None, q: str | None = None, since=None, until=None,
                      limit: int = 200) -> list[tuple[Case, str, list[Alarm]]]:
     query = _scoped(actor, select(Case, Organization.name).join(Organization, Organization.id == Case.organization_id))
     if open_only:
@@ -50,8 +50,8 @@ async def list_cases(db: AsyncSession, actor: Actor, *, open_only: bool = True, 
                             .scalar_subquery() > 0)
     if severity:
         query = query.where(Case.severity.in_(severity))
-    if organization_id is not None:
-        query = query.where(Case.organization_id == organization_id)
+    if organization_id:
+        query = query.where(Case.organization_id.in_(organization_id))
     if q:
         term = q.strip()
         like = f"%{term.lower()}%"

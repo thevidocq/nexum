@@ -7,11 +7,12 @@ import type { AlarmPage, AlarmView, Connector, Organization, Severity } from "..
 import { useAuth } from "../../auth/AuthContext";
 import { SEVERITIES, SeverityLabel, StateTag } from "../../components/AlarmBits";
 import { ErrorAlert } from "../../components/Feedback";
-import { MultiFilter, SelectFilter } from "../../components/FilterMenu";
+import { MultiFilter, OrganizationFilter, SelectFilter, type OrgPool } from "../../components/FilterMenu";
 import { formatDateTime, formatRelative } from "../../i18n";
 import { PageHead } from "../../layouts/Shell";
 import { AiVerdictCell } from "./AiVerdictCell";
 import { BulkActions } from "./BulkActions";
+import { PoolManager } from "../../components/PoolManager";
 import { CaseMark } from "./CaseMark";
 import { QueueTrend } from "./QueueTrend";
 import { TimeRangePicker } from "../../components/TimeRangePicker";
@@ -36,6 +37,7 @@ export function AlarmQueue() {
     ...(can("ai.use") ? [["decide", DECIDE] as [string, AlarmView[]]] : []), ["work", WORK], ["rest", REST]];
   const severity = params.getAll("severity") as Severity[];
   const organization = params.get("organization_id") ?? "";
+  const poolId = params.get("pool") ?? "";
   const connector = params.get("connector_id") ?? "";
   const sort = params.get("sort") ?? "priority";
   const q = params.get("q") ?? "";
@@ -45,11 +47,12 @@ export function AlarmQueue() {
   const relatedRef = params.get("related_ref") ?? "";
   // Where the user leaves the queue is where sign-in takes them back (not a related-alarms list).
   useSaveAlarmQueueState({ view, sort: sort === "newest" ? "newest" : "priority", severity,
-    organization_id: organization || null, connector_id: connector || null,
+    organization_id: organization || null, connector_id: connector || null, pool: poolId || null,
     time: time && !time.startsWith("abs:") ? time : null }, !relatedTo);
   const [search, setSearch] = useState(q);
   // The alarms selected for a bulk investigation (ids), kept while the list refreshes.
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [poolEdit, setPoolEdit] = useState<OrgPool | "new" | null>(null);
   const canInvestigate = can("ai.use");
   const canBulk = can("alarm.handle");
   const toggle = (id: string) => setSelected((x) => { const n = new Set(x); if (n.has(id)) n.delete(id); else n.add(id); return n; });
@@ -72,10 +75,14 @@ export function AlarmQueue() {
   if (q) query.set("q", q);
   if (relatedTo) query.set("related_to", relatedTo);
   if (time) query.set("time", time); // the range as chosen: in the cache key; the bounds are computed at each fetch
+  if (poolId) query.set("pool", poolId); // expanded to the pool's organization ids at fetch time
   /** The request's query: the range turned into from/to now, so "last 24 hours" slides with every refresh. */
   const at = (qs: URLSearchParams) => {
     const out = new URLSearchParams(qs);
     out.delete("time");
+    // A pool is sent as its organizations, resolved at fetch time (the pool id stays only in the cache key).
+    out.delete("pool");
+    for (const id of poolOrgIds) out.append("organization_id", id);
     const b = bounds(time);
     if (b.from) out.set("from", b.from);
     if (b.to) out.set("to", b.to);
@@ -84,6 +91,9 @@ export function AlarmQueue() {
 
   const counts = useQuery({ queryKey: ["alarm-counts"], queryFn: () => api.get<Record<string, number>>("/api/v1/alarms/counts"), refetchInterval: REFRESH_MS });
   const organizations = useQuery({ queryKey: ["organizations"], queryFn: () => api.get<Organization[]>("/api/v1/organizations") });
+  const pools = useQuery({ queryKey: ["org-pools"], queryFn: () => api.get<OrgPool[]>("/api/v1/account/pools") });
+  const activePool = pools.data?.find((p) => p.id === poolId);
+  const poolOrgIds = activePool?.organization_ids ?? [];
   const connectors = useQuery({ queryKey: ["connectors"], queryFn: () => api.get<Connector[]>("/api/v1/connectors"), enabled: can("connector.read") });
   const list = useInfiniteQuery({
     queryKey: ["alarms", query.toString()],
@@ -121,8 +131,13 @@ export function AlarmQueue() {
           <MultiFilter<Severity> label={t("alarm.severity")} values={severity} onChange={(v) => update({ severity: v })}
             allLabel={t("alarms.all_severities")} onlyLabel={t("alarms.only_this")}
             options={SEVERITIES.map((sv) => ({ value: sv, label: <SeverityLabel severity={sv} />, short: t(`severity.${sv}`), count: sevCounts.data?.[sv] }))} />
-          <SelectFilter label={t("alarm.organization")} value={organization} active={!!organization} onChange={(v) => update({ organization_id: v })}
-            options={[{ value: "", label: t("alarms.all_organizations"), short: t("alarms.all_m") }, ...(organizations.data ?? []).map((c) => ({ value: c.id, label: c.name }))]} />
+          <OrganizationFilter label={t("alarm.organization")} allLabel={t("alarms.all_organizations")}
+            organizations={organizations.data ?? []} pools={pools.data ?? []} orgId={organization} poolId={poolId}
+            onAll={() => update({ organization_id: null, pool: null })}
+            onOrg={(id) => update({ organization_id: id, pool: null })}
+            onPool={(id) => update({ pool: id, organization_id: null })}
+            onNewPool={() => setPoolEdit("new")} onEditPool={(pp) => setPoolEdit(pp)}
+            newPoolLabel={t("pools.new")} poolsHeading={t("pools.heading")} editLabel={t("pools.edit")} />
           {connectors.data && (
             <SelectFilter label={t("alarm.source")} value={connector} active={!!connector} onChange={(v) => update({ connector_id: v })}
               options={[{ value: "", label: t("alarms.all_sources"), short: t("alarms.all_f") }, ...connectors.data.map((c) => ({ value: c.id, label: c.name }))]} />
@@ -217,6 +232,8 @@ export function AlarmQueue() {
           )}
         </div>
       </section>
+      <PoolManager edit={poolEdit} organizations={organizations.data ?? []} onClose={() => setPoolEdit(null)}
+        onSelect={(id) => update({ pool: id, organization_id: null })} />
     </>
   );
 }
