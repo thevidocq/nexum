@@ -817,7 +817,9 @@ class InvestigationRunner(Runner):
             if outcome.reason == "window_too_long":
                 note = ("The time window is longer than allowed: send the query again with a narrower start/end "
                         "around the alarm's events.")
-            if outcome.status in ("failed", "refused"):  # refused (invalid, unknown table) counts as failing too
+            if outcome.reason == "relative_time":  # the table is fine: only the period is to be moved
+                note = "Not run: send the same query again without the relative time, its period in `start` and `end`."
+            elif outcome.status in ("failed", "refused"):  # refused (invalid, unknown table) counts as failing too
                 for table in outcome.tables or ["?"]:
                     self.failures[table] += 1
                 if any(self.failures[t] >= 2 for t in outcome.tables or ["?"]):

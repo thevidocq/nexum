@@ -30,6 +30,9 @@ from app.investigation import check_values
 MODES = ("warn", "block", "off")
 MAX_ISSUES = 10
 EVIDENCE_CHARS = 24_000
+CONTEXT_CHARS = 8_000
+# What the investigation knew of other alarms before its first step: a verdict may state it without citing a step.
+GIVEN = ("chain_candidates", "case", "known_false_positives")
 
 # The kinds of value whose absence from the data means the model made them up. Times, dates, durations and numbers
 # are left out (written in many forms across logs and prose), and so are codes (a MITRE technique is the model's
@@ -92,7 +95,8 @@ def rules(verdict: dict[str, Any], alarm_context: dict[str, Any], steps: list[di
 def evidence(steps: list[dict[str, Any]], raw_logs: bool) -> str:
     """The investigation's steps for the judge, compact and bounded. Rows only where raw logs may leave (the checker
     can be another provider); otherwise the summaries the agent saw. Integration records (reputation, EDR, tickets)
-    are evidence too. Over the bound, the oldest steps go first (the latest usually decide)."""
+    are evidence too. A query comes with the period it covered. Over the bound, the oldest steps go first (the latest
+    usually decide), and the judge is told which are missing."""
     items = []
     for s in steps:
         d = s.get("data") or {}
@@ -101,6 +105,8 @@ def evidence(steps: list[dict[str, Any]], raw_logs: bool) -> str:
                   "product", "operation"):
             if d.get(k) not in (None, "", []):
                 item[k] = str(d[k])[:800] if isinstance(d[k], str) else d[k]
+        if d.get("start") and d.get("end"):
+            item["period"] = {"from": d["start"], "to": d["end"]}
         if raw_logs and d.get("sample"):
             item["rows"] = d["sample"][:20]
         if d.get("top_values"):
@@ -108,7 +114,9 @@ def evidence(steps: list[dict[str, Any]], raw_logs: bool) -> str:
         if d.get("records"):
             item["records"] = [r for r in d["records"][:10] if isinstance(r, dict)]
         if d.get("items"):
-            item["alarms"] = [{"title": a.get("title"), "at": a.get("first_event_at")} for a in d["items"][:5]
+            item["alarms"] = [{"ref": a.get("reference"), "title": a.get("title"),
+                                "at": a.get("first_event_at") or a.get("created_at"),
+                                "from_this_alarm": a.get("from_this_alarm")} for a in d["items"][:10]
                               if isinstance(a, dict)]
         items.append(json.dumps(item, ensure_ascii=False, default=str)[:4000])
     kept: list[str] = []
@@ -118,18 +126,25 @@ def evidence(steps: list[dict[str, Any]], raw_logs: bool) -> str:
             break
         kept.append(text)
         size += len(text) + 1
+    left_out = [s.get("seq") for s in steps[:len(steps) - len(kept)]]
+    if left_out:
+        kept.append(json.dumps({"left_out_for_length": left_out}))
     return "[" + ",".join(reversed(kept)) + "]"
 
 
 def judge_messages(verdict: dict[str, Any], alarm_context: dict[str, Any], steps: list[dict[str, Any]],
                    language: str, raw_logs: bool, prompts: Prompts = ORIGINAL) -> list[dict[str, Any]]:
     main = {k: alarm_context.get(k) for k in ("title", "description", "severity", "rule", "mitre_tactics",
-                                              "first_event_at", "entities", *(("raw",) if raw_logs else ()))}
-    shown = {k: verdict.get(k) for k in ("outcome", "confidence", "category", "severity", "summary", "analysis",
+                                              "first_event_at", "last_event_at", "now_utc",
+                                              "entities", *(("raw",) if raw_logs else ()))}
+    shown = {k: verdict.get(k) for k in ("outcome", "category", "severity", "summary", "analysis",
                                          "events")}
     shown["comment"] = (verdict.get("source_update") or {}).get("comment")
+    given = {k: alarm_context[k] for k in GIVEN if alarm_context.get(k)}
+    others = ("\n\nOTHER ALARMS (known to the investigation from the start):\n"
+              + json.dumps(given, ensure_ascii=False, default=str)[:CONTEXT_CHARS]) if given else ""
     return [{"role": "system", "content": prompts.render("verdict_check", {"language": language})},
-            {"role": "user", "content": "MAIN ALARM:\n" + json.dumps(main, ensure_ascii=False, default=str)[:4000]
+            {"role": "user", "content": "MAIN ALARM:\n" + json.dumps(main, ensure_ascii=False, default=str)[:4000] + others
              + "\n\nVERDICT:\n" + json.dumps(shown, ensure_ascii=False, default=str)[:12000]
              + "\n\nEVIDENCE:\n" + evidence(steps, raw_logs)}]
 

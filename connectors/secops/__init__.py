@@ -173,6 +173,9 @@ class SecOpsConnector(Connector):
     def query_tables(self, text: str) -> list[str]:
         return udm.event_types(text)
 
+    def relative_time(self, text: str) -> str | None:
+        return udm.relative_time(text)
+
     async def query(self, text: str, start: datetime, end: datetime, max_rows: int) -> QueryResult:
         body = await self._udm_search(text, start, end, max_rows + 1)
         events = [e for e in body.get("events") or [] if isinstance(e, dict)]

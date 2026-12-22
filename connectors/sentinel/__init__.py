@@ -279,6 +279,9 @@ class SentinelConnector(Connector):
     def query_tables(self, text: str) -> list[str]:
         return kql_tables(text)
 
+    def relative_time(self, text: str) -> str | None:
+        return kql.relative_time(text)
+
     def _workspace_id(self) -> str:
         workspace_id = self.config.get("workspace_id") or (self.config["workspace_name"] if self.endpoints else None)
         if not workspace_id:

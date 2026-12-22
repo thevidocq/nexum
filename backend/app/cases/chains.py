@@ -41,6 +41,7 @@ from app.domain.alarm_states import OPEN_STATES
 from app.models import Alarm, AlarmEntity, Case, CaseExclusion
 from app.services import audit
 from app.services.context import Actor, system_actor
+from app.services.timespan import position
 
 MAX_CANDIDATES = 15  # the default of `max_candidates`
 
@@ -73,7 +74,8 @@ async def candidates(db: AsyncSession, alarm: Alarm) -> list[dict[str, Any]]:
     cases = {c.id: case_label(c) for c in (await db.scalars(
         select(Case).where(Case.id.in_({a.case_id for a in found if a.case_id})))).all()} if found else {}
     return [{"key": f"C{n}", "alarm_id": str(a.id), "ref": a.external_ref, "title": a.title[:300], "rule": a.rule_name,
-             "severity": a.severity, "first_event_at": event_at(a).isoformat(), "mitre_tactics": a.mitre_tactics,
+             "severity": a.severity, "first_event_at": event_at(a).isoformat(),
+             "from_this_alarm": position(event_at(a), at), "mitre_tactics": a.mitre_tactics,
              "shared": shared.get(a.id, [])[:6], "case": cases.get(a.case_id),
              "in_this_case": a.case_id is not None and a.case_id == alarm.case_id}
             for n, a in enumerate(found, 1)]

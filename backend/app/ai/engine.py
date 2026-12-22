@@ -20,6 +20,7 @@ from app.ai.providers import ProviderAccess
 from app.core.db import session_scope
 from app.core.logging import bind_context, emit, emit_error
 from app.models import AiRequest, AiRun, Alarm, AlarmEntity, JournalEntry, Tenant, User
+from app.services.timespan import position
 
 OUTCOMES = ["true_positive_malicious", "true_positive_authorized", "benign", "false_positive", "duplicate"]
 RELATED_DAYS = 30
@@ -105,13 +106,15 @@ class Runner:
         async with session_scope("tenant", alarm.tenant_id) as db:
             rows = (await db.execute(
                 select(Alarm.external_ref, Alarm.title, Alarm.severity, Alarm.state, Alarm.outcome, Alarm.created_at,
-                       AlarmEntity.type)
+                       AlarmEntity.type, Alarm.first_event_at)
                 .join(AlarmEntity, AlarmEntity.alarm_id == Alarm.id)
                 .where(Alarm.tenant_id == alarm.tenant_id, Alarm.organization_id == alarm.organization_id,
                        Alarm.id != alarm.id, Alarm.created_at >= since,
                        func.lower(AlarmEntity.value) == value.strip().lower())
                 .order_by(Alarm.created_at.desc()).limit(RELATED_LIMIT))).all()
         return [{"reference": r[0], "title": r[1], "severity": r[2], "state": r[3], "outcome": r[4],
+                 "first_event_at": (r[7] or r[5]).isoformat(),
+                 "from_this_alarm": position(r[7] or r[5], alarm.first_event_at or alarm.created_at),
                  "created_at": r[5].isoformat(), "matched_as": r[6]} for r in rows]
 
     async def check_limits(self, limits: dict[str, int]) -> None:

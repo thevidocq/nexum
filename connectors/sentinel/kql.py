@@ -106,3 +106,9 @@ def tables(text: str) -> list[str]:
     if not out:
         raise InvalidQuery("The query must name the tables it reads.")
     return out
+
+
+def relative_time(text: str) -> str | None:
+    """The first `ago()` or `now()` of the query, outside strings and comments."""
+    found = re.search(r"\b(ago|now)\s*\(", code(text))
+    return f"{found.group(1)}()" if found else None

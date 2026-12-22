@@ -8,6 +8,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Fixed
 
+- **Queries on the wrong period:** a query with a time that counts from now (`ago()`, `now()`, SPL's `earliest=-4h`) read the last hours instead of the alarm's, found nothing, and the verdict said nothing had happened. It is now refused (`relative_time`) and the agent sends it again with its period in `start` and `end`; the connectors say what is relative in their language (`relative_time`). A verdict says nothing was found only of the period its queries covered.
+- **Verdict check: alarms reported as not existing.** The checker did not get the other alarms the investigation knows from the start (chain candidates, the case, known false positives), nor the period of each query, nor the steps left out for length: it gets them now. It no longer reports the confidence's number or statements that are only incomplete.
+- **Wrong intervals between alarms** ("6 hours and 37 minutes" for 6 h 47 min): Nexum computes how long before or after the alarm each other alarm happened (`from_this_alarm`) and the agent quotes it. Related alarms carry the time of their events, not only the time they were imported.
+
+### Fixed
+
 - **Models could not be added, edited or switched off in Settings › AI analysis:** *Save* in the model's dialog reloaded the page on the *General* tab and saved nothing. The dialog's form was inside the form of the settings, and browsers never hand such a submission to the page. Dialogs are now placed outside the page's content (`Modal`), and what they submit never reaches the form behind.
 - **A default model that is switched off is shown by its name** (*inactive*) instead of *Model no longer available*, which stays for a deleted one.
 

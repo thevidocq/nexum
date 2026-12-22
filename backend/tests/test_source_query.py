@@ -83,6 +83,11 @@ async def test_query_through_the_connector_with_limits_and_audit(simulator):  # 
         refused = await run_query(db, actor, alarm, ".drop table SigninLogs", now - timedelta(hours=1), now,
                                   transport=simulator)
         assert refused.status == "refused" and refused.reason == "query_invalid"
+        # A period that counts from now is refused before the source is asked, whatever the window.
+        relative = await run_query(db, actor, alarm, "SigninLogs | where TimeGenerated > ago(4h)",
+                                   now - timedelta(hours=1), now, transport=simulator)
+        assert relative.status == "refused" and relative.reason == "relative_time"
+        assert "ago()" in relative.message and "`start` and `end`" in relative.message
         failed = await run_query(db, actor, alarm, "SigninLogs | mv-expand x", now - timedelta(hours=1), now,
                                  transport=simulator)
         assert failed.status == "failed"

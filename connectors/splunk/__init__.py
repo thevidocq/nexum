@@ -153,6 +153,9 @@ class SplunkConnector(Connector):
     def query_tables(self, text: str) -> list[str]:
         return spl.indexes(text)
 
+    def relative_time(self, text: str) -> str | None:
+        return spl.relative_time(text)
+
     async def query(self, text: str, start: datetime, end: datetime, max_rows: int) -> QueryResult:
         body = await self._search(spl.search_text(text), operation="query", earliest=start, latest=end,
                                   count=max_rows + 1)
