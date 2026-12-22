@@ -420,3 +420,24 @@ def test_the_page_of_a_source_as_mentis_names_it():
     from app.investigation.agent import _numbered
     assert _numbered({"document": "P.pdf", "page": "Page 4", "heading": "3.2 Isolation"}, 1) == "[1] P.pdf (3.2 Isolation, p. 4)"
     assert _numbered({"document": "A.xlsx", "page": "Sheet Hosts", "heading": "Sheet Hosts"}, 2) == "[2] A.xlsx (Sheet Hosts)"
+
+
+async def test_a_request_refused_by_the_hourly_limit_is_sent_again_as_one_question(client, simulated):  # noqa: F811
+    w = await _setup(client)
+    url = f"/api/v1/alarms/{w['alarm']}/investigations"
+    first = (await client.post(url)).json()["id"]
+    assert await engine.run_analysis(uuid.UUID(first), transport=Model()) == "succeeded"
+    with owner_conn() as c:  # the hour is full of other alarms' investigations
+        c.execute("UPDATE ai_settings SET data = jsonb_set(data, '{limits}', '{\"analyses_per_hour\": 1}')")
+    text = "Were there failed sign-ins before this one?"
+    refused = (await client.post(url, json={"request": text})).json()["id"]
+    assert await engine.run_analysis(uuid.UUID(refused), transport=Model()) == "failed"
+    run = (await client.get(url)).json()[0]
+    assert run["error_code"] == "ai_limit_hourly" and run["question"] == text and run["investigation_id"] == first
+    with owner_conn() as c:
+        c.execute("UPDATE ai_settings SET data = data - 'limits'")
+    again = (await client.post(url, json={"request": text})).json()
+    assert again["investigation_id"] == first  # it goes on with the same investigation
+    assert await engine.run_analysis(uuid.UUID(again["id"]), transport=Model()) == "succeeded"
+    questions = (await client.get(url)).json()[0]["result"]["verdict"]["questions"]
+    assert [q["question"] for q in questions if q["source"] == "analyst"] == [text]

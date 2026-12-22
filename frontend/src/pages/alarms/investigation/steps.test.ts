@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Investigation } from "../../../api/types";
-import { evidenceByRow, questionsByRow, requestAnswer, screeningParts } from "./steps";
+import { canAsk, evidenceByRow, questionsByRow, requestAnswer, screeningParts } from "./steps";
 
 // A failed or stopped run keeps what it did (`result: { steps }`) but has no verdict.
 describe("questionsByRow", () => {
@@ -25,6 +25,12 @@ describe("screeningParts", () => {
   it("renumbers a follow-up from before numbers ran across the investigation", () => {
     const parts = screeningParts([run("a", [1, 2, 3]), run("b", [1, 2])]);
     expect(parts[1].offset).toBe(3);
+  });
+
+  it("shows a request whose run ended, or waits, before its first step", () => {
+    const parts = screeningParts([run("a", [1, 2]), run("b", [], { status: "failed", question: "Failed sign-ins?", requested_label: "Ana" })]);
+    expect(parts[1].request).toMatchObject({ seq: 0, data: { text: "Failed sign-ins?", by: "Ana", rejection: false } });
+    expect(parts[1].offset).toBe(0);
   });
 });
 
@@ -51,5 +57,15 @@ describe("requestAnswer", () => {
   });
   it("ignores a classification question with the same text", () => {
     expect(requestAnswer(run, "Q from classification")).toBeNull();
+  });
+});
+
+describe("canAsk", () => {
+  const run = (id: string, status: string, kinds: string[]) => ({ id, investigation_id: "a", status,
+    steps: kinds.map((kind, i) => ({ seq: i + 1, kind, status: "ok", data: {} })) }) as unknown as Investigation;
+  it("stays after a failed follow-up, and needs a classification to build on", () => {
+    expect(canAsk([run("b", "failed", []), run("a", "succeeded", ["triage", "query"])])).toBe(true);
+    expect(canAsk([run("a", "failed", [])])).toBe(false);
+    expect(canAsk([])).toBe(false);
   });
 });

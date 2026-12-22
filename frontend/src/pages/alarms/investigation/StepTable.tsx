@@ -64,17 +64,17 @@ export function StepTable({ parts, verdictRun, inv, source, canAct, focus }: {
               const r = p.request;
               const k = key(p, r.seq);
               const isOpen = open.has(k);
-              const answer = r.data.rejection ? null : requestAnswer(verdictRun, r.data.text ?? "");
+              const answer = r.data.rejection || p.run.status === "failed" ? null : requestAnswer(verdictRun, r.data.text ?? "");
               const alt = stripe++ % 2 === 1 ? " alt" : "";
               return (
                 <Fragment>
                   <tr className={`step-row request-row${alt}${isOpen ? " open" : ""}`} onClick={() => toggle(k)} aria-expanded={isOpen}>
-                    <td className="mono muted">{r.seq + p.offset}</td>
+                    <td className="mono muted">{r.seq ? r.seq + p.offset : ""}</td>
                     <td><span className="step-type"><span className="chev"><Icon name="chevron" size={12} /></span>
                       {t(r.data.rejection ? "investigation.action_rejection" : "investigation.action_request")}</span></td>
                     <td className="step-src">{r.data.by}</td>
                     <td className="step-goal">{r.data.text}</td>
-                    <td />
+                    <td>{requestState(p.run, t)}</td>
                     <td className="mono muted">{answer ? `Q${answer.n}` : ""}</td>
                     <td className="mono muted">{formatTime(r.created_at)}</td>
                   </tr>
@@ -85,6 +85,7 @@ export function StepTable({ parts, verdictRun, inv, source, canAct, focus }: {
                           ? "investigation.rejected_request_by" : "investigation.request_by", { who: r.data.by })}</span>{r.data.text}
                           {answer && <div className={`qa-a ${answer.status}`}><span className="q-status">{t(`investigation.q_${answer.status}`)}</span>
                             {answer.answer && <><span className="sep">·</span><CitedText text={answer.answer} /></>}</div>}</div>
+                        {p.run.status === "failed" && <div className="hint">{failure(p.run, t)}</div>}
                         {p.before && <div className="hint">{t("investigation.verdict_then", { verdict: verdictLabel(p.before, t) })}</div>}
                       </div>
                     </td></tr>
@@ -124,6 +125,21 @@ export function StepTable({ parts, verdictRun, inv, source, canAct, focus }: {
     </table>
     </div>
   );
+}
+
+/** Where the run that answers a request stands, while it has no answer. */
+function requestState(run: Investigation, t: T) {
+  if (run.status === "queued") return <span className="muted">{t("investigation.request_queued")}</span>;
+  if (run.status === "running") return <span className="muted">{t("investigation.request_running")}</span>;
+  if (run.status !== "failed") return null;
+  return run.error_code === "stopped" ? <span className="muted">{t("investigation.request_stopped")}</span>
+    : <span className="tag danger">{t("investigation.request_failed")}</span>;
+}
+
+/** Why a run ended without a result. */
+export function failure(run: Investigation, t: T): string {
+  return run.error_code === "stopped" ? t("investigation.stopped_by", { who: run.error_message ?? "" })
+    : t(`errors.${run.error_code}`, { defaultValue: run.error_message ?? run.error_code ?? "" });
 }
 
 /** A verdict in short: outcome and confidence. */

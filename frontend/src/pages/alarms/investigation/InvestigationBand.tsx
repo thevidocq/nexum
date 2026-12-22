@@ -10,7 +10,7 @@ import type { CaseDetail } from "../../cases/api";
 import { VerdictCard } from "../VerdictCard";
 import { PlaybooksPanel } from "./PlaybooksPanel";
 import { isBusy, runsOf } from "./steps";
-import { verdictLabel } from "./StepTable";
+import { failure, verdictLabel } from "./StepTable";
 
 /** The AI band under the alarm's title, on every tab: the one place that shows where the investigation stands.
  *  Running: its phases (classification, screening, verdict) with the one spinner, the time and Stop. Done: the
@@ -72,19 +72,25 @@ export function InvestigationBand({ alarmId, runs, inv, source, canDecide, canSt
   }
   if (latest.status !== "succeeded" || !latest.result?.verdict) {
     const stopped = latest.error_code === "stopped";
+    // A follow-up that did not end: the same request can be sent again (a new investigation starts from *More*).
+    const request = latest.question;
+    const before = request ? runs.find((r) => r.investigation_id === latest.investigation_id && r.result?.verdict)?.result?.verdict : undefined;
+    const title = request ? t(stopped ? "investigation.request_stopped_title" : "investigation.request_failed_title")
+      : t(stopped ? "investigation.stopped_title" : "investigation.failed_title");
     return (
       <section className="vband">
         <div className="vband-top">
           <div className="vband-main">
-            <div className="vband-label">{t(stopped ? "investigation.stopped_title" : "investigation.failed_title")}
+            <div className="vband-label">{title}
               {latest.finished_at && <><span className="sep">·</span>{formatDateTime(latest.finished_at)}</>}</div>
-            <div>{stopped ? t("investigation.stopped_by", { who: latest.error_message ?? "" })
-              : t(`errors.${latest.error_code}`, { defaultValue: latest.error_message ?? latest.error_code ?? "" })}</div>
+            <div>{failure(latest, t)}</div>
+            {request && <div className="muted">{t("investigation.request_text", { text: request })}</div>}
+            {before && <div className="muted">{t("investigation.verdict_then", { verdict: verdictLabel(before, t) })}</div>}
           </div>
           {canStart && (
             <div className="vband-actions">
-              <button className="btn" type="button" disabled={inv.start.isPending} onClick={() => inv.start.mutate(undefined)}>
-                {t("investigation.start_again")}</button>
+              <button className="btn" type="button" disabled={inv.start.isPending} onClick={() => inv.start.mutate(request ?? undefined)}>
+                {t(request ? "investigation.request_again" : "investigation.start_again")}</button>
             </div>
           )}
         </div>

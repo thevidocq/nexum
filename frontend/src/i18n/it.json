@@ -1419,7 +1419,15 @@
     "check_evidence_without_step": "L'evidenza E{{n}} non cita nessun passo che abbia mostrato dati: i passi rifiutati, falliti o in attesa non contano.",
     "check_ack_text_one": "La verifica del verdetto ha riportato {{count}} segnalazione. Approvando, confermi di averla esaminata.",
     "check_ack_text_other": "La verifica del verdetto ha riportato {{count}} segnalazioni. Approvando, confermi di averle esaminate.",
-    "prompt_line": "Prompt:"
+    "prompt_line": "Prompt:",
+    "request_queued": "In coda",
+    "request_running": "In corso",
+    "request_failed": "Non riuscita",
+    "request_stopped": "Interrotta",
+    "request_failed_title": "Approfondimento non riuscito",
+    "request_stopped_title": "Approfondimento interrotto",
+    "request_text": "Richiesta: {{text}}",
+    "request_again": "Riprova"
   },
   "schema": {
     "title": "Schema della sorgente",

@@ -99,11 +99,26 @@ export interface ScreeningPart {
   run: Investigation; rows: ScreeningRow[]; request: InvestigationStep | null; before: Verdict | null; offset: number;
 }
 
+/** The analyst's request a follow-up answers. It is there from the moment it is sent: a run still queued, or that
+ *  ended before its first step (a limit reached, no model), has not recorded it as a step yet (`seq` 0: no number). */
+function requestOf(run: Investigation, before: Investigation | undefined): InvestigationStep | null {
+  const step = run.steps.find((s) => s.kind === "request");
+  if (step || !run.question) return step ?? null;
+  return { seq: 0, kind: "request", status: "ok", version: 0, created_at: run.created_at, data: { text: run.question,
+    by: run.requested_label, rejection: before?.review_state === "rejected" && before.review_reason?.trim() === run.question.trim() } };
+}
+
+/** Whether the analyst can ask for a follow-up: there is a classified investigation to build on (whatever became of
+ *  its latest run: a failed request can be sent again). */
+export function canAsk(runs: Investigation[]): boolean {
+  return !!runs[0] && !!latestClassification(runsOf(runs, runs[0].investigation_id));
+}
+
 export function screeningParts(group: Investigation[]): ScreeningPart[] {
   let last = 0;
   let verdict: Verdict | null = null;
-  return group.map((run) => {
-    const request = run.steps.find((s) => s.kind === "request") ?? null;
+  return group.map((run, i) => {
+    const request = requestOf(run, group[i - 1]);
     const first = Math.min(...run.steps.map((s) => s.seq));
     const offset = run.steps.length && first <= last ? last - first + 1 : 0;
     last = Math.max(last, ...run.steps.map((s) => s.seq + offset));

@@ -6,6 +6,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Fixed
+
+- **A follow-up that fails no longer disappears:** the analyst's request is in the screening as soon as it is sent, with its state (queued, running, failed, stopped) and why it failed; before, a run that ended before its first step (hourly limit, no model) left no trace there. *Ask the agent* stays after a failed or stopped run. The band says that the follow-up failed, shows the request and the verdict before it, and *Retry* sends the same request again (it started a new investigation); sent again, it stays one question of the verdict.
+
 ### Added
 
 - **The passage behind each Mentis source:** a source number in the classification, the verdict, the answers and the source lists opens a card (pointer over it, click or tap to keep it open) with the document, its version, page and section, and the text Mentis answered from. The passages are stored on the investigation's steps (`citations`), for the analyst only: what the model reads does not change. Investigations from before show the number only.

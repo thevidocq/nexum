@@ -1419,7 +1419,15 @@
     "check_evidence_without_step": "Evidence E{{n}} cites no step that showed data: refused, failed or held steps do not count.",
     "check_ack_text_one": "The verdict check reported {{count}} issue. By approving, you confirm you have reviewed it.",
     "check_ack_text_other": "The verdict check reported {{count}} issues. By approving, you confirm you have reviewed them.",
-    "prompt_line": "Prompt:"
+    "prompt_line": "Prompt:",
+    "request_queued": "Queued",
+    "request_running": "Running",
+    "request_failed": "Failed",
+    "request_stopped": "Stopped",
+    "request_failed_title": "Follow-up failed",
+    "request_stopped_title": "Follow-up stopped",
+    "request_text": "Request: {{text}}",
+    "request_again": "Retry"
   },
   "schema": {
     "title": "Source schema",

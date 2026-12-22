@@ -762,7 +762,8 @@ class InvestigationRunner(Runner):
         """Whether this run was started by rejecting the previous verdict: its text is that rejection's reason."""
         async with session_scope("tenant", self.run.tenant_id) as db:
             prev = (await db.execute(select(AiRun.review_state, AiRun.review_reason).where(
-                self._in_investigation(), AiRun.id != self.run.id).order_by(AiRun.created_at.desc()).limit(1))).first()
+                self._in_investigation(), AiRun.id != self.run.id, AiRun.status == "succeeded")  # sent again: same
+                .order_by(AiRun.created_at.desc()).limit(1))).first()
         return bool(prev and prev[0] == "rejected" and (prev[1] or "").strip() == text.strip())
 
     async def _analyst_questions(self) -> list[dict[str, Any]]:
@@ -770,7 +771,8 @@ class InvestigationRunner(Runner):
         async with session_scope("tenant", self.run.tenant_id) as db:
             runs = list((await db.execute(select(AiRun.question, AiRun.requested_label).where(
                 self._in_investigation(), AiRun.question.is_not(None)).order_by(AiRun.created_at))).all())
-        return [{"question": q[:1000], "source": "analyst", "by": by} for q, by in runs]
+        # A request sent again after a failed run is one question.
+        return list({q[:1000]: {"question": q[:1000], "source": "analyst", "by": by} for q, by in runs}.values())
 
     def _asked(self) -> list[dict[str, Any]]:
         return [{"question": q, "source": "classification", "by": None}
