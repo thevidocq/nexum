@@ -6,8 +6,10 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, Header, Query, Request, Response
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 
+from app.ai import runs as inv_runs
 from app.api.deps import Signed, require, tenant_of
 from app.api.schemas import (
     AlarmListItem,
@@ -33,7 +35,7 @@ from app.api.schemas import (
     StateIn,
     VersionIn,
 )
-from app.core.errors import Invalid
+from app.core.errors import Forbidden, Invalid
 from app.core.permissions import Perm
 from app.investigation import service as investigations
 from app.models import Alarm, AlarmEntity, Case, Connector, Organization, User
@@ -49,6 +51,7 @@ from app.services.alarm_queries import (
     related,
     scoped,
     severity_counts,
+    stalled_cutoff_for,
     trend,
     view_counts,
 )
@@ -57,6 +60,17 @@ router = APIRouter(prefix="/api/v1/alarms", tags=["alarms"])
 
 READ = require(Perm.ALARM_READ)
 HANDLE = require(Perm.ALARM_HANDLE)
+
+
+def _stalled_hours(a: Alarm, cutoff) -> int | None:
+    """Hours the owner has left an in-charge alarm untouched, only when past the tenant's threshold."""
+    if cutoff is None or a.state != "acknowledged" or a.owner_id is None:
+        return None
+    last = a.owner_active_at or a.acknowledged_at
+    if last is None or last >= cutoff:
+        return None
+    from datetime import UTC, datetime
+    return int((datetime.now(UTC) - last).total_seconds() // 3600)
 
 
 async def case_refs(s: Signed, alarms: list[Alarm]) -> dict[uuid.UUID, CaseRef]:
@@ -151,12 +165,14 @@ async def queue(
     cases = await case_refs(s, [r.alarm for r in rows])
     dups = await duplicate_refs(s, [r.alarm for r in rows])
     occ = await occurrence_counts(s.db, [r.alarm.id for r in rows])
+    cutoff = await stalled_cutoff_for(s.db, s.actor)
     return AlarmPage(items=[item(r.alarm, r.organization_name, r.organization_code, r.connector_name, r.owner_name)
                             .model_copy(update={"investigation": InvestigationSummary(**found[r.alarm.id]) if r.alarm.id in found
                                                  else None, "case": cases.get(r.alarm.case_id),
                                                 "duplicate": dups.get(r.alarm.duplicate_of),
                                                 "occurrences": occ.get(r.alarm.id, (0, None))[0],
-                                                "last_occurrence_at": occ.get(r.alarm.id, (0, None))[1]}) for r in rows],
+                                                "last_occurrence_at": occ.get(r.alarm.id, (0, None))[1],
+                                                "stalled_hours": _stalled_hours(r.alarm, cutoff)}) for r in rows],
                      next_cursor=next_cursor, total=total)
 
 
@@ -205,6 +221,48 @@ async def raw(alarm_id: uuid.UUID, s: Signed = Depends(READ)) -> dict:
 async def _done(s: Signed, a: Alarm) -> AlarmOut:
     await s.db.commit()
     return await detail(s, await get_alarm(s.db, s.actor, a.id))
+
+
+class BulkActionIn(BaseModel):
+    action: Literal["investigate", "assign", "close"]
+    alarm_ids: list[uuid.UUID] = Field(min_length=1, max_length=alarms.MAX_BULK)
+    user_id: uuid.UUID | None = None            # assign
+    outcome: str | None = None                  # close
+    note: str | None = Field(None, max_length=alarms.MAX_BODY)  # close
+
+
+class BulkActOut(BaseModel):
+    done: int
+    skipped: dict[str, str]  # alarm id -> error code
+
+
+@router.get("/assignable", response_model=list[AssigneeOut])
+async def assignable(organization_id: uuid.UUID, s: Signed = Depends(require(Perm.ALARM_ASSIGN_ANY))) -> list[AssigneeOut]:
+    """Active users who can handle alarms of one organization: for assigning a queue selection to someone."""
+    return [AssigneeOut(id=u.id, display_name=u.display_name, role=u.role)
+            for u in await alarms.org_handlers(s.db, s.actor, organization_id)]
+
+
+@router.post("/bulk", response_model=BulkActOut)
+async def bulk(body: BulkActionIn, s: Signed = Depends(HANDLE)) -> BulkActOut:
+    """Act on a queue selection at once (up to 100): run the investigation, assign, or close. An alarm that cannot
+    be acted on is skipped with its reason; the rest go ahead."""
+    if body.action == "investigate":
+        if not s.actor.can(Perm.AI_USE):
+            raise Forbidden("forbidden", "You cannot start investigations.")
+        started, skipped = await investigations.start_many(s.db, s.actor, body.alarm_ids)
+        await s.db.commit()
+        for run in started:
+            await inv_runs.enqueue(run.id)
+        return BulkActOut(done=len(started), skipped=skipped)
+    if body.action == "assign" and body.user_id is None:
+        raise Invalid("user_required", "Choose an analyst to assign to.")
+    if body.action == "close" and not (body.outcome and (body.note or "").strip()):
+        raise Invalid("outcome_and_note_required", "An outcome and a note are required.")
+    done, skipped = await alarms.bulk_act(s.db, s.actor, body.action, body.alarm_ids,
+                                          user_id=body.user_id, outcome=body.outcome, note=(body.note or "").strip())
+    await s.db.commit()
+    return BulkActOut(done=done, skipped=skipped)
 
 
 @router.post("/{alarm_id}/take", response_model=AlarmOut)

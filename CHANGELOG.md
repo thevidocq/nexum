@@ -8,6 +8,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Added
 
+- **Bulk actions on the alarm queue:** with alarms selected, *Investigate*, *Assign* and *Close* act on all at once (`POST /api/v1/alarms/bulk`, up to 100; `{done, skipped}` with a per-alarm reason). Bulk close takes one outcome and note; bulk assign lists the organization's handlers (`GET /api/v1/alarms/assignable`).
+- **Stalled ownership:** a *Stalled* queue view and a quiet "idle Nh" marker for alarms taken in charge but left untouched past the tenant's `stalled_warn_hours` (default 4; 0 = off), tracked by `owner_active_at`. Optional automatic release back to the queue after `stalled_release_hours` (default 0 = never) via the scheduler job `release_stalled_alarms`. Tenant settings page gains a *Stalled ownership* group. Migration **0035**.
+
+### Added
+
 - **Investigations in parallel** (Platform › AI analysis › Enforced rules, default 2): AI investigations running at once on the whole platform, whatever the number of workers; the others wait in the queue.
 - **Time range in the alarm queue**, as in a SIEM: at the end of the search row, presets, relative (last n minutes/hours/days), date range, date and time range. Filters on the source's creation time, else the arrival (`from`/`to` on the queue and severity counts, migration **0034** index `ix_alarms_detected`); relative ranges are kept with the saved queue state.
 

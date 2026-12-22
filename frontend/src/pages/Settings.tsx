@@ -40,12 +40,15 @@ function GeneralSettings() {
   const q = useQuery({ queryKey: ["tenant-settings"], queryFn: () => api.get<TenantSettings>("/api/v1/settings") });
   const [lang, setLang] = useState<Language>("en");
   const [theme, setTheme] = useState<Theme>("dark");
+  const [warn, setWarn] = useState(4);
+  const [release, setRelease] = useState(0);
   useEffect(() => {
-    if (q.data) { setLang(q.data.default_language); setTheme(q.data.default_theme); }
+    if (q.data) { setLang(q.data.default_language); setTheme(q.data.default_theme);
+      setWarn(q.data.stalled_warn_hours); setRelease(q.data.stalled_release_hours); }
   }, [q.data]);
 
   const save = useMutation({
-    mutationFn: () => api.patch<TenantSettings>("/api/v1/settings", { version: q.data?.version, default_language: lang, default_theme: theme }),
+    mutationFn: () => api.patch<TenantSettings>("/api/v1/settings", { version: q.data?.version, default_language: lang, default_theme: theme, stalled_warn_hours: warn, stalled_release_hours: release }),
     onSuccess: async (data) => {
       qc.setQueryData(["tenant-settings"], data);
       await refresh();
@@ -68,6 +71,18 @@ function GeneralSettings() {
           </label>
           <div className="field"><span>{t("settings.default_theme")}</span>
             <ThemePicker value={theme} onChange={setTheme} disabled={!q.data} />
+          </div>
+          <div className="setting-group">
+            <div className="setting-group-head">{t("settings.stalled")}</div>
+            <p className="muted" style={{ margin: "0 0 12px" }}>{t("settings.stalled_hint")}</p>
+            <label className="field" style={{ maxWidth: 360 }}><span>{t("settings.stalled_warn")}</span>
+              <input className="input" type="number" min={0} max={720} value={warn}
+                onChange={(e) => setWarn(Math.max(0, Number(e.target.value) || 0))} />
+              <span className="hint">{t("settings.stalled_warn_hint")}</span></label>
+            <label className="field" style={{ maxWidth: 360 }}><span>{t("settings.stalled_release")}</span>
+              <input className="input" type="number" min={0} max={720} value={release} disabled={warn === 0}
+                onChange={(e) => setRelease(Math.max(0, Number(e.target.value) || 0))} />
+              <span className="hint">{t("settings.stalled_release_hint")}</span></label>
           </div>
           <div><button className="btn primary" type="submit" disabled={!q.data || save.isPending}>{t("common.save")}</button></div>
         </form>

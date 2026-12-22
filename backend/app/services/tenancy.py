@@ -60,11 +60,13 @@ def _tenant_snapshot(t: Tenant) -> dict:
 
 async def update_tenant(db: AsyncSession, actor: Actor, tenant_id: uuid.UUID, *, version: int,
                         name: str | None = None, default_language: str | None = None,
-                        default_theme: str | None = None, status: str | None = None) -> Tenant:
+                        default_theme: str | None = None, status: str | None = None,
+                        stalled_warn_hours: int | None = None, stalled_release_hours: int | None = None) -> Tenant:
     tenant = await get_tenant(db, tenant_id)
     before = _tenant_snapshot(tenant)
     values = {k: v for k, v in {"name": name, "default_language": default_language, "default_theme": default_theme,
-                                "status": status}.items() if v is not None}
+                                "status": status, "stalled_warn_hours": stalled_warn_hours,
+                                "stalled_release_hours": stalled_release_hours}.items() if v is not None}
     try:
         res = await db.execute(update(Tenant).where(Tenant.id == tenant_id, Tenant.version == version)
                                .values(**values, version=Tenant.version + 1))

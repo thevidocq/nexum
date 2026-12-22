@@ -262,6 +262,7 @@ The catalogue lives in `backend/app/core/events.py`; `backend/tests/test_event_c
 | `alarm.version.conflict` | info | no | Stale write rejected |
 | `alarm.state.changed` | info | yes | Alarm state changed |
 | `alarm.closed` | info | yes | Alarm closed with an outcome |
+| `alarm.ownership.released_stalled` | info | yes | Stalled alarm released back to the queue |
 | `alarm.reopened` | info | yes | Alarm reopened |
 | `alarm.sla.breached` | warning | yes | SLA breached |
 | `journal.entry.added` | info | yes | Journal entry added |

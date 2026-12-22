@@ -16,11 +16,12 @@ from app.domain.alarm_states import OPEN_STATES
 from app.models import AiRun, Alarm, AlarmEntity, Connector, Organization, User
 from app.services.context import Actor
 
-View = Literal["awaiting", "needs_analyst", "running", "open", "unassigned", "mine", "waiting_organization", "escalated",
-               "closed_recent", "all"]
+View = Literal["awaiting", "needs_analyst", "running", "open", "unassigned", "mine", "stalled",
+               "waiting_organization", "escalated", "closed_recent", "all"]
 # awaiting, needs_analyst, running: by the alarm's latest investigation (a verdict to approve, work for an analyst,
 # an investigation in progress); the others by the alarm's state and owner.
-VIEWS: tuple[str, ...] = ("awaiting", "needs_analyst", "running", "open", "unassigned", "mine", "waiting_organization",
+VIEWS: tuple[str, ...] = ("awaiting", "needs_analyst", "running", "open", "unassigned", "mine", "stalled",
+              "waiting_organization",
                           "escalated", "closed_recent")
 Sort = Literal["priority", "newest"]
 CLOSED_RECENT = timedelta(hours=24)
@@ -85,7 +86,7 @@ def _latest_run(column):
             .order_by(AiRun.created_at.desc()).limit(1).correlate(Alarm).scalar_subquery())
 
 
-def apply_view(q: Select, view: View, actor: Actor) -> Select:
+def apply_view(q: Select, view: View, actor: Actor, stalled_cutoff: datetime | None = None) -> Select:
     # A series is one row: the alarms that repeat another (`duplicate_of`) are its occurrences, shown on its page.
     q = q.where(Alarm.duplicate_of.is_(None))
     if view in ("awaiting", "needs_analyst"):
@@ -98,6 +99,12 @@ def apply_view(q: Select, view: View, actor: Actor) -> Select:
         return q.where(Alarm.state.in_(OPEN_STATES), Alarm.owner_id.is_(None))
     if view == "mine":
         return q.where(Alarm.state.in_(OPEN_STATES), Alarm.owner_id == actor.user_id)
+    if view == "stalled":
+        # Owned, in charge, untouched by the owner since the cutoff. No cutoff (feature off): nothing is stalled.
+        if stalled_cutoff is None:
+            return q.where(Alarm.id.is_(None))
+        return q.where(Alarm.state == "acknowledged", Alarm.owner_id.isnot(None),
+                       func.coalesce(Alarm.owner_active_at, Alarm.acknowledged_at) < stalled_cutoff)
     if view == "waiting_organization":
         return q.where(Alarm.state == "waiting_organization")
     if view == "escalated":
@@ -107,8 +114,8 @@ def apply_view(q: Select, view: View, actor: Actor) -> Select:
     return q
 
 
-def apply_filters(q: Select, f: Filters, actor: Actor) -> Select:
-    q = apply_view(q, f.view, actor)
+def apply_filters(q: Select, f: Filters, actor: Actor, stalled_cutoff: datetime | None = None) -> Select:
+    q = apply_view(q, f.view, actor, stalled_cutoff)
     if f.severity:
         q = q.where(Alarm.severity.in_(f.severity))
     if f.state:
@@ -200,13 +207,14 @@ class QueueRow:
 
 async def list_alarms(db: AsyncSession, actor: Actor, f: Filters, sort: Sort, cursor: str | None,
                       limit: int) -> tuple[list[QueueRow], str | None, int]:
-    base = apply_filters(scoped(actor, select(Alarm.id)), f, actor)
+    cutoff = await stalled_cutoff_for(db, actor) if f.view == "stalled" else None
+    base = apply_filters(scoped(actor, select(Alarm.id)), f, actor, cutoff)
     total = await db.scalar(select(func.count()).select_from(base.subquery()))
 
     q = apply_filters(scoped(actor, select(Alarm, Organization.name, Organization.code, Connector.name, User.display_name)
                              .join(Organization, Organization.id == Alarm.organization_id)
                              .join(Connector, Connector.id == Alarm.connector_id)
-                             .outerjoin(User, User.id == Alarm.owner_id)), f, actor)
+                             .outerjoin(User, User.id == Alarm.owner_id)), f, actor, cutoff)
     if sort == "priority":
         keys = (Alarm.severity_rank, Alarm.created_at, Alarm.id)
     else:
@@ -231,10 +239,19 @@ async def list_alarms(db: AsyncSession, actor: Actor, f: Filters, sort: Sort, cu
     return out, next_cursor, int(total or 0)
 
 
+async def stalled_cutoff_for(db: AsyncSession, actor: Actor) -> datetime | None:
+    """The time before which an owned alarm's last owner activity means it is stalled, from the tenant setting
+    (0 hours = feature off = None)."""
+    from app.models import Tenant
+    hours = await db.scalar(select(Tenant.stalled_warn_hours).where(Tenant.id == actor.tenant_id))
+    return datetime.now(UTC) - timedelta(hours=hours) if hours else None
+
+
 async def view_counts(db: AsyncSession, actor: Actor) -> dict[str, int]:
+    cutoff = await stalled_cutoff_for(db, actor)
     out = {}
     for view in VIEWS:
-        q = apply_view(scoped(actor, select(func.count(Alarm.id))), view, actor)  # type: ignore[arg-type]
+        q = apply_view(scoped(actor, select(func.count(Alarm.id))), view, actor, cutoff)  # type: ignore[arg-type]
         out[view] = int(await db.scalar(q) or 0)
     return out
 

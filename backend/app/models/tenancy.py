@@ -24,6 +24,10 @@ class Tenant(Base):
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="active")
     default_language: Mapped[str] = mapped_column(String(8), nullable=False, default="en")
     default_theme: Mapped[str] = mapped_column(String(8), nullable=False, default="dark", server_default="dark")
+    # Stalled ownership: an owned alarm untouched for this many hours shows in the Stalled view (0 = feature off);
+    # released back to unassigned after this many hours (0 = never, the default).
+    stalled_warn_hours: Mapped[int] = mapped_column(Integer, nullable=False, default=4, server_default="4")
+    stalled_release_hours: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     # Created by the source simulator (`python -m app.cli sim load`); removed with `sim reset`.
     simulated: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
     version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
