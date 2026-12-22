@@ -137,6 +137,8 @@ function requestState(run: Investigation, t: T) {
 
 /** Why a run did not get to its verdict. */
 export function failureText(run: Investigation, t: T): string {
+  if (run.error_code === "internal_error")
+    return `${t("errors.internal_error")} ${t("investigation.failure_code", { code: `${run.error_message ?? "internal_error"} · ${run.id.slice(0, 8)}` })}`;
   return run.error_code === "stopped" ? t("investigation.stopped_by", { who: run.error_message ?? "" })
     : t(`errors.${run.error_code}`, { defaultValue: run.error_message ?? run.error_code ?? "" });
 }

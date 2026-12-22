@@ -91,6 +91,9 @@ jobs:
           for i in $(seq 1 30); do docker compose logs --no-color worker | grep -q '"event": "system.startup"' && break; sleep 2; done
           docker compose logs --no-color worker | grep -q '"event": "system.startup"'
           ! docker compose logs --no-color api worker scheduler | grep -E '"level": "(error|critical)"|\[ERROR\]'
+      - name: Language recognition inside the worker (its temporary space and memory limits)
+        run: |
+          docker compose exec -T worker python -c "from app.ai import language; assert language.of_question('Fammi una analisi degli accessi falliti di questo utente') == 'it'"
       - name: Source simulator end to end
         run: |
           echo "NEXUM_SIMULATOR_ENABLED=true" >> .env

@@ -80,7 +80,8 @@ services:
     <<: *hardening
     read_only: true
     tmpfs:
-      - /tmp:size=64m,mode=1777
+      # The language model of ai/language is unpacked here when it is loaded (about 70 MB, then freed).
+      - /tmp:size=${NEXUM_WORKER_TMP_SIZE:-256m},mode=1777
     entrypoint: ["python", "-m", "app.worker"]
     environment:
       <<: *backend-env

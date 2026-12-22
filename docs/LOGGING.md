@@ -275,6 +275,7 @@ The catalogue lives in `backend/app/core/events.py`; `backend/tests/test_event_c
 | `ai.analysis.failed` | warning | no | AI analysis ended without a proposal |
 | `ai.run.interrupted` | warning | no | AI run lost by its worker (stopped or restarted mid-run) |
 | `ai.run.failed` | error | no | An AI run ended on an unexpected internal error (stack logged) |
+| `ai.language.failed` | error | no | The language of a request could not be identified (the analyst's own is used) |
 | `ai.run.result_discarded` | warning | no | A run's result arrived after the run was ended as interrupted |
 | `ai.verdict.checked` | info | no | A proposed verdict was checked (rules and checker model): mode, status, issues |
 | `ai.verdict.check_unavailable` | warning | no | The checker model could not check a verdict (the rules still did) |

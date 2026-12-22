@@ -1422,6 +1422,7 @@
     "prompt_line": "Prompt:",
     "out_queued": "In attesa",
     "out_stopped": "Interrotta",
+    "failure_code": "Codice: {{code}}",
     "follow_up_failed": "Approfondimento non riuscito",
     "follow_up_stopped": "Approfondimento interrotto",
     "follow_up_text": "Richiesta: {{text}}",

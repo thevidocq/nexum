@@ -1422,6 +1422,7 @@
     "prompt_line": "Prompt:",
     "out_queued": "Waiting",
     "out_stopped": "Stopped",
+    "failure_code": "Code: {{code}}",
     "follow_up_failed": "Follow-up failed",
     "follow_up_stopped": "Follow-up stopped",
     "follow_up_text": "Request: {{text}}",

@@ -927,6 +927,12 @@ pre.query { margin: 8px 0 0; padding: 10px 12px; border-radius: 6px; background:
 .step-wrap > .step-table { min-width: 760px; }
 .step-detail { font-size: 13px; color: var(--text-body); }
 .step-detail .step-purpose { margin-bottom: 6px; }
+/* On a phone the table scrolls under an opened step, whose details keep the width of the screen. */
+@media (max-width: 760px) {
+  .step-wrap { container-type: inline-size; }
+  .step-table .step-detail-row > td { padding: 10px 16px 14px; }
+  .step-table .step-detail-row > td > .step-detail { position: sticky; left: 16px; width: calc(100cqw - 32px); }
+}
 
 /* Alarm page: verdict and screening tabs */
 .step-table .step-src { font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

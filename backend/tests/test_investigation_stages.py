@@ -459,6 +459,41 @@ async def test_a_failed_follow_up_takes_nothing_away_from_the_verdict(client, si
     assert old.json()["error"]["code"] == "investigation_superseded"
 
 
+async def test_a_follow_up_goes_on_when_its_language_cannot_be_identified(client, simulated, monkeypatch):  # noqa: F811
+    from app.ai import language
+
+    w = await _setup(client)
+    url = f"/api/v1/alarms/{w['alarm']}/investigations"
+    first = (await client.post(url)).json()["id"]
+    assert await engine.run_analysis(uuid.UUID(first), transport=Model()) == "succeeded"
+
+    def full(*_):
+        raise OSError(28, "No space left on device")
+
+    logged = []
+    monkeypatch.setattr(language, "of_question", full)
+    monkeypatch.setattr(engine, "emit_error", lambda name, exc, **kw: logged.append((name, type(exc).__name__)))
+    again = (await client.post(url, json={"request": "Fai analisi login falliti"})).json()["id"]
+    assert await engine.run_analysis(uuid.UUID(again), transport=Model()) == "succeeded"
+    assert logged == [("ai.language.failed", "OSError")]
+
+
+def test_the_language_model_fits_the_workers_temporary_space():
+    """py3langid unpacks its model in /tmp, which is a small tmpfs in the worker: room for it with a margin."""
+    import lzma
+    import re
+    from pathlib import Path
+
+    import yaml
+    from py3langid.langid import MODEL_DIR, MODEL_FILE
+
+    with lzma.open(MODEL_DIR / MODEL_FILE) as f:
+        size = sum(len(chunk) for chunk in iter(lambda: f.read(1 << 20), b""))
+    compose = yaml.safe_load((Path(__file__).parents[2] / "docker-compose.yml").read_text())
+    given = re.search(r"NEXUM_WORKER_TMP_SIZE:-(\d+)m", compose["services"]["worker"]["tmpfs"][0])
+    assert int(given[1]) * 1024 * 1024 > size * 1.5
+
+
 async def test_the_verdict_is_approved_after_a_follow_up_was_lost(client, simulated):  # noqa: F811
     w = await _setup(client)
     url = f"/api/v1/alarms/{w['alarm']}/investigations"
