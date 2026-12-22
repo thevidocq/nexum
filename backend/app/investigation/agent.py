@@ -82,6 +82,8 @@ TOP_VALUES = 5
 MAX_COLUMNS = 20
 DEFAULT_LOOKBACK = timedelta(hours=24)
 MAX_EVENTS = 20
+MAX_PASSAGES = 5  # kept per source
+SOURCE = re.compile(r"\[(\d+)\]")  # a source starts with its number
 
 
 def now() -> datetime:
@@ -164,6 +166,7 @@ class InvestigationRunner(Runner):
         self.mentis_left = 0
         self.mentis_tasks: list[asyncio.Task] = []
         self.sources: list[str] = []
+        self.citations: dict[int, dict[str, Any]] = {}  # by source number: the document and the passages cited
         self.mentis_lock = asyncio.Lock()  # one question to Mentis at a time: it refuses bursts
         self.failures: Counter[str] = Counter()  # failed queries by table: after two, the model changes course
         self.integrations: list[tuple[Integration, Any]] = []  # the organization's usable integrations
@@ -243,9 +246,42 @@ class InvestigationRunner(Runner):
                 self.sources.append(_numbered(c, len(self.sources) + 1))
                 n = len(self.sources)
             numbers[str(c.get("n"))] = n
+            self._keep_passage(n, c)
             if self.sources[n - 1] not in sources:
                 sources.append(self.sources[n - 1])
         return re.sub(r"\[(\d+)\]", lambda m: f"[{numbers.get(m.group(1), m.group(1))}]", text), sources
+
+    def _keep_passage(self, n: int, c: dict[str, Any]) -> None:
+        """What source n says, for the analyst: a source cited again adds the passages it did not have."""
+        kept = self.citations.setdefault(n, {"n": n, "document": c.get("document"), "version": c.get("version"),
+                                             "page": c.get("page"), "heading": c.get("heading"), "passages": []})
+        text = str(c.get("text") or "").strip()
+        if text and text not in kept["passages"] and len(kept["passages"]) < MAX_PASSAGES:
+            kept["passages"] = [*kept["passages"], text]
+
+    def _passages_of(self, sources: list[str]) -> list[dict[str, Any]]:
+        """The passages of an answer's sources, stored on its step and shown on its [n]; not given to the model."""
+        numbers = [int(m.group(1)) for s in sources if (m := SOURCE.match(s))]
+        return [dict(self.citations[n]) for n in numbers if n in self.citations]
+
+    async def _earlier_sources(self) -> None:
+        """A follow-up goes on with the numbers of the investigation's sources: the model reads the earlier answers
+        with their [n], and one number stands for one document throughout."""
+        async with session_scope("tenant", self.run.tenant_id) as db:
+            data = (await db.scalars(select(InvestigationStep.data).join(AiRun, AiRun.id == InvestigationStep.run_id)
+                                     .where(self._in_investigation(), InvestigationStep.run_id != self.run.id,
+                                            InvestigationStep.kind.in_(("triage", "context")))
+                                     .order_by(AiRun.created_at, InvestigationStep.seq))).all()
+        found: dict[int, str] = {}
+        for d in data:
+            d = (d or {}).get("context") or d or {}
+            for s in d.get("sources") or []:
+                if m := SOURCE.match(s):
+                    found.setdefault(int(m.group(1)), s)
+            for c in d.get("citations") or []:
+                for text in c.get("passages") or []:
+                    self._keep_passage(c["n"], {**c, "text": text})
+        self.sources = [found.get(n, f"[{n}]") for n in range(1, max(found, default=0) + 1)]
 
     async def _consult(self, question: str, about: int | None, *, request: bool = False) -> dict[str, Any] | None:
         """One question to Mentis in the screening: on what a step brought up (`about`), on the analyst's follow-up
@@ -263,7 +299,8 @@ class InvestigationRunner(Runner):
             await self.update_step(seq, {**step, "answer": None, "sources": [], "error_code": exc.code,
                                          "error_detail": str(exc)[:300]}, "failed")
             return None
-        await self.update_step(seq, {**step, "answer": text[:4000], "sources": sources}, "ok")
+        await self.update_step(seq, {**step, "answer": text[:4000], "sources": sources,
+                                     "citations": self._passages_of(sources)}, "ok")
         return {"step": seq, "about_step": about, "request": request, "answer": text[:6000], "sources": sources}
 
     def _mentis_arrived(self) -> list[dict[str, Any]]:
@@ -443,6 +480,7 @@ class InvestigationRunner(Runner):
             ask = self.prompts.render("rejection" if rejection else "follow_up", {
                 "request": run.question,
                 "questions": json.dumps([q["question"] for q in self._asked()], ensure_ascii=False)})
+            await self._earlier_sources()
             messages.append({"role": "user", "content": "The investigation so far:\n" + await self._so_far(data["raw_logs"])
                              + "\n\n" + ask})
         else:
@@ -468,7 +506,9 @@ class InvestigationRunner(Runner):
             if known:
                 final = {**final, "context": known}
             if provisional is not None:
-                await self.update_step(provisional, final, "ok")
+                # The passages are for the analyst: on the stored step only, not in what the model reads.
+                stored = {**final, "context": {**known, "citations": self._passages_of(known["sources"])}} if known else final
+                await self.update_step(provisional, stored, "ok")
             triage = {"step": provisional or await self.add_step("triage", final), "data": final}
             self.triage = final
             messages.append({"role": "user", "content": "First-stage classification (step "
@@ -1018,7 +1058,9 @@ def _comment_of(args: dict[str, Any] | None) -> str:
 
 def _numbered(c: dict[str, Any], n: int) -> str:
     """A Mentis citation as a source of the investigation, with its number across the screening."""
-    where = ", ".join(str(x) for x in (c.get("heading"), f"p. {c['page']}" if c.get("page") else None) if x)
+    page = str(c.get("page") or "")  # Mentis says "Page 4", "Sheet Hosts", "Slide 2: ..."; older ones only the number
+    page = f"p. {page.removeprefix('Page ')}" if page.removeprefix("Page ").isdigit() else page
+    where = ", ".join(dict.fromkeys(str(x) for x in (c.get("heading"), page) if x))
     return f"[{n}] {c.get('document') or ''}{f' ({where})' if where else ''}".strip()
 
 

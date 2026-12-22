@@ -7,6 +7,7 @@ import { Icon } from "../../../components/Icon";
 import { ContextNotice } from "./ContextNotice";
 import { ModelLine } from "./ModelLine";
 import { MentisFailure } from "./StepDetail";
+import { CitationsProvider, CitedText, citationsOf } from "../../../components/Citations";
 import { Markdown } from "../../../components/Markdown";
 import type { CaseDetail } from "../../cases/api";
 import type { InvestigationApi } from "../useInvestigation";
@@ -40,6 +41,7 @@ export function InvestigationTab({ runs, inv, source, canAct, focus, kase }: {
   const classifying = isBusy(run) && !run.steps.some((s) => s.kind === "triage" && s.status === "ok");
   const chain = kase?.alarms.filter((a) => !a.duplicate_of) ?? [];
   return (
+    <CitationsProvider citations={citationsOf(group)}>
     <div className="investigation">
       <div className="inv-trace">
         <div className="inv-run-head">
@@ -93,6 +95,7 @@ export function InvestigationTab({ runs, inv, source, canAct, focus, kase }: {
       {/* A follow-up builds on an investigation; a failed one starts again from the band. */}
       {canAct && latest.status !== "failed" && <FollowUp inv={inv} busy={isBusy(latest)} />}
     </div>
+    </CitationsProvider>
   );
 }
 
@@ -137,7 +140,7 @@ function Classification({ run, verdict, checking }: { run: Investigation; verdic
               return (
                 <li key={i}>{q}
                   {a && <div className={`qa-a ${a.status}`}><span className="q-status">{t(`investigation.q_${a.status}`)}</span>
-                    {a.answer && <><span className="sep">·</span>{a.answer}</>}</div>}
+                    {a.answer && <><span className="sep">·</span><CitedText text={a.answer} /></>}</div>}
                 </li>
               );
             })}</ol></span></div>
@@ -190,7 +193,7 @@ function MentisSources({ mentis }: { mentis: { answer?: string | null; sources?:
     <div className="kv-row"><span className="k">{t("investigation.kv_sources")}</span>
       <span className="v">
         {sources.length > 0
-          ? <ul className="inv-sources">{sources.map((s) => <li key={s}>{s}</li>)}</ul>
+          ? <ul className="inv-sources">{sources.map((s) => <li key={s}><CitedText text={s} /></li>)}</ul>
           : <span className="muted">{t("investigation.mentis_no_sources")}</span>}
         <button type="button" className="link-btn mentis-toggle" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
           {open ? t("investigation.mentis_answer_hide") : t("investigation.mentis_answer_show")}</button>

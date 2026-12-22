@@ -20,6 +20,7 @@ from app.core import outbound
 
 TIMEOUT = httpx.Timeout(connect=10, read=60, write=30, pool=10)
 POLL_EVERY = 2.0
+PASSAGE_CHARS = 4000  # of a cited passage (a Mentis passage is about 1,500)
 DEFAULT_WAIT_S = 600.0  # the setting "mentis.answer_minutes" (10) when none is given
 
 
@@ -99,6 +100,6 @@ async def ask(url: str, key: str | None, customer_id: str | None, question: str,
         # Mentis says why in the answer ("The answer could not be generated: <reason>"): kept for the trace.
         raise LlmError("mentis_answer_failed", str(answer.get("content") or "Mentis could not answer.")[:300])
     cites = [{"n": c.get("n"), "document": c.get("document") or c.get("integration"), "page": c.get("page"),
-              "heading": c.get("heading"), "text": str(c.get("text") or "")[:1500]}
+              "version": c.get("version"), "heading": c.get("heading"), "text": str(c.get("text") or "")[:PASSAGE_CHARS]}
              for c in answer.get("citations") or [] if isinstance(c, dict)]
     return {"status": answer.get("status"), "content": answer.get("content") or "", "citations": cites}, ms

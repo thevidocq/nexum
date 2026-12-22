@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import type { Investigation, InvestigationStep } from "../../../api/types";
 import { ErrorAlert } from "../../../components/Feedback";
 import { Icon } from "../../../components/Icon";
+import { CitedText } from "../../../components/Citations";
 import { Markdown } from "../../../components/Markdown";
 import { RecordList } from "../../integrations/RecordList";
 import type { InvestigationApi } from "../useInvestigation";
@@ -20,7 +21,7 @@ export function StepDetail({ run, row, evidence = [], inv, source, canAct }: {
     <div className="step-detail">
       {evidence.length > 0 && (
         <div className="step-evidence"><span className="step-label">{t("investigation.evidence_in_verdict")}</span>
-          <ul>{evidence.map((e) => <li key={e.n}><span className="mono muted">E{e.n}</span> {e.finding}</li>)}</ul></div>
+          <ul>{evidence.map((e) => <li key={e.n}><span className="mono muted">E{e.n}</span> <CitedText text={e.finding} /></li>)}</ul></div>
       )}
       {row.reason && (
         <div className="step-reason"><span className="step-label">{t("investigation.reason")}</span><Markdown text={row.reason} /></div>
@@ -32,7 +33,7 @@ export function StepDetail({ run, row, evidence = [], inv, source, canAct }: {
           {step.status === "running" ? null
             : d.answer ? <Markdown text={d.answer} />
               : <MentisFailure code={d.error_code} detail={d.error_detail} />}
-          {d.sources?.length > 0 && <div className="hint">{t("investigation.sources", { list: d.sources.join(" · ") })}</div>}
+          {d.sources?.length > 0 && <div className="hint"><CitedText text={t("investigation.sources", { list: d.sources.join(" · ") })} /></div>}
         </>
       )}
       {step.kind === "lookup" && (

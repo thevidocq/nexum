@@ -1733,5 +1733,10 @@
     "if_approval_required": "every query needs approval",
     "if_integrations": "the organization has integrations",
     "if_mentis": "Mentis is connected"
+  },
+  "citations": {
+    "page": "p. {{page}}",
+    "open": "Source {{n}}: {{document}}",
+    "source": "Source {{n}}"
   }
 }

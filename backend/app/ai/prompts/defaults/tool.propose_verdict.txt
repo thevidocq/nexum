@@ -1,5 +1,5 @@
 [tool]
-Conclude the investigation with a proposed verdict. Call it exactly once. An analyst reviews it; the incident is never closed by you.
+Conclude the investigation with a proposed verdict. Call it exactly once. An analyst reviews it; the incident is never closed by you. In every text, a step is written in words, as (step 3); a number in square brackets, as [1], is only for a source of the organization's knowledge.
 
 [confidence]
 Below 0.5 when the data is insufficient: an analyst takes over.
