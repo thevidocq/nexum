@@ -499,7 +499,22 @@
     "in_case": "in",
     "occurrences_one": "{{count}} occurrence in the series",
     "occurrences_other": "{{count}} occurrences in the series",
-    "last_occurrence": "last {{age}}"
+    "last_occurrence": "last {{age}}",
+    "view_stalled": "Stalled",
+    "stalled_for": "idle {{count}}h",
+    "bulk_assign": "Assign",
+    "bulk_close": "Close",
+    "bulk_assign_title": "Assign {{count}} alarms",
+    "bulk_assign_confirm": "Assign",
+    "choose_owner": "Choose an analyst",
+    "assign_me": "To me",
+    "assign_one_org": "Select alarms from one organization to assign to others",
+    "bulk_close_title": "Close {{count}} alarms",
+    "bulk_close_confirm": "Close {{count}} alarms",
+    "bulk_close_lead": "The outcome and note apply to all {{count}} selected alarms.",
+    "bulk_close_note_ph": "Why they are closed (required)",
+    "bulk_done": "{{count}} updated",
+    "bulk_assign_desc": ""
   },
   "alarm": {
     "severity": "Severity",
@@ -734,7 +749,13 @@
     "default_language": "Default language",
     "default_theme": "Default theme",
     "tab_general": "General",
-    "tab_ai": "AI analysis"
+    "tab_ai": "AI analysis",
+    "stalled": "Stalled ownership",
+    "stalled_hint": "Alarms taken in charge but left untouched for too long.",
+    "stalled_warn": "Mark as stalled after (hours)",
+    "stalled_warn_hint": "They show in the Stalled view. 0 = off.",
+    "stalled_release": "Release automatically after (hours)",
+    "stalled_release_hint": "Put back as unassigned. 0 = never (recommended)."
   },
   "sources": {
     "add": "Add source",
@@ -1149,7 +1170,8 @@
     "platform.integrations.changed": "Integration types changed",
     "source.update.sent": "Update sent to the source",
     "source.update.failed": "Update to the source failed",
-    "source.update.resent": "Update sent again"
+    "source.update.resent": "Update sent again",
+    "alarm.ownership.released_stalled": "Stalled alarm released"
   },
   "entity_fields": {
     "friendly_name": "Name",

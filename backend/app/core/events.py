@@ -77,6 +77,7 @@ _DEFS: list[tuple[str, str, bool, str]] = [
     ("alarm.version.conflict", "info", False, "Stale write rejected"),
     ("alarm.state.changed", "info", True, "Alarm state changed"),
     ("alarm.closed", "info", True, "Alarm closed with an outcome"),
+    ("alarm.ownership.released_stalled", "info", True, "Stalled alarm released back to the queue"),
     ("alarm.reopened", "info", True, "Alarm reopened"),
     ("alarm.sla.breached", "warning", True, "SLA breached"),
     ("journal.entry.added", "info", True, "Journal entry added"),

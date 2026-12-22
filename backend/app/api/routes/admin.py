@@ -17,7 +17,7 @@ from app.api.schemas import (
     UserOut,
     UserUpdateIn,
 )
-from app.core.errors import NotFound
+from app.core.errors import Invalid, NotFound
 from app.core.permissions import Perm
 from app.models import User
 from app.services import tenancy, users
@@ -41,16 +41,22 @@ def user_out(u: User, organization_ids: list[uuid.UUID]) -> UserOut:
 async def get_settings(s: Signed = Depends(require(Perm.SETTINGS_MANAGE))) -> TenantSettingsOut:
     t = await tenancy.get_tenant(s.db, tenant_of(s))
     return TenantSettingsOut(name=t.name, default_language=t.default_language, default_theme=t.default_theme,
+                             stalled_warn_hours=t.stalled_warn_hours, stalled_release_hours=t.stalled_release_hours,
                              version=t.version)
 
 
 @router.patch("/settings", response_model=TenantSettingsOut)
 async def update_settings(body: TenantSettingsIn,
                           s: Signed = Depends(require(Perm.SETTINGS_MANAGE))) -> TenantSettingsOut:
+    if body.stalled_release_hours and body.stalled_warn_hours == 0:
+        raise Invalid("stalled_warn_required", "Set a warning time before an automatic release.", field="stalled_warn_hours")
     t = await tenancy.update_tenant(s.db, s.actor, tenant_of(s), version=body.version,
-                                    default_language=body.default_language, default_theme=body.default_theme)
+                                    default_language=body.default_language, default_theme=body.default_theme,
+                                    stalled_warn_hours=body.stalled_warn_hours,
+                                    stalled_release_hours=body.stalled_release_hours)
     await s.db.commit()
     return TenantSettingsOut(name=t.name, default_language=t.default_language, default_theme=t.default_theme,
+                             stalled_warn_hours=t.stalled_warn_hours, stalled_release_hours=t.stalled_release_hours,
                              version=t.version)
 
 

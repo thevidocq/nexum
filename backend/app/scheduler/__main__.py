@@ -30,6 +30,7 @@ from app.ingestion.schedule import check_stale, close_abandoned_runs, enqueue_du
 from app.investigation import schema as source_schema
 from app.models import IdempotencyKey, UserToken
 from app.services import auth
+from app.services.stalled import release_stalled
 from app.sync import outbox
 from app.tuning import service as tuning
 
@@ -77,6 +78,11 @@ async def automatic_analyses() -> dict:
         return await queue_automatic(db)
 
 
+async def release_stalled_alarms() -> dict:
+    async with session_scope("platform") as db:
+        return await release_stalled(db)
+
+
 JOBS = [
     Job("enqueue_connectors", 5, enqueue_due),
     Job("relay_outbox", 5, outbox.relay),
@@ -86,6 +92,7 @@ JOBS = [
     Job("recover_runs", 60, recover_runs),
     Job("close_abandoned_runs", 300, close_abandoned_runs),
     Job("check_stale_connectors", 60, check_stale),
+    Job("release_stalled_alarms", 300, release_stalled_alarms),
     Job("purge_expired", 3600, purge_expired),
     Job("detection_tuning", 3600, tuning.scan),
     Job("audit_verify", 86400, verify_audit),

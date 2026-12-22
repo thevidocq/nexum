@@ -48,6 +48,7 @@ class Alarm(Base):
         Index("ix_alarms_queue", "tenant_id", "state", "severity_rank", "created_at"),
         Index("ix_alarms_organization", "tenant_id", "organization_id", "created_at"),
         Index("ix_alarms_owner", "tenant_id", "owner_id", "state"),
+        Index("ix_alarms_stalled", "tenant_id", "owner_active_at"),
         Index("ix_alarms_closed_at", "tenant_id", "closed_at"),
         # The queue's time range: when the source detected it, or when Nexum received it (migration 0034).
         Index("ix_alarms_detected", "tenant_id", text("coalesce(source_created_at, created_at)")),
@@ -95,6 +96,8 @@ class Alarm(Base):
     # When the grouping at arrival looked at the alarm (app.cases.grouping); None: not yet.
     grouping_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     acknowledged_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Last time the owner acted on it (take, assign, state change, note, verdict review): the stalled-ownership signal.
+    owner_active_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     first_event_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

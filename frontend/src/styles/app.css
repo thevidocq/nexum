@@ -1205,3 +1205,10 @@ pre.query { margin: 8px 0 0; padding: 10px 12px; border-radius: 6px; background:
 .time-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 4px; font-size: 12px; }
 .toolbar-right { margin-left: auto; display: flex; gap: 10px; align-items: center; }
 @media (max-width: 760px) { .time-pop { grid-template-columns: 1fr; width: min(92vw, 340px); } .time-tabs { flex-direction: row; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--divider); } }
+/* Stalled-ownership marker and bulk bar extras */
+.stalled-mark { margin-top: 2px; font-size: 11px; color: var(--muted); }
+.bulk-bar .bulk-count { font-weight: 600; color: var(--text-strong); }
+.bulk-bar .btn.ghost { background: none; }
+.dialog-lead { margin: 0 0 4px; font-size: 13px; color: var(--muted); }
+.setting-group { border-top: 1px solid var(--divider); padding-top: 16px; margin-top: 4px; }
+.setting-group-head { font-weight: 600; color: var(--text-strong); margin-bottom: 4px; }

@@ -499,7 +499,22 @@
     "in_case": "in",
     "occurrences_one": "{{count}} occorrenza nella serie",
     "occurrences_other": "{{count}} occorrenze nella serie",
-    "last_occurrence": "ultima {{age}}"
+    "last_occurrence": "ultima {{age}}",
+    "view_stalled": "Fermi",
+    "stalled_for": "fermo da {{count}}h",
+    "bulk_assign": "Assegna",
+    "bulk_close": "Chiudi",
+    "bulk_assign_title": "Assegna {{count}} allarmi",
+    "bulk_assign_confirm": "Assegna",
+    "choose_owner": "Scegli un analista",
+    "assign_me": "A me",
+    "assign_one_org": "Seleziona allarmi di una sola organizzazione per assegnare ad altri",
+    "bulk_close_title": "Chiudi {{count}} allarmi",
+    "bulk_close_confirm": "Chiudi {{count}} allarmi",
+    "bulk_close_lead": "Esito e nota verranno applicati a tutti i {{count}} allarmi selezionati.",
+    "bulk_close_note_ph": "Perché vengono chiusi (obbligatorio)",
+    "bulk_done": "{{count}} aggiornati",
+    "bulk_assign_desc": ""
   },
   "alarm": {
     "severity": "Severità",
@@ -734,7 +749,13 @@
     "default_language": "Lingua predefinita",
     "default_theme": "Tema predefinito",
     "tab_general": "Generali",
-    "tab_ai": "Analisi AI"
+    "tab_ai": "Analisi AI",
+    "stalled": "Titolarità ferma",
+    "stalled_hint": "Allarmi presi in carico ma non lavorati da troppo tempo.",
+    "stalled_warn": "Segnala come fermo dopo (ore)",
+    "stalled_warn_hint": "Compaiono nella vista Fermi. 0 = disattivato.",
+    "stalled_release": "Rilascia automaticamente dopo (ore)",
+    "stalled_release_hint": "Rimessi tra i non assegnati. 0 = mai (consigliato)."
   },
   "sources": {
     "add": "Aggiungi sorgente",
@@ -1149,7 +1170,8 @@
     "platform.integrations.changed": "Tipi di integrazione modificati",
     "source.update.sent": "Aggiornamento inviato alla sorgente",
     "source.update.failed": "Aggiornamento verso la sorgente fallito",
-    "source.update.resent": "Aggiornamento inviato di nuovo"
+    "source.update.resent": "Aggiornamento inviato di nuovo",
+    "alarm.ownership.released_stalled": "Allarme fermo rilasciato"
   },
   "entity_fields": {
     "friendly_name": "Nome",

@@ -34,6 +34,8 @@ export interface AlarmQueueState {
 }
 
 export interface TenantSettings {
+  stalled_warn_hours: number;
+  stalled_release_hours: number;
   name: string;
   default_language: Language;
   default_theme: Theme;
@@ -125,7 +127,7 @@ export interface SessionInfo {
 export type Severity = "critical" | "high" | "medium" | "low";
 export type AlarmState = "new" | "in_series" | "acknowledged" | "waiting_organization" | "escalated" | "closed";
 export type Outcome = "true_positive_malicious" | "true_positive_authorized" | "benign" | "false_positive" | "duplicate";
-export type AlarmView = "awaiting" | "needs_analyst" | "running" | "open" | "unassigned" | "mine" | "waiting_organization"
+export type AlarmView = "awaiting" | "needs_analyst" | "running" | "open" | "unassigned" | "mine" | "stalled" | "waiting_organization"
   | "escalated" | "closed_recent" | "all";
 
 export interface Ref {
@@ -145,6 +147,8 @@ export interface AlarmListItem {
   owner: Ref | null;
   created_at: string;
   source_created_at: string | null;
+  /** Hours an owned alarm has gone untouched (only in the Stalled view / when stalled). */
+  stalled_hours?: number | null;
   version: number;
   /** The latest investigation (with AI use): the queue's *AI verdict* column, an occurrence's band. */
   investigation?: InvestigationSummary | null;

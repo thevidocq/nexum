@@ -134,6 +134,8 @@ class TenantSettingsOut(BaseModel):
     name: str
     default_language: Language
     default_theme: Theme
+    stalled_warn_hours: int
+    stalled_release_hours: int
     version: int
 
 
@@ -141,6 +143,8 @@ class TenantSettingsIn(BaseModel):
     version: int
     default_language: Language | None = None
     default_theme: Theme | None = None
+    stalled_warn_hours: int | None = Field(None, ge=0, le=720)       # 0 = stalled view off
+    stalled_release_hours: int | None = Field(None, ge=0, le=720)    # 0 = never auto-release
 
 
 class TenantOut(Out):
@@ -336,6 +340,7 @@ class AlarmListItem(BaseModel):
     occurrences: int = 0  # the alarms that repeat this one (its series)
     last_occurrence_at: datetime | None = None
     case_role: str | None = None  # the alarm's role in its case's chain (detail only)
+    stalled_hours: int | None = None  # hours the owner has left it untouched, when past the tenant's threshold
 
 
 class AlarmPage(BaseModel):

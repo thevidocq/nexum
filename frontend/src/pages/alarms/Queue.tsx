@@ -11,7 +11,7 @@ import { MultiFilter, SelectFilter } from "../../components/FilterMenu";
 import { formatDateTime, formatRelative } from "../../i18n";
 import { PageHead } from "../../layouts/Shell";
 import { AiVerdictCell } from "./AiVerdictCell";
-import { BulkInvestigate } from "./BulkInvestigate";
+import { BulkActions } from "./BulkActions";
 import { CaseMark } from "./CaseMark";
 import { QueueTrend } from "./QueueTrend";
 import { TimeRangePicker } from "../../components/TimeRangePicker";
@@ -21,7 +21,7 @@ import { useSaveAlarmQueueState } from "./queueState";
 // The views, in groups: what waits for a decision (by the latest investigation; with AI use only), the work by state
 // and owner, then the closed and everything.
 const DECIDE: AlarmView[] = ["awaiting", "needs_analyst", "running"];
-const WORK: AlarmView[] = ["open", "unassigned", "mine", "waiting_organization", "escalated"];
+const WORK: AlarmView[] = ["open", "unassigned", "mine", "stalled", "waiting_organization", "escalated"];
 const REST: AlarmView[] = ["closed_recent", "all"];
 // Until real-time updates arrive (0.3), the queue refreshes on its own.
 const REFRESH_MS = 30_000;
@@ -51,6 +51,7 @@ export function AlarmQueue() {
   // The alarms selected for a bulk investigation (ids), kept while the list refreshes.
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const canInvestigate = can("ai.use");
+  const canBulk = can("alarm.handle");
   const toggle = (id: string) => setSelected((x) => { const n = new Set(x); if (n.has(id)) n.delete(id); else n.add(id); return n; });
 
   const update = (changes: Record<string, string | string[] | null>) => {
@@ -148,17 +149,18 @@ export function AlarmQueue() {
           </div>
         )}
         <ErrorAlert error={list.error} />
-        {canInvestigate && (
-          <BulkInvestigate selected={[...selected]} onDone={() => setSelected(new Set())} onClear={() => setSelected(new Set())} />
+        {can("alarm.handle") && (
+          <BulkActions selected={[...selected]} organizationId={organization || null}
+            onDone={() => setSelected(new Set())} onClear={() => setSelected(new Set())} />
         )}
         <div className="table-wrap">
           {/* One alarm per row: selection, severity, the alarm's id in its source, the title with its origin under it, the AI verdict, then who and how old. */}
           <table className="tbl queue">
-            <colgroup>{canInvestigate && <col className="c-select" />}<col className="c-sev" /><col className="c-id" /><col />
+            <colgroup>{canBulk && <col className="c-select" />}<col className="c-sev" /><col className="c-id" /><col />
               {canInvestigate && <col className="c-ai" />}<col className="c-state" /><col className="c-owner" /><col className="c-age" /></colgroup>
             <thead>
               <tr>
-                {canInvestigate && (
+                {canBulk && (
                   <th className="select-cell"><input type="checkbox" aria-label={t("alarms.select_all")}
                     checked={rows.length > 0 && rows.every((a) => selected.has(a.id))}
                     onChange={(e) => setSelected(e.target.checked ? new Set(rows.map((a) => a.id)) : new Set())} /></th>
@@ -175,7 +177,7 @@ export function AlarmQueue() {
             <tbody>
               {rows.map((a) => (
                 <tr key={a.id} className={`clickable sev-row ${a.severity}`} onClick={() => navigate(`/alarms/${a.id}`)}>
-                  {canInvestigate && (
+                  {canBulk && (
                     <td className="select-cell" onClick={(e) => e.stopPropagation()}>
                       <input type="checkbox" aria-label={t("alarms.select_alarm", { ref: a.external_ref ?? a.title })}
                         checked={selected.has(a.id)} onChange={() => toggle(a.id)} /></td>
@@ -191,7 +193,11 @@ export function AlarmQueue() {
                   </td>
                   {canInvestigate && <AiVerdictCell inv={a.investigation} />}
                   <td title={t(`state.${a.state}`)}><StateTag state={a.state} /></td>
-                  <td className={a.owner ? "" : "unassigned"} title={a.owner?.name}>{a.owner?.name ?? t("alarm.unassigned")}</td>
+                  <td className={a.owner ? "" : "unassigned"} title={a.owner?.name}>
+                    {a.owner?.name ?? t("alarm.unassigned")}
+                    {/* Owned but untouched for too long: a quiet marker, surfaced in the Stalled view. */}
+                    {a.stalled_hours != null && <div className="stalled-mark">{t("alarms.stalled_for", { count: a.stalled_hours })}</div>}
+                  </td>
                   {/* Age of the detection in its source; the import time is in the tooltip. */}
                   <td className="mono muted" style={{ textAlign: "right" }}
                     title={`${t("alarm.created_at_source")}: ${formatDateTime(a.source_created_at)} · ${t("alarm.imported_at")}: ${formatDateTime(a.created_at)}`}>

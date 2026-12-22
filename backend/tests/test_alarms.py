@@ -56,7 +56,7 @@ async def test_queue_scope_order_filters_and_pagination(client):
     assert (await client.get("/api/v1/alarms?q=powershell")).json()["total"] == 1
     counts = (await client.get("/api/v1/alarms/counts")).json()
     assert counts == {"awaiting": 0, "needs_analyst": 0, "running": 0, "open": 2, "unassigned": 2, "mine": 0,
-                      "waiting_organization": 0, "escalated": 0, "closed_recent": 0}
+                      "stalled": 0, "waiting_organization": 0, "escalated": 0, "closed_recent": 0}
     # Severity menu: the other filters apply, the severity filter itself does not.
     sev = (await client.get("/api/v1/alarms/severity-counts?severity=high")).json()
     assert sev == {"critical": 1, "high": 1, "medium": 0, "low": 0}
@@ -317,3 +317,82 @@ async def test_time_range_filters_on_the_source_time_else_the_arrival(client):
     assert r.status_code == 422 and r.json()["error"]["code"] == "invalid_time_range"
     r = await client.get("/api/v1/alarms?from=2026-12-01T10:00:00")  # no time zone
     assert r.status_code == 422 and r.json()["error"]["code"] == "invalid_time_range"
+
+
+async def test_bulk_assign_and_close_skip_what_cannot_be_acted_on(client):
+    w = world()
+    await sign_in(client, "lead@acme.test")  # soc_lead can assign to anyone and close
+    # One already closed, so it is skipped by both actions.
+    await client.post(f"/api/v1/alarms/{w['a2']}/take")
+    await client.post(f"/api/v1/alarms/{w['a2']}/close", json={"version": 2, "outcome": "benign", "note": "ok"})
+    ids = [str(w["a1"]), str(w["a2"]), str(w["a3"])]
+    # Bulk assign a1+a3 to ana (a2 closed -> skipped)
+    r = await client.post("/api/v1/alarms/bulk", json={"action": "assign", "alarm_ids": ids, "user_id": str(w["lead"])})
+    body = r.json()
+    assert r.status_code == 200 and body["done"] == 2 and str(w["a2"]) in body["skipped"]
+    assert (await client.get(f"/api/v1/alarms/{w['a1']}")).json()["owner"]["id"] == str(w["lead"])
+    # ana is scoped to Banca Orizzonte only: assigning the Energia Nord alarm to her is skipped
+    r = await client.post("/api/v1/alarms/bulk", json={"action": "assign", "alarm_ids": [str(w["a3"])], "user_id": str(w["ana"])})
+    assert r.json()["done"] == 0 and str(w["a3"]) in r.json()["skipped"]
+    # Bulk close the two open ones
+    r = await client.post("/api/v1/alarms/bulk", json={"action": "close", "alarm_ids": ids,
+                                                       "outcome": "false_positive", "note": "noisy rule"})
+    body = r.json()
+    assert body["done"] == 2 and str(w["a2"]) in body["skipped"]
+    assert (await client.get(f"/api/v1/alarms/{w['a1']}")).json()["state"] == "closed"
+    # close needs an outcome and a note
+    assert (await client.post("/api/v1/alarms/bulk", json={"action": "close", "alarm_ids": [str(w["a3"])]})).status_code == 422
+
+
+async def test_bulk_close_denied_to_viewer(client):
+    w = world()
+    await sign_in(client, "view@acme.test")
+    r = await client.post("/api/v1/alarms/bulk", json={"action": "close", "alarm_ids": [str(w["a1"])],
+                                                       "outcome": "benign", "note": "x"})
+    assert r.status_code == 403
+
+
+async def test_stalled_view_lists_owned_untouched_alarms_and_release(client):
+    from datetime import UTC, datetime, timedelta
+    w = world()
+    await sign_in(client, "ana@acme.test")
+    await client.post(f"/api/v1/alarms/{w['a1']}/take")
+    # Push its last owner activity back 10 hours.
+    with owner_conn() as c:
+        c.execute("UPDATE alarms SET owner_active_at = %s WHERE id = %s",
+                  (datetime.now(UTC) - timedelta(hours=10), w["a1"]))
+        c.execute("UPDATE tenants SET stalled_warn_hours = 4 WHERE id = %s", (w["tid"],))
+    page = (await client.get("/api/v1/alarms?view=stalled")).json()
+    assert [i["id"] for i in page["items"]] == [str(w["a1"])]
+    assert page["items"][0]["stalled_hours"] >= 9
+    assert (await client.get("/api/v1/alarms/counts")).json()["stalled"] == 1
+    # With the feature off, the view is empty.
+    with owner_conn() as c:
+        c.execute("UPDATE tenants SET stalled_warn_hours = 0 WHERE id = %s", (w["tid"],))
+    assert (await client.get("/api/v1/alarms?view=stalled")).json()["total"] == 0
+    # Auto-release when configured.
+    from app.core.db import session_scope
+    from app.services.stalled import release_stalled
+    with owner_conn() as c:
+        c.execute("UPDATE tenants SET stalled_warn_hours = 4, stalled_release_hours = 8 WHERE id = %s", (w["tid"],))
+    async with session_scope("platform") as db:
+        assert (await release_stalled(db))["released"] == 1
+    got = (await client.get(f"/api/v1/alarms/{w['a1']}")).json()
+    assert got["owner"] is None and got["state"] == "new"
+
+
+async def test_tenant_settings_expose_and_validate_stalled(client):
+    w = world()
+    await sign_in(client, "admin@acme.test") if False else None
+    # tenant_admin
+    make_user("admin@acme.test", "tenant_admin", w["tid"])
+    await sign_in(client, "admin@acme.test")
+    s = (await client.get("/api/v1/settings")).json()
+    assert s["stalled_warn_hours"] == 4 and s["stalled_release_hours"] == 0
+    r = await client.patch("/api/v1/settings", json={"version": s["version"], "stalled_warn_hours": 6})
+    assert r.status_code == 200 and r.json()["stalled_warn_hours"] == 6
+    # release without a warning time is rejected
+    s = (await client.get("/api/v1/settings")).json()
+    bad = await client.patch("/api/v1/settings", json={"version": s["version"], "stalled_warn_hours": 0,
+                                                       "stalled_release_hours": 24})
+    assert bad.status_code == 422

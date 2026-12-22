@@ -15,11 +15,11 @@ from app.cases import duplicates
 from app.cases.duplicates import alarm_label
 from app.cases.locks import lock_cases
 from app.cases.membership import relead
-from app.core.errors import Conflict, Forbidden, Invalid
+from app.core.errors import AppError, Conflict, Forbidden, Invalid
 from app.core.logging import emit
 from app.core.permissions import Perm, has, is_tenant_wide
 from app.domain import alarm_states
-from app.models import Alarm, Case, JournalEntry, User, UserOrganization
+from app.models import Alarm, Case, JournalEntry, Organization, User, UserOrganization
 from app.services import audit
 from app.services.alarm_queries import get_alarm
 from app.services.context import Actor
@@ -85,7 +85,7 @@ async def take(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID) -> Alarm:
         .execution_options(synchronize_session=False)
         .values(owner_id=actor.user_id, version=Alarm.version + 1, updated_at=now(),
                 state=case((Alarm.state == "new", "acknowledged"), else_=Alarm.state),
-                acknowledged_at=func.coalesce(Alarm.acknowledged_at, now()))
+                acknowledged_at=func.coalesce(Alarm.acknowledged_at, now()), owner_active_at=now())
     )
     if res.rowcount != 1:
         await db.refresh(alarm)
@@ -157,7 +157,7 @@ async def assign(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, user_id: u
     before = (alarm.state, alarm.owner_id)
     await _guarded_update(db, alarm, version, {
         "owner_id": target.id, "state": alarm_states.state_after_take(alarm.state),
-        "acknowledged_at": alarm.acknowledged_at or now()})
+        "acknowledged_at": alarm.acknowledged_at or now(), "owner_active_at": now()})
     db.add(_entry(alarm, actor, "assignment", f"{actor.name or actor.label} assigned to {target.display_name}",
                   {"event": "assigned", "user": actor.name or actor.label, "assignee": target.display_name,
                    "from_state": before[0], "to_state": alarm.state}))
@@ -179,7 +179,7 @@ async def change_state(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, targ
         raise Invalid("invalid_transition", f"An alarm cannot move from {alarm.state} to {target}.",
                       current=alarm.state, target=target)
     before = alarm.state
-    await _guarded_update(db, alarm, version, {"state": target})
+    await _guarded_update(db, alarm, version, {"state": target, "owner_active_at": now()})
     db.add(_entry(alarm, actor, "state_change", note or f"{before} -> {target}",
                   {"event": "state_changed", "from": before, "to": target, "note": bool(note)}))
     await _record(db, actor, "alarm.state.changed", alarm, {"state": [before, target]})
@@ -278,8 +278,27 @@ async def add_entry(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, type_: 
     await audit.record(db, actor, "journal.entry.added", tenant_id=alarm.tenant_id, target_type="alarm",
                        target_id=alarm.id, target_label=(alarm.external_ref or "") + " " + alarm.title[:200],
                        changes={"entry_id": str(entry.id), "type": type_, "organization_visible": organization_visible})
+    if alarm.owner_id == actor.user_id:  # the owner acting on its own alarm resets the stalled clock
+        await db.execute(update(Alarm).where(Alarm.id == alarm.id).values(owner_active_at=now())
+                         .execution_options(synchronize_session=False))
     await db.refresh(entry)
     return entry
+
+
+async def org_handlers(db: AsyncSession, actor: Actor, organization_id: uuid.UUID) -> list[User]:
+    """Active users who can handle alarms of one organization (for bulk assign). Scope is checked: the caller must
+    see the organization."""
+    org = await db.scalar(select(Organization).where(Organization.id == organization_id,
+                                                     Organization.tenant_id == actor.tenant_id))
+    scope = actor.organization_scope()
+    if org is None or (scope is not None and organization_id not in scope):
+        raise Invalid("invalid_organization", "Organization not found.")
+    users = (await db.scalars(select(User).where(User.tenant_id == actor.tenant_id, User.status == "active")
+                              .order_by(func.lower(User.display_name)))).all()
+    scoped_ids = set((await db.scalars(select(UserOrganization.user_id)
+                                       .where(UserOrganization.organization_id == organization_id))).all())
+    return [u for u in users if has(u.role, Perm.ALARM_HANDLE)
+            and (u.all_organizations or is_tenant_wide(u.role) or u.id in scoped_ids)]
 
 
 async def assignable_users(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID) -> list[User]:
@@ -291,3 +310,29 @@ async def assignable_users(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID) 
                                        .where(UserOrganization.organization_id == alarm.organization_id))).all())
     return [u for u in users if has(u.role, Perm.ALARM_HANDLE)
             and (u.all_organizations or is_tenant_wide(u.role) or u.id in scoped_ids)]
+
+
+MAX_BULK = 100
+
+
+async def bulk_act(db: AsyncSession, actor: Actor, action: str, alarm_ids: list[uuid.UUID], *,
+                   user_id: uuid.UUID | None = None, outcome: str | None = None, note: str | None = None,
+                   ) -> tuple[int, dict[str, str]]:
+    """Assign or close many alarms at once (queue selection). Each alarm is its own savepoint: one that cannot be
+    acted on (closed, out of scope, a conflict) is skipped with its error code, the rest go ahead. The caller
+    commits. Returns (how many done, {alarm id: error code} for the skipped)."""
+    done = 0
+    skipped: dict[str, str] = {}
+    for alarm_id in dict.fromkeys(alarm_ids):  # de-duplicated, order kept
+        try:
+            async with db.begin_nested():  # a failure rolls back only this alarm, never the whole batch
+                if action == "assign":
+                    await assign(db, actor, alarm_id, user_id, (await get_alarm(db, actor, alarm_id)).version)
+                elif action == "close":
+                    await close(db, actor, alarm_id, outcome, note, (await get_alarm(db, actor, alarm_id)).version, None)
+                else:
+                    raise Invalid("invalid_bulk_action", "Unknown bulk action.")
+            done += 1
+        except AppError as exc:
+            skipped[str(alarm_id)] = exc.code
+    return done, skipped
