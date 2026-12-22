@@ -13,7 +13,7 @@ import type { CaseDetail } from "../../cases/api";
 import type { InvestigationApi } from "../useInvestigation";
 import { FollowUp } from "./FollowUp";
 import { StepTable } from "./StepTable";
-import { classificationContext, investigationsOf, isBusy, runsOf, screeningParts } from "./steps";
+import { classificationContext, investigationsOf, isBusy, runsOf, screeningParts, standingRun } from "./steps";
 
 /** How the AI reached its verdict, one run at a time (the latest by default, earlier ones from the selector), in
  *  the order of the work: 1 classification, 2 screening, then on a case page the chain of its alarms, and the
@@ -34,6 +34,8 @@ export function InvestigationTab({ runs, inv, source, canAct, focus, kase }: {
   const group = id ? runsOf(runs, id) : [];
   const run = group[0];
   const last = group[group.length - 1];
+  // A follow-up that failed leaves the answers and the evidence of the verdict before it.
+  const settled = standingRun([...group].reverse());
   if (!run) return <section className="panel"><div className="empty">{t("investigation.none")}</div></section>;
   const parts = screeningParts(group);
   const steps = parts.reduce((n, p) => n + p.rows.length, 0);
@@ -64,14 +66,14 @@ export function InvestigationTab({ runs, inv, source, canAct, focus, kase }: {
         {group.length === 1 && !isBusy(run) && run.steps.length === 0 ? (
           <section className="panel"><p className="muted inv-empty">{t("investigation.stopped_before_classification")}</p></section>
         ) : <>
-          <Classification run={run} verdict={last.result?.verdict} checking={isBusy(last)} />
+          <Classification run={run} verdict={settled?.result?.verdict} checking={isBusy(last)} />
           <section className="panel inv-sec">
             <h3 className="inv-h"><span className="inv-h-l"><b className="inv-phase">{t("investigation.phase_screening")}</b>
-              {!classifying && last.status === "succeeded" && <PhaseMark state="done" />}</span>
+              {!classifying && settled?.status === "succeeded" && <PhaseMark state="done" />}</span>
               {!classifying && <span>{t("investigation.steps_count", { count: steps })}</span>}</h3>
-            <ContextNotice result={last.result} full />
+            <ContextNotice result={(settled ?? last).result} full />
             {classifying ? <p className="muted">{t("investigation.screening_after_classification")}</p>
-              : <StepTable key={run.id} parts={parts} verdictRun={last} inv={inv} source={source}
+              : <StepTable key={run.id} parts={parts} verdictRun={settled ?? last} inv={inv} source={source}
                 canAct={canAct && last.id === latest.id} focus={last.id === latest.id ? focus : undefined} />}
             {!classifying && <ModelLine runs={group} />}
           </section>
@@ -92,8 +94,8 @@ export function InvestigationTab({ runs, inv, source, canAct, focus, kase }: {
           </section>
         )}
       </div>
-      {/* A follow-up builds on an investigation; a failed one starts again from the band. */}
-      {canAct && latest.status !== "failed" && <FollowUp inv={inv} busy={isBusy(latest)} />}
+      {/* A follow-up builds on an investigation; one that failed without a verdict starts again from the band. */}
+      {canAct && (latest.status !== "failed" || !!standingRun(runs)?.result?.verdict) && <FollowUp inv={inv} busy={isBusy(latest)} />}
     </div>
     </CitationsProvider>
   );

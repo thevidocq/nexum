@@ -6,7 +6,7 @@ import { Icon } from "../../../components/Icon";
 import { formatTime } from "../../../i18n";
 import type { InvestigationApi } from "../useInvestigation";
 import { StepDetail } from "./StepDetail";
-import { evidenceByRow, questionsByRow, requestAnswer, rowSeq, type ScreeningPart } from "./steps";
+import { evidenceByRow, isFailedFollowUp, questionsByRow, requestAnswer, rowSeq, type ScreeningPart } from "./steps";
 
 /** The screening of one investigation as one table: one row per action of the agent (action, source, objective,
  *  result, the questions it answers, time), and each analyst's request as a row of its own, marked, before the
@@ -18,8 +18,8 @@ export function StepTable({ parts, verdictRun, inv, source, canAct, focus }: {
   focus?: { seq: number; at: number };
 }) {
   const { t } = useTranslation();
-  const latest = parts[parts.length - 1]?.run;
-  const key = (p: ScreeningPart, seq: number) => `${p.run.id}:${seq}`;
+  const latest = [...parts].reverse().find((p) => !isFailedFollowUp(p.run))?.run;
+  const key = (p: ScreeningPart, seq: number | null) => `${p.run.id}:${seq}`;
   const [open, setOpen] = useState<Set<string>>(() => new Set(parts.flatMap((p) =>
     p.rows.filter((r) => r.step.status === "held").map((r) => key(p, r.step.seq)))));
   const all = parts.flatMap((p) => p.rows);
@@ -69,12 +69,12 @@ export function StepTable({ parts, verdictRun, inv, source, canAct, focus }: {
               return (
                 <Fragment>
                   <tr className={`step-row request-row${alt}${isOpen ? " open" : ""}`} onClick={() => toggle(k)} aria-expanded={isOpen}>
-                    <td className="mono muted">{r.seq + p.offset}</td>
+                    <td className="mono muted">{r.seq === null ? "" : r.seq + p.offset}</td>
                     <td><span className="step-type"><span className="chev"><Icon name="chevron" size={12} /></span>
                       {t(r.data.rejection ? "investigation.action_rejection" : "investigation.action_request")}</span></td>
                     <td className="step-src">{r.data.by}</td>
                     <td className="step-goal">{r.data.text}</td>
-                    <td />
+                    <td>{requestState(p.run, t)}</td>
                     <td className="mono muted">{answer ? `Q${answer.n}` : ""}</td>
                     <td className="mono muted">{formatTime(r.created_at)}</td>
                   </tr>
@@ -85,6 +85,7 @@ export function StepTable({ parts, verdictRun, inv, source, canAct, focus }: {
                           ? "investigation.rejected_request_by" : "investigation.request_by", { who: r.data.by })}</span>{r.data.text}
                           {answer && <div className={`qa-a ${answer.status}`}><span className="q-status">{t(`investigation.q_${answer.status}`)}</span>
                             {answer.answer && <><span className="sep">·</span><CitedText text={answer.answer} /></>}</div>}</div>
+                        {p.run.status === "failed" && <div className="danger-text">{failureText(p.run, t)}</div>}
                         {p.before && <div className="hint">{t("investigation.verdict_then", { verdict: verdictLabel(p.before, t) })}</div>}
                       </div>
                     </td></tr>
@@ -124,6 +125,20 @@ export function StepTable({ parts, verdictRun, inv, source, canAct, focus }: {
     </table>
     </div>
   );
+}
+
+/** Where the follow-up of a request stands, until its verdict answers it. */
+function requestState(run: Investigation, t: T) {
+  if (run.status === "queued") return <span className="muted">{t("investigation.out_queued")}</span>;
+  if (run.status === "running") return <span className="muted">{t("investigation.out_running")}</span>;
+  if (run.status === "failed") return <span className="danger-text">{t(run.error_code === "stopped" ? "investigation.out_stopped" : "investigation.out_failed")}</span>;
+  return null;
+}
+
+/** Why a run did not get to its verdict. */
+export function failureText(run: Investigation, t: T): string {
+  return run.error_code === "stopped" ? t("investigation.stopped_by", { who: run.error_message ?? "" })
+    : t(`errors.${run.error_code}`, { defaultValue: run.error_message ?? run.error_code ?? "" });
 }
 
 /** A verdict in short: outcome and confidence. */

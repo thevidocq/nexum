@@ -9,19 +9,20 @@ import type { InvestigationApi } from "../useInvestigation";
 import type { CaseDetail } from "../../cases/api";
 import { VerdictCard } from "../VerdictCard";
 import { PlaybooksPanel } from "./PlaybooksPanel";
-import { isBusy, runsOf } from "./steps";
-import { verdictLabel } from "./StepTable";
+import { isBusy, runsOf, standingRun } from "./steps";
+import { failureText, verdictLabel } from "./StepTable";
 
 /** The AI band under the alarm's title, on every tab: the one place that shows where the investigation stands.
  *  Running: its phases (classification, screening, verdict) with the one spinner, the time and Stop. Done: the
- *  verdict to decide on. Failed or stopped: why, and Start again. None yet: Start. */
+ *  verdict to decide on. Failed or stopped: why, and Start again; a follow-up that failed leaves the verdict it was
+ *  to continue, with why and Try again. None yet: Start. */
 export function InvestigationBand({ alarmId, runs, inv, source, canDecide, canStart, canRunPlaybooks, scope,
   newOccurrences = [], kase }: {
   alarmId: string; runs: Investigation[]; inv: InvestigationApi; source: string; canDecide: boolean; canStart: boolean;
   canRunPlaybooks: boolean; scope?: string; newOccurrences?: Occurrence[]; kase?: CaseDetail;
 }) {
   const { t } = useTranslation();
-  const latest = runs[0];
+  const latest = standingRun(runs);
   if (inv.list.isLoading) return null;
   if (!latest) {
     if (!canStart) return null;
@@ -78,8 +79,7 @@ export function InvestigationBand({ alarmId, runs, inv, source, canDecide, canSt
           <div className="vband-main">
             <div className="vband-label">{t(stopped ? "investigation.stopped_title" : "investigation.failed_title")}
               {latest.finished_at && <><span className="sep">·</span>{formatDateTime(latest.finished_at)}</>}</div>
-            <div>{stopped ? t("investigation.stopped_by", { who: latest.error_message ?? "" })
-              : t(`errors.${latest.error_code}`, { defaultValue: latest.error_message ?? latest.error_code ?? "" })}</div>
+            <div>{failureText(latest, t)}</div>
           </div>
           {canStart && (
             <div className="vband-actions">
@@ -97,18 +97,30 @@ export function InvestigationBand({ alarmId, runs, inv, source, canDecide, canSt
   // A follow-up that changed the verdict: said in one line, with the verdict before it.
   const v = latest.result.verdict;
   const request = latest.steps.find((x) => x.kind === "request");
-  const before = request ? runs.slice(1).find((r) => r.investigation_id === latest.investigation_id && r.result?.verdict)
+  const before = request ? runs.slice(runs.indexOf(latest) + 1).find((r) => r.investigation_id === latest.investigation_id && r.result?.verdict)
     ?.result?.verdict : undefined;
   const changed = before && (before.outcome !== v.outcome || Math.round(before.confidence * 100) !== Math.round(v.confidence * 100))
     ? t(request?.data.rejection ? "investigation.updated_after_rejection" : "investigation.updated_after_request",
       { who: request?.data.by ?? latest.requested_label, before: verdictLabel(before, t) })
     : undefined;
+  const lost = runs[0] !== latest ? runs[0] : undefined;
   const after = newOccurrences.filter((o) => latest.finished_at && o.created_at > latest.finished_at).length;
   return (
     <CitationsProvider citations={citationsOf(runsOf(runs, latest.investigation_id))}>
       <VerdictCard key={`${latest.id}:${latest.version}`} run={latest} inv={inv} source={source} canDecide={canDecide}
         scope={scope} changed={changed} notice={after ? t("investigation.new_occurrences", { count: after }) : undefined}
         kase={kase}
+        failure={lost && (
+          <div className="vband-lost" role="note">
+            <div><b>{t(lost.error_code === "stopped" ? "investigation.follow_up_stopped" : "investigation.follow_up_failed")}</b>
+              <span className="sep">·</span>{formatDateTime(lost.finished_at)}
+              <div>{failureText(lost, t)}</div>
+              <div className="muted">{t("investigation.follow_up_text", { text: lost.question })}</div></div>
+            {canStart && <button className="btn" type="button" disabled={inv.start.isPending}
+              onClick={() => inv.start.mutate(lost.question!)}>{t("investigation.follow_up_again")}</button>}
+            <ErrorAlert error={inv.start.error} />
+          </div>
+        )}
         extra={<PlaybooksPanel alarmId={alarmId} canRun={canRunPlaybooks} />} />
     </CitationsProvider>
   );

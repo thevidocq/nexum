@@ -15,7 +15,7 @@ from typing import Any
 import httpx
 from sqlalchemy import func, or_, select, update
 
-from app.ai import language, llm, mentis, run_control
+from app.ai import language, llm, mentis, run_control, standing
 from app.ai.providers import ProviderAccess
 from app.core.db import session_scope
 from app.core.logging import bind_context, emit, emit_error
@@ -327,9 +327,11 @@ async def run_analysis(run_id: uuid.UUID, transport: httpx.AsyncBaseTransport | 
         emit_error("ai.run.failed", exc, run_id=str(run.id), kind=run.kind)  # with the stack: a defect to fix
     # What the review queue shows: a verdict to approve, or work for an analyst.
     verdict = (values.get("result") or {}).get("verdict") if values["status"] == "succeeded" else None
-    values["review_state"] = "awaiting" if verdict and not verdict["needs_analyst"] else \
-        None if values.get("error_code") == "stopped" else "needs_analyst"  # stopped: the analyst knows
     async with session_scope("tenant", run.tenant_id) as db:
+        if values["status"] == "failed":
+            values["review_state"] = await standing.state_when_failed(db, run, values.get("error_code"))
+        else:
+            values["review_state"] = "awaiting" if verdict and not verdict["needs_analyst"] else "needs_analyst"
         # Only a run still running is ended here: one already ended as interrupted (lease lost) is left as it is.
         ended = await db.execute(update(AiRun).where(AiRun.id == run.id, AiRun.status == "running").values(
             **values, finished_at=now(), input_tokens=runner.input_tokens, output_tokens=runner.output_tokens))

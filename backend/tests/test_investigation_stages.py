@@ -420,3 +420,55 @@ def test_the_page_of_a_source_as_mentis_names_it():
     from app.investigation.agent import _numbered
     assert _numbered({"document": "P.pdf", "page": "Page 4", "heading": "3.2 Isolation"}, 1) == "[1] P.pdf (3.2 Isolation, p. 4)"
     assert _numbered({"document": "A.xlsx", "page": "Sheet Hosts", "heading": "Sheet Hosts"}, 2) == "[2] A.xlsx (Sheet Hosts)"
+
+
+async def test_a_failed_follow_up_takes_nothing_away_from_the_verdict(client, simulated, monkeypatch):  # noqa: F811
+    from app.ai.engine import AnalysisFailed
+    from app.investigation import agent
+
+    w = await _setup(client)
+    url = f"/api/v1/alarms/{w['alarm']}/investigations"
+    first = (await client.post(url)).json()["id"]
+    assert await engine.run_analysis(uuid.UUID(first), transport=Model()) == "succeeded"
+    before = (await client.get(url)).json()[0]
+    state = before["review_state"]
+    counted = (await client.get("/api/v1/alarms/counts")).json()
+
+    async def limit(self, limits):
+        raise AnalysisFailed("ai_limit_hourly", "Hourly analysis limit reached.")
+
+    ask = {"request": "Any failed sign-ins?"}
+    with monkeypatch.context() as m:
+        m.setattr(agent.InvestigationRunner, "check_limits", limit)
+        failed = (await client.post(url, json=ask)).json()["id"]
+        assert await engine.run_analysis(uuid.UUID(failed), transport=Model()) == "failed"
+    runs = (await client.get(url)).json()
+    assert runs[0]["error_code"] == "ai_limit_hourly" and runs[0]["question"] == ask["request"]
+    assert runs[0]["review_state"] is None and runs[1]["review_state"] == state
+    # The queue still shows the verdict, and the counters did not move.
+    row = (await client.get("/api/v1/alarms?view=open")).json()["items"][0]
+    assert (row.get("ai") or row.get("investigation"))["review_state"] == state
+    assert (await client.get("/api/v1/alarms/counts")).json() == counted
+
+    # The request sent again is answered once, and the new verdict takes the place of the earlier one.
+    again = (await client.post(url, json=ask)).json()["id"]
+    assert await engine.run_analysis(uuid.UUID(again), transport=Model()) == "succeeded"
+    latest = (await client.get(url)).json()[0]
+    assert [q["question"] for q in latest["result"]["verdict"]["questions"]].count(ask["request"]) == 1
+    old = await client.post(f"{url}/{first}/approve", json={"version": before["version"], "comment": "x"})
+    assert old.json()["error"]["code"] == "investigation_superseded"
+
+
+async def test_the_verdict_is_approved_after_a_follow_up_was_lost(client, simulated):  # noqa: F811
+    w = await _setup(client)
+    url = f"/api/v1/alarms/{w['alarm']}/investigations"
+    first = (await client.post(url)).json()["id"]
+    assert await engine.run_analysis(uuid.UUID(first), transport=Model()) == "succeeded"
+    lost = (await client.post(url, json={"request": "Any failed sign-ins?"})).json()["id"]
+    with owner_conn() as c:
+        c.execute("UPDATE ai_runs SET status = 'failed', error_code = 'x', review_state = 'needs_analyst' WHERE id = %s", (lost,))
+    run = (await client.get(url)).json()[1]
+    r = await client.post(f"{url}/{first}/approve", json={"version": run["version"], "comment": "Done"})
+    assert r.status_code == 204, r.text
+    runs = (await client.get(url)).json()
+    assert runs[1]["review_state"] == "approved" and runs[0]["review_state"] is None  # nothing left waiting

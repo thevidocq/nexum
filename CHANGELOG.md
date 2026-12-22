@@ -6,6 +6,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Fixed
+
+- **A follow-up that fails no longer hides the verdict:** the verdict it was to continue stays in the band, with its answers, and can still be approved or rejected; a notice says why the follow-up failed, with the request and *Try again*. The request is listed in the screening from the moment it is sent (waiting, in progress, error), and *Ask the agent* stays available. Queues and counters follow the verdict that stands (`app/ai/standing.py`); a request sent again after it failed is one question. Migration **0038** (stored follow-ups).
+
 ### Added
 
 - **The passage behind each Mentis source:** a source number in the classification, the verdict, the answers and the source lists opens a card (pointer over it, click or tap to keep it open) with the document, its version, page and section, and the text Mentis answered from. The passages are stored on the investigation's steps (`citations`), for the analyst only: what the model reads does not change. Investigations from before show the number only.

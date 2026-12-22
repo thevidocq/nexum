@@ -13,11 +13,11 @@ from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import Select, func, select, update
+from sqlalchemy import Select, func, not_, select, update
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.ai import run_control, runs
+from app.ai import run_control, runs, standing
 from app.ai import settings as ai_settings
 from app.cases import chains, duplicates
 from app.connectors import registry
@@ -55,13 +55,15 @@ def _label(alarm: Alarm) -> str:
 
 
 async def _latest(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, run_id: uuid.UUID) -> tuple[Alarm, AiRun]:
-    """The alarm and its investigation run; only the latest run of the alarm can be decided on."""
+    """The alarm and its investigation run; only the latest run of the alarm can be decided on
+    (a follow-up that failed takes nothing away from the verdict before it)."""
     alarm = await get_alarm(db, actor, alarm_id)
     run = await db.scalar(select(AiRun).where(AiRun.id == run_id, AiRun.alarm_id == alarm.id,
                                               AiRun.kind == "investigation"))
     if run is None:
         raise NotFound("investigation_not_found", "Investigation not found.")
-    latest = await db.scalar(select(AiRun.id).where(AiRun.alarm_id == alarm.id, AiRun.kind == "investigation")
+    latest = await db.scalar(select(AiRun.id).where(AiRun.alarm_id == alarm.id, AiRun.kind == "investigation",
+                                                    not_(standing.failed_follow_up()))
                              .order_by(AiRun.created_at.desc()).limit(1))
     if latest != run.id:
         raise Conflict("investigation_superseded", "A newer investigation of this alarm exists.")
@@ -74,6 +76,7 @@ async def _decide(db: AsyncSession, run: AiRun, version: int, values: dict[str, 
                            .values(**values, version=AiRun.version + 1))
     if res.rowcount != 1:
         raise Conflict("version_conflict", "This investigation was changed by someone else. Reload and try again.")
+    await standing.settle(db, run.investigation_id)
 
 
 async def approve(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, run_id: uuid.UUID, version: int,
@@ -289,7 +292,7 @@ class QueueItem:
 
 
 def _latest_runs() -> Any:
-    return (select(AiRun).where(AiRun.kind == "investigation").ext(distinct_on(AiRun.alarm_id))
+    return (select(AiRun).where(AiRun.kind == "investigation", standing.counts()).ext(distinct_on(AiRun.alarm_id))
             .order_by(AiRun.alarm_id, AiRun.created_at.desc()).subquery())
 
 

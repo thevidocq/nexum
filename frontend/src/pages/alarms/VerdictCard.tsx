@@ -20,7 +20,7 @@ import { useAuth } from "../../auth/AuthContext";
  *  Closing the incident stays a separate action of the analyst. `scope`: the case's name and alarm count on
  *  a case page. `extra`: shown at the bottom of the band (the playbooks). `kase`: on a case page, the case, whose
  *  alarms to verify the approval confirms or takes out. */
-export function VerdictCard({ run, inv, source, canDecide, scope, notice, extra, changed, kase }: {
+export function VerdictCard({ run, inv, source, canDecide, scope, notice, failure, extra, changed, kase }: {
   run: Investigation;
   inv: InvestigationApi;
   source: string;
@@ -28,6 +28,8 @@ export function VerdictCard({ run, inv, source, canDecide, scope, notice, extra,
   scope?: string;
   /** A note beside the state (the occurrences of the series that came after the verdict). */
   notice?: string;
+  /** The follow-up that failed after this verdict, which still stands. */
+  failure?: ReactNode;
   extra?: ReactNode;
   /** The verdict changed after the analyst's request or rejection: what it was before. */
   changed?: string;
@@ -115,6 +117,7 @@ export function VerdictCard({ run, inv, source, canDecide, scope, notice, extra,
           )}
           {changed && <div className="vband-changed">{changed}</div>}
           {notice && <div className="vband-notice">{notice}</div>}
+          {failure}
           <ContextNotice result={run.result} />
           <p className="vband-summary"><CitedText text={v.summary} /></p>
           <ModelLine runs={[run]} />

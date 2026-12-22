@@ -1,0 +1,47 @@
+"""Which run of an alarm's investigation stands: the newest one, leaving out the follow-ups that failed. A follow-up
+that did not get to a verdict (stopped, a limit reached, a worker restarted) takes nothing away from the verdict it
+was to continue: that verdict is still the one shown and decided on, and the request can be sent again."""
+
+import uuid
+
+from sqlalchemy import and_, not_, select, update
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.sql.elements import ColumnElement
+
+from app.models import AiRun
+
+
+def failed_follow_up() -> ColumnElement[bool]:
+    return and_(AiRun.question.is_not(None), AiRun.status == "failed")
+
+
+def counts() -> ColumnElement[bool]:
+    """For the queues and the counters: the runs an alarm's latest is chosen among. A failed follow-up counts only
+    while it waits for an analyst (`needs_analyst`: see `state_when_failed`)."""
+    return not_(and_(failed_follow_up(), AiRun.review_state.is_(None)))
+
+
+async def before(db: AsyncSession, run: AiRun) -> AiRun | None:
+    """The run of the same investigation that stood when `run` started."""
+    return await db.scalar(select(AiRun).where(
+        AiRun.investigation_id == run.investigation_id, AiRun.id != run.id, AiRun.created_at <= run.created_at,
+        not_(failed_follow_up())).order_by(AiRun.created_at.desc()).limit(1))
+
+
+async def state_when_failed(db: AsyncSession, run: AiRun, error_code: str | None) -> str | None:
+    """The review state of a run that failed: work for an analyst, unless an analyst already knows. They do when they
+    stopped it, or when they asked for it on a verdict that still stands; not after a rejection (no verdict is left),
+    nor when the platform started it (alarms joined the case)."""
+    if error_code == "stopped":
+        return None
+    if run.question and run.trigger == "manual":
+        previous = await before(db, run)
+        if previous is not None and previous.review_state != "rejected":
+            return None
+    return "needs_analyst"
+
+
+async def settle(db: AsyncSession, investigation_id: uuid.UUID | None) -> None:
+    """An analyst decided on the verdict: the follow-ups that failed no longer wait for one."""
+    await db.execute(update(AiRun).where(AiRun.investigation_id == investigation_id, failed_follow_up(),
+                                         AiRun.review_state == "needs_analyst").values(review_state=None))
