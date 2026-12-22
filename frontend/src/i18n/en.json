@@ -928,7 +928,7 @@
     "approval_queries_approval": "Every query on approval",
     "approval_closure": "Incident closure",
     "approval_closure_value": "Always decided by an analyst",
-    "approval_hint": "Malicious or uncertain verdicts always wait for an analyst. Every update sent is recorded in the audit log.",
+    "approval_hint": "Malicious or uncertain verdicts, those that answer an analyst's request and those that change the earlier outcome always wait for an analyst. Every update sent is recorded in the audit log.",
     "enforced_title": "Enforced rules",
     "enforced_hint": "Tenants and organizations can only make these rules stricter.",
     "forbid_raw_logs": "Raw logs never sent",

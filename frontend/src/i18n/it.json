@@ -928,7 +928,7 @@
     "approval_queries_approval": "Ogni query su approvazione",
     "approval_closure": "Chiusura dell'incidente",
     "approval_closure_value": "Sempre decisa da un analista",
-    "approval_hint": "I verdetti malevoli o incerti attendono sempre un analista. Ogni aggiornamento inviato è registrato nell'audit log.",
+    "approval_hint": "Attendono sempre un analista i verdetti malevoli o incerti, quelli che rispondono a una sua richiesta e quelli che cambiano l'esito precedente. Ogni aggiornamento inviato è registrato nell'audit log.",
     "enforced_title": "Regole imposte",
     "enforced_hint": "Tenant e organizzazioni possono solo rendere queste regole più severe.",
     "forbid_raw_logs": "Log grezzi mai inviati",
