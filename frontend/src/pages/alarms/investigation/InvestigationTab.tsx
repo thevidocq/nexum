@@ -13,7 +13,7 @@ import type { CaseDetail } from "../../cases/api";
 import type { InvestigationApi } from "../useInvestigation";
 import { FollowUp } from "./FollowUp";
 import { StepTable } from "./StepTable";
-import { classificationContext, classifiedRun, investigationsOf, isBusy, runsOf, screeningParts, standingRun } from "./steps";
+import { classificationContext, investigationsOf, isBusy, runsOf, screeningParts, standingRun } from "./steps";
 
 /** How the AI reached its verdict, one run at a time (the latest by default, earlier ones from the selector), in
  *  the order of the work: 1 classification, 2 screening, then on a case page the chain of its alarms, and the
@@ -66,7 +66,7 @@ export function InvestigationTab({ runs, inv, source, canAct, focus, kase }: {
         {group.length === 1 && !isBusy(run) && run.steps.length === 0 ? (
           <section className="panel"><p className="muted inv-empty">{t("investigation.stopped_before_classification")}</p></section>
         ) : <>
-          <Classification run={classifiedRun(group, settled) ?? run} verdict={settled?.result?.verdict} checking={isBusy(last)} />
+          <Classification run={run} verdict={settled?.result?.verdict} checking={isBusy(last)} />
           <section className="panel inv-sec">
             <h3 className="inv-h"><span className="inv-h-l"><b className="inv-phase">{t("investigation.phase_screening")}</b>
               {!classifying && settled?.status === "succeeded" && <PhaseMark state="done" />}</span>
@@ -103,7 +103,7 @@ export function InvestigationTab({ runs, inv, source, canAct, focus, kase }: {
 
 /** 1 · Classification of this run: hypothesis and rationale (one reasoning that already uses what the organization
  *  knows, citing it [1], [2]), the questions to answer with, once the verdict is in, how each was answered, and the
- *  sources cited. A follow-up has none of its own; a rejection starts again from a new one. */
+ *  sources cited. A follow-up has none of its own. */
 function Classification({ run, verdict, checking }: { run: Investigation; verdict?: Verdict; checking: boolean }) {
   const { t } = useTranslation();
   const step = run.steps.find((s) => s.kind === "triage");
@@ -111,7 +111,7 @@ function Classification({ run, verdict, checking }: { run: Investigation; verdic
   if (!step) {
     // The model's first reading is on its way (seconds): the section is there from the start. What is going on
     // now, and since when, is said once, in the AI band.
-    return isBusy(run) && !run.question ? (
+    return isBusy(run) ? (
       <section className="panel inv-sec">
         <h3 className="inv-h">{title}<span className="tag">{t("investigation.in_progress_tag")}</span></h3>
       </section>

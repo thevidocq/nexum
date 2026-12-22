@@ -98,9 +98,9 @@ alarm (source) ─▶ investigation agent ─▶ plan
 
 ### After a rejection
 
-Rejecting a verdict with *Start a new investigation with this reason* starts the investigation again, led by the reason (same investigation: steps and sources keep their numbering, the earlier steps stay readable):
+Rejecting a verdict with *Start a new investigation with this reason* starts a **new investigation**, led by the reason (in the selector as *Investigation 3 of 3*; its steps and sources are numbered from 1, and the rejected one stays readable as it was). The rejected investigation is given to the model as what was already looked at, never as evidence. If the new one fails, *Start again* starts it again with the same reason:
 
-1. **Classification:** done again, by the model, with the reason, the rejected verdict, the earlier classification and what Mentis had said (prompt `rejection_classification`); each point of the reason becomes a question. The new classification is the one shown.
+1. **Classification:** done again, by the model, with the reason, the rejected verdict, the earlier classification and what Mentis had said (prompt `rejection_classification`); each point of the reason becomes a question.
 2. **Mentis:** asked about the points of the reason before the classification is final (`mentis.rejection.<it|en>`), and again with the whole picture before the verdict (`[[if rejected]]` in `mentis.final.<it|en>`).
 3. **Screening:** the full number of queries, spent on the reason point by point (prompt `rejection`).
 4. **Verdict:** says for each point what was found and at which step, or why it could not be verified; always an analyst's to approve.

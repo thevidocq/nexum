@@ -37,7 +37,8 @@ async def test_a_rejection_starts_again_from_the_classification_with_its_reason(
     model = Model()
     assert await engine.run_analysis(await _reject(client, url, first), transport=model) == "succeeded"
     run = (await client.get(url)).json()[0]
-    assert run["investigation_id"] == first["investigation_id"]
+    assert run["investigation_id"] == run["id"] != first["investigation_id"]  # a new investigation, its steps from 1
+    assert [s["seq"] for s in run["steps"]] == list(range(1, len(run["steps"]) + 1))
     kinds = [s["kind"] for s in run["steps"]]
     assert kinds[:2] == ["request", "triage"] and "query" in kinds and kinds[-1] == "verdict"
 
@@ -55,6 +56,18 @@ async def test_a_rejection_starts_again_from_the_classification_with_its_reason(
     screening = next(b for b in model.sent if "query_source" in [t["function"]["name"] for t in b["tools"]])
     users = [m["content"] for m in screening["messages"] if m["role"] == "user"]
     assert users[1].startswith("First-stage classification") and "point by point" in users[2] and REASON in users[2]
+    assert "never cite them" in users[2] and "SigninLogs" in users[2] and '"step"' not in users[2]
+
+
+async def test_a_rejection_that_failed_starts_again_with_its_reason(client, simulated):  # noqa: F811
+    url, first = await _investigated(client)
+    assert await engine.run_analysis(await _reject(client, url, first), transport=RelativeTime()) == "failed"
+    lost = (await client.get(url)).json()[0]
+    assert lost["error_code"] == "no_new_data" and lost["review_state"] == "needs_analyst"  # no verdict stands
+    run = (await client.post(url, json={"request": REASON})).json()
+    assert run["investigation_id"] == run["id"]
+    assert await engine.run_analysis(uuid.UUID(run["id"]), transport=Model()) == "succeeded"
+    assert (await client.get(url)).json()[0]["steps"][0]["data"]["rejection"] is True
 
 
 async def test_a_request_goes_on_without_a_new_classification(client, simulated):  # noqa: F811

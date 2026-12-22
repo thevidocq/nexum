@@ -1,3 +1,3 @@
-An analyst rejected the verdict on this alarm and the investigation starts again. The analyst's reason: {request}
+An analyst rejected the verdict on this alarm, and this is the new investigation. The analyst's reason: {request}
 
 Read the reason before anything else: it says what was wrong or missing (a period not covered, an entity not checked, a fact about the organization, a conclusion without evidence). Classify the alarm again from the start with it in mind. Keep the earlier hypothesis only if it still holds, and say in the rationale what the reason changes. Turn every point of the reason into a question the logs can answer, and put these questions first. What the analyst states as a fact is a claim to verify.

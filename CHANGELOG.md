@@ -8,7 +8,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Changed
 
-- **A rejection starts the investigation again, led by its reason:** new classification with the reason and what was rejected in it (each point becomes a question), Mentis asked about the reason first and again before the verdict, the full number of queries spent on it point by point, and a verdict that says what was found for each point. New prompts *Rejected verdict: new classification* and *Rejected verdict* (questions to Mentis), editable as the others.
+- **A rejection starts a new investigation, led by its reason** (*Investigation 3 of 3* in the selector; the rejected one stays as it was)**:** new classification with the reason and what was rejected in it (each point becomes a question), Mentis asked about the reason first and again before the verdict, the full number of queries spent on it point by point, and a verdict that says what was found for each point. New prompts *Rejected verdict: new classification* and *Rejected verdict* (questions to Mentis), editable as the others.
 - **Queries of its own for every run:** a rejection or a request on an investigation that had used its queries could not look at anything (every query was held, `query_budget_spent`) and wrote the verdict again in other words. A rejection now has the investigation's number, a request its own setting *Queries per follow-up request* (default 10).
 
 ### Fixed
