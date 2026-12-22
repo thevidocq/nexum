@@ -1,10 +1,14 @@
 import { useEffect, useRef, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { formatDateTime } from "../i18n";
 import { copyText } from "./clipboard";
 import { useToast } from "./Feedback";
 import { Icon } from "./Icon";
 
+/** A dialog, placed at the end of the page and not where it is opened: a dialog's form inside another form (a settings
+ *  page) is never submitted by the script (browsers stop its event at the outer form) and the browser reloads the page
+ *  instead of saving. React still passes the event up its own tree: it stops here, or the outer form would save too. */
 export function Modal({ title, onClose, children, footer }: {
   title: string;
   onClose: () => void;
@@ -31,8 +35,9 @@ export function Modal({ title, onClose, children, footer }: {
       prev?.focus();
     };
   }, []);
-  return (
-    <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+  return createPortal(
+    <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}
+      onSubmit={(e) => e.stopPropagation()}>
       <div className="modal" role="dialog" aria-modal="true" aria-label={title} ref={ref}>
         <div className="modal-head">
           {title}
@@ -43,7 +48,8 @@ export function Modal({ title, onClose, children, footer }: {
         <div className="modal-body">{children}</div>
         {footer && <div className="modal-foot">{footer}</div>}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

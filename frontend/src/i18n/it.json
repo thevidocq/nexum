@@ -881,6 +881,7 @@
     "provider": "Modello",
     "provider_hint": "I modelli si configurano nella sezione Modelli; la chiave API dei modelli condivisi dalla piattaforma non è visibile.",
     "no_provider": "Nessun modello",
+    "provider_inactive": "{{name}} · {{model}} (non attivo)",
     "provider_unavailable": "Modello non più disponibile",
     "platform_provider": "piattaforma",
     "endpoint": "Endpoint",

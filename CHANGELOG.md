@@ -8,6 +8,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Fixed
 
+- **Models could not be added, edited or switched off in Settings › AI analysis:** *Save* in the model's dialog reloaded the page on the *General* tab and saved nothing. The dialog's form was inside the form of the settings, and browsers never hand such a submission to the page. Dialogs are now placed outside the page's content (`Modal`), and what they submit never reaches the form behind.
+- **A default model that is switched off is shown by its name** (*inactive*) instead of *Model no longer available*, which stays for a deleted one.
+
+### Fixed
+
 - **Every follow-up request failed with a server error in Docker:** recognising the language of the request unpacks a 68 MB model in `/tmp`, and the worker had 64 MB there ("No space left on device"). The worker now has 256 MB (`NEXUM_WORKER_TMP_SIZE`) and loads the model once, one load at a time. If the recognition ever fails, the request goes on in the analyst's own language and `ai.language.failed` is logged. CI runs the recognition inside the worker container.
 - **Server errors of a run name the error:** the notice and the request in the screening give its type and the run, to look up in the log. On a phone the details of a step fit the screen instead of being cut by the table.
 

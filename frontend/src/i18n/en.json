@@ -881,6 +881,7 @@
     "provider": "Model",
     "provider_hint": "Models are configured in the Models section; the API key of models shared by the platform is not visible.",
     "no_provider": "No model",
+    "provider_inactive": "{{name}} · {{model}} (inactive)",
     "provider_unavailable": "Model no longer available",
     "platform_provider": "platform",
     "endpoint": "Endpoint",
