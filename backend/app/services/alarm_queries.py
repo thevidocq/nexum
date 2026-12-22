@@ -77,6 +77,11 @@ def scoped(actor: Actor, q: Select) -> Select:
     return q
 
 
+def in_organizations(q: Select, organization_id: list[uuid.UUID] | None) -> Select:
+    """The queue's organization filter, on top of the user's scope (`scoped`)."""
+    return q.where(Alarm.organization_id.in_(organization_id)) if organization_id else q
+
+
 def _like(value: str) -> str:
     return "%" + value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
 
@@ -120,8 +125,7 @@ def apply_filters(q: Select, f: Filters, actor: Actor, stalled_cutoff: datetime 
         q = q.where(Alarm.severity.in_(f.severity))
     if f.state:
         q = q.where(Alarm.state.in_(f.state))
-    if f.organization_id:
-        q = q.where(Alarm.organization_id.in_(f.organization_id))
+    q = in_organizations(q, f.organization_id)
     if f.connector_id:
         q = q.where(Alarm.connector_id.in_(f.connector_id))
     if f.owner_id:
@@ -247,31 +251,35 @@ async def stalled_cutoff_for(db: AsyncSession, actor: Actor) -> datetime | None:
     return datetime.now(UTC) - timedelta(hours=hours) if hours else None
 
 
-async def view_counts(db: AsyncSession, actor: Actor) -> dict[str, int]:
+async def view_counts(db: AsyncSession, actor: Actor, organization_id: list[uuid.UUID] | None = None) -> dict[str, int]:
     cutoff = await stalled_cutoff_for(db, actor)
     out = {}
     for view in VIEWS:
         q = apply_view(scoped(actor, select(func.count(Alarm.id))), view, actor, cutoff)  # type: ignore[arg-type]
-        out[view] = int(await db.scalar(q) or 0)
+        out[view] = int(await db.scalar(in_organizations(q, organization_id)) or 0)
     return out
 
 
 TREND_HOURS = 24
 
 
-async def trend(db: AsyncSession, actor: Actor) -> dict:
+async def trend(db: AsyncSession, actor: Actor, organization_id: list[uuid.UUID] | None = None) -> dict:
     """The queue's trend for the widgets above it: alarms received per hour in the last 24 hours (oldest first),
-    alarms received and closed in that window, open alarms per severity."""
+    alarms received and closed in that window, open alarms per severity; of the given organizations only, when the
+    queue is filtered by some."""
+    def base(*columns) -> Select:
+        return in_organizations(scoped(actor, select(*columns)), organization_id)
+
     now = datetime.now(UTC).replace(minute=0, second=0, microsecond=0)
     start = now - timedelta(hours=TREND_HOURS - 1)
     hour = func.date_trunc("hour", Alarm.created_at)
-    rows = dict((await db.execute(scoped(actor, select(hour, func.count(Alarm.id)))
+    rows = dict((await db.execute(base(hour, func.count(Alarm.id))
                                   .where(Alarm.created_at >= start).group_by(hour))).all())
     by_hour = {k.astimezone(UTC).replace(tzinfo=UTC): int(v) for k, v in rows.items()}
     hours = [by_hour.get(start + timedelta(hours=i), 0) for i in range(TREND_HOURS)]
-    closed = await db.scalar(scoped(actor, select(func.count(Alarm.id)))
+    closed = await db.scalar(base(func.count(Alarm.id))
                              .where(Alarm.state == "closed", Alarm.closed_at >= start))
-    sev = dict((await db.execute(scoped(actor, select(Alarm.severity, func.count(Alarm.id)))
+    sev = dict((await db.execute(base(Alarm.severity, func.count(Alarm.id))
                                  .where(Alarm.state.in_(OPEN_STATES), Alarm.duplicate_of.is_(None))
                                  .group_by(Alarm.severity))).all())
     return {"received_by_hour": hours, "received_24h": sum(hours), "closed_24h": int(closed or 0),

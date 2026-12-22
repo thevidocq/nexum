@@ -7,6 +7,9 @@ export interface OrgPool { id: string; name: string; organization_ids: string[];
 
 export const POOLS_KEY = ["org-pools"];
 
+/** `?organization_id=…` for the counters of a queue filtered by these organizations; empty for all. */
+export const organizationQuery = (ids: string[]) => (ids.length ? `?${new URLSearchParams(ids.map((id) => ["organization_id", id]))}` : "");
+
 /** The user's pools and the one a queue is filtered by. A queue must not load before `ready`: with the pool still
  *  unknown it would ask for every organization and show it under the pool's name. A pool that no longer exists (deleted,
  *  or a link from another user) is reported through `onMissing`, so that the filter is dropped, never silently ignored. */

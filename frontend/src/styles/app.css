@@ -435,11 +435,11 @@ h1.sev-mark.low { border-left-color: var(--sev-low); }
   background: var(--bg-nav); border: 1px solid var(--border-strong); border-radius: 6px; box-shadow: 0 8px 24px var(--shadow); }
 .filter-list.left { left: 0; }
 .filter-list.right { right: 0; }
-.filter-list > button, .filter-list .pool-pick { display: flex; align-items: center; width: 100%; height: 32px; padding: 0 10px; border: 0; border-radius: 4px;
+.filter-list > button, .filter-item { display: flex; align-items: center; width: 100%; height: 32px; padding: 0 10px; border: 0; border-radius: 4px;
   background: transparent; color: var(--text); font: 13px var(--sans); text-align: left; cursor: pointer; }
-@media (hover: hover) { .filter-list > button:hover { background: var(--hover); } }
-.filter-list > button:focus-visible, .filter-list .pool-pick:focus-visible { background: var(--hover); outline: none; }
-.filter-list > button.selected, .filter-list .pool-pick.selected { color: var(--text-strong); font-weight: 600; }
+@media (hover: hover) { .filter-list > button:hover, .filter-item:hover { background: var(--hover); } }
+.filter-list > button:focus-visible, .filter-item:focus-visible { background: var(--hover); outline: none; }
+.filter-list > button.selected, .filter-item.selected { color: var(--text-strong); font-weight: 600; }
 .filter-group { padding: 8px 10px 4px; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
 .filter-sep { height: 1px; background: var(--divider); margin: 4px 0; }
 .filter-check { display: flex; align-items: center; border-radius: 4px; }
@@ -451,7 +451,7 @@ h1.sev-mark.low { border-left-color: var(--sev-low); }
 .filter-foot { border-top: 1px solid var(--divider); margin-top: 4px; padding: 6px 4px 2px; }
 .filter-foot button { border: 0; background: none; color: var(--accent-text); font: 12px var(--sans); padding: 4px 6px; cursor: pointer; }
 .toolbar .divider { width: 1px; height: 20px; background: var(--border-strong); margin: 0 2px; }
-.filters-applied { display: flex; gap: 10px; align-items: center; padding: 0 16px 10px; font-size: 12px; color: var(--text-2); }
+.filters-applied { display: flex; gap: 10px; align-items: center; padding: 10px 16px; font-size: 12px; color: var(--text-2); }
 .filters-applied button { border: 0; background: none; color: var(--accent-text); font: 12px var(--sans); padding: 0; cursor: pointer; }
 
 
@@ -1212,10 +1212,20 @@ pre.query { margin: 8px 0 0; padding: 10px 12px; border-radius: 6px; background:
 .dialog-lead { margin: 0 0 4px; font-size: 13px; color: var(--muted); }
 .setting-group { border-top: 1px solid var(--divider); padding-top: 16px; margin-top: 4px; }
 .setting-group-head { font-weight: 600; color: var(--text-strong); margin-bottom: 4px; }
-/* Organization pools */
-.filter-list .pool-pick { flex: 1; min-width: 0; width: auto; }
+/* Organization filter: search on top, the list scrolls, "New pool" stays at the bottom. */
+.filter-list:has(> .org-menu) { min-width: 280px; padding: 0; overflow: hidden; }
+.org-menu { display: flex; flex-direction: column; max-height: min(480px, 70vh); }
+.filter-find { padding: 8px; border-bottom: 1px solid var(--divider); }
+.org-menu-list { overflow-y: auto; padding: 4px; }
+.org-menu .filter-foot { margin: 0; padding: 6px 8px; }
+.filter-none { padding: 10px; font-size: 13px; color: var(--muted); }
 .filter-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 220px; }
-.pool-orgs { display: flex; flex-direction: column; gap: 2px; max-height: 240px; overflow-y: auto; border: 1px solid var(--border); border-radius: 6px; padding: 6px; }
-.pool-org { display: flex; align-items: center; gap: 8px; padding: 4px 6px; border-radius: 4px; cursor: pointer; }
+.filter-item.pool-pick { flex: 1; min-width: 0; width: auto; }
+.filter-only.pool-edit { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 32px; height: 32px; padding: 0; }
+/* Pool dialog: the organizations to include */
+.pool-orgs-head { display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); }
+.pool-orgs { display: flex; flex-direction: column; max-height: 264px; overflow-y: auto; border: 1px solid var(--border); border-radius: 8px; padding: 6px; }
+.pool-org { display: flex; align-items: center; gap: 10px; flex-shrink: 0; min-height: 32px; padding: 0 8px; border-radius: 4px; font-size: 13px; cursor: pointer; }
 @media (hover: hover) { .pool-org:hover { background: var(--hover); } }
-.filter-list .pool-edit { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 32px; height: 32px; padding: 0; }
+.pool-org input { width: 16px; height: 16px; accent-color: var(--accent-strong); }
+.pool-org-all { color: var(--text-2); }

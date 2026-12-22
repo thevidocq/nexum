@@ -17,6 +17,10 @@ export function PoolDialog({ pool, organizations, pending, error, onSave, onDele
   const { t } = useTranslation();
   const [name, setName] = useState(pool?.name ?? "");
   const [ids, setIds] = useState<Set<string>>(new Set(pool?.organization_ids ?? []));
+  const [find, setFind] = useState("");
+  const listed = organizations.filter((o) => o.name.toLowerCase().includes(find.trim().toLowerCase()));
+  const allListed = listed.length > 0 && listed.every((o) => ids.has(o.id));
+  const setListed = (on: boolean) => setIds((s) => { const n = new Set(s); listed.forEach((o) => on ? n.add(o.id) : n.delete(o.id)); return n; });
   const toggle = (id: string) => setIds((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
   // What is saved is what is shown: an organization no longer visible to the user leaves the pool.
   const chosen = organizations.filter((o) => ids.has(o.id)).map((o) => o.id);
@@ -32,14 +36,20 @@ export function PoolDialog({ pool, organizations, pending, error, onSave, onDele
       <label className="field"><span>{t("pools.name")}</span>
         <input className="input" maxLength={60} value={name} autoFocus placeholder={t("pools.name_ph")}
           onChange={(e) => setName(e.target.value)} /></label>
-      <div className="field"><span>{t("pools.organizations", { count: chosen.length })}</span>
+      <div className="field">
+        <div className="pool-orgs-head"><span>{t("nav.organizations")}</span><span className="mono">{chosen.length} / {organizations.length}</span></div>
+        <input className="input" type="search" value={find} onChange={(e) => setFind(e.target.value)} placeholder={t("pools.find")} aria-label={t("pools.find")} />
         <div className="pool-orgs">
-          {organizations.map((o) => (
+          {listed.length > 0 && <label className="pool-org pool-org-all">
+            <input type="checkbox" checked={allListed} onChange={() => setListed(!allListed)} /><span>{t("pools.select_all")}</span>
+          </label>}
+          {listed.map((o) => (
             <label key={o.id} className="pool-org">
               <input type="checkbox" checked={ids.has(o.id)} onChange={() => toggle(o.id)} />
               <span>{o.name}</span>
             </label>
           ))}
+          {listed.length === 0 && <div className="filter-none">{t("pools.none_found")}</div>}
         </div>
       </div>
     </Modal>

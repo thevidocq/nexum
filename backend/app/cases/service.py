@@ -273,18 +273,23 @@ async def context_for(db: AsyncSession, alarm: Alarm, limit: int = 15) -> dict[s
                               "entities": ents.get(a.id, [])[:15]} for a in others]}
 
 
-async def trend(db: AsyncSession, actor: Actor) -> dict[str, Any]:
-    """The band above the cases table: open cases by severity, how many are to verify, opened and confirmed in 24h."""
+async def trend(db: AsyncSession, actor: Actor, organization_id: list[uuid.UUID] | None = None) -> dict[str, Any]:
+    """The band above the cases table: open cases by severity, how many are to verify, opened and confirmed in 24h;
+    of the given organizations only, when the page is filtered by some."""
     from datetime import UTC, datetime, timedelta
+    def base(*columns):
+        query = _scoped(actor, select(*columns))
+        return query.where(Case.organization_id.in_(organization_id)) if organization_id else query
+
     day = datetime.now(UTC) - timedelta(hours=24)
     open_case = (select(func.count(Alarm.id)).where(Alarm.case_id == Case.id, Alarm.state.in_(OPEN_STATES))
                  .scalar_subquery() > 0)
-    by_sev = dict((await db.execute(_scoped(actor, select(Case.severity, func.count(Case.id)))
+    by_sev = dict((await db.execute(base(Case.severity, func.count(Case.id))
                                     .where(open_case).group_by(Case.severity))).all())
-    to_verify = await db.scalar(_scoped(actor, select(func.count(Case.id)))
+    to_verify = await db.scalar(base(func.count(Case.id))
                                 .where(open_case, Case.status == "to_verify"))
-    opened = await db.scalar(_scoped(actor, select(func.count(Case.id))).where(Case.created_at >= day))
-    confirmed = await db.scalar(_scoped(actor, select(func.count(Case.id)))
+    opened = await db.scalar(base(func.count(Case.id)).where(Case.created_at >= day))
+    confirmed = await db.scalar(base(func.count(Case.id))
                                 .where(Case.status == "confirmed", Case.updated_at >= day))
     return {"open_by_severity": {s: int(by_sev.get(s, 0)) for s in ("critical", "high", "medium", "low")},
             "to_verify": int(to_verify or 0), "opened_24h": int(opened or 0), "confirmed_24h": int(confirmed or 0)}

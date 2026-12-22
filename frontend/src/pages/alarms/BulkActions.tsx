@@ -9,7 +9,7 @@ import { ErrorAlert } from "../../components/Feedback";
 import { Modal } from "../../components/Modal";
 
 interface BulkResult { done: number; skipped: Record<string, string> }
-interface Assignee { id: string; name: string }
+interface Assignee { id: string; display_name: string }
 
 /** The queue's selection bar: run the investigation, assign, or close every selected alarm at once (up to 100).
  *  Each action reports how many it changed and how many it skipped (and why). */
@@ -23,7 +23,7 @@ export function BulkActions({ selected, organizationId, onDone, onClear }: {
   const n = selected.length;
   const tooMany = n > 100;
 
-  const refresh = () => { for (const k of ["alarms", "alarm-counts", "alarm-severity-counts"]) void qc.invalidateQueries({ queryKey: [k] }); };
+  const refresh = () => { for (const k of ["alarms", "alarm-counts", "alarm-severity-counts", "alarm-trend"]) void qc.invalidateQueries({ queryKey: [k] }); };
   const act = useMutation({
     mutationFn: (body: Record<string, unknown>) => api.post<BulkResult>("/api/v1/alarms/bulk", { alarm_ids: selected, ...body }),
     onSuccess: () => { refresh(); setDialog(null); onDone(); },
@@ -66,7 +66,7 @@ function AssignDialog({ n, organizationId, pending, error, onClose, onSubmit }: 
   // Who can be assigned: only when the selection is within one organization and the user may assign to anyone.
   const people = useQuery({
     queryKey: ["assignable", organizationId], enabled: can("alarm.assign_any") && !!organizationId,
-    queryFn: () => api.get<Assignee[]>(`/api/v1/organizations/${organizationId}/members?can=alarm.handle`),
+    queryFn: () => api.get<Assignee[]>(`/api/v1/alarms/assignable?organization_id=${organizationId}`),
   });
   return (
     <Modal title={t("alarms.bulk_assign_title", { count: n })} onClose={onClose} footer={<>
@@ -74,13 +74,13 @@ function AssignDialog({ n, organizationId, pending, error, onClose, onSubmit }: 
       <button className="btn primary" type="button" disabled={pending || !userId}
         onClick={() => onSubmit(userId)}>{t("alarms.bulk_assign_confirm")}</button>
     </>}>
-      <ErrorAlert error={error} />
+      <ErrorAlert error={error ?? people.error} />
       <label className="field"><span>{t("alarm.owner")}</span>
         <select className="input" value={userId} onChange={(e) => setUserId(e.target.value)}>
           <option value="" disabled>{t("alarms.choose_owner")}</option>
           {me && <option value={me.id}>{t("alarms.assign_me")}</option>}
           {can("alarm.assign_any") && !organizationId && <option value="" disabled>{t("alarms.assign_one_org")}</option>}
-          {people.data?.filter((p) => p.id !== me?.id).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+          {people.data?.filter((p) => p.id !== me?.id).map((p) => <option key={p.id} value={p.id}>{p.display_name}</option>)}
         </select>
       </label>
     </Modal>

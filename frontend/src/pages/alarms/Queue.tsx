@@ -7,13 +7,14 @@ import type { AlarmPage, AlarmView, Connector, Organization, Severity } from "..
 import { useAuth } from "../../auth/AuthContext";
 import { SEVERITIES, SeverityLabel, StateTag } from "../../components/AlarmBits";
 import { ErrorAlert } from "../../components/Feedback";
-import { MultiFilter, OrganizationFilter, SelectFilter } from "../../components/FilterMenu";
+import { MultiFilter, SelectFilter } from "../../components/FilterMenu";
+import { OrganizationFilter } from "../../components/OrganizationFilter";
 import { formatDateTime, formatRelative } from "../../i18n";
 import { PageHead } from "../../layouts/Shell";
 import { AiVerdictCell } from "./AiVerdictCell";
 import { BulkActions } from "./BulkActions";
 import { PoolManager } from "../../components/PoolManager";
-import { useOrgPools, type OrgPool } from "../../components/pools";
+import { organizationQuery, useOrgPools, type OrgPool } from "../../components/pools";
 import { CaseMark } from "./CaseMark";
 import { QueueTrend } from "./QueueTrend";
 import { TimeRangePicker } from "../../components/TimeRangePicker";
@@ -90,6 +91,10 @@ export function AlarmQueue() {
   };
 
   const counts = useQuery({ queryKey: ["alarm-counts"], queryFn: () => api.get<Record<string, number>>("/api/v1/alarms/counts"), refetchInterval: REFRESH_MS });
+  // The view and band counters follow the organization filter; `counts` (shared with the menu badge) stays the total.
+  const orgIds = organization ? [organization] : pools.organizationIds;
+  const viewCounts = useQuery({ queryKey: ["alarm-counts", orgIds], enabled: pools.ready, refetchInterval: REFRESH_MS,
+    queryFn: () => api.get<Record<string, number>>(`/api/v1/alarms/counts${organizationQuery(orgIds)}`) });
   const organizations = useQuery({ queryKey: ["organizations"], queryFn: () => api.get<Organization[]>("/api/v1/organizations") });
   const connectors = useQuery({ queryKey: ["connectors"], queryFn: () => api.get<Connector[]>("/api/v1/connectors"), enabled: can("connector.read") });
   const list = useInfiniteQuery({
@@ -107,6 +112,9 @@ export function AlarmQueue() {
     queryFn: () => api.get<Record<Severity, number>>(`/api/v1/alarms/severity-counts?${at(sevQuery)}`), refetchInterval: REFRESH_MS });
   const filtered = severity.length > 0 || !!organization || !!poolId || !!connector || !!q || !!relatedTo || !!time;
   const rows = list.data?.pages.flatMap((p) => p.items) ?? [];
+  // The one organization of the selected alarms (null: several, or an alarm no longer listed): who can be assigned.
+  const selectedOrgs = new Set([...selected].map((id) => rows.find((a) => a.id === id)?.organization.id ?? null));
+  const selectedOrg = selectedOrgs.size === 1 ? [...selectedOrgs][0]! : null;
   const total = list.data?.pages[0]?.total ?? 0;
 
 
@@ -118,24 +126,22 @@ export function AlarmQueue() {
         </span>
       </PageHead>
 
-      <QueueTrend unassigned={counts.data?.unassigned} refreshMs={REFRESH_MS} />
+      <QueueTrend unassigned={viewCounts.data?.unassigned} organizationIds={orgIds} ready={pools.ready} refreshMs={REFRESH_MS} />
 
       <section className="panel" style={{ overflow: "visible" }}>
         <div className="toolbar has-search" style={{ flexWrap: "wrap", rowGap: 8 }}>
           <SelectFilter<AlarmView> label={t("alarms.view")} strong value={view} onChange={(v) => update({ view: v })}
-            options={groups.flatMap(([g, views]) => views.map((v) => ({ value: v, label: t(`alarms.view_${v}`), count: counts.data?.[v],
+            options={groups.flatMap(([g, views]) => views.map((v) => ({ value: v, label: t(`alarms.view_${v}`), count: viewCounts.data?.[v],
               group: g === "rest" ? "" : t(`alarms.view_group_${g}`) })))} />
           <span className="divider" aria-hidden="true" />
           <MultiFilter<Severity> label={t("alarm.severity")} values={severity} onChange={(v) => update({ severity: v })}
             allLabel={t("alarms.all_severities")} onlyLabel={t("alarms.only_this")}
             options={SEVERITIES.map((sv) => ({ value: sv, label: <SeverityLabel severity={sv} />, short: t(`severity.${sv}`), count: sevCounts.data?.[sv] }))} />
-          <OrganizationFilter label={t("alarm.organization")} allLabel={t("alarms.all_organizations")} allShort={t("alarms.all_f")}
-            organizations={organizations.data ?? []} pools={pools.pools} orgId={organization} poolId={poolId}
+          <OrganizationFilter organizations={organizations.data ?? []} pools={pools.pools} orgId={organization} poolId={poolId}
             onAll={() => update({ organization_id: null, pool: null })}
             onOrg={(id) => update({ organization_id: id, pool: null })}
             onPool={(id) => update({ pool: id, organization_id: null })}
-            onNewPool={() => setPoolEdit("new")} onEditPool={(pp) => setPoolEdit(pp)}
-            newPoolLabel={t("pools.new")} poolsHeading={t("pools.heading")} editLabel={t("pools.edit")} />
+            onNewPool={() => setPoolEdit("new")} onEditPool={(pp) => setPoolEdit(pp)} />
           {connectors.data && (
             <SelectFilter label={t("alarm.source")} value={connector} active={!!connector} onChange={(v) => update({ connector_id: v })}
               options={[{ value: "", label: t("alarms.all_sources"), short: t("alarms.all_f") }, ...connectors.data.map((c) => ({ value: c.id, label: c.name }))]} />
@@ -163,7 +169,7 @@ export function AlarmQueue() {
         )}
         <ErrorAlert error={list.error ?? pools.error} />
         {can("alarm.handle") && (
-          <BulkActions selected={[...selected]} organizationId={organization || null}
+          <BulkActions selected={[...selected]} organizationId={selectedOrg}
             onDone={() => setSelected(new Set())} onClear={() => setSelected(new Set())} />
         )}
         <div className="table-wrap">

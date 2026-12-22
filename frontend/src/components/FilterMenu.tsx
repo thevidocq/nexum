@@ -1,9 +1,8 @@
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { Icon } from "./Icon";
-import type { OrgPool } from "./pools";
 
 /** A toolbar control: "Label  value ▾" that opens a list. Closes on outside click and Escape. */
-function Popover({ label, value, active, children, align = "left", strong }: {
+export function Popover({ label, value, active, children, align = "left", strong }: {
   label: string; value: ReactNode; active?: boolean; children: (close: () => void) => ReactNode; align?: "left" | "right"; strong?: boolean;
 }) {
   const [open, setOpen] = useState(false);
@@ -81,53 +80,6 @@ export function MultiFilter<T extends string>({ label, values, options, onChange
             </div>
           ))}
           <div className="filter-foot"><button type="button" onClick={() => { onChange([]); close(); }}>{allLabel}</button></div>
-        </>
-      )}
-    </Popover>
-  );
-}
-
-/** The organization filter with saved pools: pick all, one organization, or a personal pool (a named set of
- *  organizations). Pools are managed from the menu (new / edit). */
-export function OrganizationFilter({ label, allLabel, allShort, organizations, pools, orgId, poolId,
-  onAll, onOrg, onPool, onNewPool, onEditPool, newPoolLabel, poolsHeading, editLabel }: {
-  label: string; allLabel: string; allShort: string; organizations: { id: string; name: string }[]; pools: OrgPool[];
-  orgId: string; poolId: string; onAll: () => void; onOrg: (id: string) => void; onPool: (id: string) => void;
-  onNewPool: () => void; onEditPool: (p: OrgPool) => void; newPoolLabel: string; poolsHeading: string; editLabel: string;
-}) {
-  const pool = pools.find((p) => p.id === poolId);
-  const org = organizations.find((o) => o.id === orgId);
-  // Only the organizations the user sees: one deleted or taken out of their scope no longer counts.
-  const size = (p: OrgPool) => organizations.filter((o) => p.organization_ids.includes(o.id)).length;
-  const value = pool ? <><span className="filter-name">{pool.name}</span><span className="filter-count">{size(pool)}</span></>
-    : <span className="filter-name">{org?.name ?? allShort}</span>;
-  return (
-    <Popover label={label} active={!!poolId || !!orgId} value={value}>
-      {(close) => (
-        <>
-          <button type="button" role="menuitemradio" aria-checked={!orgId && !poolId}
-            className={!orgId && !poolId ? "selected" : ""} onClick={() => { onAll(); close(); }}>
-            <span>{allLabel}</span>
-          </button>
-          {organizations.map((o) => (
-            <button key={o.id} type="button" role="menuitemradio" aria-checked={o.id === orgId}
-              className={o.id === orgId ? "selected" : ""} onClick={() => { onOrg(o.id); close(); }}>
-              <span>{o.name}</span>
-            </button>
-          ))}
-          <div className="filter-sep" role="separator" />
-          <div className="filter-group">{poolsHeading}</div>
-          {pools.map((p) => (
-            <div key={p.id} className="filter-check">
-              <button type="button" role="menuitemradio" aria-checked={p.id === poolId} className={`pool-pick${p.id === poolId ? " selected" : ""}`}
-                onClick={() => { onPool(p.id); close(); }}>
-                <span className="filter-name">{p.name}</span><span className="filter-count">{size(p)}</span>
-              </button>
-              <button type="button" className="filter-only pool-edit" aria-label={`${editLabel}: ${p.name}`} title={editLabel}
-                onClick={() => { onEditPool(p); close(); }}><Icon name="pencil" size={14} /></button>
-            </div>
-          ))}
-          <div className="filter-foot"><button type="button" onClick={() => { onNewPool(); close(); }}>+ {newPoolLabel}</button></div>
         </>
       )}
     </Popover>

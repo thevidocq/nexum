@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { api } from "../../api/client";
+import { organizationQuery } from "../../components/pools";
 
 interface Trend {
   received_by_hour: number[];
@@ -10,10 +11,13 @@ interface Trend {
 }
 const SEVS = ["critical", "high", "medium", "low"] as const;
 
-/** A compact band above the queue: open alarms by severity, unassigned, received and closed in 24 hours. */
-export function QueueTrend({ unassigned, refreshMs }: { unassigned?: number; refreshMs: number }) {
+/** A compact band above the queue: open alarms by severity, unassigned, received and closed in 24 hours; of the filtered
+ *  organizations only. */
+export function QueueTrend({ unassigned, organizationIds, ready, refreshMs }: {
+  unassigned?: number; organizationIds: string[]; ready: boolean; refreshMs: number;
+}) {
   const { t } = useTranslation();
-  const q = useQuery({ queryKey: ["alarm-trend"], queryFn: () => api.get<Trend>("/api/v1/alarms/trend"), refetchInterval: refreshMs });
+  const q = useQuery({ queryKey: ["alarm-trend", organizationIds], queryFn: () => api.get<Trend>(`/api/v1/alarms/trend${organizationQuery(organizationIds)}`), enabled: ready, refetchInterval: refreshMs });
   const d = q.data;
   if (!d) return null;
   const open = SEVS.reduce((n, s) => n + d.open_by_severity[s], 0);

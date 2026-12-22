@@ -1,4 +1,6 @@
 """Organization pools: a user's personal named sets of organizations, and the multi-organization queue filter."""
+import uuid
+
 from tests.conftest import (
     make_alarm,
     make_connector,
@@ -90,3 +92,44 @@ async def test_saved_queue_state_keeps_only_an_own_pool(client):
     assert state["pool"] == pool["id"] and state["view"] == "stalled"
     await client.delete(f"/api/v1/account/pools/{pool['id']}")
     assert (await saved(pool=pool["id"]))["pool"] is None
+
+
+async def test_counters_follow_the_organization_filter(client):
+    w = _world()
+    await sign_in(client, "ana@pool.test")
+    qs = f"?organization_id={w['a']}"
+    assert (await client.get("/api/v1/alarms/counts")).json()["open"] == 2
+    assert (await client.get(f"/api/v1/alarms/counts{qs}")).json()["open"] == 1
+    trend = (await client.get(f"/api/v1/alarms/trend{qs}")).json()
+    assert trend["received_24h"] == 1 and trend["open_by_severity"]["high"] == 1
+    # an organization out of the user's scope counts nothing, never everything
+    assert (await client.get(f"/api/v1/alarms/counts?organization_id={w['d']}")).json()["open"] == 0
+    for path in ("counts", "trend"):
+        assert (await client.get(f"/api/v1/cases/{path}{qs}")).status_code == 200
+
+
+async def test_case_counters_follow_the_organization_filter(client):
+    w = _world()
+    with owner_conn() as c:
+        for n, oid in enumerate((w["a"], w["b"]), 1):
+            aid = c.execute("SELECT id FROM alarms WHERE organization_id = %s", (oid,)).fetchone()[0]
+            cid = uuid.uuid4()
+            c.execute("INSERT INTO cases (id, tenant_id, organization_id, number, title, severity, status, subjects, "
+                      "lead_alarm_id, reason, alarm_count, version) "
+                      "VALUES (%s,%s,%s,%s,'Case','high','to_verify','[]',%s,'grouping',1,1)",
+                      (cid, w["tid"], oid, n, aid))
+            c.execute("UPDATE alarms SET case_id = %s WHERE id = %s", (cid, aid))
+    await sign_in(client, "ana@pool.test")
+    assert (await client.get("/api/v1/cases/trend")).json()["to_verify"] == 2
+    qs = f"?organization_id={w['a']}"
+    assert (await client.get(f"/api/v1/cases/trend{qs}")).json()["to_verify"] == 1
+    assert (await client.get(f"/api/v1/cases/counts{qs}")).json()["open"] == 1
+
+
+async def test_bulk_assign_lists_the_organization_handlers(client):
+    w = _world()
+    await sign_in(client, "admin@pool.test")
+    r = await client.get(f"/api/v1/alarms/assignable?organization_id={w['a']}")
+    assert r.status_code == 200 and {u["id"] for u in r.json()} >= {str(w["ana"])}
+    other = await client.get(f"/api/v1/alarms/assignable?organization_id={w['d']}")
+    assert str(w["ana"]) not in {u["id"] for u in other.json()}  # not in her scope

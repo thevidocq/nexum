@@ -177,16 +177,16 @@ async def queue(
 
 
 @router.get("/counts", response_model=dict[str, int])
-async def counts(s: Signed = Depends(READ)) -> dict[str, int]:
+async def counts(organization_id: list[uuid.UUID] | None = Query(None), s: Signed = Depends(READ)) -> dict[str, int]:
     tenant_of(s)
-    return await view_counts(s.db, s.actor)
+    return await view_counts(s.db, s.actor, organization_id)
 
 
 @router.get("/trend")
-async def queue_trend(s: Signed = Depends(READ)) -> dict:
+async def queue_trend(organization_id: list[uuid.UUID] | None = Query(None), s: Signed = Depends(READ)) -> dict:
     """Received per hour (24 h), received and closed in 24 h, open per severity: the widgets above the queue."""
     tenant_of(s)
-    return await trend(s.db, s.actor)
+    return await trend(s.db, s.actor, organization_id)
 
 
 @router.get("/severity-counts", response_model=dict[str, int])
@@ -196,6 +196,14 @@ async def severity_count(f: Filters = Depends(queue_filters), s: Signed = Depend
     if f.related_to:
         await get_alarm(s.db, s.actor, f.related_to)
     return await severity_counts(s.db, s.actor, f)
+
+
+# Before /{alarm_id}: declared after it, the path would be read as an alarm's id.
+@router.get("/assignable", response_model=list[AssigneeOut])
+async def assignable(organization_id: uuid.UUID, s: Signed = Depends(require(Perm.ALARM_ASSIGN_ANY))) -> list[AssigneeOut]:
+    """Active users who can handle alarms of one organization: for assigning a queue selection to someone."""
+    return [AssigneeOut(id=u.id, display_name=u.display_name, role=u.role)
+            for u in await alarms.org_handlers(s.db, s.actor, organization_id)]
 
 
 @router.get("/{alarm_id}", response_model=AlarmOut)
@@ -234,13 +242,6 @@ class BulkActionIn(BaseModel):
 class BulkActOut(BaseModel):
     done: int
     skipped: dict[str, str]  # alarm id -> error code
-
-
-@router.get("/assignable", response_model=list[AssigneeOut])
-async def assignable(organization_id: uuid.UUID, s: Signed = Depends(require(Perm.ALARM_ASSIGN_ANY))) -> list[AssigneeOut]:
-    """Active users who can handle alarms of one organization: for assigning a queue selection to someone."""
-    return [AssigneeOut(id=u.id, display_name=u.display_name, role=u.role)
-            for u in await alarms.org_handlers(s.db, s.actor, organization_id)]
 
 
 @router.post("/bulk", response_model=BulkActOut)

@@ -1633,6 +1633,9 @@
     "local": "Local time ({{zone}})."
   },
   "pools": {
+    "find": "Find an organization",
+    "select_all": "Select all",
+    "none_found": "No results",
     "heading": "Pools",
     "new": "New pool",
     "edit": "Edit",
