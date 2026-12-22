@@ -4,12 +4,20 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../../api/client";
 import { SeverityLabel } from "../../components/AlarmBits";
 import { ErrorAlert } from "../../components/Feedback";
-import { SelectFilter } from "../../components/FilterMenu";
+import { MultiFilter, SelectFilter } from "../../components/FilterMenu";
 import { useAuth } from "../../auth/AuthContext";
+import { useState } from "react";
+import { SeverityLabel as _SL } from "../../components/AlarmBits";
+import { TimeRangePicker } from "../../components/TimeRangePicker";
+import { bounds } from "../../components/timeRange";
+import { CasesTrend } from "./CasesTrend";
+import type { Organization, Severity } from "../../api/types";
 import { formatDateTime, formatRelative } from "../../i18n";
 import { PageHead } from "../../layouts/Shell";
 import { AiVerdictCell } from "../alarms/AiVerdictCell";
 import { type CaseItem, type CaseView, tacticLabel } from "./api";
+
+const SEVERITIES: Severity[] = ["critical", "high", "medium", "low"];
 import { useCaseName } from "./name";
 
 // To verify comes from grouping at arrival (no AI needed); the other decisions come from the lead's investigation.
@@ -28,9 +36,29 @@ export function Cases() {
   const caseName = useCaseName();
   const [params, setParams] = useSearchParams();
   const view = (params.get("view") as CaseView) || "open";
+  const severity = (params.get("severity")?.split(",").filter(Boolean) ?? []) as Severity[];
+  const organization = params.get("organization_id") ?? "";
+  const time = params.get("time") ?? "";
+  const [search, setSearch] = useState(params.get("q") ?? "");
+  const update = (patch: Record<string, string | string[] | null>) => {
+    const next = new URLSearchParams(params);
+    for (const [k, v] of Object.entries(patch)) {
+      if (v == null || v === "" || (Array.isArray(v) && v.length === 0)) next.delete(k);
+      else next.set(k, Array.isArray(v) ? v.join(",") : v);
+    }
+    setParams(next, { replace: true });
+  };
+  const organizations = useQuery({ queryKey: ["organizations"], enabled: can("organization.read"),
+    queryFn: () => api.get<Organization[]>("/api/v1/organizations") });
   const withAi = can("ai.use");
-  const list = useQuery({ queryKey: ["cases", view], refetchInterval: REFRESH_MS,
-    queryFn: () => api.get<CaseItem[]>(`/api/v1/cases?view=${view}`) });
+  const list = useQuery({ queryKey: ["cases", view, severity.join(","), organization, time, params.get("q") ?? ""], refetchInterval: REFRESH_MS,
+    queryFn: () => {
+      const b = bounds(time);
+      const qs = new URLSearchParams([["view", view], ...(organization ? [["organization_id", organization]] : []),
+        ...(params.get("q") ? [["q", params.get("q")!]] : []), ...(b.from ? [["from", b.from]] : []), ...(b.to ? [["to", b.to]] : [])]);
+      for (const sv of severity) qs.append("severity", sv);
+      return api.get<CaseItem[]>(`/api/v1/cases?${qs.toString()}`);
+    } });
   const counts = useQuery({ queryKey: ["case-counts"], refetchInterval: REFRESH_MS,
     queryFn: () => api.get<Record<string, number>>("/api/v1/cases/counts") });
   const rows = list.data ?? [];
@@ -38,11 +66,25 @@ export function Cases() {
   return (
     <>
       <PageHead crumb={t("nav.operations")} title={t("cases.title")} />
+      <CasesTrend refreshMs={REFRESH_MS} />
       <section className="panel" style={{ overflow: "visible" }}>
-        <div className="toolbar">
-          <SelectFilter<CaseView> label={t("alarms.view")} strong value={view} onChange={(v) => setParams(v === "open" ? {} : { view: v })}
+        <div className="toolbar has-search" style={{ flexWrap: "wrap", rowGap: 8 }}>
+          <SelectFilter<CaseView> label={t("alarms.view")} strong value={view} onChange={(v) => update({ view: v === "open" ? null : v })}
             options={groups.flatMap(([g, views]) => views.map((v) => ({ value: v, label: t(v === "to_verify" ? "cases.view_to_verify" : `alarms.view_${v}`),
               count: v === "all" ? undefined : counts.data?.[v], group: t(`alarms.view_group_${g}`) })))} />
+          <span className="divider" aria-hidden="true" />
+          <MultiFilter<Severity> label={t("alarm.severity")} values={severity} onChange={(v) => update({ severity: v })}
+            allLabel={t("alarms.all_severities")} onlyLabel={t("alarms.only_this")}
+            options={SEVERITIES.map((sv) => ({ value: sv, label: <_SL severity={sv} />, short: t(`severity.${sv}`) }))} />
+          <SelectFilter label={t("alarm.organization")} value={organization} active={!!organization} onChange={(v) => update({ organization_id: v })}
+            options={[{ value: "", label: t("alarms.all_organizations"), short: t("alarms.all_m") }, ...(organizations.data ?? []).map((c) => ({ value: c.id, label: c.name }))]} />
+        </div>
+        <div className="toolbar-search">
+          <form onSubmit={(e) => { e.preventDefault(); update({ q: search.trim() || null }); }}>
+            <input className="input" type="search" value={search} onChange={(e) => setSearch(e.target.value)}
+              placeholder={t("cases.search")} aria-label={t("cases.search")} />
+          </form>
+          <TimeRangePicker value={time} onChange={(v) => update({ time: v || null })} />
         </div>
         <ErrorAlert error={list.error} />
         <div className="table-wrap">

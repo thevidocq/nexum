@@ -9,7 +9,7 @@ from app.ai import runs
 from app.cases import case_runs, chains, grouping
 from app.core.db import session_scope
 from app.models import AiRun, Alarm, Case
-from tests.conftest import make_alarm, make_user, owner_conn, sign_in
+from tests.conftest import make_alarm, make_organization, make_user, owner_conn, sign_in
 from tests.test_ai import world
 
 H = {"X-Nexum-Client": "web"}
@@ -304,3 +304,35 @@ async def test_grouping_off_leaves_alarms_alone(client):
     async with session_scope("tenant", w["tid"]) as db:
         assert await db.scalar(__import__("sqlalchemy").select(Case.id)) is None
     assert uuid.UUID(str(w["alarm"]))
+
+
+async def test_case_queue_filters_and_trend(client):
+    w = _world()
+    _alarm(w, "Kerberos ticket", hours_ago=2, account="BANCAORIZZONTE\\a.ferri")
+    other_org = make_organization(w["tid"], "Energia Nord")
+    await _group()
+    await sign_in(client, "admin@acme.test")
+    case = (await client.get("/api/v1/cases", params={"view": "all"})).json()[0]
+    sev = case["severity"]
+    # severity filter
+    same = (await client.get("/api/v1/cases", params={"view": "all", "severity": sev})).json()
+    assert any(c["id"] == case["id"] for c in same)
+    other = next(x for x in ("critical", "high", "medium", "low") if x != sev)
+    miss = (await client.get("/api/v1/cases", params={"view": "all", "severity": other})).json()
+    assert all(c["id"] != case["id"] for c in miss)
+    # search: by the case number and by a subject substring; gibberish finds nothing
+    assert len((await client.get("/api/v1/cases", params={"view": "all", "q": f"CASE-{case['number']}"})).json()) == 1
+    assert len((await client.get("/api/v1/cases", params={"view": "all", "q": "ferri"})).json()) >= 1
+    assert (await client.get("/api/v1/cases", params={"view": "all", "q": "zzzzzz-nope"})).json() == []
+    # organization filter: a different org returns nothing
+    assert (await client.get("/api/v1/cases", params={"view": "all", "organization_id": str(other_org)})).json() == []
+    assert len((await client.get("/api/v1/cases", params={"view": "all", "organization_id": str(w["bo"])})).json()) == 1
+    # time range: a future start hides it; an open end keeps it
+    from datetime import UTC, datetime, timedelta
+    future = (datetime.now(UTC) + timedelta(days=1)).isoformat()
+    assert (await client.get("/api/v1/cases", params={"view": "all", "from": future})).json() == []
+    # bad range rejected
+    assert (await client.get("/api/v1/cases", params={"view": "all", "from": "2026-01-01T00:00:00"})).status_code == 422
+    # trend
+    tr = (await client.get("/api/v1/cases/trend")).json()
+    assert sum(tr["open_by_severity"].values()) >= 1 and tr["to_verify"] >= 1

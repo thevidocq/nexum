@@ -1,6 +1,7 @@
 """Cases: correlated alarms of one organization."""
 
 import uuid
+from datetime import datetime
 from typing import Any
 
 from fastapi import APIRouter, Depends, Query, Response
@@ -72,12 +73,27 @@ def _in_view(view: str, item: dict[str, Any], user_id: uuid.UUID | None) -> bool
 
 
 @router.get("/cases")
-async def list_cases(view: str = Query("open"), s: Signed = Depends(READ)) -> list[dict[str, Any]]:
+async def list_cases(
+    view: str = Query("open"),
+    severity: list[str] = Query(default=[]),
+    organization_id: uuid.UUID | None = None,
+    q: str | None = Query(None, max_length=200),
+    since: datetime | None = Query(None, alias="from"),
+    until: datetime | None = Query(None, alias="to"),
+    s: Signed = Depends(READ),
+) -> list[dict[str, Any]]:
     """Cases by view (awaiting | needs_analyst | running: by the lead alarm's investigation; mine: the lead alarm
-    is mine; open: at least one open alarm; all), most recently changed first."""
+    is mine; open: at least one open alarm; all), with optional severity, organization, search and time-range
+    filters; most recently changed first."""
     if view not in CASE_VIEWS:
         raise Invalid("invalid_view", "Unknown view.", field="view")
-    rows = await service.list_cases(s.db, s.actor, open_only=view != "all")
+    for v in (since, until):
+        if v is not None and v.tzinfo is None:
+            raise Invalid("invalid_time_range", "Times need a time zone (ISO 8601 with offset or Z).")
+    if since and until and since >= until:
+        raise Invalid("invalid_time_range", "The end of the time range is before its start.")
+    rows = await service.list_cases(s.db, s.actor, open_only=view != "all", severity=severity or None,
+                                    organization_id=organization_id, q=q, since=since, until=until)
     leads = [c.lead_alarm_id for c, _, _ in rows if c.lead_alarm_id]
     found = await summaries(s.db, leads) if s.actor.can(Perm.AI_USE) else {}
     out = []
@@ -95,6 +111,12 @@ async def counts(s: Signed = Depends(READ)) -> dict[str, int]:
     found = await summaries(s.db, leads) if s.actor.can(Perm.AI_USE) else {}
     items = [{**service.view(c, None, alarms), "lead": await _lead(s, c, alarms, found)} for c, _, alarms in rows]
     return {v: sum(_in_view(v, i, s.actor.user_id) for i in items) for v in CASE_VIEWS if v != "all"}
+
+
+@router.get("/cases/trend")
+async def trend(s: Signed = Depends(READ)) -> dict[str, Any]:
+    """The band above the cases table: open cases by severity, to verify, opened and confirmed in 24 h."""
+    return await service.trend(s.db, s.actor)
 
 
 async def _detail(s: Signed, case: Case) -> dict[str, Any]:
