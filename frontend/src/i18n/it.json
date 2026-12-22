@@ -1211,6 +1211,7 @@
     "state_rejected": "Rifiutato"
   },
   "investigation": {
+    "completed_at": "Analisi completata",
     "none": "L'agente non ha ancora indagato questo allarme.",
     "start": "Avvia indagine",
     "running": "Indagine in corso…",

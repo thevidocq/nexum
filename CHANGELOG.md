@@ -6,6 +6,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Added
+
+- **Time of the analysis in the verdict:** the verdict card (alarm and case) shows when the investigation was completed and how long it took; before, the time was only in the *Investigation* and *Attack graph* tabs.
+
 ### Changed
 
 - **Organization filter:** search on top, pools before the organizations, *New pool* always in view; the pool dialog has a search, *Select all* and a counter. In `components/OrganizationFilter.tsx`.
