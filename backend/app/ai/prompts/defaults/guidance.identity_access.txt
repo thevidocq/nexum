@@ -1,0 +1,3 @@
+- Sign-in history of the account in the days before and after: results, source addresses, countries, applications, MFA used or not.
+- Other accounts signing in from the same addresses.
+- What the account changed after the suspicious sign-in: mailbox rules and forwarding, MFA methods, application consents, role assignments.

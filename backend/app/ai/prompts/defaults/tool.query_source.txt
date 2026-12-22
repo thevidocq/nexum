@@ -1,0 +1,14 @@
+[tool]
+Run one read-only query on the organization's source {source}, written in {query_language} (the source's query language; not SQL or any other language).
+
+[query]
+One read-only query on the source's own tables.
+
+[start]
+Window start, ISO 8601 UTC. Default: 24 h before the alarm.
+
+[end]
+Window end, ISO 8601 UTC. Default: now.
+
+[purpose]
+What this query verifies, in one sentence.

@@ -1,0 +1,2 @@
+[tool]
+The columns of one table of the source (from the stored schema; does not query the source).

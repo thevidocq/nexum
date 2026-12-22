@@ -1,0 +1,1 @@
+About an alarm of {organization}: "{title}". The analyst asks: {request} What do our procedures, asset inventory, accounts and past tickets say about it?

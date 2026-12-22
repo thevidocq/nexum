@@ -38,6 +38,7 @@ class InvestigationOut(Out):
     investigation_id: uuid.UUID
     provider_name: str | None  # the language model that answered (its provider's name then, and the model)
     model: str | None
+    prompts: dict[str, Any] | None = None  # the customized prompts it used, with their versions
     result: dict[str, Any] | None
     error_code: str | None
     error_message: str | None

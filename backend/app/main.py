@@ -22,6 +22,7 @@ from app.api.routes import (
     investigations,
     platform,
     playbooks,
+    prompts,
     status,
     system,
     tuning,
@@ -81,7 +82,7 @@ def create_app() -> FastAPI:
         return _error(request, 503, "database_unavailable", "The database is not reachable. Try again shortly.")
 
     for module in (system, auth, account, admin, platform, audit, alarms, connectors, ai, investigations, integrations,
-                   playbooks, cases, tuning, status):
+                   playbooks, prompts, cases, tuning, status):
         app.include_router(module.router)
     app.add_middleware(RequestContextMiddleware)
     return app

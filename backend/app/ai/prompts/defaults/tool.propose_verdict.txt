@@ -1,0 +1,71 @@
+[tool]
+Conclude the investigation with a proposed verdict. Call it exactly once. An analyst reviews it; the incident is never closed by you.
+
+[confidence]
+Below 0.5 when the data is insufficient: an analyst takes over.
+
+[summary]
+What happened and why, in 2-5 sentences.
+
+[source_update]
+Proposed update of the source incident.
+
+[source_update.comment]
+Comment for the source incident: verdict and evidence.
+
+[analysis]
+The detailed analysis: what happened, in order, with times, entities and the step numbers that show each point; what was ruled out and why; what remains unverified.
+
+[evidence.steps]
+Numbers of the steps (tool results) that show it.
+
+[questions]
+Each question of the classification, then each of the analyst's requests, in that order, with what the investigation found.
+
+[questions.status]
+confirmed: the evidence shows it; ruled_out: the evidence excludes it; inconclusive: the data available does not answer it.
+
+[questions.answer]
+One sentence.
+
+[category]
+The category after the investigation (the classification's, or a new one).
+
+[severity]
+The severity the alarm should have after the investigation: the alarm's own (confirmed), higher or lower, from what the investigation found and, when given, the organization's knowledge (how critical the asset or account is).
+
+[severity.reason]
+Why, in one sentence.
+
+[reclassification_reason]
+When the category differs from the classification's: why, with the steps that show it.
+
+[recommendations]
+Checks or containment for the analyst, if any: one short imperative action per item.
+
+[events]
+What happened, as events for the attack graph, in time order: each one thing the logs show (a sign-in, a process run, a change, a connection), with the steps that show it. Also the hypotheses the investigation ruled out (status ruled_out, no time). Only events from tool results; none when nothing suspicious happened.
+
+[events.title]
+What happened, in a few words.
+
+[events.time]
+When, ISO 8601 UTC, from the logs (none if ruled out).
+
+[events.entities]
+Accounts, hosts, addresses, files or processes involved, as written in the logs.
+
+[events.status]
+confirmed: the logs show it; suspected: likely but not shown; ruled_out: checked and excluded.
+
+[chain]
+The alarms among `chain_candidates` that belong to the same threat as this one (steps of one attack chain: same actor, consistent order in time and MITRE tactics), with the role of each. Candidates with `in_this_case` true were grouped into this alarm's case and wait for your assessment: list each one that belongs; one you leave out is proposed to be taken out of the case. Leave `alarms` empty when none does; never link an alarm only because it shares an entity.
+
+[chain.role]
+The step of the attack this alarm is, as a short label of 1 to 4 words naming the kill chain stage (e.g. Initial access, Persistence, Lateral movement, Collection), in the language of the report. No sentence: why it belongs goes in the verdict's analysis.
+
+[chain.alarms.key]
+The candidate's key (C1, C2, ...).
+
+[chain.alarms.role]
+Its step of the attack, as a short label of 1 to 4 words naming the kill chain stage (e.g. Initial access, Persistence, Exfiltration), in the language of the report. No sentence.

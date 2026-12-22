@@ -1,0 +1,3 @@
+- Logons of the account across hosts: types (network, remote interactive), sources, failures.
+- Remote execution tools and services created on the target hosts.
+- The first host involved and how the account got there.

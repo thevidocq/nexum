@@ -1,0 +1,2 @@
+- Activity of the alarm's entities (accounts, hosts, addresses) before and after the alarm.
+- Whether the same entities appear in other alarms or events.

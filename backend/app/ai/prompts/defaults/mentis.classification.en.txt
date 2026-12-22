@@ -1,0 +1,1 @@
+Alarm of {organization}: "{title}", classified as {category}: {hypothesis} Involved: {items}. What do our procedures, asset inventory, accounts and past tickets say about these entities and this kind of alarm: who or what they are, how critical they are, what to verify, what to do and whom to escalate to?

@@ -86,6 +86,33 @@ class LlmProvider(Base):
     updated_at: Mapped[datetime] = updated_at()
 
 
+class PromptVersion(Base):
+    """One version of a prompt, written by the platform (tenant_id NULL) or a tenant: append-only, only `active`
+    changes (at most one per owner and prompt; none active: the text of the level above, else the release's original)."""
+
+    __tablename__ = "prompt_versions"
+    __table_args__ = (
+        Index("uq_prompt_versions_number", text("coalesce(tenant_id, '00000000-0000-0000-0000-000000000000'::uuid)"),
+              "key", "number", unique=True),
+        Index("uq_prompt_versions_active", text("coalesce(tenant_id, '00000000-0000-0000-0000-000000000000'::uuid)"),
+              "key", unique=True, postgresql_where=text("active")),
+    )
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    tenant_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("tenants.id", ondelete="CASCADE"),
+                                                        index=True)
+    key: Mapped[str] = mapped_column(String(60), nullable=False)  # app.ai.prompts.catalog
+    number: Mapped[int] = mapped_column(Integer, nullable=False)
+    text: Mapped[str] = mapped_column(Text, nullable=False)
+    note: Mapped[str | None] = mapped_column(String(300))
+    active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    # The text it replaced at the level above (its digest): when that changes, the page says so.
+    base_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    author_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"))
+    author_label: Mapped[str] = mapped_column(String(254), nullable=False)
+    created_at: Mapped[datetime] = created_at()
+
+
 class AiRun(Base):
     """One AI analysis of an alarm, or one question about it: what was asked, by whom, how it went, the result."""
 
@@ -129,6 +156,8 @@ class AiRun(Base):
     # The language model that answered: provider_id and model, and the provider's name as it was then (shown with
     # what the model wrote; a provider renamed or removed later does not change it).
     provider_name: Mapped[str | None] = mapped_column(String(80))
+    # The prompts of this run: {"release": the originals' release, "custom": [{"key", "level", "version"}]}.
+    prompts: Mapped[dict | None] = mapped_column(JSONB)
     # {"hypothesis", "evidence": [{"finding", "source"}], "proposed_outcome", "confidence", "recommendations",
     #  "steps": [{"tool", "summary"}], "single_pass": bool}
     result: Mapped[dict | None] = mapped_column(JSONB)

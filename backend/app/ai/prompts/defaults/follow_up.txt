@@ -1,0 +1,2 @@
+The analyst asks for a follow-up: {request}
+Investigate it, then propose the verdict again (updated if needed). When the verdict changes, the comment for the source says so first: what it was, what it is now and why (it may replace a comment already on the incident). In the verdict, answer every question: the classification's and the analyst's: {questions}

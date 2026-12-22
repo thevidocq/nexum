@@ -1,0 +1,2 @@
+- What exactly was done, by whom, from where, and whether it was authorised or recurring.
+- Similar events of the same account in the recent past.

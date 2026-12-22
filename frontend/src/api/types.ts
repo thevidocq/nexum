@@ -514,6 +514,8 @@ export interface Investigation {
   /** The language model that answered: its provider's name then, and the model (none before it was recorded). */
   provider_name?: string | null;
   model?: string | null;
+  /** The prompts it used: the release of the originals, and the customized ones with their version. */
+  prompts?: { release: string; custom: { key: string; level: "platform" | "tenant"; version: number }[] } | null;
   /** The investigation this run belongs to: its first run's id (a follow-up continues it). */
   investigation_id: string;
   /** Succeeded: the verdict and the run's figures. Failed or stopped: what was done until then (no verdict). */

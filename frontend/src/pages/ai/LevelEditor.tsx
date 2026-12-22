@@ -11,6 +11,7 @@ import { ErrorAlert, useToast } from "../../components/Feedback";
 import { CorrelationSettings } from "./CorrelationSettings";
 import { Row, SaveBar, SetSection, Toggle } from "./SettingsLayout";
 import { IntInput } from "./IntInput";
+import { PromptsPanel } from "./prompts/PromptsPanel";
 import { settingWhere } from "./settingsLabels";
 
 type Draft = Partial<{ [K in AiSection]: AiValues[K] }>;
@@ -21,6 +22,7 @@ const GROUPS: { id: string; sections: AiSection[] }[] = [
   { id: "knowledge", sections: ["mentis", "knowledge_base"] },
   { id: "automation", sections: ["automatic", "approval", "playbooks"] },
   { id: "investigation", sections: ["investigation", "queries", "data"] },
+  { id: "prompts", sections: [] },
   { id: "correlation", sections: ["correlation"] },
   { id: "tuning", sections: ["tuning"] },
   { id: "limits", sections: ["limits", "enforced"] },
@@ -29,13 +31,15 @@ const GROUPS: { id: string; sections: AiSection[] }[] = [
 /** One level of the AI analysis settings (platform, tenant or organization). Each section is either inherited
  *  from the level above (read only) or customized here; the platform level has no level above. `models`: the
  *  models panel, shown first in the Model group (tenant and platform). */
-export function LevelEditor({ view, endpoint, onSaved, providers, testMentis, models }: {
+export function LevelEditor({ view, endpoint, onSaved, providers, testMentis, models, prompts }: {
   view: AiLevelView;
   endpoint: string;
   onSaved: (v: AiLevelView) => void;
   providers: AiProvider[];
   testMentis?: string;
   models?: ReactNode;
+  /** The prompts of this level (its API), a group of its own with its own saving; none for an organization. */
+  prompts?: string;
 }) {
   const { t } = useTranslation();
   const toast = useToast();
@@ -282,11 +286,11 @@ export function LevelEditor({ view, endpoint, onSaved, providers, testMentis, mo
   };
 
   const groups = GROUPS.map((g) => ({ ...g, sections: g.sections.filter(has), models: g.id === "model" ? models : null }))
-    .filter((g) => g.sections.length || g.models);
+    .filter((g) => g.sections.length || g.models || (g.id === "prompts" && prompts));
   // One group at a time (sub-tabs, in the URL); changes are kept across groups until saved or discarded.
   const [params, setParams] = useSearchParams();
   const current = groups.find((g) => g.id === params.get("group")) ?? groups[0];
-  const pick = (id: string) => setParams((p) => { const n = new URLSearchParams(p); n.set("group", id); return n; }, { replace: true });
+  const pick = (id: string) => setParams((p) => { const n = new URLSearchParams(p); n.set("group", id); n.delete("prompt"); n.delete("versions"); return n; }, { replace: true });
   const dirty = (g: typeof groups[number]) => g.sections.some((s) => JSON.stringify(draft[s] ?? null) !== JSON.stringify(base[s] ?? null))
     || (g.id === "knowledge" && !!mentisKey);
 
@@ -311,6 +315,7 @@ export function LevelEditor({ view, endpoint, onSaved, providers, testMentis, mo
       <ErrorAlert error={save.error} where={settingWhere(t)} />
       <div id="ai-tabpanel" role="tabpanel" aria-labelledby={`ai-tab-${current.id}`} className="set-content">
         {current.models}
+        {current.id === "prompts" && prompts && <PromptsPanel endpoint={prompts} />}
         {current.sections.map((s) => <Fragment key={s}>{sections[s]()}</Fragment>)}
       </div>
       <SaveBar count={changed} saving={save.isPending}

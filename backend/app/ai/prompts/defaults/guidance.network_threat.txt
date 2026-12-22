@@ -1,0 +1,3 @@
+- Traffic of the source address: destinations, ports, volume, time pattern.
+- Hosts that talked to the same external address or domain.
+- Whether the source is internal, a known scanner or an asset of the organization.

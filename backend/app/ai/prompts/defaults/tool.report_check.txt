@@ -1,0 +1,14 @@
+[tool]
+Report the check of the verdict.
+
+[about_main_alarm]
+Does the verdict assess the MAIN alarm (its detection, as in its title and description), not only another alarm of the chain?
+
+[main_alarm_note]
+When it does not: one sentence on what it assesses instead.
+
+[unsupported.statement]
+The statement of the verdict, quoted briefly.
+
+[unsupported.reason]
+Why the data does not support it, one sentence.

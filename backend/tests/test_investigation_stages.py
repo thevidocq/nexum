@@ -121,8 +121,10 @@ async def test_stages_with_mentis_schema_and_guidance(client, simulated):  # noq
     draft, final = fakes.sent[0], fakes.sent[1]
     assert "Mentis" not in draft["messages"][-1]["content"]  # the first reading is the model's alone
     final_text = final["messages"][-1]["content"]
-    assert "organization's knowledge base" in final_text and "[1], [2]" in final_text  # one reasoning, cited
-    assert "never ask what this knowledge already answers" in final_text
+    assert "organization's knowledge base" in final_text
+    instructions = final["messages"][0]["content"]
+    assert "[1], [2]" in instructions and "never ask what this knowledge already answers" in instructions  # cited
+    assert "already uses this knowledge" not in draft["messages"][0]["content"]
     first = fakes.sent[2]["messages"]
     assert "Mentis" in first[-1]["content"]  # the screening starts from the classification and Mentis's answer
     assert "classified as" in q1 and "{" not in q1  # plain words, shown to the analyst as asked

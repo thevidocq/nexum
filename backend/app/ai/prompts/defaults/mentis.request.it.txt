@@ -1,0 +1,1 @@
+Su un allarme di {organization}: "{title}". L'analista chiede: {request} Cosa dicono in merito le nostre procedure, l'inventario degli asset, gli account e i ticket passati?

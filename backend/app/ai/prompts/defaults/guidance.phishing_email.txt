@@ -1,0 +1,3 @@
+- Who else received the message (sender, subject, links, attachments) and who opened or clicked.
+- Sign-ins and mailbox activity of the recipients after delivery.
+- Whether the sender or the links appear elsewhere in the organization's logs.

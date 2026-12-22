@@ -1,0 +1,2 @@
+[tool]
+Other alarms of the same organization in the last 30 days that share a value (user, host, IP, domain, hash).

@@ -1,0 +1,9 @@
+[tool]
+Read one record list from one of the organization's own systems (ticketing, EDR, identity, threat intelligence): tickets, devices, alerts, users, indicators. Read-only. Available:
+{integrations}
+
+[args]
+The operation's parameters, by name.
+
+[purpose]
+What this lookup should establish.

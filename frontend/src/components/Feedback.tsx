@@ -8,7 +8,7 @@ export function useErrorText() {
   return (err: unknown): string => {
     if (err instanceof ApiError) {
       const key = `errors.${err.code}`;
-      return i18n.exists(key) ? t(key) : err.message;
+      return i18n.exists(key) ? t(key, { ...err.details }) : err.message; // its details name what is wrong
     }
     return t("errors.unexpected");
   };
