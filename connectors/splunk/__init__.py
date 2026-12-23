@@ -33,6 +33,7 @@ from app.connectors.base import (
     QueryResult,
     SourceRecord,
     TableSchema,
+    plain_text,
 )
 from app.connectors.http import ConnectorError
 from connectors.splunk import notables, spl
@@ -128,7 +129,7 @@ class SplunkConnector(Connector):
         """A comment (ending with its Nexum reference, so a repeated delivery is recognized) and, with `close`, the
         status Closed. Splunk ES notables have no labels."""
         marker = f"[nexum:{comment_id}]"
-        text = "\n\n".join(x for x in (comment, close) if x)
+        text = "\n\n".join(x for x in (comment and plain_text(comment), close) if x)
         if text and await self._has_comment(external_id, marker):
             text = ""
         data: dict[str, str] = {"ruleUIDs": external_id}

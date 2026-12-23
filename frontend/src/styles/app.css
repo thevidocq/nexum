@@ -1056,7 +1056,8 @@ pre.query { margin: 8px 0 0; padding: 10px 12px; border-radius: 6px; background:
 .vband-update { margin-top: 10px; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
 .vband-update-title { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-bottom: 2px; }
 .comment-box.md { white-space: normal; width: 100%; }
-.comment-box.md :is(p, ul, ol) { margin: 0 0 6px; }
+.comment-box.md :is(p, ul, ol) { margin: 0 0 8px; }
+.comment-box.md p:not(:first-child):has(> strong:only-child) { margin: 14px 0 4px; }
 .comment-box.md :is(ul, ol) { padding-left: 20px; }
 .comment-box.md > :last-child { margin-bottom: 0; }
 /* Long comments: the first lines, faded, until *Show all*. */
@@ -1129,7 +1130,7 @@ pre.query { margin: 8px 0 0; padding: 10px 12px; border-radius: 6px; background:
 /* Mentis in the classification: its answer, readable on demand. */
 .mentis-toggle { display: block; margin-top: 4px; }
 .mentis-answer { margin-top: 6px; padding: 8px 12px; border-left: 3px solid var(--border); color: var(--text); }
-.vband-why { display: grid; gap: 2px; font-size: 12.5px; color: var(--muted); margin: -4px 0 8px; }
+.vband-why { display: grid; gap: 8px; font-size: 12.5px; line-height: 1.5; color: var(--muted); margin: 10px 0 12px; }
 .vband-why .k { color: var(--text); font-weight: 500; }
 .inv-questions .qa-a, .step-reason .qa-a { font-size: 12.5px; color: var(--muted); margin: 2px 0 6px; }
 .qa-a.ruled_out .q-status, .qa-a.confirmed .q-status { color: var(--ok-text); }

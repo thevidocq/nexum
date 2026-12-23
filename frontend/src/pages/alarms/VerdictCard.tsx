@@ -167,7 +167,7 @@ export function VerdictCard({ run, inv, source, canDecide, scope, notice, failur
         <Section title={t(run.review_state === "approved" ? "investigation.approved_update_title" : "investigation.update_title", { source })}
           count={t("investigation.update_hint")} className="verdict-update">
           <label className="field"><span>{t("investigation.comment_label")}</span>
-            <textarea className="input" rows={7} value={comment} onChange={(e) => setComment(e.target.value)} /></label>
+            <textarea className="input" rows={16} value={comment} onChange={(e) => setComment(e.target.value)} /></label>
         </Section>
       )}
       <div className="verdict-foot">

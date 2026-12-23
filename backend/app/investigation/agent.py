@@ -42,7 +42,7 @@ from app.connectors.contract import SOAR
 from app.core.db import session_scope
 from app.core.logging import emit
 from app.integrations import instances as integration_instances
-from app.investigation import mentis_questions, verdict_check
+from app.investigation import mentis_questions, verdict_check, verdict_text
 from app.investigation import schema as source_schema
 from app.investigation.review import result_data
 from app.investigation.source_query import run_query
@@ -911,8 +911,9 @@ class InvestigationRunner(Runner):
             if not isinstance(e, dict) or not e.get("finding"):
                 continue
             steps = self._shown(e.get("steps"))
-            evidence.append({"n": n, "finding": str(e["finding"])[:1000], "steps": steps})
+            evidence.append({"n": n, "finding": verdict_text.text(e["finding"], 1000), "steps": steps})
         update = r.get("source_update") if isinstance(r.get("source_update"), dict) else {}
+        comment = _for_source(verdict_text.text(update.get("comment"), 8000), max(self.seq, len(self.sources)))
         outcome = r.get("outcome")
         questions = self._answers(r.get("questions"))
         initial = (self.triage or {}).get("category")
@@ -922,17 +923,17 @@ class InvestigationRunner(Runner):
         return {
             "outcome": outcome if outcome in OUTCOMES else None,
             "confidence": confidence,
-            "summary": str(r.get("summary") or "")[:4000],
-            "analysis": str(r.get("analysis") or "")[:12000] or None,
+            "summary": verdict_text.text(r.get("summary"), 4000),
+            "analysis": verdict_text.text(r.get("analysis"), 12000) or None,
             "evidence": evidence,
             "recommendations": recommendation_list(r.get("recommendations")),
-            "source_update": {"comment": _for_source(str(update.get("comment") or ""), max(self.seq, len(self.sources)))[:8000]},
+            "source_update": {"comment": comment},
             "questions": questions,
             "category": category,
             "severity": self._severity(r.get("severity")),
             "initial_category": initial,
             "sources": list(self.sources),
-            "reclassification_reason": (str(r.get("reclassification_reason") or "")[:2000] or None) if reclassified
+            "reclassification_reason": (verdict_text.text(r.get("reclassification_reason"), 2000) or None) if reclassified
             else None,
             # An analyst takes over below 0.5, without an outcome, or with a question left unanswered.
             "needs_analyst": confidence < 0.5 or outcome not in OUTCOMES or open_questions > 0,
@@ -940,20 +941,28 @@ class InvestigationRunner(Runner):
             "events": self._events(r.get("events")),
         }
 
+    def _wanted(self, *path: str) -> str:
+        """What the verdict's prompt (tool.propose_verdict, editable) asks for a field."""
+        field: dict[str, Any] = {"properties": self.verdict_tool.get("parameters", {}).get("properties", {})}
+        for name in path:
+            field = field.get("properties", {}).get(name, {})
+        return field.get("description") or "Required."
+
     def _missing(self, args: dict[str, Any] | None) -> dict[str, str]:
-        """What a proposed verdict lacks, with what to give: the comment for the source, the severity, and the
-        events (each citing steps of the investigation; none only when nothing suspicious happened)."""
+        """What a proposed verdict lacks, with what to give, in the words of the verdict's prompt: the comment for the
+        source, the severity, and the events (each citing steps of the investigation; none only when nothing suspicious
+        happened)."""
         args = args or {}
         out = {}
         if not _comment_of(args):
-            out["source_update.comment"] = "The comment for the source incident (verdict and key evidence)."
+            out["source_update.comment"] = self._wanted("source_update", "comment")
         if self.candidates and not isinstance(args.get("chain"), dict):
-            out["chain"] = "Which of `chain_candidates` belong to the same threat (`alarms`, empty when none does)."
+            out["chain"] = self._wanted("chain")
         if not (isinstance(args.get("severity"), dict) and args["severity"].get("value") in SEVERITIES):
-            out["severity"] = f"The severity the alarm should have: one of {', '.join(SEVERITIES)}, with the reason."
+            out["severity"] = f"{self._wanted('severity')} One of: {', '.join(SEVERITIES)}."
         events = args.get("events")
         if not isinstance(events, list):
-            out["events"] = "The events (an empty list only when nothing suspicious happened)."
+            out["events"] = self._wanted("events")
         elif not events and args.get("outcome") in ("true_positive_malicious", "true_positive_authorized"):
             out["events"] = "A true positive has events: what the logs show happened, with the steps that show it."
         elif events and not self._events(events):
@@ -968,7 +977,7 @@ class InvestigationRunner(Runner):
         if value not in SEVERITIES or self.alarm_severity not in SEVERITIES:
             return None
         before, after = SEVERITIES.index(self.alarm_severity), SEVERITIES.index(value)
-        return {"from": self.alarm_severity, "to": value, "reason": str(given.get("reason") or "")[:500] or None,
+        return {"from": self.alarm_severity, "to": value, "reason": verdict_text.text(given.get("reason"), 1000) or None,
                 "change": "confirmed" if after == before else "raised" if after > before else "lowered"}
 
     def _events(self, given: Any) -> list[dict[str, Any]]:
