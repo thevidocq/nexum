@@ -178,9 +178,12 @@ async def queue(
 
 
 @router.get("/counts", response_model=dict[str, int])
-async def counts(organization_id: list[uuid.UUID] | None = Query(None), s: Signed = Depends(READ)) -> dict[str, int]:
+async def counts(f: Filters = Depends(queue_filters), s: Signed = Depends(READ)) -> dict[str, int]:
+    """The alarms of every view, for the view menu: every filter but the view."""
     tenant_of(s)
-    return await view_counts(s.db, s.actor, organization_id)
+    if f.related_to:
+        await get_alarm(s.db, s.actor, f.related_to)
+    return await view_counts(s.db, s.actor, f)
 
 
 @router.get("/trend")

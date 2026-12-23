@@ -1,6 +1,6 @@
 import type { AlarmState, InvestigationSummary, Severity } from "../../api/types";
 
-export type CaseView = "to_verify" | "awaiting" | "needs_analyst" | "running" | "open" | "mine" | "all";
+export type CaseView = "to_verify" | "awaiting" | "needs_analyst" | "failed" | "running" | "open" | "mine" | "all";
 
 /** The case's lead alarm: the one whose investigation built the case; its verdict, state and owner are the case's. */
 export interface CaseLead {

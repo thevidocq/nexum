@@ -7,7 +7,7 @@ import { DEFAULT_SORT } from "../../components/SortHeader";
 /* The alarm queue as the user left it: saved on their account on every change of view, sort or filter,
    and where sign-in takes them back. No saved state: the Open view. */
 
-const AI_VIEWS = new Set(["awaiting", "needs_analyst", "running"]);
+const AI_VIEWS = new Set(["awaiting", "needs_analyst", "failed", "running"]);
 const SAVE_DELAY_MS = 800;
 
 /** The queue's address for a saved state; a view the user may no longer use falls back to Open. */

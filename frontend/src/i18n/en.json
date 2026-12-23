@@ -509,6 +509,7 @@
     "ai_open_questions_other": "{{count}} open questions",
     "view_awaiting": "To approve",
     "view_needs_analyst": "Needs an analyst",
+    "view_failed": "Investigation failed",
     "view_running": "Investigation in progress",
     "view_group_decide": "To decide",
     "view_group_work": "Work",

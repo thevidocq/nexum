@@ -398,5 +398,7 @@ async def test_the_list_sorts_filters_and_counts_as_the_alarm_queue(client):
     assert sev == {"critical": 1, "high": 0, "medium": 0, "low": 1}  # whatever the severity chosen
     counts = (await client.get("/api/v1/cases/counts")).json()
     assert counts["open"] == 2 and counts["all"] == 2
+    low = (await client.get("/api/v1/cases/counts", params={"severity": "low"})).json()
+    assert low["open"] == low["all"] == 1  # the menu follows the filters
     trend = (await client.get("/api/v1/cases/trend")).json()
     assert len(trend["opened_by_hour"]) == 24 and sum(trend["opened_by_hour"]) == trend["opened_24h"] == 2

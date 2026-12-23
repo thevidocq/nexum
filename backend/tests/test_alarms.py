@@ -55,8 +55,10 @@ async def test_queue_scope_order_filters_and_pagination(client):
     assert (await client.get("/api/v1/alarms?severity=high")).json()["total"] == 1
     assert (await client.get("/api/v1/alarms?q=powershell")).json()["total"] == 1
     counts = (await client.get("/api/v1/alarms/counts")).json()
-    assert counts == {"awaiting": 0, "needs_analyst": 0, "running": 0, "open": 2, "unassigned": 2, "mine": 0,
-                      "stalled": 0, "waiting_organization": 0, "escalated": 0, "closed_recent": 0}
+    assert counts == {"awaiting": 0, "needs_analyst": 0, "failed": 0, "running": 0, "open": 2, "unassigned": 2, "mine": 0,
+                      "stalled": 0, "waiting_organization": 0, "escalated": 0, "closed_recent": 0, "all": 2}
+    filtered = (await client.get("/api/v1/alarms/counts?severity=high&q=powershell")).json()
+    assert filtered["open"] == filtered["all"] == 1  # the menu follows the filters
     # Severity menu: the other filters apply, the severity filter itself does not.
     sev = (await client.get("/api/v1/alarms/severity-counts?severity=high")).json()
     assert sev == {"critical": 1, "high": 1, "medium": 0, "low": 0}
@@ -366,6 +368,7 @@ async def test_stalled_view_lists_owned_untouched_alarms_and_release(client):
     assert [i["id"] for i in page["items"]] == [str(w["a1"])]
     assert page["items"][0]["stalled_hours"] >= 9
     assert (await client.get("/api/v1/alarms/counts")).json()["stalled"] == 1
+    assert sum((await client.get("/api/v1/alarms/severity-counts?view=stalled")).json().values()) == 1
     # With the feature off, the view is empty.
     with owner_conn() as c:
         c.execute("UPDATE tenants SET stalled_warn_hours = 0 WHERE id = %s", (w["tid"],))

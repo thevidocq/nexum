@@ -58,8 +58,8 @@ class AlarmQueueState(BaseModel):
     """The alarm queue as the user left it: view, sort and filters (not the search text, nor a related-alarms list)."""
 
     model_config = ConfigDict(extra="forbid")
-    view: Literal["awaiting", "needs_analyst", "running", "open", "unassigned", "mine", "stalled", "waiting_organization",
-                  "escalated", "closed_recent", "all"] = "open"
+    view: Literal["awaiting", "needs_analyst", "failed", "running", "open", "unassigned", "mine", "stalled",
+                  "waiting_organization", "escalated", "closed_recent", "all"] = "open"
     sort: str = list_order.DEFAULT  # a column of the queue, "-" before it when descending
     severity: list[Literal["critical", "high", "medium", "low"]] = Field(default_factory=list, max_length=4)
     organization_id: uuid.UUID | None = None

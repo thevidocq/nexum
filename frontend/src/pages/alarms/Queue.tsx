@@ -26,7 +26,7 @@ import { useSaveAlarmQueueState } from "./queueState";
 
 // The views, in groups: what waits for a decision (by the latest investigation; with AI use only), the work by state
 // and owner, then the closed and everything.
-const DECIDE: AlarmView[] = ["awaiting", "needs_analyst", "running"];
+const DECIDE: AlarmView[] = ["awaiting", "needs_analyst", "failed", "running"];
 const WORK: AlarmView[] = ["open", "unassigned", "mine", "stalled", "waiting_organization", "escalated"];
 const REST: AlarmView[] = ["closed_recent", "all"];
 // Until real-time updates arrive (0.3), the queue refreshes on its own.
@@ -96,9 +96,9 @@ export function AlarmQueue() {
   };
 
   const counts = useQuery({ queryKey: ["alarm-counts"], queryFn: () => api.get<Record<string, number>>("/api/v1/alarms/counts"), refetchInterval: REFRESH_MS });
-  // The view and band counters follow the organization filter; `counts` (shared with the menu badge) stays the total.
+  // The band's figure follows the organization filter; `counts` (shared with the menu badge) stays the total.
   const orgIds = organization ? [organization] : pools.organizationIds;
-  const viewCounts = useQuery({ queryKey: ["alarm-counts", orgIds], enabled: pools.ready, refetchInterval: REFRESH_MS,
+  const bandCounts = useQuery({ queryKey: ["alarm-counts", orgIds], enabled: pools.ready, refetchInterval: REFRESH_MS,
     queryFn: () => api.get<Record<string, number>>(`/api/v1/alarms/counts${organizationQuery(orgIds)}`) });
   const organizations = useQuery({ queryKey: ["organizations"], queryFn: () => api.get<Organization[]>("/api/v1/organizations") });
   const connectors = useQuery({ queryKey: ["connectors"], queryFn: () => api.get<Connector[]>("/api/v1/connectors"), enabled: can("connector.read") });
@@ -110,6 +110,11 @@ export function AlarmQueue() {
     getNextPageParam: (last) => last.next_cursor ?? undefined,
     refetchInterval: REFRESH_MS,
   });
+  // Counts for the view menu: every filter but the view.
+  const viewQuery = new URLSearchParams(query);
+  for (const k of ["view", "sort", "limit"]) viewQuery.delete(k);
+  const viewCounts = useQuery({ queryKey: ["alarm-counts", "views", viewQuery.toString()], enabled: pools.ready, refetchInterval: REFRESH_MS,
+    queryFn: () => api.get<Record<string, number>>(`/api/v1/alarms/counts?${at(viewQuery)}`) });
   // Counts for the severity menu: every filter but severity.
   const sevQuery = new URLSearchParams(query);
   sevQuery.delete("severity"); sevQuery.delete("sort"); sevQuery.delete("limit");
@@ -129,7 +134,7 @@ export function AlarmQueue() {
         <ListUpdated at={list.dataUpdatedAt} />
       </PageHead>
 
-      <QueueTrend unassigned={viewCounts.data?.unassigned} organizationIds={orgIds} ready={pools.ready} refreshMs={REFRESH_MS} />
+      <QueueTrend unassigned={bandCounts.data?.unassigned} organizationIds={orgIds} ready={pools.ready} refreshMs={REFRESH_MS} />
 
       <section className="panel" style={{ overflow: "visible" }}>
         <div className="toolbar has-search" style={{ flexWrap: "wrap", rowGap: 8 }}>
