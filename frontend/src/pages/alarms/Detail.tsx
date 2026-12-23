@@ -71,6 +71,9 @@ export function AlarmPage({ id, kase }: { id: string; kase?: CaseDetail }) {
   const q = useQuery({ queryKey: ["alarm", id], queryFn: () => api.get<Alarm>(`/api/v1/alarms/${id}`), refetchInterval: 30_000 });
   const a = q.data;
   const caseName = useCaseName();
+  // On the alarm's own page, the case it is in: its verdict names it and says which incidents the approval updates.
+  const inCase = useQuery({ queryKey: ["case", a?.case?.id], enabled: !kase && withAi && !!a?.case,
+    queryFn: () => api.get<CaseDetail>(`/api/v1/cases/${a!.case!.id}`), refetchInterval: 30_000 }).data;
 
   const refresh = (updated?: Alarm) => {
     if (updated) qc.setQueryData(["alarm", id], updated);
@@ -78,8 +81,9 @@ export function AlarmPage({ id, kase }: { id: string; kase?: CaseDetail }) {
     void qc.invalidateQueries({ queryKey: ["journal", id] });
     void qc.invalidateQueries({ queryKey: ["alarms"] });
     void qc.invalidateQueries({ queryKey: ["alarm-counts"] });
-    if (kase) {
-      void qc.invalidateQueries({ queryKey: ["case", kase.id] });
+    const caseId = kase?.id ?? a?.case?.id;
+    if (caseId) {
+      void qc.invalidateQueries({ queryKey: ["case", caseId] });
       void qc.invalidateQueries({ queryKey: ["cases"] });
       void qc.invalidateQueries({ queryKey: ["case-counts"] });
     }
@@ -167,7 +171,7 @@ export function AlarmPage({ id, kase }: { id: string; kase?: CaseDetail }) {
         <InvestigationBand alarmId={a.id} runs={runs} inv={inv} source={source} canDecide={can("alarm.handle") && open}
           canStart={can("alarm.handle") && open} canRunPlaybooks={can("playbook.run") && open}
           scope={kase ? t("cases.scope", { ref: kase.ref, count: kase.alarm_count }) : undefined}
-          newOccurrences={a.series} kase={kase} />
+          newOccurrences={a.series} kase={kase} inCase={a.case ? inCase : undefined} />
       )}
 
       <div className="tabs page-tabs" role="tablist">

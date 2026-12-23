@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, Query, Response
 from pydantic import BaseModel
 from sqlalchemy import select
 
+from app.ai import settings as ai_settings
 from app.api.deps import Signed, require
 from app.cases import service
 from app.core.errors import Invalid
@@ -135,10 +136,14 @@ async def _detail(s: Signed, case: Case) -> dict[str, Any]:
     entities = sorted(ents.values(), key=lambda x: (order.get(x["type"], 3), -len(x["alarms"]), x["value"].lower()))
     products = list(dict.fromkeys(p for a in alarms if not a.duplicate_of for p in a.products or []))
     continues = await s.db.get(Case, case.continues_case_id) if case.continues_case_id else None
+    conf = await ai_settings.resolve(s.db, case.tenant_id, case.organization_id)
     return {**service.view(case, org.name if org else None, alarms), "lead": await _lead(s, case, alarms, found),
             "products": products, "entities": entities,
             "continues": {"id": str(continues.id), "ref": service.case_label(continues)} if continues else None,
             "merge_proposals": await service.merge_proposals(s.db, case),
+            # What approving the lead's verdict does: the update goes to every alarm it confirms, or to the lead's only.
+            "applies_verdict": conf.values["correlation"]["apply_verdict_to_case"],
+            "one_source": len({a.connector_id for a in alarms}) <= 1,
             "alarms": [_alarm(a, found.get(a.id), refs) for a in sorted(
                 alarms, key=lambda x: x.first_event_at or x.created_at)]}
 

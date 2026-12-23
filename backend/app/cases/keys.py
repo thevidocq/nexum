@@ -15,11 +15,13 @@ import ipaddress
 import re
 import uuid
 from collections.abc import Iterable
+from datetime import datetime
 from typing import Any
 
 from sqlalchemy import and_, case, func, literal, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.cases.timing import EVENT_AT
 from app.models import Alarm, AlarmEntity
 
 IDENTITY = ("account", "user")
@@ -89,10 +91,13 @@ def _short_sql():
 
 
 async def sharing(db: AsyncSession, entities: Iterable[tuple[str, str]], *where: Any,
-                  types: tuple[str, ...] | None = MATCH_TYPES, hub: int = MAX_FANOUT) -> dict[uuid.UUID, list[str]]:
+                  types: tuple[str, ...] | None = MATCH_TYPES, hub: int = MAX_FANOUT,
+                  hub_between: tuple[datetime, datetime] | None = None) -> dict[uuid.UUID, list[str]]:
     """The other alarms (filtered by `where`) that share a key with these entities, each with the values it shares
     ("type: value", as written in that alarm), hub keys excluded (a key shared by more than `hub` alarms).
-    `types`: the entity types that may match (None: every type, as for duplicates)."""
+    `types`: the entity types that may match (None: every type, as for duplicates). `hub_between`: only alarms with
+    their event in this time count for the hub, when `where` looks further: a server with a few alarms a day is not a
+    hub because a week adds up."""
     mine: set[tuple[str, str, str]] = set()
     for type_, value in entities:
         if types is None or type_ in types:
@@ -107,16 +112,18 @@ async def sharing(db: AsyncSession, entities: Iterable[tuple[str, str]], *where:
     if shorts["machine"]:
         match.append(and_(AlarmEntity.type.in_(MACHINE), _short_sql().in_(shorts["machine"])))
     rows = (await db.execute(
-        select(Alarm.id, AlarmEntity.type, AlarmEntity.value).join(AlarmEntity, AlarmEntity.alarm_id == Alarm.id)
+        select(Alarm.id, AlarmEntity.type, AlarmEntity.value, EVENT_AT).join(AlarmEntity, AlarmEntity.alarm_id == Alarm.id)
         .where(*where, *([AlarmEntity.type.in_(types)] if types is not None else []), or_(*match))
         .limit(ROW_CAP))).all()
     by_key: dict[tuple[str, str, str], set[uuid.UUID]] = {}
     hits: list[tuple[uuid.UUID, str, str, set[tuple[str, str, str]]]] = []
-    for alarm_id, type_, value in rows:
+    for alarm_id, type_, value, at in rows:
         common = keys(type_, value) & mine
         if not common:
             continue
         hits.append((alarm_id, type_, value, common))
+        if hub_between and not hub_between[0] <= at <= hub_between[1]:
+            continue
         for k in common:
             by_key.setdefault(k, set()).add(alarm_id)
     hubs = {k for k, ids in by_key.items() if len(ids) > hub}

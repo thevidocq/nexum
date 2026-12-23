@@ -3,7 +3,7 @@
 A scheduler job looks at each new alarm once (`grouping_checked_at`), after duplicate detection and before automatic
 investigations, outside the ingestion transaction. An open alarm, not a duplicate and in no case, that shares one of
 the organization's grouping entities (setting `group_entities`; any form of an account or host: app.cases.keys,
-hubs excluded) with alarms of the same organization:
+hubs excluded, counted within `idle_hours` of the alarm) with alarms of the same organization:
 
 - joins the open case they are in, as to verify, when the case's last alarm is within `idle_hours` of it and the case
   is younger than `max_age_days` and has fewer than `max_alarms` (times on the event time; a public IP counts only
@@ -90,7 +90,7 @@ async def group(db: AsyncSession, alarm_id: uuid.UUID) -> dict[str, Any]:
     shared = await sharing(db, entities, Alarm.organization_id == alarm.organization_id, Alarm.id != alarm.id,
                            Alarm.duplicate_of.is_(None), EVENT_AT >= at - max(idle, max_age), EVENT_AT <= at + idle,
                            or_(Alarm.state.in_(OPEN_STATES), Alarm.case_id.is_not(None)),
-                           types=types, hub=rules["hub_threshold"])
+                           types=types, hub=rules["hub_threshold"], hub_between=(at - idle, at + idle))
     if not shared:
         return {}
     others = {a.id: a for a in (await db.scalars(select(Alarm).where(Alarm.id.in_(list(shared))))).all()}

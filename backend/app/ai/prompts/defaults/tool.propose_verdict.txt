@@ -11,7 +11,7 @@ What happened and why, in 2-5 sentences.
 Proposed update of the source incident.
 
 [source_update.comment]
-Comment for the source incident: verdict and evidence.
+Comment for the source incident: verdict and evidence. Who reads it does not see this investigation: no source numbers in brackets and no step numbers.
 
 [analysis]
 The detailed analysis: what happened, in order, with times, entities and the step numbers that show each point; what was ruled out and why; what remains unverified.
