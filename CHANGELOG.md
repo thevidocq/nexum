@@ -8,11 +8,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Changed
 
+- **The case in an alarm's verdict:** beside the category and the severity, the case the alarm is in (link, number of alarms); the note under the verdict lists the incidents the approval updates (`#1199, #1198, #1218`), on the case page too, following the alarms chosen there.
+- **Comment for the source without the investigation's reference numbers** (`[1, 2]`): nobody can look them up in the source.
 - **A rejection starts a new investigation, led by its reason** (*Investigation 3 of 3* in the selector; the rejected one stays as it was)**:** new classification with the reason and what was rejected in it (each point becomes a question), Mentis asked about the reason first and again before the verdict, the full number of queries spent on it point by point, and a verdict that says what was found for each point. New prompts *Rejected verdict: new classification* and *Rejected verdict* (questions to Mentis), editable as the others.
 - **Queries of its own for every run:** a rejection or a request on an investigation that had used its queries could not look at anything (every query was held, `query_budget_spent`) and wrote the verdict again in other words. A rejection now has the investigation's number, a request its own setting *Queries per follow-up request* (default 10).
 
 ### Fixed
 
+- **Alarms on a busy host not grouped at arrival:** the hub threshold (15 alarms) counted the alarms of `max_age_days` (7 days), so a server with a few alarms a day never formed a case until an investigation linked them. It counts those within `idle_hours` (24) of the alarm.
 - **No verdict from nothing:** a request or a rejection whose queries were all refused or failed ends as *Follow-up not carried out* (`no_new_data`), and a request leaves the verdict before it standing. A verdict whose queries all wait for an analyst says so.
 - **Verdict check:** the pieces of evidence that cite no step with data are one line, not one each.
 

@@ -924,7 +924,7 @@ class InvestigationRunner(Runner):
             "analysis": str(r.get("analysis") or "")[:12000] or None,
             "evidence": evidence,
             "recommendations": recommendation_list(r.get("recommendations")),
-            "source_update": {"comment": str(update.get("comment") or "")[:8000]},
+            "source_update": {"comment": _for_source(str(update.get("comment") or ""), max(self.seq, len(self.sources)))[:8000]},
             "questions": questions,
             "category": category,
             "severity": self._severity(r.get("severity")),
@@ -1100,6 +1100,15 @@ def _fit_rows(out: dict[str, Any], rows: list[list[Any]]) -> dict[str, Any]:
             return part
         shown = shown[: max(len(shown) * 3 // 4, len(shown) - 50) if len(shown) > 4 else len(shown) - 1]
     return {"rows": [], "rows_shown": 0, "note": "The rows are too large to show: project fewer columns."}
+
+
+def _for_source(comment: str, known: int) -> str:
+    """The comment without the investigation's reference numbers ([1], [1, 2]; `known`: the highest one): who reads the
+    incident in the source has no list they point to. Any other number in brackets stays."""
+    def drop(m: re.Match) -> str:
+        return "" if all(1 <= int(n) <= known for n in re.findall(r"\d+", m[1])) else m[0]
+
+    return re.sub(r"[ \t]*\[(\d{1,3}(?:\s*[,;–-]\s*\d{1,3})*)\]", drop, comment)
 
 
 def _unnumbered(value: Any) -> Any:

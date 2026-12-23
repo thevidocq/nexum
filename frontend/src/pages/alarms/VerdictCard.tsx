@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { Link } from "react-router-dom";
 import type { Investigation } from "../../api/types";
 import { ErrorAlert } from "../../components/Feedback";
 import { ModelLine } from "./investigation/ModelLine";
@@ -20,7 +21,7 @@ import { useAuth } from "../../auth/AuthContext";
  *  Closing the incident stays a separate action of the analyst. `scope`: the case's name and alarm count on
  *  a case page. `extra`: shown at the bottom of the band (the playbooks). `kase`: on a case page, the case, whose
  *  alarms to verify the approval confirms or takes out. */
-export function VerdictCard({ run, inv, source, canDecide, scope, notice, failure, extra, changed, kase }: {
+export function VerdictCard({ run, inv, source, canDecide, scope, notice, failure, extra, changed, kase, inCase, alarmId }: {
   run: Investigation;
   inv: InvestigationApi;
   source: string;
@@ -34,6 +35,9 @@ export function VerdictCard({ run, inv, source, canDecide, scope, notice, failur
   /** The verdict changed after the analyst's request or rejection: what it was before. */
   changed?: string;
   kase?: CaseDetail;
+  /** On the page of the alarm `alarmId`: the case it is in, named with a link; its alarms are chosen on its page. */
+  inCase?: CaseDetail;
+  alarmId?: string;
 }) {
   // A failed source update can be sent again after the alarm is closed (approve, close, then the source refuses).
   const canResend = useAuth().can("alarm.handle");
@@ -49,7 +53,9 @@ export function VerdictCard({ run, inv, source, canDecide, scope, notice, failur
   const [rejecting, setRejecting] = useState(false);
   const [acking, setAcking] = useState<{ comment?: string } | null>(null);
   const open = run.review_state === "awaiting" || run.review_state === "needs_analyst";
-  const pending = kase && v && open ? pendingOf(kase, v) : []; // a case page is its lead alarm's page
+  // The case this verdict decides: the case page's, or the one the alarm leads.
+  const decides = kase ?? (inCase && inCase.lead_alarm_id === alarmId ? inCase : undefined);
+  const pending = decides && v && open ? pendingOf(decides, v) : [];
   // Only the analyst's changes are kept; every other alarm follows the verdict (linked: checked), so a case read
   // before the verdict linked its alarms never takes them out by mistake.
   const [overrides, setOverrides] = useState<Map<string, boolean>>(() => new Map());
@@ -60,6 +66,12 @@ export function VerdictCard({ run, inv, source, canDecide, scope, notice, failur
   const error = inv.approve.error ?? inv.reject.error ?? inv.resend.error;
   const note = !run.source_accepts_updates ? "investigation.note_no_updates"
     : run.source_update_policy === "never" ? "investigation.note_manual" : "investigation.approve_note";
+  // With a case, the incidents the approval updates: the lead's and the alarms it confirms.
+  const refs = [decides?.lead?.ref, ...pending.filter((p) => chosen.has(p.id)).map((p) => p.ref)].map((r) => r ?? "—");
+  const noteText = note === "investigation.approve_note" && decides?.applies_verdict && refs.length > 1
+    ? t(decides.one_source ? "investigation.approve_note_case" : "investigation.approve_note_case_sources",
+      { n: refs.length, source, refs: refs.join(", ") })
+    : t(note, { source });
   const pct = Math.round(v.confidence * 100);
   // Block mode: a flagged verdict is approved only once the analyst confirms the issues were reviewed.
   const needsAck = v.check?.status === "issues" && v.check.mode === "block";
@@ -98,7 +110,7 @@ export function VerdictCard({ run, inv, source, canDecide, scope, notice, failur
               {run.started_at && <span>{t("investigation.duration", { time: formatDuration(Date.parse(run.finished_at) - Date.parse(run.started_at)) })}</span>}
             </div>
           )}
-          {(v.category || v.severity) && (
+          {(v.category || v.severity || inCase) && (
             <div className="kv-pair vband-facts">
               {v.category && <div><span className="k">{t("investigation.kv_category")}</span><span className="v">
                 {v.reclassification_reason && v.initial_category && v.initial_category !== v.category
@@ -107,6 +119,8 @@ export function VerdictCard({ run, inv, source, canDecide, scope, notice, failur
                 {v.severity.from === v.severity.to ? t(`severity.${v.severity.to}`)
                   : `${t(`severity.${v.severity.from}`)} → ${t(`severity.${v.severity.to}`)}`}
                 <span className={`sev-change ${v.severity.change}`}> · {t(`investigation.severity_${v.severity.change}`)}</span></span></div>}
+              {inCase && <div className="fact-case"><span className="k">{t("investigation.kv_case")}</span><span className="v">
+                <Link className="mono" to={`/cases/${inCase.id}`}>{inCase.ref}</Link> · {t("cases.alarms_n", { count: inCase.alarm_count })}</span></div>}
             </div>
           )}
           {(v.reclassification_reason || v.severity?.reason) && (
@@ -122,7 +136,7 @@ export function VerdictCard({ run, inv, source, canDecide, scope, notice, failur
           <p className="vband-summary"><CitedText text={v.summary} /></p>
           <ModelLine runs={[run]} />
           <CheckNotice check={v.check} />
-          {pending.length > 0 && <CaseComposition pending={pending} chosen={chosen} readOnly={!canDecide}
+          {kase && pending.length > 0 && <CaseComposition pending={pending} chosen={chosen} readOnly={!canDecide}
             onToggle={(id, on) => setOverrides((m) => new Map(m).set(id, on))} />}
           {mode === "view" && (
             <div className="vband-update">
@@ -157,7 +171,7 @@ export function VerdictCard({ run, inv, source, canDecide, scope, notice, failur
         </Section>
       )}
       <div className="verdict-foot">
-        {open ? <span className="muted">{t(note, { source })}</span>
+        {open ? <span className="muted">{noteText}</span>
           : <span className="muted">{t(run.review_state === "approved" ? "investigation.approved_by" : "investigation.rejected_by",
               { who: run.approved_update?.automatic ? t("investigation.by_policy") : run.reviewed_label ?? "—", when: formatDateTime(run.reviewed_at) })}
             {run.review_state === "approved" && run.approved_update?.edited && <> · {t("investigation.edited")}</>}

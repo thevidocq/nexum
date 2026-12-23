@@ -83,6 +83,22 @@ async def test_alarms_sharing_an_entity_form_a_case_to_verify(client):
     assert _row(near_ip, "case_id") == case_id and _case(case_id, "alarm_count") == 3
 
 
+async def test_a_host_busy_over_the_week_still_groups_and_a_hub_of_the_day_does_not(client):
+    w = _world()
+    for i in range(20):  # over the threshold in the week, none within the idle time
+        _set(_alarm(w, f"Old {i}", hours_ago=30 + i * 5, host="BO-WS-0114"), grouping_checked_at=NOW)
+    near = _alarm(w, "Audit policy", hours_ago=3, host="BO-WS-0114")
+    await _group()
+    case_id = _row(w["alarm"], "case_id")
+    assert case_id and _row(near, "case_id") == case_id
+
+    for i in range(16):  # a gateway: over the threshold within hours
+        _set(_alarm(w, f"Gateway {i}", hours_ago=i / 4, host="BO-GW-01"), grouping_checked_at=NOW)
+    gateway = _alarm(w, "Gateway again", host="BO-GW-01")
+    await _group()
+    assert _row(gateway, "case_id") is None
+
+
 async def test_an_alarm_joins_an_open_case_or_a_case_continues_it(client):
     w = _world()
     first = _alarm(w, "Inbox rule", hours_ago=1, account="a.ferri@bancaorizzonte.it")
@@ -94,6 +110,20 @@ async def test_an_alarm_joins_an_open_case_or_a_case_continues_it(client):
     linked = _row(late, "case_id")
     assert linked and linked != case_id and _case(linked, "continues_case_id") == case_id
     assert _case(linked, "status") == "to_verify"
+
+
+async def test_the_case_says_what_an_approval_updates(client):
+    w = _world()
+    _alarm(w, "Inbox rule", hours_ago=1, account="a.ferri")
+    await _group()
+    await sign_in(client, "admin@acme.test")
+    url = f"/api/v1/cases/{_row(w['alarm'], 'case_id')}"
+    case = (await client.get(url)).json()
+    assert case["applies_verdict"] is True and case["one_source"] is True
+    t, sections = await _settings(client, apply_verdict_to_case=False)
+    assert (await client.patch("/api/v1/ai/settings", json={"version": t["version"], "sections": sections},
+                               headers=H)).status_code == 200
+    assert (await client.get(url)).json()["applies_verdict"] is False
 
 
 async def test_a_closed_case_is_continued_or_reopened(client):

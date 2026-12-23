@@ -61,8 +61,8 @@ DEFAULTS: dict[str, dict[str, Any]] = {
     # approval of the alarm they repeat. `grouping`: alarms that share one of `group_entities` join an open case at
     # arrival (or form one) as to verify; times on the event time: a case accepts alarms within `idle_hours` of its
     # last alarm and while younger than `max_age_days`, public IPs only within `ip_window_hours`; at most
-    # `max_alarms` per case; a value in more than `hub_threshold` open alarms never groups; at most `max_candidates`
-    # chain candidates for the investigation. `closed_case`: an alarm for a closed, old or full case opens a case
+    # `max_alarms` per case; a value in more than `hub_threshold` alarms within `idle_hours` never groups; at most
+    # `max_candidates` chain candidates for the investigation. `closed_case`: an alarm for a closed, old or full case opens a case
     # linked to it ("linked") or reopens a closed one ("reopen"). `apply_verdict_to_case`: an approved verdict's
     # source update goes to the alarms the analyst confirmed in the case.
     "correlation": {"enabled": True, "duplicate_window_hours": 24, "grouping": True,

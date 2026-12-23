@@ -84,6 +84,10 @@ export interface CaseDetail extends CaseItem {
   /** The closed, old or full case this one continues. */
   continues: { id: string; ref: string } | null;
   merge_proposals: MergeProposal[];
+  /** Approving the lead's verdict sends the update to every alarm it confirms (else to the lead's only). */
+  applies_verdict: boolean;
+  /** All its alarms come from the same connector. */
+  one_source: boolean;
 }
 
 /** "InitialAccess" → "Initial Access" (sources write MITRE tactics without spaces). */

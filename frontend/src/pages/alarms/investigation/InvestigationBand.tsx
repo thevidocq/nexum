@@ -17,9 +17,11 @@ import { failureText, verdictLabel } from "./StepTable";
  *  verdict to decide on. Failed or stopped: why, and Start again; a follow-up that failed leaves the verdict it was
  *  to continue, with why and Try again. None yet: Start. */
 export function InvestigationBand({ alarmId, runs, inv, source, canDecide, canStart, canRunPlaybooks, scope,
-  newOccurrences = [], kase }: {
+  newOccurrences = [], kase, inCase }: {
   alarmId: string; runs: Investigation[]; inv: InvestigationApi; source: string; canDecide: boolean; canStart: boolean;
   canRunPlaybooks: boolean; scope?: string; newOccurrences?: Occurrence[]; kase?: CaseDetail;
+  /** On the alarm page: the case the alarm is in. */
+  inCase?: CaseDetail;
 }) {
   const { t } = useTranslation();
   const latest = standingRun(runs);
@@ -111,7 +113,7 @@ export function InvestigationBand({ alarmId, runs, inv, source, canDecide, canSt
     <CitationsProvider citations={citationsOf(runsOf(runs, latest.investigation_id))}>
       <VerdictCard key={`${latest.id}:${latest.version}`} run={latest} inv={inv} source={source} canDecide={canDecide}
         scope={scope} changed={changed} notice={after ? t("investigation.new_occurrences", { count: after }) : undefined}
-        kase={kase}
+        kase={kase} inCase={inCase} alarmId={alarmId}
         failure={lost && (
           <div className="vband-lost" role="note">
             <div><b>{t(lost.error_code === "stopped" ? "investigation.follow_up_stopped" : "investigation.follow_up_failed")}</b>

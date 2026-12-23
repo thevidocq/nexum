@@ -1282,3 +1282,7 @@ textarea.input.prompts-text { field-sizing: content; min-height: 200px; max-heig
 .vband-lost > div:first-child { flex: 1 1 240px; min-width: 0; }
 .vband-lost b { color: var(--warn); font-weight: 600; }
 .vband-lost .sep { margin: 0 6px; }
+/* On a phone the verdict's third fact (the case) goes under the first two, aligned with them. */
+@media (max-width: 760px) {
+  .vband-facts > .fact-case { flex-basis: 100%; padding-left: 0; border-left: 0; }
+}
