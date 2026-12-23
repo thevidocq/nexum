@@ -366,3 +366,31 @@ async def test_case_queue_filters_and_trend(client):
     # trend
     tr = (await client.get("/api/v1/cases/trend")).json()
     assert sum(tr["open_by_severity"].values()) >= 1 and tr["to_verify"] >= 1
+
+
+async def test_the_list_sorts_filters_and_counts_as_the_alarm_queue(client):
+    w = _world()
+    _alarm(w, "Inbox rule", hours_ago=1, account="a.ferri")
+    _alarm(w, "Port scan", hours_ago=1, host="BO-SRV-09")
+    _alarm(w, "Audit policy", hours_ago=2, host="BO-SRV-09")
+    await _group()
+    first, second = _row(w["alarm"], "case_id"), None
+    with owner_conn() as c:
+        second = c.execute("SELECT id FROM cases WHERE id <> %s", (first,)).fetchone()[0]
+        c.execute("UPDATE cases SET severity = 'critical', created_at = now() - interval '5 hours' WHERE id = %s", (first,))
+        c.execute("UPDATE cases SET severity = 'low', created_at = now() WHERE id = %s", (second,))
+    await sign_in(client, "admin@acme.test")
+
+    async def ids(**params):
+        return [x["id"] for x in (await client.get("/api/v1/cases", params=params)).json()]
+
+    assert await ids() == [str(first), str(second)]  # by severity
+    assert await ids(sort="newest") == [str(second), str(first)]
+    assert await ids(connector_id=str(w["k"])) == [str(first), str(second)]
+    assert await ids(connector_id=str(uuid.uuid4())) == []
+    sev = (await client.get("/api/v1/cases/severity-counts", params={"severity": "low"})).json()
+    assert sev == {"critical": 1, "high": 0, "medium": 0, "low": 1}  # whatever the severity chosen
+    counts = (await client.get("/api/v1/cases/counts")).json()
+    assert counts["open"] == 2 and counts["all"] == 2
+    trend = (await client.get("/api/v1/cases/trend")).json()
+    assert len(trend["opened_by_hour"]) == 24 and sum(trend["opened_by_hour"]) == trend["opened_24h"] == 2

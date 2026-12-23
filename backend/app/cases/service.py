@@ -4,9 +4,11 @@ the case's `version`, with its audit record and journal entries, in one transact
 owner are those of its lead alarm (the one whose investigation is the case's)."""
 
 import uuid
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import Text, delete, func, literal, or_, select, update
+from sqlalchemy import case as case_expression
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -17,6 +19,10 @@ from app.models import Alarm, Case, CaseExclusion, CaseMergeProposal, JournalEnt
 from app.services import audit
 from app.services.context import Actor
 from app.services.timespan import position
+
+SEVERITIES = ("critical", "high", "medium", "low")
+MAX_LISTED = 500
+TREND_HOURS = 24
 
 
 def _scoped(actor: Actor, q):
@@ -44,7 +50,10 @@ def view(case: Case, organization: str | None, alarms: list[Alarm]) -> dict[str,
 
 async def list_cases(db: AsyncSession, actor: Actor, *, open_only: bool = True, severity: list[str] | None = None,
                      organization_id: list[uuid.UUID] | None = None, q: str | None = None, since=None, until=None,
-                     limit: int = 200) -> list[tuple[Case, str, list[Alarm]]]:
+                     connector_id: uuid.UUID | None = None, sort: str = "priority",
+                     limit: int = MAX_LISTED) -> list[tuple[Case, str, list[Alarm]]]:
+    """The cases with their alarms, sorted as the alarm queue: by severity then the newest, or the newest first.
+    `connector_id`: those with an alarm of this source."""
     query = _scoped(actor, select(Case, Organization.name).join(Organization, Organization.id == Case.organization_id))
     if open_only:
         query = query.where(select(func.count(Alarm.id)).where(Alarm.case_id == Case.id, Alarm.state.in_(OPEN_STATES))
@@ -53,6 +62,8 @@ async def list_cases(db: AsyncSession, actor: Actor, *, open_only: bool = True, 
         query = query.where(Case.severity.in_(severity))
     if organization_id:
         query = query.where(Case.organization_id.in_(organization_id))
+    if connector_id:
+        query = query.where(select(Alarm.id).where(Alarm.case_id == Case.id, Alarm.connector_id == connector_id).exists())
     if q:
         term = q.strip()
         like = f"%{term.lower()}%"
@@ -68,7 +79,9 @@ async def list_cases(db: AsyncSession, actor: Actor, *, open_only: bool = True, 
         query = query.where(when >= since)
     if until is not None:
         query = query.where(when < until)
-    rows = (await db.execute(query.order_by(Case.updated_at.desc()).limit(limit))).all()
+    rank = case_expression({s: n for n, s in enumerate(SEVERITIES)}, value=Case.severity, else_=len(SEVERITIES))
+    order = ([rank] if sort == "priority" else []) + [Case.created_at.desc(), Case.id]
+    rows = (await db.execute(query.order_by(*order).limit(limit))).all()
     members: dict[uuid.UUID, list[Alarm]] = {c.id: [] for c, _ in rows}
     if rows:
         for a in (await db.scalars(select(Alarm).where(Alarm.case_id.in_(list(members)))
@@ -276,23 +289,31 @@ async def context_for(db: AsyncSession, alarm: Alarm, limit: int = 15) -> dict[s
                               "entities": ents.get(a.id, [])[:15]} for a in others]}
 
 
+async def count_all(db: AsyncSession, actor: Actor, organization_id: list[uuid.UUID] | None = None) -> int:
+    query = _scoped(actor, select(func.count(Case.id)))
+    return int(await db.scalar(query.where(Case.organization_id.in_(organization_id)) if organization_id else query) or 0)
+
+
 async def trend(db: AsyncSession, actor: Actor, organization_id: list[uuid.UUID] | None = None) -> dict[str, Any]:
-    """The band above the cases table: open cases by severity, how many are to verify, opened and confirmed in 24h;
-    of the given organizations only, when the page is filtered by some."""
-    from datetime import UTC, datetime, timedelta
+    """The band above the cases table: open cases by severity, how many are to verify, opened per hour in the
+    last 24 hours (oldest first) and confirmed in 24h; of the given organizations only, when the page is filtered by some."""
     def base(*columns):
         query = _scoped(actor, select(*columns))
         return query.where(Case.organization_id.in_(organization_id)) if organization_id else query
 
-    day = datetime.now(UTC) - timedelta(hours=24)
+    start = datetime.now(UTC).replace(minute=0, second=0, microsecond=0) - timedelta(hours=TREND_HOURS - 1)
+    hour = func.date_trunc("hour", Case.created_at)
     open_case = (select(func.count(Alarm.id)).where(Alarm.case_id == Case.id, Alarm.state.in_(OPEN_STATES))
                  .scalar_subquery() > 0)
     by_sev = dict((await db.execute(base(Case.severity, func.count(Case.id))
                                     .where(open_case).group_by(Case.severity))).all())
     to_verify = await db.scalar(base(func.count(Case.id))
                                 .where(open_case, Case.status == "to_verify"))
-    opened = await db.scalar(base(func.count(Case.id)).where(Case.created_at >= day))
+    opened = {k.astimezone(UTC): int(v) for k, v in (await db.execute(
+        base(hour, func.count(Case.id)).where(Case.created_at >= start).group_by(hour))).all()}
+    by_hour = [opened.get(start + timedelta(hours=i), 0) for i in range(TREND_HOURS)]
     confirmed = await db.scalar(base(func.count(Case.id))
-                                .where(Case.status == "confirmed", Case.updated_at >= day))
-    return {"open_by_severity": {s: int(by_sev.get(s, 0)) for s in ("critical", "high", "medium", "low")},
-            "to_verify": int(to_verify or 0), "opened_24h": int(opened or 0), "confirmed_24h": int(confirmed or 0)}
+                                .where(Case.status == "confirmed", Case.updated_at >= start))
+    return {"open_by_severity": {s: int(by_sev.get(s, 0)) for s in SEVERITIES},
+            "to_verify": int(to_verify or 0), "opened_by_hour": by_hour,
+            "opened_24h": sum(by_hour), "confirmed_24h": int(confirmed or 0)}

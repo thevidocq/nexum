@@ -2,7 +2,7 @@
 
 import uuid
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Query, Response
 from pydantic import BaseModel
@@ -73,45 +73,55 @@ def _in_view(view: str, item: dict[str, Any], user_id: uuid.UUID | None) -> bool
     return True
 
 
-@router.get("/cases")
-async def list_cases(
-    view: str = Query("open"),
+def _filters(
     severity: list[str] = Query(default=[]),
     organization_id: list[uuid.UUID] | None = Query(None),
+    connector_id: uuid.UUID | None = None,
     q: str | None = Query(None, max_length=200),
     since: datetime | None = Query(None, alias="from"),
     until: datetime | None = Query(None, alias="to"),
-    s: Signed = Depends(READ),
-) -> list[dict[str, Any]]:
-    """Cases by view (awaiting | needs_analyst | running: by the lead alarm's investigation; mine: the lead alarm
-    is mine; open: at least one open alarm; all), with optional severity, organization, search and time-range
-    filters; most recently changed first."""
-    if view not in CASE_VIEWS:
-        raise Invalid("invalid_view", "Unknown view.", field="view")
+) -> dict[str, Any]:
     for v in (since, until):
         if v is not None and v.tzinfo is None:
             raise Invalid("invalid_time_range", "Times need a time zone (ISO 8601 with offset or Z).")
     if since and until and since >= until:
         raise Invalid("invalid_time_range", "The end of the time range is before its start.")
-    rows = await service.list_cases(s.db, s.actor, open_only=view != "all", severity=severity or None,
-                                    organization_id=organization_id, q=q, since=since, until=until)
+    return {"severity": severity or None, "organization_id": organization_id, "connector_id": connector_id, "q": q,
+            "since": since, "until": until}
+
+
+async def _listed(s: Signed, view: str, **filters: Any) -> list[dict[str, Any]]:
+    if view not in CASE_VIEWS:
+        raise Invalid("invalid_view", "Unknown view.", field="view")
+    rows = await service.list_cases(s.db, s.actor, open_only=view != "all", **filters)
     leads = [c.lead_alarm_id for c, _, _ in rows if c.lead_alarm_id]
     found = await summaries(s.db, leads) if s.actor.can(Perm.AI_USE) else {}
-    out = []
-    for case, org, alarms in rows:
-        item = {**service.view(case, org, alarms), "lead": await _lead(s, case, alarms, found)}
-        if _in_view(view, item, s.actor.user_id):
-            out.append(item)
-    return out
+    items = [{**service.view(case, org, alarms), "lead": await _lead(s, case, alarms, found)} for case, org, alarms in rows]
+    return [i for i in items if _in_view(view, i, s.actor.user_id)]
+
+
+@router.get("/cases")
+async def list_cases(view: str = Query("open"), sort: Literal["priority", "newest"] = "priority",
+                     filters: dict = Depends(_filters), s: Signed = Depends(READ)) -> list[dict[str, Any]]:
+    """Cases by view (awaiting | needs_analyst | running: by the lead alarm's investigation; mine: the lead alarm
+    is mine; open: at least one open alarm; all), with optional severity, organization, source, search and time-range
+    filters; sorted as the alarm queue (by severity, then the newest; or the newest first)."""
+    return await _listed(s, view, sort=sort, **filters)
+
+
+@router.get("/cases/severity-counts")
+async def severity_counts(view: str = Query("open"), filters: dict = Depends(_filters),
+                          s: Signed = Depends(READ)) -> dict[str, int]:
+    """The cases of a view per severity, for the severity menu: every filter but severity."""
+    items = await _listed(s, view, **{**filters, "severity": None})
+    return {sev: sum(i["severity"] == sev for i in items) for sev in service.SEVERITIES}
 
 
 @router.get("/cases/counts")
 async def counts(organization_id: list[uuid.UUID] | None = Query(None), s: Signed = Depends(READ)) -> dict[str, int]:
-    rows = await service.list_cases(s.db, s.actor, open_only=True, organization_id=organization_id)
-    leads = [c.lead_alarm_id for c, _, _ in rows if c.lead_alarm_id]
-    found = await summaries(s.db, leads) if s.actor.can(Perm.AI_USE) else {}
-    items = [{**service.view(c, None, alarms), "lead": await _lead(s, c, alarms, found)} for c, _, alarms in rows]
-    return {v: sum(_in_view(v, i, s.actor.user_id) for i in items) for v in CASE_VIEWS if v != "all"}
+    items = await _listed(s, "open", organization_id=organization_id)
+    return {**{v: sum(_in_view(v, i, s.actor.user_id) for i in items) for v in CASE_VIEWS if v != "all"},
+            "all": await service.count_all(s.db, s.actor, organization_id)}
 
 
 @router.get("/cases/trend")

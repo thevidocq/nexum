@@ -2,31 +2,33 @@ import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../../api/client";
-import { SeverityLabel } from "../../components/AlarmBits";
+import { SEVERITIES, SeverityLabel, StateTag } from "../../components/AlarmBits";
 import { ErrorAlert } from "../../components/Feedback";
+import { FiltersApplied, ListFooter, ListUpdated } from "../../components/ListParts";
 import { MultiFilter, SelectFilter } from "../../components/FilterMenu";
 import { OrganizationFilter } from "../../components/OrganizationFilter";
 import { useAuth } from "../../auth/AuthContext";
 import { useState } from "react";
-import { SeverityLabel as _SL } from "../../components/AlarmBits";
 import { TimeRangePicker } from "../../components/TimeRangePicker";
 import { bounds } from "../../components/timeRange";
 import { CasesTrend } from "./CasesTrend";
 import { PoolManager } from "../../components/PoolManager";
 import { useRememberList } from "../../components/listAddress";
 import { organizationQuery, useOrgPools, type OrgPool } from "../../components/pools";
-import type { Organization, Severity } from "../../api/types";
+import type { Connector, Organization, Severity } from "../../api/types";
 import { formatDateTime, formatRelative } from "../../i18n";
 import { PageHead } from "../../layouts/Shell";
 import { AiVerdictCell } from "../alarms/AiVerdictCell";
 import { type CaseItem, type CaseView, tacticLabel } from "./api";
 
-const SEVERITIES: Severity[] = ["critical", "high", "medium", "low"];
 import { useCaseName } from "./name";
 
 // To verify comes from grouping at arrival (no AI needed); the other decisions come from the lead's investigation.
 const DECIDE: CaseView[] = ["awaiting", "needs_analyst", "running"];
-const WORK: CaseView[] = ["to_verify", "open", "mine", "all"];
+const WORK: CaseView[] = ["to_verify", "open", "mine"];
+const REST: CaseView[] = ["all"];
+/** Rows shown at first, and more at each request, as in the alarm queue. */
+const PAGE = 50;
 const REFRESH_MS = 30_000;
 
 /** Cases: the alarms of one threat, grouped at arrival or linked by the investigation, by view (to verify; what waits
@@ -46,8 +48,13 @@ export function Cases() {
   const poolId = params.get("pool") ?? "";
   const [poolEdit, setPoolEdit] = useState<OrgPool | "new" | null>(null);
   const time = params.get("time") ?? "";
-  const [search, setSearch] = useState(params.get("q") ?? "");
+  const connector = params.get("connector_id") ?? "";
+  const sort = params.get("sort") ?? "priority";
+  const q = params.get("q") ?? "";
+  const [shown, setShown] = useState(PAGE);
+  const [search, setSearch] = useState(q);
   const update = (patch: Record<string, string | string[] | null>) => {
+    setShown(PAGE);
     const next = new URLSearchParams(params);
     for (const [k, v] of Object.entries(patch)) {
       if (v == null || v === "" || (Array.isArray(v) && v.length === 0)) next.delete(k);
@@ -59,39 +66,63 @@ export function Cases() {
     queryFn: () => api.get<Organization[]>("/api/v1/organizations") });
   const pools = useOrgPools(poolId, () => update({ pool: null }));
   const withAi = can("ai.use");
-  const list = useQuery({ queryKey: ["cases", view, severity.join(","), organization, pools.organizationIds.join(","), time, params.get("q") ?? ""],
-    enabled: pools.ready, refetchInterval: REFRESH_MS,
-    queryFn: () => {
-      const b = bounds(time);
-      const qs = new URLSearchParams([["view", view], ...(organization ? [["organization_id", organization]] : []),
-        ...(params.get("q") ? [["q", params.get("q")!]] : []), ...(b.from ? [["from", b.from]] : []), ...(b.to ? [["to", b.to]] : [])]);
-      for (const sv of severity) qs.append("severity", sv);
-      for (const id of pools.organizationIds) qs.append("organization_id", id);
-      return api.get<CaseItem[]>(`/api/v1/cases?${qs.toString()}`);
-    } });
+  const connectors = useQuery({ queryKey: ["connectors"], queryFn: () => api.get<Connector[]>("/api/v1/connectors"), enabled: can("connector.read") });
+  const query = new URLSearchParams({ view });
+  if (organization) query.set("organization_id", organization);
+  pools.organizationIds.forEach((id) => query.append("organization_id", id));
+  if (connector) query.set("connector_id", connector);
+  if (q) query.set("q", q);
+  /** The request's query: the time range turned into from/to now. */
+  const at = (extra: [string, string][] = []) => {
+    const out = new URLSearchParams(query);
+    extra.forEach(([k, v]) => out.append(k, v));
+    const b = bounds(time);
+    if (b.from) out.set("from", b.from);
+    if (b.to) out.set("to", b.to);
+    return out.toString();
+  };
+  const list = useQuery({ queryKey: ["cases", query.toString(), severity.join(","), sort, time], enabled: pools.ready, refetchInterval: REFRESH_MS,
+    queryFn: () => api.get<CaseItem[]>(`/api/v1/cases?${at([["sort", sort], ...severity.map((x): [string, string] => ["severity", x])])}`) });
+  // Counts for the severity menu: every filter but severity.
+  const sevCounts = useQuery({ queryKey: ["cases", "severity-counts", query.toString(), time], enabled: pools.ready, refetchInterval: REFRESH_MS,
+    queryFn: () => api.get<Record<Severity, number>>(`/api/v1/cases/severity-counts?${at()}`) });
   const orgIds = organization ? [organization] : pools.organizationIds;
   const counts = useQuery({ queryKey: ["case-counts", orgIds], enabled: pools.ready, refetchInterval: REFRESH_MS,
     queryFn: () => api.get<Record<string, number>>(`/api/v1/cases/counts${organizationQuery(orgIds)}`) });
-  const rows = list.data ?? [];
-  const groups: [string, CaseView[]][] = [...(withAi ? [["decide", DECIDE] as [string, CaseView[]]] : []), ["work", WORK]];
+  // Without the organization filter: what the filtered rows are out of.
+  const totals = useQuery({ queryKey: ["case-counts"], queryFn: () => api.get<Record<string, number>>("/api/v1/cases/counts"), refetchInterval: REFRESH_MS });
+  const filtered = severity.length > 0 || !!organization || !!poolId || !!connector || !!q || !!time;
+  const found = list.data ?? [];
+  const rows = found.slice(0, shown);
+  const groups: [string, CaseView[]][] = [...(withAi ? [["decide", DECIDE] as [string, CaseView[]]] : []), ["work", WORK], ["rest", REST]];
   return (
     <>
-      <PageHead crumb={t("nav.operations")} title={t("cases.title")} />
+      <PageHead crumb={t("nav.operations")} title={t("cases.title")}>
+        <ListUpdated at={list.dataUpdatedAt} />
+      </PageHead>
       <CasesTrend organizationIds={orgIds} ready={pools.ready} refreshMs={REFRESH_MS} />
       <section className="panel" style={{ overflow: "visible" }}>
         <div className="toolbar has-search" style={{ flexWrap: "wrap", rowGap: 8 }}>
           <SelectFilter<CaseView> label={t("alarms.view")} strong value={view} onChange={(v) => update({ view: v === "open" ? null : v })}
             options={groups.flatMap(([g, views]) => views.map((v) => ({ value: v, label: t(v === "to_verify" ? "cases.view_to_verify" : `alarms.view_${v}`),
-              count: v === "all" ? undefined : counts.data?.[v], group: t(`alarms.view_group_${g}`) })))} />
+              count: counts.data?.[v], group: g === "rest" ? "" : t(`alarms.view_group_${g}`) })))} />
           <span className="divider" aria-hidden="true" />
           <MultiFilter<Severity> label={t("alarm.severity")} values={severity} onChange={(v) => update({ severity: v })}
             allLabel={t("alarms.all_severities")} onlyLabel={t("alarms.only_this")}
-            options={SEVERITIES.map((sv) => ({ value: sv, label: <_SL severity={sv} />, short: t(`severity.${sv}`) }))} />
+            options={SEVERITIES.map((sv) => ({ value: sv, label: <SeverityLabel severity={sv} />, short: t(`severity.${sv}`), count: sevCounts.data?.[sv] }))} />
           <OrganizationFilter organizations={organizations.data ?? []} pools={pools.pools} orgId={organization} poolId={poolId}
             onAll={() => update({ organization_id: null, pool: null })}
             onOrg={(id) => update({ organization_id: id, pool: null })}
             onPool={(id) => update({ pool: id, organization_id: null })}
             onNewPool={() => setPoolEdit("new")} onEditPool={(pp) => setPoolEdit(pp)} />
+          {connectors.data && (
+            <SelectFilter label={t("alarm.source")} value={connector} active={!!connector} onChange={(v) => update({ connector_id: v })}
+              options={[{ value: "", label: t("alarms.all_sources"), short: t("alarms.all_f") }, ...connectors.data.map((c) => ({ value: c.id, label: c.name }))]} />
+          )}
+          <div className="toolbar-right">
+            <SelectFilter label={t("alarms.sort")} value={sort} align="right" onChange={(v) => update({ sort: v === "priority" ? null : v })}
+              options={[{ value: "priority", label: t("alarms.sort_priority") }, { value: "newest", label: t("alarms.sort_newest") }]} />
+          </div>
         </div>
         <div className="toolbar-search">
           <form onSubmit={(e) => { e.preventDefault(); update({ q: search.trim() || null }); }}>
@@ -100,25 +131,29 @@ export function Cases() {
           </form>
           <TimeRangePicker value={time} onChange={(v) => update({ time: v || null })} />
         </div>
+        {filtered && (
+          <FiltersApplied text={t("cases.filtered", { shown: found.length, total: totals.data?.[view] ?? found.length })}
+            onClear={() => { setSearch(""); update({ severity: [], organization_id: null, pool: null, connector_id: null, q: null, time: null }); }} />
+        )}
         <ErrorAlert error={list.error ?? pools.error} />
         <div className="table-wrap">
-          <table className="tbl queue">
+          <table className="tbl queue cases">
             <colgroup><col className="c-sev" /><col className="c-id" /><col /><col className="c-composition" />{withAi && <col className="c-ai" />}
               <col className="c-state" /><col className="c-owner" /><col className="c-age" /></colgroup>
             <thead><tr>
-              <th>{t("alarm.severity")}</th><th>{t("alarms.col_id")}</th><th>{t("cases.col_case")}</th>
+              <th>{t("alarm.severity")}</th><th>{t("alarms.col_id")}</th><th className="title-col">{t("cases.col_case")}</th>
               <th>{t("cases.col_composition")}</th>
               {withAi && <th>{t("alarms.col_ai_verdict")}</th>}<th>{t("alarm.state")}</th><th>{t("alarm.owner")}</th>
-              <th style={{ textAlign: "right" }}>{t("alarm.age")}</th>
+              <th>{t("alarm.age")}</th>
             </tr></thead>
             <tbody>
               {rows.map((c) => (
                 <tr key={c.id} className={`clickable sev-row ${c.severity}`} onClick={() => navigate(`/cases/${c.id}`)}>
-                  <td><SeverityLabel severity={c.severity} /></td>
+                  <td className="sev-cell"><SeverityLabel severity={c.severity} /></td>
                   <td className="mono">{c.ref}</td>
                   <td className="alarm-cell">
                     <a className="alarm-title" href={`/cases/${c.id}`} onClick={(e) => e.preventDefault()}>{caseName(c.subjects)}</a>
-                    <div className="alarm-sub wrap">
+                    <div className="alarm-sub">
                       {c.organization}<span className="sep">·</span>
                       {c.duplicate_count ? `${t("cases.alarms_n", { count: c.alarm_count })}, ${t("cases.duplicates_n", { count: c.duplicate_count })}`
                         : t("cases.alarms_n", { count: c.alarm_count })}
@@ -128,15 +163,16 @@ export function Cases() {
                   <td>{c.to_verify > 0 ? t("cases.composition_to_verify", { count: c.to_verify, total: c.alarm_count })
                     : t(`cases.status_${c.status}`)}</td>
                   {withAi && <AiVerdictCell inv={c.lead?.investigation ?? null} />}
-                  <td>{c.lead ? t(`state.${c.lead.state}`) : "—"}</td>
-                  <td className={c.lead?.owner ? "" : "unassigned"}>{c.lead?.owner?.name ?? t("alarm.unassigned")}</td>
-                  <td className="mono muted" style={{ textAlign: "right" }} title={formatDateTime(c.created_at)}>{formatRelative(c.created_at)}</td>
+                  <td title={c.lead ? t(`state.${c.lead.state}`) : undefined}>{c.lead ? <StateTag state={c.lead.state} /> : "—"}</td>
+                  <td className={c.lead?.owner ? "" : "unassigned"} title={c.lead?.owner?.name}>{c.lead?.owner?.name ?? t("alarm.unassigned")}</td>
+                  <td className="mono muted" title={formatDateTime(c.created_at)}>{formatRelative(c.created_at)}</td>
                 </tr>
               ))}
             </tbody>
           </table>
           {!list.isPending && rows.length === 0 && <div className="empty">{t(view === "all" ? "cases.empty_all" : "cases.empty")}</div>}
         </div>
+        <ListFooter shown={rows.length} total={found.length} onMore={found.length > shown ? () => setShown((n) => n + PAGE) : undefined} />
       </section>
       <PoolManager edit={poolEdit} activeId={poolId} organizations={organizations.data ?? []} onClose={() => setPoolEdit(null)}
         onSelect={(id) => update({ pool: id, organization_id: null })} />

@@ -1,4 +1,4 @@
-import type { InvestigationSummary, Severity } from "../../api/types";
+import type { AlarmState, InvestigationSummary, Severity } from "../../api/types";
 
 export type CaseView = "to_verify" | "awaiting" | "needs_analyst" | "running" | "open" | "mine" | "all";
 
@@ -6,7 +6,7 @@ export type CaseView = "to_verify" | "awaiting" | "needs_analyst" | "running" | 
 export interface CaseLead {
   id: string;
   ref: string | null;
-  state: string;
+  state: AlarmState;
   outcome: string | null;
   owner: { id: string; name: string } | null;
   version: number;
