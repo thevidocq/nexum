@@ -6,6 +6,15 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Changed
+
+- **The comment for the source is a short report:** outcome, reconstruction, assessment and recommended actions, in prose with bold titles, instead of one block of text. The structure is in the prompt `tool.propose_verdict`, so it can be edited; a tenant that customized that prompt keeps its own text. What a verdict lacks is asked for again in the words of the prompt too. Splunk and Google SecOps get the comment without Markdown signs.
+- **Verdict card:** more space between the category and severity and the reasons under them; a taller box to edit the comment.
+
+### Fixed
+
+- Texts of a verdict with a piece of the tool call at the end (`", "steps": [6, 13]}`), and the severity's reason cut in the middle of a word.
+
 ### Fixed
 
 - **Correlation in an investigation (`related_alarms`) missed alarms:** it compared names letter by letter, so `p.bianchi` did not find `p.bianchi@acme.it`, nor `WS-12` `ws-12.corp.local`, and the agent read *no other alarm*. It now matches the short and the full name, as the cases do (`cases/keys.py`, `written_as`); an alarm with the value twice is listed once.

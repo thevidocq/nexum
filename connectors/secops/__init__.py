@@ -33,6 +33,7 @@ from app.connectors.base import (
     QueryResult,
     SourceRecord,
     TableSchema,
+    plain_text,
 )
 from app.connectors.http import ConnectorError
 from connectors.secops import auth, cases, udm
@@ -143,7 +144,7 @@ class SecOpsConnector(Connector):
         marker = f"[nexum:{comment_id}]"
         if comment and not await self._has_comment(case, marker):
             await self.http.post_json(f"{case}/caseComments", operation="add_comment",
-                                      json={"comment": f"{comment[:9000]}\n\n{marker}"}, headers=await self._auth())
+                                      json={"comment": f"{plain_text(comment)[:9000]}\n\n{marker}"}, headers=await self._auth())
         if close:
             current = await self.http.get_json(case, operation="get_case", headers=await self._auth())
             if isinstance(current, dict) and current.get("status") == "CLOSED":

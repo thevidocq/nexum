@@ -18,6 +18,7 @@ organization's query limits first), `query_tables(text)`, the tables a query rea
 `relative_time(text)`, the first time in a query that counts from now: the period of a query is its window.
 """
 
+import re
 from abc import ABC, abstractmethod
 from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass, field
@@ -198,3 +199,9 @@ class ConnectorType:
 
     def secret_fields(self) -> set[str]:
         return {f.name for f in self.fields if f.kind == "secret"}
+
+
+def plain_text(comment: str) -> str:
+    """A comment for a source that shows Markdown as it is written: without the signs of bold and code. Paragraphs and
+    lists read well as they are."""
+    return re.sub(r"`([^`\n]+)`", r"\1", re.sub(r"\*\*(.+?)\*\*", r"\1", comment))

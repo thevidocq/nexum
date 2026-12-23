@@ -11,7 +11,14 @@ What happened and why, in 2-5 sentences.
 Proposed update of the source incident.
 
 [source_update.comment]
-Comment for the source incident: verdict and evidence. Who reads it does not see this investigation: no source numbers in brackets and no step numbers.
+The comment for the source incident, read by analysts and by the customer. They do not see this investigation: no source numbers in brackets, no step numbers, and no codes (the outcome and the category in plain words).
+Write it as a short report in prose, analytical and descriptive: full sentences, short paragraphs separated by an empty line. Bold for the titles, each on its own line, and `code` for commands; no tables and no # headings.
+The first paragraph has no title: the outcome and the severity in bold, then what happened and why it matters, in one or two sentences.
+Then three parts, each under a bold title in the language of the report:
+1. The reconstruction: the events told in order, with times (UTC), accounts, hosts, addresses and commands, and how each leads to the next.
+2. The assessment: why the evidence leads to this outcome, what it may mean, and what remains to be verified. Give as certain only what the logs show, with the numbers they show, never larger ones.
+3. The recommended actions: what the organization's procedure asks for, when known, then the actions as a short bulleted list, the most urgent first. Only this part has bullets.
+For a simple alarm (a false positive, an expected activity) one or two paragraphs without titles are enough. At most 350 words.
 
 [analysis]
 The detailed analysis: what happened, in order, with times, entities and the step numbers that show each point; what was ruled out and why; what remains unverified.
@@ -35,7 +42,7 @@ The category after the investigation (the classification's, or a new one).
 The severity the alarm should have after the investigation: the alarm's own (confirmed), higher or lower, from what the investigation found and, when given, the organization's knowledge (how critical the asset or account is).
 
 [severity.reason]
-Why, in one sentence.
+Why, in one or two sentences.
 
 [reclassification_reason]
 When the category differs from the classification's: why, with the steps that show it.
