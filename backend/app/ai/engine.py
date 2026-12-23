@@ -357,15 +357,7 @@ async def run_analysis(run_id: uuid.UUID, transport: httpx.AsyncBaseTransport | 
             await run_control.clear(run.id)
             return "interrupted"
         await run_control.end_running_steps(db, run.id, values.get("error_code") or "interrupted")
-        if values["status"] == "succeeded":
-            await _chain(db, run.alarm_id, values["result"]["verdict"])
-        if values.get("review_state") == "awaiting":
-            from app.investigation.review import auto_approve  # the investigation builds on this module
-            try:
-                async with db.begin_nested():  # a failure leaves the verdict waiting for an analyst
-                    await auto_approve(db, run.id, run.alarm_id, values["result"]["verdict"])
-            except Exception as exc:  # noqa: BLE001 - the verdict is stored; an analyst approves it
-                emit_error("ai.auto_approval.failed", exc, run_id=str(run.id))
+        # In the timeline, the verdict comes before what follows from it (the case, an automatic approval).
         result = values.get("result") or {}
         if values["status"] == "succeeded":
             from app.investigation.agent import journal_text as verdict_text
@@ -378,6 +370,16 @@ async def run_analysis(run_id: uuid.UUID, transport: httpx.AsyncBaseTransport | 
             details = {"event": "ai_analysis_failed", "run_id": str(run.id), "error_code": values["error_code"]}
         db.add(JournalEntry(tenant_id=run.tenant_id, alarm_id=run.alarm_id, author_label="AI", type="mentis",
                             body=body, details=details, organization_visible=False))
+        await db.flush()
+        if values["status"] == "succeeded":
+            await _chain(db, run.alarm_id, values["result"]["verdict"])
+        if values.get("review_state") == "awaiting":
+            from app.investigation.review import auto_approve  # the investigation builds on this module
+            try:
+                async with db.begin_nested():  # a failure leaves the verdict waiting for an analyst
+                    await auto_approve(db, run.id, run.alarm_id, values["result"]["verdict"])
+            except Exception as exc:  # noqa: BLE001 - the verdict is stored; an analyst approves it
+                emit_error("ai.auto_approval.failed", exc, run_id=str(run.id))
         await db.commit()
     await run_control.clear(run.id)  # after the commit: the lease holds the run until its result is stored
     if values["status"] == "succeeded":

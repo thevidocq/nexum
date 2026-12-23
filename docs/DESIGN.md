@@ -316,6 +316,8 @@ Append-only. Entry types: `note`, `action` (something done: isolation, password 
 - **Sync to SIEM** – posted as a comment on the source incident (when the connector supports it).
 - **Organization-visible** – shown to Viewers and included in organization reports.
 
+Everything done about an investigation is an entry too (`app/services/history.py`, with its audit record in the same transaction): requested by an analyst or automatically, stopped, verdict approved or rejected (with the reason), held query authorized or dismissed, update sent again. Decisions made before are written by migration **0039**, from the audit log. An event the page does not know is shown as written, never as an empty row.
+
 Entries are never edited or deleted; a correction is a new entry referencing the previous one. Analysts write only **notes** (0.6, the *Timeline* tab): `action` and `organization_communication` entries written before read as notes, and new notes are not organization-visible (what organizations see is decided with the organization reports, 0.8). The API keeps the types and the flag.
 
 ### Analysis

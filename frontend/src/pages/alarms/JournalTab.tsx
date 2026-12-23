@@ -62,13 +62,38 @@ function SystemText({ e }: { e: JournalEntry }) {
     case "playbook_started": return <>{t("journal.ev_playbook_started", { playbook: d.playbook, product: d.product })}
       {typeof d.run_url === "string" && d.run_url.startsWith("https://") && <>{" · "}<a href={d.run_url} target="_blank" rel="noreferrer">{String(d.run_id || d.run_url)}</a></>}</>;
     case "playbook_failed": return <>{t("journal.ev_playbook_failed", { playbook: d.playbook, product: d.product })}</>;
-    default: return null;
+    case "verdict_approved": return <>{t(d.automatic ? "journal.ev_verdict_approved_auto" : "journal.ev_verdict_approved",
+      { outcome: d.outcome ? t(`outcome.${String(d.outcome)}`) : "—" })}
+      {d.edited ? ` · ${t("journal.comment_edited")}` : ""}{d.sent_to_source === false ? ` · ${t("journal.not_sent")}` : ""}</>;
+    case "verdict_rejected": return <>{t("journal.ev_verdict_rejected", { outcome: d.outcome ? t(`outcome.${String(d.outcome)}`) : "—" })}</>;
+    case "investigation_requested": return <>{t(d.after_rejection ? "journal.ev_investigation_after_rejection"
+      : d.automatic ? (e.body ? "journal.ev_follow_up_auto" : "journal.ev_investigation_auto")
+        : e.body ? "journal.ev_follow_up" : "journal.ev_investigation_requested")}</>;
+    case "investigation_stopped": return <>{t("journal.ev_investigation_stopped")}</>;
+    case "query_approved": return <>{t("journal.ev_query_approved", { step: d.step })}</>;
+    case "query_dismissed": return <>{t("journal.ev_query_dismissed", { step: d.step })}</>;
+    case "sync_resent": return <>{t(d.kind === "playbook_run" ? "journal.ev_playbook_resent" : "journal.ev_update_resent")}</>;
+    case "source_update_sent": return <>{t("journal.ev_update_sent", { connector: d.connector ?? t("journal.the_source") })}
+      {Array.isArray(d.parts) && d.parts.length > 0 ? `: ${d.parts.map((p) => t(`journal.part_${p}`)).join(", ")}` : ""}</>;
+    case "source_update_failed": return <>{t("journal.ev_update_failed", { connector: d.connector ?? t("journal.the_source"),
+      reason: t(`errors.${String(d.error_code)}`, { defaultValue: String(d.error_code) }) })}</>;
+    case "duplicate_detected": return <>{t("journal.ev_duplicate", { of: d.of })}</>;
+    case "separated": return <>{t("journal.ev_separated")}</>;
+    case "owner_from_case": return <>{t("journal.ev_owner_from_case", { case: d.case })}</>;
+    case "stalled_released": return <>{t("journal.ev_stalled", { hours: d.idle_hours })}</>;
+    default: return <>{e.body}</>; // an event this page does not know: as written, never an empty row
   }
 }
 
+/** Events whose text (the reason, the request, the query's purpose) is shown under them. */
+const WITH_TEXT = new Set(["ai_analysis", "verdict_rejected", "investigation_requested", "query_approved", "query_dismissed"]);
+
 /** Where an entry sits on the activity timeline: its dot says what kind of event it is. */
 function kindOf(e: JournalEntry): string {
-  if (e.type === "mentis") return e.details?.event === "ai_analysis_failed" ? "failed" : "ai";
+  const ev = e.details?.event;
+  if (ev === "ai_analysis_failed" || ev === "source_update_failed") return "failed";
+  if (ev === "verdict_approved") return "closed";
+  if (e.type === "mentis") return ev === "ai_investigation" || ev === "ai_analysis" ? "ai" : "change";
   if (e.type === "ingestion" || e.type === "sync" || e.type === "enrichment") return "source";
   if (e.type === "state_change" && e.details?.event === "closed") return "closed";
   if (e.details?.event === "playbook_failed") return "failed";
@@ -125,7 +150,7 @@ export function JournalTab({ alarmId, canWrite }: { alarmId: string; canWrite: b
           const system = !WRITTEN.includes(e.type);
           const sysText = system ? <SystemText e={e} /> : null;
           const hasNote = (e.type === "state_change" && (e.details?.note || e.details?.event === "closed" || e.details?.event === "reopened"))
-            || e.details?.event === "ai_analysis";
+            || (WITH_TEXT.has(String(e.details?.event)) && !!e.body);
           return (
             <li key={e.id} className={system ? "system" : ""} data-kind={kindOf(e)}>
               <div className="entry">

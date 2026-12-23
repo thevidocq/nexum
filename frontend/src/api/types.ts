@@ -223,7 +223,7 @@ export interface JournalEntry {
   author_id: string | null;
   author_label: string;
   organization_visible: boolean;
-  details: Record<string, string | boolean | null> | null;
+  details: Record<string, string | number | boolean | string[] | null> | null;
   created_at: string;
 }
 
