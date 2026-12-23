@@ -985,7 +985,7 @@
     "kind_openai_compatible": "OpenAI-compatible endpoint",
     "kind_anthropic_hint": "Anthropic Messages API. The model list is read from the provider using the API key.",
     "kind_openai_hint": "OpenAI Chat Completions API. The model list is read from the provider using the API key.",
-    "kind_mistral_hint": "Mistral API (La Plateforme): European models; the list is read with the key and shows only those Nexum can use.",
+    "kind_mistral_hint": "Mistral API (La Plateforme): European models; the list is read using the API key.",
     "kind_azure_openai_hint": "Azure OpenAI resource: the deployment list is read from the resource; enter the deployment name in the Model field.",
     "kind_openai_compatible_hint": "Model hosted on your own infrastructure (vLLM, Ollama, LM Studio): data stays within the network.",
     "test": "Test connection",
@@ -1114,7 +1114,10 @@
     "max_parallel_runs_hint": "AI investigations running at the same time on the whole platform; the others wait in the queue. Set it to what your model server handles.",
     "group_prompts": "Prompts",
     "check_correct": "Correction before the analyst",
-    "check_correct_hint": "When the check finds errors, the verdict goes back once to the model that wrote it, to be corrected; you see only what remains. It adds one turn of the model and a second check. Always on with Block."
+    "check_correct_hint": "When the check finds errors, the verdict goes back once to the model that wrote it, to be corrected; you see only what remains. It adds one turn of the model and a second check. Always on with Block.",
+    "models_other": "Another model…",
+    "models_back": "Back to the list",
+    "models_typed_hint": "The exact name given by the provider, for example mistral-5-nano. Check the context window too."
   },
   "trend": {
     "title": "Trend",

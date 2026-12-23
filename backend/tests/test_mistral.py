@@ -77,9 +77,9 @@ async def test_the_list_shows_the_models_that_can_be_used_with_their_window():
         return httpx.Response(200, json={"data": [
             {"id": "mistral-large-latest", "max_context_length": 256000, "capabilities": yes},
             {"id": "mistral-embed", "max_context_length": 8192, "capabilities": {**yes, "completion_chat": False}},
-            {"id": "mistral-ocr-latest", "capabilities": {**yes, "function_calling": False}}]})
+            {"id": "mistral-5-nano", "capabilities": {**yes, "function_calling": False}}]})  # a preview, not up to date
     found = await llm.list_models("mistral", None, "sk", transport=httpx.MockTransport(server))
-    assert [(m.id, m.context_window) for m in found] == [("mistral-large-latest", 256000)]
+    assert [(m.id, m.context_window) for m in found] == [("mistral-large-latest", 256000), ("mistral-5-nano", None)]
 
 
 async def test_a_setting_refused_with_422_is_left_out():

@@ -66,9 +66,18 @@ async def test_models_route_uses_the_typed_or_stored_key(client, monkeypatch):
     await client.post("/api/v1/ai/providers/models", json={"kind": "anthropic", "provider_id": p["id"]})
     assert [s[2] for s in seen] == ["sk-typed", "sk-stored"]
 
-    # The test names a model the key does not offer before calling it.
+    # The test names a model that the key does not offer.
+    async def refuses(*_, **__):
+        raise llm.LlmError("llm_model_not_found", "HTTP 404")
+    monkeypatch.setattr(llm, "chat", refuses)
     t = (await client.post(f"/api/v1/ai/providers/{p['id']}/test")).json()
     assert t["ok"] is False and t["error_code"] == "llm_model_not_found"
+
+    async def answers(*_, **__):
+        return llm.Reply("OK")
+    monkeypatch.setattr(llm, "chat", answers)  # a model its list leaves out: the model itself is asked
+    t = (await client.post(f"/api/v1/ai/providers/{p['id']}/test")).json()
+    assert t["ok"] is True
 
 
 async def test_no_credit_has_its_own_error_code():

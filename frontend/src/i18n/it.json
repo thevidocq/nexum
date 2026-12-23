@@ -985,7 +985,7 @@
     "kind_openai_compatible": "Endpoint compatibile OpenAI",
     "kind_anthropic_hint": "API Messages di Anthropic. L'elenco dei modelli viene letto dal fornitore tramite la chiave API.",
     "kind_openai_hint": "API Chat Completions di OpenAI. L'elenco dei modelli viene letto dal fornitore tramite la chiave API.",
-    "kind_mistral_hint": "API di Mistral (La Plateforme): modelli europei; l'elenco viene letto dalla chiave e mostra solo quelli utilizzabili da Nexum.",
+    "kind_mistral_hint": "API di Mistral (La Plateforme): modelli europei; l'elenco viene letto tramite la chiave API.",
     "kind_azure_openai_hint": "Risorsa Azure OpenAI: l'elenco dei deployment viene letto dalla risorsa; nel campo Modello indicare il nome del deployment.",
     "kind_openai_compatible_hint": "Modello ospitato nella propria infrastruttura (vLLM, Ollama, LM Studio): i dati restano all'interno della rete.",
     "test": "Verifica connessione",
@@ -1114,7 +1114,10 @@
     "max_parallel_runs_hint": "Indagini AI che girano contemporaneamente su tutta la piattaforma; le altre aspettano in coda. Impostalo su quanto regge il server del modello.",
     "group_prompts": "Prompt",
     "check_correct": "Correzione prima dell'analista",
-    "check_correct_hint": "Se la verifica trova errori, il verdetto torna una volta al modello che lo ha scritto, che lo corregge; vedi solo ciò che resta. Aggiunge un turno del modello e una seconda verifica. Con Blocca è sempre attiva."
+    "check_correct_hint": "Se la verifica trova errori, il verdetto torna una volta al modello che lo ha scritto, che lo corregge; vedi solo ciò che resta. Aggiunge un turno del modello e una seconda verifica. Con Blocca è sempre attiva.",
+    "models_other": "Altro modello…",
+    "models_back": "Torna all'elenco",
+    "models_typed_hint": "Il nome esatto indicato dal fornitore, per esempio mistral-5-nano. Verificare anche la finestra di contesto."
   },
   "trend": {
     "title": "Andamento",

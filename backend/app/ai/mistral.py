@@ -35,6 +35,7 @@ def conversation(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 def usable(model: dict[str, Any]) -> bool:
-    """A model of the list that chats and calls tools, which every use in Nexum needs."""
+    """A model of the list that chats. Whether it calls tools is not asked: the list can lag behind for a new model, and
+    one that cannot says so at the first request."""
     can = model.get("capabilities")
-    return not isinstance(can, dict) or bool(can.get("completion_chat", True) and can.get("function_calling", True))
+    return not isinstance(can, dict) or bool(can.get("completion_chat", True))

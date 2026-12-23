@@ -161,13 +161,13 @@ async def _test_provider(s: Signed, tenant_id: uuid.UUID | None, provider_id: uu
     try:
         listed = await llm.list_models(acc.kind, acc.endpoint, acc.api_key, acc.api_version)
     except llm.LlmError:
-        listed = []  # not every endpoint lists its models: the chat below decides
-    if listed and acc.model not in {m.id for m in listed}:
-        return TestOut(ok=False, error_code="llm_model_not_found",
-                       message=f"The model {acc.model!r} is not among the {len(listed)} models of this key.")
+        listed = []  # not every endpoint lists its models, nor all of them: the chat below decides
     try:
         reply = await llm.chat(acc, [{"role": "user", "content": "Reply with the single word OK."}], [], max_tokens=10)
     except llm.LlmError as exc:
+        if listed and acc.model not in {m.id for m in listed} and exc.code in ("llm_model_not_found", "llm_not_found"):
+            return TestOut(ok=False, error_code="llm_model_not_found",
+                           message=f"The model {acc.model!r} is not among the {len(listed)} models of this key.")
         return TestOut(ok=False, error_code=exc.code, message=str(exc)[:300])
     return TestOut(ok=True, duration_ms=reply.duration_ms)
 
