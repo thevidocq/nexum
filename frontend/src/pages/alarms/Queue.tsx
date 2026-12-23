@@ -15,6 +15,7 @@ import { AiVerdictCell } from "./AiVerdictCell";
 import { BulkActions } from "./BulkActions";
 import { PoolManager } from "../../components/PoolManager";
 import { organizationQuery, useOrgPools, type OrgPool } from "../../components/pools";
+import { useRememberList } from "../../components/listAddress";
 import { CaseMark } from "./CaseMark";
 import { QueueTrend } from "./QueueTrend";
 import { TimeRangePicker } from "../../components/TimeRangePicker";
@@ -51,6 +52,7 @@ export function AlarmQueue() {
   useSaveAlarmQueueState({ view, sort: sort === "newest" ? "newest" : "priority", severity,
     organization_id: organization || null, connector_id: connector || null, pool: poolId || null,
     time: time && !time.startsWith("abs:") ? time : null }, !relatedTo);
+  useRememberList("/alarms", !relatedTo);
   const [search, setSearch] = useState(q);
   // The alarms selected for a bulk investigation (ids), kept while the list refreshes.
   const [selected, setSelected] = useState<Set<string>>(new Set());

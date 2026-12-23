@@ -13,6 +13,7 @@ import { TimeRangePicker } from "../../components/TimeRangePicker";
 import { bounds } from "../../components/timeRange";
 import { CasesTrend } from "./CasesTrend";
 import { PoolManager } from "../../components/PoolManager";
+import { useRememberList } from "../../components/listAddress";
 import { organizationQuery, useOrgPools, type OrgPool } from "../../components/pools";
 import type { Organization, Severity } from "../../api/types";
 import { formatDateTime, formatRelative } from "../../i18n";
@@ -38,6 +39,7 @@ export function Cases() {
   const navigate = useNavigate();
   const caseName = useCaseName();
   const [params, setParams] = useSearchParams();
+  useRememberList("/cases");
   const view = (params.get("view") as CaseView) || "open";
   const severity = (params.get("severity")?.split(",").filter(Boolean) ?? []) as Severity[];
   const organization = params.get("organization_id") ?? "";

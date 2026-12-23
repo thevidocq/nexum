@@ -5,6 +5,7 @@ import { Link, useParams, useSearchParams } from "react-router-dom";
 import { api } from "../../api/client";
 import type { Alarm, AlarmState } from "../../api/types";
 import { useAuth } from "../../auth/AuthContext";
+import { useListAddress } from "../../components/listAddress";
 import { ErrorAlert, useToast } from "../../components/Feedback";
 import { Menu, type MenuItem } from "../../components/Menu";
 import { formatRelative } from "../../i18n";
@@ -71,6 +72,7 @@ export function AlarmPage({ id, kase }: { id: string; kase?: CaseDetail }) {
   const q = useQuery({ queryKey: ["alarm", id], queryFn: () => api.get<Alarm>(`/api/v1/alarms/${id}`), refetchInterval: 30_000 });
   const a = q.data;
   const caseName = useCaseName();
+  const listAddress = useListAddress();
   // On the alarm's own page, the case it is in: its verdict names it and says which incidents the approval updates.
   const inCase = useQuery({ queryKey: ["case", a?.case?.id], enabled: !kase && withAi && !!a?.case,
     queryFn: () => api.get<CaseDetail>(`/api/v1/cases/${a!.case!.id}`), refetchInterval: 30_000 }).data;
@@ -140,8 +142,8 @@ export function AlarmPage({ id, kase }: { id: string; kase?: CaseDetail }) {
   return (
     <div className="alarm-page">
       <PageHead
-        crumb={kase ? <><Link to="/cases">{t("cases.title")}</Link> / <span className="mono">{kase.ref}</span></>
-          : <><Link to="/alarms">{t("alarms.title")}</Link>{a.external_ref && <> / <span className="mono">{a.external_ref}</span></>}</>}
+        crumb={kase ? <><Link to={listAddress("/cases")}>{t("cases.title")}</Link> / <span className="mono">{kase.ref}</span></>
+          : <><Link to={listAddress("/alarms")}>{t("alarms.title")}</Link>{a.external_ref && <> / <span className="mono">{a.external_ref}</span></>}</>}
         title={kase ? caseName(kase.subjects) : a.title} titleClass={`sev-mark ${kase?.severity ?? a.severity}`}
         sub={<div className="meta-line">
         <span>{a.organization.name}</span>
