@@ -455,7 +455,7 @@ h1.sev-mark.low { border-left-color: var(--sev-low); }
 .filter-foot { border-top: 1px solid var(--divider); margin-top: 4px; padding: 6px 4px 2px; }
 .filter-foot button { border: 0; background: none; color: var(--accent-text); font: 12px var(--sans); padding: 4px 6px; cursor: pointer; }
 .toolbar .divider { width: 1px; height: 20px; background: var(--border-strong); margin: 0 2px; }
-.filters-applied { display: flex; gap: 10px; align-items: center; padding: 10px 16px; font-size: 12px; color: var(--text-2); }
+.filters-applied { display: flex; gap: 10px; align-items: center; padding: 7px 16px; font-size: 12px; color: var(--text-2); border-bottom: 1px solid var(--divider); }
 .filters-applied button { border: 0; background: none; color: var(--accent-text); font: 12px var(--sans); padding: 0; cursor: pointer; }
 
 
@@ -1165,7 +1165,7 @@ pre.query { margin: 8px 0 0; padding: 10px 12px; border-radius: 6px; background:
 .pw-actions { display: flex; justify-content: flex-end; gap: 8px; }
 .field .hint.error { color: var(--danger-text, var(--danger)); }
 /* Alarm queue: the search on its own row under the filters */
-.toolbar-search { padding: 0 16px 12px; border-bottom: 1px solid var(--divider); }
+.toolbar-search { padding: 2px 16px 20px; border-bottom: 1px solid var(--divider); }
 .toolbar.has-search { border-bottom: 0; }
 .toolbar-search { display: flex; gap: 10px; align-items: center; }
 .toolbar-search form { flex: 1; min-width: 0; margin: 0; }
@@ -1266,13 +1266,14 @@ textarea.input.prompts-text { field-sizing: content; min-height: 200px; max-heig
 @media (max-width: 760px) {
   .vband-facts > .fact-case { flex-basis: 100%; padding-left: 0; border-left: 0; }
 }
-/* The queues' columns: closer, with a short line between their headings. */
+/* The queues' columns: closer. */
 .tbl.queue th, .tbl.queue td { padding-left: 8px; padding-right: 8px; }
 .tbl.queue th:first-child, .tbl.queue td:first-child { padding-left: 12px; }
 .tbl.queue th:last-child, .tbl.queue td:last-child { padding-right: 14px; }
-.tbl.queue th { position: relative; }
-.tbl.queue th:not(:first-child):not(.select-cell + th)::before { content: ""; position: absolute; left: 0; top: 50%; height: 14px;
-  transform: translateY(-50%); border-left: 1px solid var(--border-strong); }
+/* A closed heading: a cell per column, its lines joined to the ones above and below. */
+.tbl.queue th { position: relative; height: 26px; font-size: 11.5px; background: color-mix(in srgb, var(--text) 4%, transparent); }
+.tbl.queue .sort-head { padding: 2px 0; }
+.tbl.queue th:not(:first-child):not(.select-cell + th) { box-shadow: inset 1px 0 0 var(--divider); }
 /* Short columns are centred, heading and values; the title reads from the left, and the severity marks line up. */
 .tbl.queue th, .tbl.queue td { text-align: center; }
 .tbl.queue .alarm-cell, .tbl.queue .sev-cell { text-align: left; }

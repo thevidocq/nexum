@@ -6,6 +6,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Changed
+
+- **Headings of the alarm and case tables:** a closed row, lower and slightly lighter than the rows, with lines between the columns that meet the ones above and below; more space under the search bar.
+
 ### Added
 
 - **Selection in the case list**, as in the alarm queue: investigate (the lead alarms), assign or close several cases at once (all their open alarms; `POST /api/v1/cases/bulk`). A case is acted on whole or skipped. The headings of the two lists are *Alarm name* and *Case name*.
