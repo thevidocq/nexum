@@ -14,13 +14,13 @@ export function nextSort(current: string, column: string): string {
   return HIGHEST_FIRST.has(column) ? `-${column}` : column;
 }
 
-export function SortHeader({ column, sort, onSort, className, children }: {
-  column: string; sort: string; onSort: (sort: string) => void; className?: string; children: ReactNode;
+export function SortHeader({ column, sort, onSort, children }: {
+  column: string; sort: string; onSort: (sort: string) => void; children: ReactNode;
 }) {
   const active = sort === column || sort === `-${column}`;
   const descending = active ? sort.startsWith("-") : HIGHEST_FIRST.has(column);
   return (
-    <th className={className} aria-sort={!active ? undefined : descending ? "descending" : "ascending"}>
+    <th aria-sort={!active ? undefined : descending ? "descending" : "ascending"}>
       <button type="button" className={`sort-head${active ? " active" : ""}${descending ? " desc" : ""}`} onClick={() => onSort(nextSort(sort, column))}>
         {children}<Icon name="arrow-up" size={12} />
       </button>

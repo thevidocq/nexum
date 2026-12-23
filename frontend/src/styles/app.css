@@ -1169,6 +1169,7 @@ pre.query { margin: 8px 0 0; padding: 10px 12px; border-radius: 6px; background:
 .toolbar-search { display: flex; gap: 10px; align-items: center; }
 .toolbar-search form { flex: 1; min-width: 0; margin: 0; }
 .toolbar-search .input { width: 100%; }
+@media (min-width: 761px) { .toolbar-search .input, .toolbar-search .filter-btn { height: 38px; } }
 /* Time range picker (toolbar) */
 .time-pop { position: absolute; top: calc(100% + 4px); z-index: 20; display: grid; grid-template-columns: 170px 300px;
   background: var(--bg-nav); border: 1px solid var(--border-strong); border-radius: 6px; box-shadow: 0 8px 24px var(--shadow); }
@@ -1273,7 +1274,7 @@ textarea.input.prompts-text { field-sizing: content; min-height: 200px; max-heig
   transform: translateY(-50%); border-left: 1px solid var(--border-strong); }
 /* Short columns are centred, heading and values; the title reads from the left, and the severity marks line up. */
 .tbl.queue th, .tbl.queue td { text-align: center; }
-.tbl.queue .alarm-cell, .tbl.queue .sev-cell, .tbl.queue th.title-col { text-align: left; }
+.tbl.queue .alarm-cell, .tbl.queue .sev-cell { text-align: left; }
 .tbl.queue.cases col.c-id { width: 86px; }
 
 /* A heading that sorts its column (alarm queue and case list): the arrow beside the text takes no room, and shows on the

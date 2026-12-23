@@ -8,6 +8,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Changed
 
+- **Alarm and case lists:** every heading is centred, the title's too (titles stay on the left); a taller search bar.
 - **The case's alarms and entities are trees** (dashed branches, opened by a click): phase of the attack › alarms, the same ones together › role and duplicates, with how many are to verify on every phase; type › entity › its alarms. An alarm is in its first tactic's phase only, the others are written beside it. On a phone, state, place in the case and *Take out* are under the alarm. *On approval* names the first six references; *Window* is no longer cut. (`Tree`, `CaseAlarmTree`, `CaseEntityTree`, `chain.ts`)
 - **Sorting by the column headings** in the alarm queue and the case list (a click sorts, another one reverses); the *Sort by* menu is gone. `sort` takes a column (`title`, `-title`; default `-severity`) in `GET /api/v1/alarms` and `/cases`, with one shared order (`services/list_order.py`, `SortHeader`). Empty values are last in both directions. *Age* sorts by the time shown (the source's, else the arrival). Saved queues with the former orders are read as `-severity` and `age`.
 - **The alarm queue and the case list are one interface:** same band of figures (the cases opened per hour now too), filters (source for the cases), sort order (priority or newest), counts in the menus, row with the filtered total and *Clear filters*, time of the last refresh and footer with *Load more*. The parts are shared components (`ListTrend`, `ListParts`).
