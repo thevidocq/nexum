@@ -34,3 +34,15 @@ def test_ordinary_text_is_left_as_it_is():
     args = {"summary": "It ran <script> and param name=1; x < y > z.", "category": "malware", "unknown_1": "x",
             "source_update": {"comment": "Line one.\n\n- **a**"}}
     assert as_schema(args, VERDICT) == args
+
+
+def test_the_comment_of_a_verdict_is_read_in_any_form():
+    from app.investigation.tools import TOOLS
+    schema = TOOLS["propose_verdict"]["parameters"]
+    text = "First paragraph.\n\nSecond one."
+    for given in ({"source_update": {"comment": text}}, {"source_update": text}, {"comment": text},
+                  {"source_update.comment": text}, {"source_update": '{"comment": "First paragraph.\n\nSecond one."}'},
+                  {"source_update": {}, "comment": text}):
+        assert as_schema({"outcome": "benign", **given}, schema) == {"outcome": "benign", "source_update": {"comment": text}}
+    both = as_schema({"source_update": {"comment": "Kept."}, "comment": "Other."}, schema)
+    assert both["source_update"] == {"comment": "Kept."}

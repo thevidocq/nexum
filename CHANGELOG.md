@@ -17,6 +17,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Fixed
 
+- **Verdicts without the comment for the source,** and so without the correction after the check: a comment given as plain text, with line breaks or outside `source_update` was thrown away and asked for again until the verdict's turns ran out. It is read in any of these forms, and a verdict sent back for a missing part keeps what it already had.
 - **The timeline of an alarm did not show the decisions on its investigation:** verdict approved or rejected (with the reason), investigation or follow-up requested, stopped, held query authorized or dismissed and update sent again were in the audit log only. They are entries now, those already made included (migration **0039**).
 - **Empty rows in the timeline:** update sent or not sent to the source, repetition, separation from the series, owner taken from the case and return to the queue had no text.
 - **The verdict check reported what an alarm itself says** (hosts, ports, source address) because no query repeated it, and interpretations worded as such: its prompt now counts both as supported.

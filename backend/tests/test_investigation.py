@@ -332,6 +332,34 @@ class Wanderer(Fakes):
         return httpx.Response(200, json={"choices": [{"message": msg}], "usage": {"prompt_tokens": 1, "completion_tokens": 1}})
 
 
+class PartOnly(Wanderer):
+    """Sent back for a missing part, it gives that part alone."""
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        resp = await super().handle_async_request(request)
+        if request.url.host == "llm.local" and b"Nothing found." in resp.content:
+            data = resp.json()
+            data["choices"][0]["message"]["tool_calls"][0]["function"]["arguments"] = json.dumps(
+                {"severity": {"value": "low", "reason": "Nothing found."}, "events": [], "source_update": {"comment": ""}})
+            return httpx.Response(200, json=data)
+        return resp
+
+
+async def test_a_verdict_sent_back_keeps_the_parts_it_had(client, simulated):
+    w = world()
+    await sign_in(client, "admin@acme.test")
+    pid = await _provider(client)
+    t = (await client.get("/api/v1/ai/settings")).json()
+    await client.patch("/api/v1/ai/settings", json={"version": t["version"], "sections": {
+        "provider": {"provider_id": pid}, "queries": {"allowed_tables": [], "max_window_hours": 72, "max_rows": 1000,
+                                                      "max_queries": 1, "screening": False}}})
+    run_id = (await client.post(f"/api/v1/alarms/{w['alarm']}/investigations")).json()["id"]
+    assert await engine.run_analysis(uuid.UUID(run_id), transport=PartOnly()) == "succeeded"
+    verdict = (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[0]["result"]["verdict"]
+    assert verdict["source_update"]["comment"] == "Nexum: benign." and verdict["outcome"] == "benign"
+    assert verdict["severity"]["to"] == "low" and verdict["events"] == []
+
+
 class LateVerdict(Fakes):
     """A model that never gives a complete verdict until the very last closing turn."""
 

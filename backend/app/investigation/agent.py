@@ -142,6 +142,7 @@ class InvestigationRunner(Runner):
         self.void: set[int] = set()  # steps that showed nothing (refused, failed, held): never evidence
         self.proven: set[int] = set()
         self.check_retried = False
+        self.incomplete: dict[str, Any] = {}  # the verdict just sent back for a missing part
         self.checked: dict[str, Any] | None = None  # the verdict sent back for its issues, while it is corrected
         self.check_mode = "off"
         self.check_corrects = False  # a verdict with issues goes back to the model once
@@ -628,6 +629,10 @@ class InvestigationRunner(Runner):
                                                             "their messages, correct one and run it first."})})
                     continue
                 if call["name"] == "propose_verdict":
+                    # Sent back for a missing part, the model may give that part alone or drop another one: what the
+                    # incomplete verdict had stays.
+                    call["arguments"] = _completed(self.incomplete, call["arguments"] or {})
+                    self.incomplete = {}
                     self.last_proposal = call["arguments"] or {}  # kept: never lost if the turns run out
                 if call["name"] == "propose_verdict" and closing_from is None:
                     closing_from = i  # from here, the turns are the verdict's
@@ -664,6 +669,7 @@ class InvestigationRunner(Runner):
                     continue
                 missing = self._missing(call["arguments"]) if call["name"] == "propose_verdict" else {}
                 if missing and not final_turn:
+                    self.incomplete = dict(call["arguments"] or {})
                     # A verdict lacking a part is sent back while a closing turn is left:
                     # the comment is what the analyst approves, the severity and the events what the band and the
                     # attack graph show.
@@ -1157,6 +1163,14 @@ EMAIL = re.compile(r"\b[\w.+-]+@[\w-]+(?:\.[\w-]+)+\b")
 HOST_COLUMNS = {"devicename", "computer", "hostname", "host"}
 ACCOUNT_COLUMNS = {"accountname", "userprincipalname", "userid", "targetusername", "account"}
 EMERGED_MAX = 8
+
+
+def _completed(before: dict[str, Any], given: dict[str, Any]) -> dict[str, Any]:
+    """A verdict sent back for a missing part, as given again: a part left empty now keeps what it had."""
+    def empty(v: Any) -> bool:
+        return not any(v.values()) if isinstance(v, dict) else v in (None, "", [])
+
+    return {**before, **{k: v for k, v in given.items() if not (empty(v) and before.get(k))}}
 
 
 def _comment_of(args: dict[str, Any] | None) -> str:
