@@ -44,6 +44,7 @@ from app.core.logging import emit
 from app.integrations import instances as integration_instances
 from app.investigation import mentis_questions, verdict_check, verdict_text
 from app.investigation import schema as source_schema
+from app.investigation.linked import LinkedAlarms
 from app.investigation.review import result_data
 from app.investigation.source_query import run_query
 from app.investigation.tools import (
@@ -179,6 +180,8 @@ class InvestigationRunner(Runner):
         self.failures: Counter[str] = Counter()  # failed queries by table: after two, the model changes course
         self.integrations: list[tuple[Integration, Any]] = []  # the organization's usable integrations
         self.candidates: list[dict[str, Any]] = []  # alarms the verdict may link into a case (app.cases.chains)
+        self.linked = LinkedAlarms([], False)  # these, and those found while investigating
+        self.names_asked = False  # the comment was sent back once for the linked incidents it does not name
 
     async def add_step(self, kind: str, data: dict[str, Any], status: str = "ok") -> int:
         """Store a step at once (committed): the trace is visible while the run goes on."""
@@ -454,7 +457,11 @@ class InvestigationRunner(Runner):
         if query_language and not self.schema_tables:
             notes.append("schema_unknown")
         source_values = {"source": source_label or "", "query_language": (query_language or "").upper()}
-        self.verdict_tool = with_chain(self.prompts.tool(TOOLS["propose_verdict"]), bool(self.candidates))
+        correlation = conf.values["correlation"]
+        self.linked = LinkedAlarms(self.candidates, bool(correlation["enabled"] and correlation["grouping"]
+                                                         and alarm.duplicate_of is None))
+        self.verdict_tool = with_chain(self.prompts.tool(TOOLS["propose_verdict"]), bool(self.candidates),
+                                       optional=self.linked.allowed)
         tools = [*([self.prompts.tool(TOOLS["query_source"], source_values)] if query_language else []),
                  *([self.prompts.tool(TOOLS["describe_table"])] if self.schema_tables else []),
                  *([self._lookup_tool()] if self.integrations else []),
@@ -633,6 +640,7 @@ class InvestigationRunner(Runner):
                     # another one: what the verdict had stays. On the last turn, what any earlier one had.
                     had = self.sent_back or (self.last_proposal or {} if final_turn else {})
                     call["arguments"] = _completed(had, call["arguments"] or {})
+                    call["arguments"] = self.linked.named(call["arguments"])
                     self.sent_back = {}
                     self.last_proposal = call["arguments"] or {}  # kept: never lost if the turns run out
                 if call["name"] == "propose_verdict" and closing_from is None:
@@ -739,7 +747,10 @@ class InvestigationRunner(Runner):
                                                   "count": len(output) if isinstance(output, list) else 0,
                                                   "items": output[:10] if isinstance(output, list) else []})
             if isinstance(output, list):  # the ids are for the page's links
-                output = [{k: v for k, v in x.items() if k != "id"} for x in output]
+                async with session_scope("tenant", self.run.tenant_id) as db:
+                    keys = await self.linked.add(db, output)
+                output = [{**({"key": keys[x["id"]]} if x["id"] in keys else {}),
+                           **{k: v for k, v in x.items() if k != "id"}} for x in output]
             return {"step": seq, "alarms": output}
         return output
 
@@ -961,7 +972,7 @@ class InvestigationRunner(Runner):
             else None,
             # An analyst takes over below 0.5, without an outcome, or with a question left unanswered.
             "needs_analyst": confidence < 0.5 or outcome not in OUTCOMES or open_questions > 0,
-            "chain": self._chain(r.get("chain")),
+            "chain": self.linked.chain(r.get("chain")),
             "events": self._events(r.get("events")),
         }
 
@@ -980,6 +991,10 @@ class InvestigationRunner(Runner):
         out = {}
         if not _comment_of(args):
             out["source_update.comment"] = self._wanted("source_update", "comment")
+        elif not self.names_asked and (left := self.linked.not_named(_comment_of(args), args.get("chain"))):
+            self.names_asked = True
+            out["source_update.comment"] = ("The same comment, naming also the incidents you link in `chain`: "
+                                            f"{'; '.join(left)}. Say for each how it belongs to the same attack.")
         if self.candidates and not isinstance(args.get("chain"), dict):
             out["chain"] = self._wanted("chain")
         if not (isinstance(args.get("severity"), dict) and args["severity"].get("value") in SEVERITIES):
@@ -1080,26 +1095,6 @@ class InvestigationRunner(Runner):
                 InvestigationStep.kind.in_(("query", "context"))))).all()
         return {seq for seq, kind, d in steps if (kind == "query" and (d or {}).get("row_count"))
                 or (kind == "context" and (d or {}).get("answer"))}
-
-    def _chain(self, given: Any) -> dict[str, Any] | None:
-        """The candidates the model linked, by their keys (unknown keys are dropped)."""
-        if not self.candidates:
-            return None
-        offered = [c["alarm_id"] for c in self.candidates]
-        if not isinstance(given, dict):  # no assessment: nothing is taken out, but the candidates were seen
-            return {"role": None, "alarms": [], "assessed": [], "offered": offered}
-        by_key = {c["key"]: c for c in self.candidates}
-        alarms, seen = [], set()
-        for x in given.get("alarms") or []:
-            c = by_key.get(str(x.get("key", "")).strip().upper()) if isinstance(x, dict) else None
-            if c is None or c["key"] in seen:
-                continue
-            seen.add(c["key"])
-            alarms.append({"alarm_id": c["alarm_id"], "ref": c["ref"], "title": c["title"],
-                           "role": str(x.get("role") or "")[:500]})
-        # Every candidate offered was assessed: at approval, a case alarm to verify that is not linked is taken out.
-        return {"role": str(given.get("role") or "")[:500] or None, "alarms": alarms,
-                "assessed": offered, "offered": offered}
 
     def _answers(self, given: Any) -> list[dict[str, Any]]:
         """The classification's questions and the analysts' requests with the model's answers, in their order

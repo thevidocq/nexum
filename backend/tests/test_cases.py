@@ -127,8 +127,8 @@ class Agent(Fakes):
                 "questions": [{"question": "Did the sign-in succeed?", "status": "confirmed", "answer": "Yes."}],
                 "source_update": {"comment": "Nexum: true positive.", "tags": ["nexum"]},
                 "chain": {"role": "Initial access to the account.",
-                          "alarms": [{"key": "C1", "role": "Persistence on the user's workstation."},
-                                     {"key": "C9", "role": "Unknown key: dropped."}]}}
+                          "alarms": [{"key": "ALARM-1", "role": "Persistence on the user's workstation."},
+                                     {"key": "ALARM-9", "role": "Unknown key: dropped."}]}}
         msg = {"role": "assistant", "content": None, "tool_calls": [{"id": "v", "type": "function", "function": {
             "name": "propose_verdict", "arguments": json.dumps(args)}}]}
         return httpx.Response(200, json={"choices": [{"message": msg}], "usage": {"prompt_tokens": 10,

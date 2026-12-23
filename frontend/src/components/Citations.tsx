@@ -86,7 +86,8 @@ export function Cite({ n }: { n: number }) {
   );
 }
 
-/** A plain text whose [n] are the numbers of its sources. */
+/** A plain text whose [n] are the numbers of its sources, and `…` commands or names as written in the logs. */
 export function CitedText({ text }: { text: string }) {
-  return <>{text.split(/(\[\d{1,3}\])/).map((x, i) => (i % 2 ? <Cite key={i} n={Number(x.slice(1, -1))} /> : x))}</>;
+  return <>{text.split(/(\[\d{1,3}\]|`[^`\n]+`)/).map((x, i) => (i % 2 === 0 ? x
+    : x.startsWith("`") ? <code key={i} className="inline-code">{x.slice(1, -1)}</code> : <Cite key={i} n={Number(x.slice(1, -1))} />))}</>;
 }
