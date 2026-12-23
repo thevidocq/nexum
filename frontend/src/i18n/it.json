@@ -31,7 +31,9 @@
     "active_f": "Attiva",
     "inactive_f": "Non attiva",
     "error_where": "Dove: {{place}}",
-    "enabled": "Abilitato"
+    "enabled": "Abilitato",
+    "collapse_name": "Chiudi {{name}}",
+    "expand_name": "Apri {{name}}"
   },
   "nav": {
     "main": "Navigazione principale",
@@ -1546,13 +1548,6 @@
     "summary": "Riepilogo",
     "tactics": "Tattiche MITRE",
     "col_time": "Ora",
-    "col_role": "Allarme e ruolo nella catena",
-    "col_tactic": "Tattica",
-    "col_severity_state": "Severità · Stato",
-    "col_type": "Tipo",
-    "col_value": "Valore",
-    "col_duplicates": "Duplicati",
-    "duplicate_line": "Duplicato di {{ref}}: stessa regola e stessa entità, {{time}}",
     "closes_on_approval": "Si chiude con l'approvazione",
     "on_approval": "All'approvazione",
     "on_approval_text": "Verdetto inviato alla sorgente per {{refs}}",
@@ -1597,7 +1592,14 @@
     "trend_title": "Riepilogo casi",
     "trend_to_verify": "Da verificare",
     "trend_opened_24h": "Aperti nelle ultime 24 h",
-    "trend_confirmed_24h": "Confermati nelle ultime 24 h"
+    "trend_confirmed_24h": "Confermati nelle ultime 24 h",
+    "col_phase": "Fase e allarme",
+    "no_tactic": "Senza tattica",
+    "n_to_verify": "{{count}} da verificare",
+    "tactic_in_one": "nell'allarme",
+    "tactic_in_other": "negli allarmi",
+    "also_tactics": "anche {{tactics}}",
+    "refs_more": "{{refs}} e altri {{count}}"
   },
   "attack_graph": {
     "title": "Attack graph",

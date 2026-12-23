@@ -31,7 +31,9 @@
     "active_f": "Active",
     "inactive_f": "Inactive",
     "error_where": "Where: {{place}}",
-    "enabled": "Enabled"
+    "enabled": "Enabled",
+    "collapse_name": "Close {{name}}",
+    "expand_name": "Open {{name}}"
   },
   "nav": {
     "main": "Main navigation",
@@ -1546,13 +1548,6 @@
     "summary": "Summary",
     "tactics": "MITRE tactics",
     "col_time": "Time",
-    "col_role": "Alarm and role in the chain",
-    "col_tactic": "Tactic",
-    "col_severity_state": "Severity · State",
-    "col_type": "Type",
-    "col_value": "Value",
-    "col_duplicates": "Duplicates",
-    "duplicate_line": "Duplicate of {{ref}}: same rule and same entity, {{time}}",
     "closes_on_approval": "Closed with the approval",
     "on_approval": "On approval",
     "on_approval_text": "Verdict sent to the source for {{refs}}",
@@ -1597,7 +1592,14 @@
     "trend_title": "Cases summary",
     "trend_to_verify": "To verify",
     "trend_opened_24h": "Opened in the last 24 h",
-    "trend_confirmed_24h": "Confirmed in the last 24 h"
+    "trend_confirmed_24h": "Confirmed in the last 24 h",
+    "col_phase": "Phase and alarm",
+    "no_tactic": "No tactic",
+    "n_to_verify": "{{count}} to verify",
+    "tactic_in_one": "in alarm",
+    "tactic_in_other": "in alarms",
+    "also_tactics": "also {{tactics}}",
+    "refs_more": "{{refs}} and {{count}} more"
   },
   "attack_graph": {
     "title": "Attack graph",

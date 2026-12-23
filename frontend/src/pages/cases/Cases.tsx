@@ -139,7 +139,7 @@ export function Cases() {
             <colgroup><col className="c-sev" /><col className="c-id" /><col /><col className="c-composition" />{withAi && <col className="c-ai" />}
               <col className="c-state" /><col className="c-owner" /><col className="c-age" /></colgroup>
             <thead><tr>
-              <SortHeader column="severity" {...order}>{t("alarm.severity")}</SortHeader><SortHeader column="id" {...order}>{t("alarms.col_id")}</SortHeader><SortHeader column="title" className="title-col" {...order}>{t("cases.col_case")}</SortHeader>
+              <SortHeader column="severity" {...order}>{t("alarm.severity")}</SortHeader><SortHeader column="id" {...order}>{t("alarms.col_id")}</SortHeader><SortHeader column="title" {...order}>{t("cases.col_case")}</SortHeader>
               <SortHeader column="composition" {...order}>{t("cases.col_composition")}</SortHeader>
               {withAi && <SortHeader column="verdict" {...order}>{t("alarms.col_ai_verdict")}</SortHeader>}<SortHeader column="state" {...order}>{t("alarm.state")}</SortHeader><SortHeader column="owner" {...order}>{t("alarm.owner")}</SortHeader>
               <SortHeader column="age" {...order}>{t("alarm.age")}</SortHeader>

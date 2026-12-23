@@ -27,7 +27,7 @@ export function AlarmProperties({ alarm: a, kase }: { alarm: Alarm; kase?: CaseD
           <Prop label={t("cases.col_alarms")}>{kase.alarm_count}
             {kase.to_verify > 0 && <span> · {t("cases.to_verify_n", { count: kase.to_verify })}</span>}
             {kase.duplicate_count > 0 && <span className="muted"> {t("cases.plus_duplicates", { count: kase.duplicate_count })}</span>}</Prop>
-          <Prop label={t("cases.window")}><span className="mono">{formatWindow(kase.first_event_at, kase.last_event_at)}</span></Prop>
+          <Prop label={t("cases.window")}><span className="mono prop-window">{formatWindow(kase.first_event_at, kase.last_event_at)}</span></Prop>
         </dl>
       ) : (
         <dl className="pbar-group">

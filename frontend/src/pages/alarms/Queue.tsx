@@ -182,7 +182,7 @@ export function AlarmQueue() {
                 )}
                 <SortHeader column="severity" {...order}>{t("alarm.severity")}</SortHeader>
                 <SortHeader column="id" {...order}>{t("alarms.col_id")}</SortHeader>
-                <SortHeader column="title" className="title-col" {...order}>{t("alarms.col_alarm")}</SortHeader>
+                <SortHeader column="title" {...order}>{t("alarms.col_alarm")}</SortHeader>
                 <SortHeader column="case" {...order}>{t("investigation.kv_case")}</SortHeader>
                 {canInvestigate && <SortHeader column="verdict" {...order}>{t("alarms.col_ai_verdict")}</SortHeader>}
                 <SortHeader column="state" {...order}>{t("alarm.state")}</SortHeader>
