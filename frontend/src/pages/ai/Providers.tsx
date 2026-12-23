@@ -10,7 +10,7 @@ import { SecretInput } from "../../components/SecretInput";
 import { TestButton } from "./LevelEditor";
 import { ModelPicker, type ModelProbe } from "./ModelPicker";
 
-const KINDS: ProviderKind[] = ["anthropic", "openai", "azure_openai", "openai_compatible"];
+const KINDS: ProviderKind[] = ["anthropic", "openai", "mistral", "azure_openai", "openai_compatible"];
 
 /** Language model providers of one level: the tenant's own (plus the platform's shared ones, read only),
  *  or the platform's. A row opens the provider; keys are write-only. */
@@ -165,19 +165,17 @@ function ProviderForm({ base, provider, platform, queryKey, onClose }: {
         {ctxSource === "ollama_max" && (
           <div className="ctx-warn inv-ctx" role="note"><Icon name="alert-triangle" size={14} /><div><p>{t("ai.context_ollama_max")}</p></div></div>
         )}
-        {f.kind !== "anthropic" && (
-          <label className="field"><span>{t("ai.reasoning")}</span>
-            <select className="input" style={{ maxWidth: 260 }} value={f.reasoning}
-              onChange={(e) => set({ reasoning: e.target.value as Reasoning })}>
-              <option value="default">{t("ai.reasoning_default")}</option>
-              <option value="off">{t("ai.reasoning_off")}</option>
-              <option value="low">{t("ai.reasoning_low")}</option>
-              <option value="medium">{t("ai.reasoning_medium")}</option>
-              <option value="high">{t("ai.reasoning_high")}</option>
-            </select>
-            <span className="hint">{t("ai.reasoning_hint")}</span>
-          </label>
-        )}
+        <label className="field"><span>{t("ai.reasoning")}</span>
+          <select className="input" style={{ maxWidth: 260 }} value={f.reasoning}
+            onChange={(e) => set({ reasoning: e.target.value as Reasoning })}>
+            <option value="default">{t("ai.reasoning_default")}</option>
+            <option value="off">{t("ai.reasoning_off")}</option>
+            <option value="low">{t("ai.reasoning_low")}</option>
+            <option value="medium">{t("ai.reasoning_medium")}</option>
+            <option value="high">{t("ai.reasoning_high")}</option>
+          </select>
+          <span className="hint">{t("ai.reasoning_hint")}</span>
+        </label>
         {platform && <label className="check"><input type="checkbox" checked={f.shared} onChange={(e) => set({ shared: e.target.checked })} /> {t("ai.shared_label")}</label>}
         <label className="check"><input type="checkbox" checked={f.enabled} onChange={(e) => set({ enabled: e.target.checked })} /> {t("ai.enabled")}</label>
         {provider && <TestButton endpoint={`${base}/${provider.id}/test`} />}

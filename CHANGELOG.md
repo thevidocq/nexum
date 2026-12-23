@@ -8,6 +8,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Added
 
+- **Mistral** among the language model providers (La Plateforme, `https://api.mistral.ai/v1`), for the investigations and the verdict check, with its own rules (`app/ai/mistral.py`). Migration **0040**.
+- The *Reasoning* field of a provider is shown for Anthropic too: it applied, but could not be set.
 - **Any model for the investigations and the verdict check,** those that refuse a temperature or a forced tool included (Claude Sonnet 5.6, Opus 5.6, OpenAI reasoning models): Nexum learns from each model what it accepts (`app/ai/adapt.py`, event `ai.model.adapted`). The *Reasoning* of a provider applies to Anthropic too.
 
 ### Changed

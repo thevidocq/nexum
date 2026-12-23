@@ -1,4 +1,4 @@
-"""Language model clients with tool calling: Anthropic Messages, OpenAI Chat Completions (OpenAI, Azure OpenAI,
+"""Language model clients with tool calling: Anthropic Messages, OpenAI Chat Completions (OpenAI, Mistral, Azure OpenAI,
 OpenAI-compatible endpoints such as vLLM or Ollama, and the simulator's emulation).
 
 One internal message format:
@@ -18,7 +18,7 @@ from typing import Any
 
 import httpx
 
-from app.ai import adapt
+from app.ai import adapt, mistral
 from app.ai.providers import ProviderAccess
 from app.ai.tool_args import as_schema
 from app.core import outbound
@@ -28,6 +28,7 @@ ANTHROPIC_URL = "https://api.anthropic.com/v1"
 OPENAI_URL = "https://api.openai.com/v1"
 # The endpoint a provider kind uses when none is set; the kinds without one need it.
 DEFAULT_ENDPOINTS: dict[str, str | None] = {"anthropic": ANTHROPIC_URL, "openai": OPENAI_URL,
+                                            "mistral": mistral.URL,
                                             "azure_openai": None, "openai_compatible": None}
 MODEL_ERROR = re.compile(r"\bmodel\b|deployment", re.IGNORECASE)
 # The account has no credit or quota left (Anthropic "credit balance", OpenAI "insufficient_quota").
@@ -111,7 +112,8 @@ async def _post(client: httpx.AsyncClient, url: str, body: dict[str, Any], heade
 
 
 def _error(resp: httpx.Response) -> LlmError:
-    code = {401: "llm_auth_failed", 403: "llm_auth_failed", 404: "llm_not_found", 429: "llm_rate_limited"}.get(
+    code = {401: "llm_auth_failed", 402: "llm_no_credit", 403: "llm_auth_failed", 404: "llm_not_found",
+            429: "llm_rate_limited"}.get(
         resp.status_code, "llm_unavailable" if resp.status_code >= 500 else "llm_request_rejected")
     try:
         detail = json.dumps(resp.json())[:300]
@@ -158,7 +160,7 @@ async def _adapted(client: httpx.AsyncClient, p: ProviderAccess, messages, tools
     while True:
         skip = adapt.left_out(p)
         sent = {adapt.TEMPERATURE, adapt.MAX_TOKENS} - skip
-        if p.kind == "anthropic":
+        if p.kind in ("anthropic", "mistral"):
             sent.discard(adapt.MAX_TOKENS)
         if force and tools:
             sent |= {adapt.FORCED_TOOL} - skip
@@ -169,7 +171,7 @@ async def _adapted(client: httpx.AsyncClient, p: ProviderAccess, messages, tools
         try:
             return await ask(client, p, messages, tools, adapt.reply_limit(p, max_tokens), force, skip)
         except LlmError as exc:
-            what = adapt.refused(p, exc.body or str(exc), sent) if exc.status == 400 else None
+            what = adapt.refused(p, exc.body or str(exc), sent) if exc.status in (400, 422) else None
             if what is None:
                 raise
             if what == adapt.STALE_THINKING:
@@ -186,8 +188,8 @@ class Model:
 
 def _window(m: dict[str, Any]) -> int | None:
     """A model's context window as its listing says it: Anthropic `max_input_tokens`, vLLM and SGLang
-    `max_model_len`, some servers `context_length` (as in Mentis)."""
-    for k in ("max_input_tokens", "max_model_len", "context_length"):
+    `max_model_len`, Mistral `max_context_length`, some servers `context_length` (as in Mentis)."""
+    for k in ("max_input_tokens", "max_model_len", "context_length", "max_context_length"):
         v = m.get(k)
         if isinstance(v, int) and not isinstance(v, bool) and v > 0:
             return v
@@ -215,7 +217,8 @@ async def list_models(kind: str, endpoint: str | None, api_key: str | None, api_
             resp = await client.get(f"{base}/models", headers=headers)
             if resp.status_code >= 400:
                 raise _error(resp)
-            listed = {str(m["id"]): _window(m) for m in resp.json().get("data", []) if m.get("id")}
+            listed = {str(m["id"]): _window(m) for m in resp.json().get("data", [])
+                      if m.get("id") and (kind != "mistral" or mistral.usable(m))}
             return [Model(i, i, listed[i]) for i in sorted(listed, reverse=True)
                     if kind != "openai" or not NOT_CHAT.search(i)]
     except httpx.TimeoutException as exc:
@@ -291,7 +294,8 @@ def _openai_messages(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
 async def _openai(client: httpx.AsyncClient, p: ProviderAccess, messages, tools, max_tokens,
                   force: str | None, skip: set[str]) -> Reply:
     limit = "max_completion_tokens" if adapt.MAX_TOKENS in skip else "max_tokens"
-    body: dict[str, Any] = {"messages": _openai_messages(messages), limit: max_tokens}
+    turns = _openai_messages(messages)
+    body: dict[str, Any] = {"messages": mistral.conversation(turns) if p.kind == "mistral" else turns, limit: max_tokens}
     if adapt.TEMPERATURE not in skip:
         body["temperature"] = 0.1
     if p.reasoning != "default" and adapt.EFFORT not in skip:
@@ -307,12 +311,13 @@ async def _openai(client: httpx.AsyncClient, p: ProviderAccess, messages, tools,
         url = f"{p.endpoint}/openai/deployments/{p.model}/chat/completions?api-version={p.api_version or '2024-10-21'}"
         headers["api-key"] = p.api_key or ""
     else:
-        url = f"{(p.endpoint or OPENAI_URL).rstrip('/')}/chat/completions"
+        url = f"{(p.endpoint or DEFAULT_ENDPOINTS[p.kind] or OPENAI_URL).rstrip('/')}/chat/completions"
         body["model"] = p.model
         if p.api_key:
             headers["authorization"] = f"Bearer {p.api_key}"
     body["stream"] = True
-    body["stream_options"] = {"include_usage": True}
+    if p.kind != "mistral":  # Mistral reports the usage without being asked
+        body["stream_options"] = {"include_usage": True}
     got = await _post(client, url, body, headers)
     data = _openai_joined(got) if isinstance(got, list) else got
     try:
@@ -329,8 +334,15 @@ async def _openai(client: httpx.AsyncClient, p: ProviderAccess, messages, tools,
         calls.append({"id": c.get("id") or c["function"]["name"], "name": c["function"]["name"], "arguments": args})
     usage = data.get("usage") or {}
     cached = (usage.get("prompt_tokens_details") or {}).get("cached_tokens", 0)  # automatic on OpenAI
-    return Reply(msg.get("content"), calls, usage.get("prompt_tokens", 0), usage.get("completion_tokens", 0),
-                 cached_tokens=cached or 0, truncated=choice.get("finish_reason") == "length")
+    return Reply(_plain(msg.get("content")), calls, usage.get("prompt_tokens", 0), usage.get("completion_tokens", 0),
+                 cached_tokens=cached or 0, truncated=choice.get("finish_reason") in ("length", "model_length"))
+
+
+def _plain(content: Any) -> str | None:
+    """A reply's text; of one given in parts, the texts (not the model's reasoning)."""
+    if isinstance(content, list):
+        content = "".join(str(c.get("text") or "") for c in content if isinstance(c, dict) and c.get("type") == "text")
+    return content or None
 
 
 def _openai_joined(events: list[dict[str, Any]]) -> dict[str, Any]:
@@ -345,7 +357,7 @@ def _openai_joined(events: list[dict[str, Any]]) -> dict[str, Any]:
         for ch in e.get("choices") or []:
             delta = ch.get("delta") or {}
             if delta.get("content"):
-                content.append(delta["content"])
+                content.append(_plain(delta["content"]) or "")
             for c in delta.get("tool_calls") or []:
                 call = calls.setdefault(c.get("index", len(calls)), {"id": None, "function": {"name": "", "arguments": ""}})
                 if c.get("id"):

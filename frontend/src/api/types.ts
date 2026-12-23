@@ -387,7 +387,7 @@ export interface AiLevelView {
   providers?: AiProvider[];
 }
 
-export type ProviderKind = "anthropic" | "openai" | "azure_openai" | "openai_compatible";
+export type ProviderKind = "anthropic" | "openai" | "mistral" | "azure_openai" | "openai_compatible";
 
 export interface AiProvider {
   id: string;
