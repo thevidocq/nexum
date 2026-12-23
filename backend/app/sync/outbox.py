@@ -25,7 +25,7 @@ from app.core.logging import bind_context, emit, emit_error
 from app.core.redis import get_redis
 from app.ingestion import queue
 from app.models import Alarm, Connector, JournalEntry, OutboxItem
-from app.services import audit, platform_events
+from app.services import audit, history, platform_events
 from app.services.alarm_queries import get_alarm
 from app.services.context import Actor, system_actor
 
@@ -200,7 +200,7 @@ async def _sent(db: AsyncSession, item: OutboxItem, alarm: Alarm, connector: Con
     db.add(JournalEntry(tenant_id=item.tenant_id, alarm_id=item.alarm_id, author_label="Nexum", type="sync",
                         body=f"Update sent to {connector.name}: {', '.join(parts)}.",
                         details={"event": "source_update_sent", "outbox_id": str(item.id), "parts": parts,
-                                 "labels": item.payload.get("labels") or []}))
+                                 "connector": connector.name, "labels": item.payload.get("labels") or []}))
     await audit.record(db, system_actor(), "source.update.sent", tenant_id=item.tenant_id, target_type="alarm",
                        target_id=alarm.id, target_label=_label(alarm),
                        changes={"outbox_id": str(item.id), "connector": connector.name, "parts": parts,
@@ -222,7 +222,7 @@ async def _dead(db: AsyncSession, item: OutboxItem, alarm: Alarm | None, connect
     db.add(JournalEntry(tenant_id=item.tenant_id, alarm_id=item.alarm_id, author_label="Nexum", type="sync",
                         body=f"Update not sent to {connector.name}: {error.code}.",
                         details={"event": "source_update_failed", "outbox_id": str(item.id),
-                                 "error_code": error.code}))
+                                 "connector": connector.name, "error_code": error.code}))
     await audit.record(db, system_actor(), "source.update.failed", tenant_id=item.tenant_id, target_type="alarm",
                        target_id=alarm.id, target_label=_label(alarm),
                        changes={"outbox_id": str(item.id), "connector": connector.name, "error_code": error.code,
@@ -260,6 +260,7 @@ async def resend(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, item_id: u
     await audit.record(db, actor, event, tenant_id=alarm.tenant_id, target_type="alarm",
                        target_id=alarm.id, target_label=_label(alarm),
                        changes={"outbox_id": str(item.id), "previous_error": item.last_error_code})
+    history.record(db, alarm.tenant_id, alarm.id, "sync_resent", actor=actor, outbox_id=str(item.id), kind=item.kind)
     await db.refresh(item)
     return item
 

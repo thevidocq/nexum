@@ -16,7 +16,7 @@ from app.core.redis import get_redis
 from app.ingestion import queue
 from app.models import AiRun, AiSettings, Alarm, Case
 from app.models.connectors import SEVERITIES
-from app.services import audit
+from app.services import audit, history
 from app.services.alarm_queries import get_alarm
 from app.services.context import Actor, system_actor
 
@@ -48,9 +48,10 @@ async def request(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, question:
     # A follow-up continues the alarm's current investigation; without a question, or with the reason of a rejection, a
     # new investigation begins.
     run_id = uuid.uuid4()
+    after_rejection = bool(question) and await standing.rejected_for(db, alarm.id, question or "") is not None
     current = await db.scalar(select(AiRun.investigation_id).where(
         AiRun.alarm_id == alarm.id, AiRun.kind == "investigation").order_by(AiRun.created_at.desc()).limit(1)) \
-        if question and await standing.rejected_for(db, alarm.id, question) is None else None
+        if question and not after_rejection else None
     run = AiRun(id=run_id, tenant_id=alarm.tenant_id, organization_id=alarm.organization_id, alarm_id=alarm.id,
                 mode=conf.mode, trigger="manual", status="queued", requested_by=actor.user_id,
                 kind=kind, question=question, investigation_id=current or run_id,
@@ -64,6 +65,9 @@ async def request(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, question:
     await audit.record(db, actor, "ai.analysis.requested", tenant_id=alarm.tenant_id, target_type="alarm",
                        target_id=alarm.id, target_label=(alarm.external_ref or "") + " " + alarm.title[:200],
                        changes={"mode": conf.mode, "run_id": str(run.id), "kind": run.kind})
+    # After a rejection the request is its reason, which the entry of the rejection already shows.
+    history.record(db, alarm.tenant_id, alarm.id, "investigation_requested", "" if after_rejection else question or "",
+                   actor=actor, run_id=str(run.id), **({"after_rejection": True} if after_rejection else {}))
     return run
 
 
@@ -102,6 +106,7 @@ async def queue_automatic(db: AsyncSession) -> dict:
                                    target_label=((ref or "") + " " + title[:200]).strip(),
                                    changes={"mode": conf.mode, "run_id": str(run_id), "kind": "investigation",
                                             "trigger": "automatic"})
+                history.record(db, tenant_id, alarm_id, "investigation_requested", run_id=str(run_id), automatic=True)
         except IntegrityError:
             continue
         created.append(run.id)

@@ -25,7 +25,7 @@ from app.core.errors import Conflict, Invalid, NotFound
 from app.domain.alarm_states import OPEN_STATES
 from app.investigation.source_query import run_query
 from app.models import AiRun, Alarm, Case, Connector, InvestigationStep, JournalEntry, Organization
-from app.services import audit
+from app.services import audit, history
 from app.services.alarm_queries import get_alarm, scoped
 from app.services.context import Actor, system_actor
 from app.sync import outbox
@@ -110,6 +110,8 @@ async def approve(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, run_id: u
                                 "confidence": verdict.get("confidence"), "edited": final["edited"],
                                 "comment": final["comment"], "sent_to_source": queued,
                                 **({"check_issues_acknowledged": len(check.get("issues") or [])} if flagged else {})})
+    history.record(db, alarm.tenant_id, alarm.id, "verdict_approved", final["comment"], actor=actor, run_id=str(run.id),
+                   outcome=verdict.get("outcome"), edited=final["edited"], sent_to_source=queued)
 
 
 async def approval_policy(db: AsyncSession, alarm: Alarm) -> dict[str, Any]:
@@ -214,6 +216,8 @@ async def auto_approve(db: AsyncSession, run_id: uuid.UUID, alarm_id: uuid.UUID,
                                 "confidence": verdict["confidence"], "automatic": True,
                                 "threshold": policy["auto_min_confidence"], "comment": final["comment"],
                                 "sent_to_source": queued})
+    history.record(db, alarm.tenant_id, alarm.id, "verdict_approved", final["comment"], label=POLICY_LABEL,
+                   run_id=str(run_id), outcome=verdict["outcome"], automatic=True, edited=False, sent_to_source=queued)
     return True
 
 
@@ -233,6 +237,8 @@ async def reject(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, run_id: uu
                        target_id=alarm.id, target_label=_label(alarm),
                        changes={"run_id": str(run.id), "outcome": verdict.get("outcome"), "reason": reason,
                                 "investigate_again": investigate_again})
+    history.record(db, alarm.tenant_id, alarm.id, "verdict_rejected", reason, actor=actor, run_id=str(run.id),
+                   outcome=verdict.get("outcome"))
     return await runs.request(db, actor, alarm_id, reason) if investigate_again else None
 
 
@@ -273,6 +279,8 @@ async def run_held(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, run_id: 
     if outcome.status == "held":  # cannot happen with approved=True; kept as a guard
         raise Conflict("investigation_query_held", "The query is still held.")
     await _update_step(db, step, version, outcome.status, data)
+    history.record(db, alarm.tenant_id, alarm.id, "query_approved", str(step.data.get("purpose") or "")[:2000], actor=actor,
+                   run_id=str(run.id), step=seq)
     await db.refresh(step)
     return step
 
@@ -287,6 +295,8 @@ async def dismiss_held(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, run_
                        target_id=alarm.id, target_label=_label(alarm),
                        changes={"run_id": str(run.id), "step": seq, "reason": step.data.get("reason"),
                                 "tables": step.data.get("tables")})
+    history.record(db, alarm.tenant_id, alarm.id, "query_dismissed", str(step.data.get("purpose") or "")[:2000], actor=actor,
+                   run_id=str(run.id), step=seq)
 
 
 async def follow_up(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, request: str) -> AiRun:
@@ -364,5 +374,6 @@ async def stop(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, run_id: uuid
         await run_control.request_stop(run.id, by)
     await audit.record(db, actor, "investigation.stopped", tenant_id=alarm.tenant_id, target_type="alarm",
                        target_id=alarm.id, target_label=_label(alarm), changes={"run_id": str(run.id), "state": state})
+    history.record(db, alarm.tenant_id, alarm.id, "investigation_stopped", actor=actor, run_id=str(run.id))
     return state
 

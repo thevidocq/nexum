@@ -20,7 +20,7 @@ from app.ai import standing
 from app.cases.membership import alarm_label, members, relead
 from app.models import AiRun, Alarm, Case
 from app.models.connectors import SEVERITIES
-from app.services import audit
+from app.services import audit, history
 from app.services.context import system_actor
 
 LABEL = "automatic"
@@ -74,6 +74,7 @@ async def request_assessment(db: AsyncSession, case: Case) -> uuid.UUID | None:
                        target_id=lead.id, target_label=((lead.external_ref or "") + " " + lead.title[:200]).strip(),
                        changes={"mode": conf.mode, "run_id": str(run_id), "kind": "investigation",
                                 "case_id": str(case.id), "pending": [str(a.id) for a in pending]})
+    history.record(db, lead.tenant_id, lead.id, "investigation_requested", question or "", run_id=str(run_id), automatic=True)
     return run_id
 
 
