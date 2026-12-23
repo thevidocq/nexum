@@ -19,6 +19,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Fixed
 
+- **A model missing from the provider's list can be used:** *Another model…* takes its name (Mistral 5 Nano and Flash, in preview), the connection test asks the model instead of the list, and Mistral's list no longer hides models it does not mark as calling tools.
 - **Verdicts without the comment for the source,** and so without the correction after the check: a comment given as plain text, with line breaks or outside `source_update` was thrown away and asked for again until the verdict's turns ran out. It is read in any of these forms, and a verdict sent back (a missing part, the issues of the check) keeps what it already had.
 - **The timeline of an alarm did not show the decisions on its investigation:** verdict approved or rejected (with the reason), investigation or follow-up requested, stopped, held query authorized or dismissed and update sent again were in the audit log only. They are entries now, those already made included (migration **0039**).
 - **Empty rows in the timeline:** update sent or not sent to the source, repetition, separation from the series, owner taken from the case and return to the queue had no text.
