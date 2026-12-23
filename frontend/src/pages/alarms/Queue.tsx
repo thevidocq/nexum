@@ -7,6 +7,7 @@ import type { AlarmPage, AlarmView, Connector, Organization, Severity } from "..
 import { useAuth } from "../../auth/AuthContext";
 import { SEVERITIES, SeverityLabel, StateTag } from "../../components/AlarmBits";
 import { ErrorAlert } from "../../components/Feedback";
+import { FiltersApplied, ListFooter, ListUpdated } from "../../components/ListParts";
 import { MultiFilter, SelectFilter } from "../../components/FilterMenu";
 import { OrganizationFilter } from "../../components/OrganizationFilter";
 import { formatDateTime, formatRelative } from "../../i18n";
@@ -123,9 +124,7 @@ export function AlarmQueue() {
   return (
     <>
       <PageHead crumb={t("nav.operations")} title={t("alarms.title")}>
-        <span className="muted" style={{ fontSize: 12 }}>
-          {t("alarms.updated", { time: list.dataUpdatedAt ? formatDateTime(new Date(list.dataUpdatedAt).toISOString()) : "—" })}
-        </span>
+        <ListUpdated at={list.dataUpdatedAt} />
       </PageHead>
 
       <QueueTrend unassigned={viewCounts.data?.unassigned} organizationIds={orgIds} ready={pools.ready} refreshMs={REFRESH_MS} />
@@ -162,12 +161,9 @@ export function AlarmQueue() {
           <TimeRangePicker value={time} onChange={(v) => update({ time: v || null })} />
         </div>
         {filtered && (
-          <div className="filters-applied">
-            <span>{relatedTo ? t("alarms.related_to", { ref: relatedRef || "—", count: total })
-              : t("alarms.filtered", { shown: total, total: counts.data?.[view] ?? total })}</span>
-            <button type="button" onClick={() => { setSearch(""); update({ severity: [], organization_id: null, pool: null, connector_id: null, q: null, related_to: null, related_ref: null, time: null }); }}>
-              {t("alarms.clear_filters")}</button>
-          </div>
+          <FiltersApplied text={relatedTo ? t("alarms.related_to", { ref: relatedRef || "—", count: total })
+            : t("alarms.filtered", { shown: total, total: counts.data?.[view] ?? total })}
+            onClear={() => { setSearch(""); update({ severity: [], organization_id: null, pool: null, connector_id: null, q: null, related_to: null, related_ref: null, time: null }); }} />
         )}
         <ErrorAlert error={list.error ?? pools.error} />
         {can("alarm.handle") && (
@@ -188,12 +184,12 @@ export function AlarmQueue() {
                 )}
                 <th>{t("alarm.severity")}</th>
                 <th>{t("alarms.col_id")}</th>
-                <th>{t("alarms.col_alarm")}</th>
+                <th className="title-col">{t("alarms.col_alarm")}</th>
                 <th>{t("investigation.kv_case")}</th>
                 {canInvestigate && <th>{t("alarms.col_ai_verdict")}</th>}
                 <th>{t("alarm.state")}</th>
                 <th>{t("alarm.owner")}</th>
-                <th style={{ textAlign: "right" }}>{t("alarm.age")}</th>
+                <th>{t("alarm.age")}</th>
               </tr>
             </thead>
             <tbody>
@@ -204,7 +200,7 @@ export function AlarmQueue() {
                       <input type="checkbox" aria-label={t("alarms.select_alarm", { ref: a.external_ref ?? a.title })}
                         checked={selected.has(a.id)} onChange={() => toggle(a.id)} /></td>
                   )}
-                  <td><SeverityLabel severity={a.severity} /></td>
+                  <td className="sev-cell"><SeverityLabel severity={a.severity} /></td>
                   <td className="mono">{a.external_ref ?? "—"}</td>
                   <td className="alarm-cell">
                     <a className="alarm-title" href={`/alarms/${a.id}`} onClick={(e) => e.preventDefault()}>{a.title}</a>
@@ -223,7 +219,7 @@ export function AlarmQueue() {
                     {a.stalled_hours != null && <div className="stalled-mark">{t("alarms.stalled_for", { count: a.stalled_hours })}</div>}
                   </td>
                   {/* Age of the detection in its source; the import time is in the tooltip. */}
-                  <td className="mono muted" style={{ textAlign: "right" }}
+                  <td className="mono muted"
                     title={`${t("alarm.created_at_source")}: ${formatDateTime(a.source_created_at)} · ${t("alarm.imported_at")}: ${formatDateTime(a.created_at)}`}>
                     {formatRelative(a.source_created_at ?? a.created_at)}</td>
                 </tr>
@@ -232,14 +228,8 @@ export function AlarmQueue() {
           </table>
           {!list.isPending && rows.length === 0 && <div className="empty">{t("alarms.empty")}</div>}
         </div>
-        <div className="toolbar" style={{ borderBottom: 0, borderTop: "1px solid var(--border)" }}>
-          <span className="muted" style={{ fontSize: 12 }}>{t("alarms.shown", { shown: rows.length, total })}</span>
-          {list.hasNextPage && (
-            <button className="btn small" type="button" style={{ marginLeft: "auto" }} onClick={() => void list.fetchNextPage()} disabled={list.isFetchingNextPage}>
-              {t("common.load_more")}
-            </button>
-          )}
-        </div>
+        <ListFooter shown={rows.length} total={total} loading={list.isFetchingNextPage}
+          onMore={list.hasNextPage ? () => void list.fetchNextPage() : undefined} />
       </section>
       <PoolManager edit={poolEdit} activeId={poolId} organizations={organizations.data ?? []} onClose={() => setPoolEdit(null)}
         onSelect={(id) => update({ pool: id, organization_id: null })} />

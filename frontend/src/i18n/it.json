@@ -1527,6 +1527,7 @@
   },
   "cases": {
     "title": "Casi",
+    "filtered": "{{shown}} di {{total}} casi",
     "col_case": "Caso",
     "col_alarms": "Allarmi",
     "empty": "Nessun caso con allarmi aperti in questa vista.",
@@ -1596,7 +1597,6 @@
     "gone": "Questo caso non esiste più (sciolto o unito).",
     "search": "Cerca caso, entità, organizzazione...",
     "trend_title": "Riepilogo casi",
-    "trend_open": "Casi aperti",
     "trend_to_verify": "Da verificare",
     "trend_opened_24h": "Aperti nelle ultime 24 h",
     "trend_confirmed_24h": "Confermati nelle ultime 24 h"

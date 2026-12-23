@@ -1527,6 +1527,7 @@
   },
   "cases": {
     "title": "Cases",
+    "filtered": "{{shown}} of {{total}} cases",
     "col_case": "Case",
     "col_alarms": "Alarms",
     "empty": "No case with open alarms in this view.",
@@ -1596,7 +1597,6 @@
     "gone": "This case no longer exists (dissolved or merged).",
     "search": "Search case, entity, organization...",
     "trend_title": "Cases summary",
-    "trend_open": "Open cases",
     "trend_to_verify": "To verify",
     "trend_opened_24h": "Opened in the last 24 h",
     "trend_confirmed_24h": "Confirmed in the last 24 h"
