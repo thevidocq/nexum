@@ -12,3 +12,6 @@ The statement of the verdict, quoted briefly.
 
 [unsupported.reason]
 Why the data does not support it, one sentence.
+
+[unsupported.importance]
+important: it could change the outcome, the severity or the actions. minor: anything else.

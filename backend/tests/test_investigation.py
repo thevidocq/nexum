@@ -420,7 +420,7 @@ async def test_the_last_turn_forces_the_verdict(client, simulated):
     pid = await _provider(client)
     t = (await client.get("/api/v1/ai/settings")).json()
     r = await client.patch("/api/v1/ai/settings", json={"version": t["version"], "sections": {
-        "provider": {"provider_id": pid},
+        "provider": {"provider_id": pid}, "verdict_check": {"mode": "warn", "provider_id": None, "correct": False},
         "queries": {"allowed_tables": [], "max_window_hours": 72, "max_rows": 1000, "max_queries": 1,
                     "screening": False}}})
     assert r.status_code == 200, r.text

@@ -12,7 +12,8 @@ export function CheckNotice({ check }: { check?: VerdictCheck }) {
   if (check.status === "ok") {
     return (
       <div className="check-ok"><Icon name="check-circle" size={14} />
-        {check.judge === "unavailable" ? t("investigation.check_rules_only") : t("investigation.check_ok")}{by}</div>
+        <div>{check.judge === "unavailable" ? t("investigation.check_rules_only") : t("investigation.check_ok")}
+          {check.retried ? ` · ${t("investigation.check_retried")}` : ""}{by}<MinorIssues check={check} /></div></div>
     );
   }
   return (
@@ -23,10 +24,23 @@ export function CheckNotice({ check }: { check?: VerdictCheck }) {
         <ul>{check.issues.map((i, n) => <li key={n}>{issueText(i, t)}{" "}
           <span className="muted">({i.level === 1 ? t("investigation.check_level_rule") : t("investigation.check_level_judge")})</span></li>)}
         </ul>
+        <MinorIssues check={check} />
         {check.judge === "unavailable" && <p className="muted">{t("investigation.check_rules_only")}</p>}
         {check.checker && <p className="muted">{t("investigation.check_by", { checker: check.checker })}</p>}
       </div>
     </div>
+  );
+}
+
+/** What the checker noted that could not change the decision: one line, opened on request. */
+function MinorIssues({ check }: { check: VerdictCheck }) {
+  const { t } = useTranslation();
+  if (!check.minor?.length) return null;
+  return (
+    <details className="check-minor">
+      <summary>{t("investigation.check_minor", { count: check.minor.length })}</summary>
+      <ul>{check.minor.map((i, n) => <li key={n}>{i.text}</li>)}</ul>
+    </details>
   );
 }
 

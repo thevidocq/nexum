@@ -73,7 +73,7 @@ MENTIS_ATTEMPTS = 4  # a question refused for too many requests is asked again, 
 MENTIS_BACKOFF_S = 15.0
 MENTIS_VERDICT_WAIT_S = 600  # at the verdict, the longest wait for the knowledge base's answers still due
 TOOL_RESULT_CHARS = 8000  # one tool result in the conversation: every later turn sends it again
-VERDICT_TURNS = 4  # turns reserved for the verdict: draft, revision with Mentis, completion (see _screen)
+VERDICT_TURNS = 4  # turns reserved for the verdict: draft, revision with Mentis, completion, correction (see _screen)
 VOID_STATUSES = ("refused", "failed", "held")  # a step with this status showed nothing
 REPLY_TOKENS = 8000  # one reply of the model: a full verdict (evidence, questions, chain, comment) fits; billed as used
 MODEL_ROWS = 50  # rows given to the model when raw logs are allowed
@@ -142,7 +142,9 @@ class InvestigationRunner(Runner):
         self.void: set[int] = set()  # steps that showed nothing (refused, failed, held): never evidence
         self.proven: set[int] = set()
         self.check_retried = False
+        self.checked: dict[str, Any] | None = None  # the verdict sent back for its issues, while it is corrected
         self.check_mode = "off"
+        self.check_corrects = False  # a verdict with issues goes back to the model once
         self.raw_logs = False
         self.asked: dict[tuple[str, str, str], dict[str, Any]] = {}
         self.last_proposal: dict[str, Any] | None = None  # query text and window -> what was answered
@@ -427,6 +429,7 @@ class InvestigationRunner(Runner):
             raise AnalysisFailed("no_provider", "No language model is configured for this organization.")
         await self._record_model(provider)
         self.check_mode, self.checker = check_conf["mode"], checker or provider
+        self.check_corrects = self.check_mode == "block" or (self.check_mode == "warn" and check_conf["correct"])
         mentis_url = conf.values["mentis"]["url"]
         self.mentis_wait_s = conf.values["mentis"]["answer_minutes"] * 60.0
         kb = conf.values["knowledge_base"]["customer_id"]
@@ -563,9 +566,10 @@ class InvestigationRunner(Runner):
                       mentis_url, data, notes) -> dict[str, Any]:
         # Turns of the model. Screening: a guard against loops (the queries have their own budget). Closing: once the
         # model proposes a verdict, the screening turns run out or the query budget is spent, VERDICT_TURNS more turns
-        # are reserved for the verdict alone (forced): the draft, its revision with Mentis's whole picture, and the
-        # completion of a part that is missing. These never depend on the query limit. On the last of them the
-        # verdict is taken as it is (no further Mentis question, no sending back), so a verdict is never thrown away.
+        # are reserved for the verdict alone (forced): the draft, its revision with Mentis's whole picture, the
+        # completion of a part that is missing and the correction after the check. These never depend on the query
+        # limit. On the last of them the verdict is taken as it is (no further Mentis question, no sending back), so a
+        # verdict is never thrown away.
         screen_turns = min(limits["max_queries"] + 6, 40)
         closing_from: int | None = None
         i = -1
@@ -577,8 +581,15 @@ class InvestigationRunner(Runner):
                 break
             closing = closing_from is not None
             final_turn = closing and i == closing_from + VERDICT_TURNS - 1
-            reply = await self._chat(provider, messages, [self.verdict_tool] if closing else tools,
-                                     force="propose_verdict" if closing else None, max_tokens=REPLY_TOKENS)
+            try:
+                reply = await self._chat(provider, messages, [self.verdict_tool] if closing else tools,
+                                         force="propose_verdict" if closing else None, max_tokens=REPLY_TOKENS)
+            except AnalysisFailed as exc:
+                if self.checked is None:
+                    raise
+                # The model failed while correcting a verdict already checked: that verdict stands, with its issues.
+                emit("ai.verdict.correction_failed", run_id=str(self.run.id), error_code=exc.code)
+                return await self._conclude(self.checked, with_context, notes)
             if reply.truncated:
                 # Cut at the length limit: a tool call in it is incomplete. Said as such, not as a missing field.
                 messages += [{"role": "assistant", "content": reply.text or ""},
@@ -666,21 +677,21 @@ class InvestigationRunner(Runner):
                     self.proven = await self._proven_steps()
                     verdict = self._verdict(call["arguments"] or {})
                     check = await self._check_verdict(verdict)
-                    if check["status"] == "issues" and self.check_mode == "block" and not self.check_retried \
-                            and not final_turn:
-                        # Block: the verdict goes back to the model once with the issues; what remains is shown.
+                    if check["status"] == "issues" and self.check_corrects and not self.check_retried and not final_turn:
+                        # The verdict goes back to the model once with the issues; what remains is shown.
                         self.check_retried = True
+                        self.checked = {**verdict, "check": {**check, "retried": False}}
                         messages.append({"role": "tool", "tool_call_id": call["id"], "name": call["name"],
-                                         "content": json.dumps({"status": "check_failed",
-                                                                "issues": verdict_check.feedback(check["issues"]),
-                                                                "note": "Call propose_verdict again with the verdict "
-                                                                        "revised: assess the main alarm and state only "
-                                                                        "what the steps show."})})
+                                         "content": json.dumps({
+                                             "status": "check_failed",
+                                             "issues": verdict_check.feedback([*check["issues"], *check["minor"]]),
+                                             "note": "Call propose_verdict again with the verdict revised: assess the "
+                                                     "main alarm and state only what the steps show. The check can be "
+                                                     "wrong: where a step does show a statement, keep it and cite that "
+                                                     "step."})})
                         continue
                     verdict["check"] = {**check, "retried": self.check_retried}
-                    await self.add_step("verdict", verdict)
-                    return {"verdict": verdict, "mode": "hybrid" if with_context else "llm", "notes": notes,
-                            "queries": self.queries_ok, "held": self.queries_held, "context": self.context()}
+                    return await self._conclude(verdict, with_context, notes)
                 output = await self._investigation_tool(call, alarm, mentis_url, conf.mentis_key, kb,
                                                         data["raw_logs"])
                 messages.append({"role": "tool", "tool_call_id": call["id"], "name": call["name"],
@@ -695,10 +706,14 @@ class InvestigationRunner(Runner):
             verdict = self._verdict(self.last_proposal)
             check = await self._check_verdict(verdict)
             verdict["check"] = {**check, "retried": self.check_retried}
-            await self.add_step("verdict", verdict)
-            return {"verdict": verdict, "mode": "hybrid" if with_context else "llm", "notes": notes,
-                    "queries": self.queries_ok, "held": self.queries_held, "context": self.context()}
+            return await self._conclude(verdict, with_context, notes)
         raise AnalysisFailed("no_result", "The model did not propose a verdict within the step limit.")
+
+    async def _conclude(self, verdict: dict[str, Any], with_context: bool, notes: list[str]) -> dict[str, Any]:
+        """The verdict as the investigation's last step, and the run's result."""
+        await self.add_step("verdict", verdict)
+        return {"verdict": verdict, "mode": "hybrid" if with_context else "llm", "notes": notes,
+                "queries": self.queries_ok, "held": self.queries_held, "context": self.context()}
 
     async def _investigation_tool(self, call: dict[str, Any], alarm: Alarm, mentis_url: str | None,
                                   mentis_key: str | None, kb: str | None, raw_logs: bool) -> Any:
@@ -889,6 +904,8 @@ class InvestigationRunner(Runner):
         res = outcome.result
         self.queries_ok += 1
         stored = {**step, **result_data(res.columns, res.rows, res.truncated, res.open_url)}
+        if not raw_logs:  # what the agent is given in place of the rows: the verdict check reads the same
+            stored["top_values"] = summarize_rows(res.columns, res.rows)
         seq = await self.add_step("query", stored)
         self._follow({**stored, "seq": seq})
         out: dict[str, Any] = {"step": seq, "status": "ok", "columns": res.columns, "row_count": len(res.rows),
@@ -1016,18 +1033,21 @@ class InvestigationRunner(Runner):
         issues = verdict_check.rules(verdict, self.alarm_context, steps)
         if self.run.question and self.queries_held and not self.queries_ok:
             issues.insert(0, {"level": 1, "code": "queries_waiting"})
+        minor: list[dict[str, Any]] = []
         judge, checker = "off", None
         if self.check_mode != "off":
             try:
                 reply = await self._chat(self.checker, verdict_check.judge_messages(
-                    verdict, self.alarm_context, steps, self.check_language, self.raw_logs, self.prompts),
+                    verdict, self.alarm_context, steps, self.check_language, self.raw_logs, self.prompts,
+                    self.checker.context_window),
                     [self.prompts.tool(TOOLS["report_check"])],
                     force="report_check", max_tokens=1500, activity="check")
                 call = next((c for c in reply.tool_calls if c["name"] == "report_check"), None)
                 if call is None:
                     judge = "unavailable"
                 else:
-                    issues += verdict_check.judge_issues(call["arguments"])
+                    found, minor = verdict_check.judge_issues(call["arguments"])
+                    issues += found
                     judge = "ok"
             except AnalysisFailed as exc:
                 judge = "unavailable"
@@ -1035,9 +1055,9 @@ class InvestigationRunner(Runner):
             checker = f"{self.checker.name} · {self.checker.model}"
         status = "issues" if issues else "ok"
         emit("ai.verdict.checked", run_id=str(self.run.id), mode=self.check_mode, status=status, judge=judge,
-             issues=len(issues))
+             issues=len(issues), minor=len(minor))
         return {"mode": self.check_mode, "status": status, "judge": judge, "issues": issues[:verdict_check.MAX_ISSUES],
-                "checker": checker}
+                "minor": minor, "checker": checker}
 
     def _nothing_read(self) -> bool:
         """A request or a rejection whose queries were all refused or failed: no answer to it, only the earlier verdict

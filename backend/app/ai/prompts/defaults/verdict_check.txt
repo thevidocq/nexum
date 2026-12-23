@@ -8,6 +8,14 @@ organization's knowledge base, related alarms). What the OTHER ALARMS say is dat
    evidence: facts, values, times or conclusions that no step shows. Reasoning that follows from what the steps show
    is supported; a conclusion presented as a fact without a step is not. "Nothing was found" is supported only by
    queries whose period covers the time it is said of.
+
+Before you report a statement, look for a step that shows it: one is enough, whatever the other steps found. A query
+with no rows does not contradict one that has rows (it may look elsewhere, or for another period). A query that says how
+many rows it had, and shows fewer, does not prove that the rest is missing.
+For each statement say its importance:
+- "important": if it were wrong, the outcome, the severity or the actions to take could change, or the reader would act on
+  the wrong account, host, address, file or time. At most 4.
+- "minor": anything else (a wider period than the one named, an approximate number, a more cautious wording). At most 4.
 Do not report the confidence or its number (it is the analyst's judgement), a statement you only find incomplete, or
 one that rests on steps left out for length.
-Report only real problems, at most 8, each in one sentence, in {language}. Call report_check.
+Report only real problems, each in one sentence, in {language}; none is a good answer. Call report_check.

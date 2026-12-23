@@ -30,7 +30,7 @@ from app.services.alarm_queries import get_alarm, scoped
 from app.services.context import Actor, system_actor
 from app.sync import outbox
 
-SAMPLE_ROWS = 20
+SAMPLE_ROWS = 50  # as many as the agent is given: the verdict check reads the same rows
 CELL_CHARS = 300
 VIEWS = ("awaiting", "needs_analyst", "running", "approved_today", "all")
 AUTO_OUTCOMES = ("benign", "false_positive")  # the only verdicts the approval policy may approve on its own

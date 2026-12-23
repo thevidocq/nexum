@@ -278,6 +278,7 @@ The catalogue lives in `backend/app/core/events.py`; `backend/tests/test_event_c
 | `ai.language.failed` | error | no | The language of a request could not be identified (the analyst's own is used) |
 | `ai.run.result_discarded` | warning | no | A run's result arrived after the run was ended as interrupted |
 | `ai.verdict.checked` | info | no | A proposed verdict was checked (rules and checker model): mode, status, issues |
+| `ai.verdict.correction_failed` | warning | no | The model failed while correcting a checked verdict: the verdict stands |
 | `ai.verdict.check_unavailable` | warning | no | The checker model could not check a verdict (the rules still did) |
 | `ai.mentis.failed` | warning | no | Mentis gave no answer to an investigation's question (code, reason, duration) |
 | `ai.model.retried` | warning | no | A model turn failed with a server or connection error and is asked again |

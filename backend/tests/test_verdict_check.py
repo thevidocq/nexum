@@ -39,19 +39,24 @@ def test_rules_find_invented_values_and_a_verdict_about_another_alarm():
 
 
 def test_the_checkers_report_becomes_issues():
-    issues = verdict_check.judge_issues({"about_main_alarm": False, "main_alarm_note": "It judges the sign-ins.",
-                                         "unsupported": [{"statement": "Cloud sign-ins only", "reason": "No step."},
-                                                         {"statement": " "}]})
+    issues, minor = verdict_check.judge_issues({
+        "about_main_alarm": False, "main_alarm_note": "It judges the sign-ins.", "unsupported": [
+            {"statement": "Cloud sign-ins only", "reason": "No step."}, {"statement": " "},  # no importance: important
+            {"statement": "In 10 minutes", "reason": "The query covers a day.", "importance": "minor"}]})
+    assert minor == [{"level": 2, "code": "unsupported", "text": "«In 10 minutes»: The query covers a day."}]
     assert issues == [{"level": 2, "code": "not_main_alarm", "text": "It judges the sign-ins."},
                       {"level": 2, "code": "unsupported", "text": "«Cloud sign-ins only»: No step."}]
-    assert verdict_check.judge_issues({"about_main_alarm": True, "unsupported": []}) == []
+    assert verdict_check.judge_issues({"about_main_alarm": True, "unsupported": []}) == ([], [])
+    many = [{"statement": f"{i} {n}", "reason": "r", "importance": i} for n in range(9) for i in ("important", "minor")]
+    assert [len(x) for x in verdict_check.judge_issues({"about_main_alarm": True, "unsupported": many})] == [4, 4]
 
 
 class Checker(Fakes):
     """The fake investigation, and a checker that rejects the first verdict (or fails)."""
 
-    def __init__(self, reject: int = 1, fail: bool = False):
+    def __init__(self, reject: int = 1, fail: bool = False, down_after_check: bool = False):
         super().__init__()
+        self.down_after_check = down_after_check
         self.reject, self.fail, self.checks = reject, fail, 0
 
     async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
@@ -68,10 +73,12 @@ class Checker(Fakes):
                     "name": "report_check", "arguments": json.dumps(args)}}]}
                 return httpx.Response(200, json={"choices": [{"message": msg}],
                                                  "usage": {"prompt_tokens": 5, "completion_tokens": 5}})
+            if self.down_after_check and self.checks:
+                return httpx.Response(523, text="origin unreachable")
         return await super().handle_async_request(request)
 
 
-async def _start(client, mode: str) -> tuple[dict, str]:
+async def _start(client, mode: str, **section) -> tuple[dict, str]:
     w = world()
     with owner_conn() as c:
         c.execute("UPDATE connectors SET simulated = true, config = config || '{\"workspace_name\": \"bo-sentinel\"}' "
@@ -80,7 +87,7 @@ async def _start(client, mode: str) -> tuple[dict, str]:
     pid = await _provider(client)
     t = (await client.get("/api/v1/ai/settings")).json()
     r = await client.patch("/api/v1/ai/settings", json={"version": t["version"], "sections": {
-        "provider": {"provider_id": pid}, "verdict_check": {"mode": mode, "provider_id": None}}})
+        "provider": {"provider_id": pid}, "verdict_check": {"mode": mode, "provider_id": None, **section}}})
     assert r.status_code == 200, r.text
     started = await client.post(f"/api/v1/alarms/{w['alarm']}/investigations")
     return w, started.json()["id"]
@@ -129,7 +136,7 @@ def test_the_same_report_of_the_checker_is_shown_once():
     from app.investigation import verdict_check
 
     same = {"statement": "…su 40 host interni…", "reason": "Il MAIN ALARM non specifica quanti host."}
-    issues = verdict_check.judge_issues({"about_main_alarm": True, "unsupported": [
+    issues, _ = verdict_check.judge_issues({"about_main_alarm": True, "unsupported": [
         same, dict(same), {**same, "reason": " Il MAIN ALARM non  specifica quanti host. "},
         {"statement": "server free esterno", "reason": "Non nei documenti."}, same]})
     assert [i["text"] for i in issues] == ["«…su 40 host interni…»: Il MAIN ALARM non specifica quanti host.",
@@ -144,3 +151,55 @@ def test_evidence_resting_only_on_steps_that_showed_nothing_is_flagged():
     verdict = {"summary": "e.russo on OSL-WS-0012.", "evidence": [
         {"n": 1, "finding": "No sign-in.", "steps": run._shown([2])}, {"n": 2, "finding": "One row.", "steps": [3]}]}
     assert verdict_check.rules(verdict, ALARM, STEPS) == [{"level": 1, "code": "evidence_without_step", "ns": [1]}]
+
+
+def _query(seq: int, rows: int, width: int = 1, **data) -> dict:
+    return {"seq": seq, "kind": "query", "status": "ok", "data": {
+        "purpose": f"Look {seq}", "columns": ["IPAddress"], "row_count": rows,
+        "sample": [[f"91.0.{seq}.{n}" + "x" * width] for n in range(rows)], **data}}
+
+
+def test_the_checker_reads_the_rows_the_agent_read_and_the_steps_the_verdict_cites():
+    steps = [_query(n, 40, width=60) for n in range(1, 41)]
+    out = json.loads(verdict_check.evidence(steps, True, {2, 5}))
+    shown = [x["step"] for x in out if "step" in x]
+    assert shown[:2] == [2, 5] and shown[-1] == 40  # those cited, however old, then the latest
+    assert all(len(x["rows"]) == 40 for x in out if "step" in x)
+    left = {x["step"]: x for x in out[0]["left_out_for_length"]}
+    assert set(left) | set(shown) == set(range(1, 41)) and left[1]["row_count"] == 40
+    wide = json.loads(verdict_check.evidence([_query(1, 50, width=900)], True))[0]  # rows left out, valid JSON
+    assert 0 < wide["rows_shown"] == len(wide["rows"]) < 50 and wide["row_count"] == 50
+    closed = json.loads(verdict_check.evidence([_query(1, 3, top_values={"IPAddress": [["91.0.1.0", 3]]})], False))[0]
+    assert "rows" not in closed and closed["top_values"]["IPAddress"][0][0] == "91.0.1.0"
+
+
+def test_a_query_step_keeps_as_many_rows_as_the_agent_is_given():
+    from app.investigation import agent, review
+    assert review.SAMPLE_ROWS == agent.MODEL_ROWS
+
+
+async def test_warn_corrects_the_verdict_once_before_the_analyst_unless_switched_off(client, simulated, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(engine, "RETRY_AFTER_S", 0)
+    w, run_id = await _start(client, "warn")
+    model = Checker(reject=1)
+    assert await engine.run_analysis(uuid.UUID(run_id), transport=model) == "succeeded"
+    check = (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[0]["result"]["verdict"]["check"]
+    assert model.checks == 2 and check["retried"] and check["mode"] == "warn"
+    assert not any(i["code"] == "not_main_alarm" for i in check["issues"])  # corrected: no longer there
+
+
+async def test_warn_without_the_correction_shows_the_verdict_as_it_is(client, simulated, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(engine, "RETRY_AFTER_S", 0)
+    w, run_id = await _start(client, "warn", correct=False)
+    model = Checker(reject=1)
+    assert await engine.run_analysis(uuid.UUID(run_id), transport=model) == "succeeded"
+    check = (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[0]["result"]["verdict"]["check"]
+    assert model.checks == 1 and not check["retried"] and any(i["code"] == "not_main_alarm" for i in check["issues"])
+
+
+async def test_a_model_that_fails_while_correcting_does_not_lose_the_verdict(client, simulated, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(engine, "RETRY_AFTER_S", 0)
+    w, run_id = await _start(client, "warn")
+    assert await engine.run_analysis(uuid.UUID(run_id), transport=Checker(down_after_check=True)) == "succeeded"
+    verdict = (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[0]["result"]["verdict"]
+    assert verdict["summary"] and verdict["check"]["status"] == "issues" and not verdict["check"]["retried"]

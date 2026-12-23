@@ -68,4 +68,4 @@ def test_the_checker_is_told_which_steps_were_left_out():
     steps = [{"seq": n, "kind": "query", "status": "ok", "data": {"query": "x" * 790, "answer": "y" * 790}} for n in range(1, 31)]
     sent = json.loads(verdict_check.evidence(steps, False))
     shown = [s["step"] for s in sent[1:]]
-    assert sent[0]["left_out_for_length"] == list(range(1, shown[0])) and shown[-1] == 30
+    assert [s["step"] for s in sent[0]["left_out_for_length"]] == list(range(1, shown[0])) and shown[-1] == 30
