@@ -3,7 +3,7 @@
 - `candidates`: what the investigation is asked to assess. First the alarms of its case still to verify, then other
   open alarms of the same organization near in event time that share an account, a host or a public address with it
   (any of their forms: app.cases.keys), hubs and alarms taken out of the case excluded; those sharing more values,
-  then the closest in time; given in time order, each with a key (C1, C2, ...).
+  then the closest in time; given in time order, each with a key (ALARM-1, ALARM-2, ...).
 - `propose`, when the investigation ends: its chain is a proposal. The linked alarms join the investigated alarm's
   case as to verify (a new case led by it when it has none); a linked alarm in another case gives a merge proposal.
 - `confirm`, when the analyst (or the approval policy) approves the lead's verdict: the case is confirmed; each alarm
@@ -43,11 +43,12 @@ from app.services import audit
 from app.services.context import Actor, system_actor
 from app.services.timespan import position
 
+KEY = "ALARM-"  # never "C2" and the like, which means command and control in a report
 MAX_CANDIDATES = 15  # the default of `max_candidates`
 
 
 async def candidates(db: AsyncSession, alarm: Alarm) -> list[dict[str, Any]]:
-    """The alarms the investigation assesses with this one, in time order, each with a key (C1, C2, ...)."""
+    """The alarms the investigation assesses with this one, in time order, each with a key (ALARM-1, ALARM-2, ...)."""
     conf = await ai_settings.resolve(db, alarm.tenant_id, alarm.organization_id)
     rules = conf.values["correlation"]
     if not rules["enabled"] or not rules["grouping"]:
@@ -73,7 +74,7 @@ async def candidates(db: AsyncSession, alarm: Alarm) -> list[dict[str, Any]]:
     found = sorted(chosen, key=lambda a: (event_at(a), str(a.id)))
     cases = {c.id: case_label(c) for c in (await db.scalars(
         select(Case).where(Case.id.in_({a.case_id for a in found if a.case_id})))).all()} if found else {}
-    return [{"key": f"C{n}", "alarm_id": str(a.id), "ref": a.external_ref, "title": a.title[:300], "rule": a.rule_name,
+    return [{"key": f"{KEY}{n}", "alarm_id": str(a.id), "ref": a.external_ref, "title": a.title[:300], "rule": a.rule_name,
              "severity": a.severity, "first_event_at": event_at(a).isoformat(),
              "from_this_alarm": position(event_at(a), at), "mitre_tactics": a.mitre_tactics,
              "shared": shared.get(a.id, [])[:6], "case": cases.get(a.case_id),

@@ -14,6 +14,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Changed
 
+- **Linked alarms:** the verdict can link to the case also the open alarms the agent finds while investigating (the same attack on another host and account), as to verify; the comment for the source names the related incidents by number and title, and why the others were left out. Internal keys (`C1`) no longer reach the texts.
+- Commands in the summary of a verdict are shown as code.
 - **The verdict check reports what matters:** the checker says whether a statement could change the outcome, the severity or the actions (at most 4); the minor ones are closed in one line and do not flag the verdict.
 - **The verdict is corrected before the analyst sees it,** in *Warn* mode too (setting *Correction before the analyst*, on by default): it goes back once to the model with what the check found. If the model fails meanwhile, the checked verdict stands (`ai.verdict.correction_failed`).
 

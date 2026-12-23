@@ -1,0 +1,102 @@
+"""The alarms a verdict links: those found while investigating too, and always by their number in the texts."""
+
+import json
+import uuid
+
+import httpx
+
+from app.ai import engine
+from app.investigation.linked import LinkedAlarms
+from tests.conftest import make_alarm, owner_conn, sign_in
+from tests.test_ai import _provider, world
+from tests.test_investigation import Fakes, _triage, simulated  # noqa: F401  (fixture)
+
+
+def _linked(*refs) -> LinkedAlarms:
+    return LinkedAlarms([{"key": f"ALARM-{n}", "alarm_id": str(uuid.uuid4()), "ref": r, "title": f"Title {n}"}
+                         for n, r in enumerate(refs, 1)], True)
+
+
+def test_a_key_in_a_text_becomes_the_incidents_number():
+    linked = _linked("#1198", "#1205", None)
+    given = {"summary": "ALARM-1 (#1198) and alarm-2 belong; ALARM-3 does not. No C2 and no ALARM-9, nor ALARM-12.",
+             "evidence": [{"finding": "#1205 (ALARM-2) shares the hash."}],
+             "chain": {"alarms": [{"key": "ALARM-1", "role": "Impact"}]}}
+    named = linked.named(given)
+    assert named["summary"] == ("#1198 and #1205 belong; “Title 3” does not. No C2 and no ALARM-9, nor ALARM-12.")
+    assert named["evidence"][0]["finding"] == "#1205 shares the hash." and named["chain"] == given["chain"]
+
+
+def test_a_linked_incident_the_comment_does_not_name_is_told():
+    linked = _linked("#1198", "#120")
+    chain = {"alarms": [{"key": "ALARM-1"}, {"key": "ALARM-2"}]}
+    assert linked.not_named("Same attack as incident 1198; see 1205.", chain) == ["#120 (Title 2)"]
+    assert linked.not_named("Incidents #1198 and #120.", chain) == [] == linked.not_named("None.", {"alarms": []})
+
+
+class Finder(Fakes):
+    """A model that meets a second host, looks for its alarms and links the one it finds; its first comment leaves the
+    incident out."""
+
+    def __init__(self):
+        super().__init__()
+        self.found: list[dict] = []
+        self.sent_back: list[str] = []
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        if request.url.host != "llm.local":
+            return await super().handle_async_request(request)
+        body = json.loads(request.content)
+        if triage := _triage(body):
+            return triage
+        results = [json.loads(m["content"]) for m in body["messages"] if m["role"] == "tool"]
+        if not results:
+            name, args = "related_alarms", {"value": "OSL-WS-0087"}
+        else:
+            self.found = results[0]["alarms"]
+            self.sent_back = [json.dumps(r) for r in results[1:]]
+            keys = [a["key"] for a in self.found if "key" in a]
+            comment = "Ransomware on two hosts" + (f", see {keys[0]}." if self.sent_back else ".")
+            name, args = "propose_verdict", {
+                "outcome": "true_positive_malicious", "confidence": 0.9, "summary": f"Same attack as {keys[0]}.",
+                "analysis": "In order.", "evidence": [], "category": "ransomware_impact",
+                "severity": {"value": "critical", "reason": "r"}, "questions": [],
+                "events": [{"title": "Rename", "status": "confirmed", "steps": [1, 2, 3]}],
+                "source_update": {"comment": comment},
+                "chain": {"role": "Impact", "alarms": [{"key": keys[0], "role": "Impact"}]}}
+        msg = {"role": "assistant", "content": None, "tool_calls": [{"id": f"t{len(results)}", "type": "function", "function": {
+            "name": name, "arguments": json.dumps(args)}}]}
+        return httpx.Response(200, json={"choices": [{"message": msg}], "usage": {"prompt_tokens": 9, "completion_tokens": 5}})
+
+
+async def test_an_alarm_found_while_investigating_joins_the_case_to_verify(client, simulated):  # noqa: F811
+    w = world()
+    with owner_conn() as c:
+        c.execute("UPDATE connectors SET simulated = true, config = config || '{\"workspace_name\": \"bo-sentinel\"}' "
+                  "WHERE id = %s", (w["k"],))
+    other = make_alarm(w["tid"], w["bo"], w["k"], "Ransomware on OSL-WS-0087")  # shares nothing with the investigated one
+    closed = make_alarm(w["tid"], w["bo"], w["k"], "An old closed one")
+    with owner_conn() as c:
+        for a, ref in ((other, "#1198"), (closed, "#1001")):
+            c.execute("INSERT INTO alarm_entities (tenant_id, alarm_id, type, value) VALUES (%s, %s, 'host', 'OSL-WS-0087')",
+                      (w["tid"], a))
+            c.execute("UPDATE alarms SET external_ref = %s WHERE id = %s", (ref, a))
+        c.execute("UPDATE alarms SET state = 'closed', outcome = 'benign', closed_at = now() WHERE id = %s", (closed,))
+    await sign_in(client, "admin@acme.test")
+    pid = await _provider(client)
+    t = (await client.get("/api/v1/ai/settings")).json()
+    await client.patch("/api/v1/ai/settings", json={"version": t["version"], "sections": {
+        "provider": {"provider_id": pid}, "verdict_check": {"mode": "off"}}})
+    run_id = (await client.post(f"/api/v1/alarms/{w['alarm']}/investigations")).json()["id"]
+    model = Finder()
+    assert await engine.run_analysis(uuid.UUID(run_id), transport=model) == "succeeded"
+    assert {a["reference"]: "key" in a for a in model.found} == {"#1198": True, "#1001": False}
+    assert len(model.sent_back) == 1 and "#1198 (Ransomware on OSL-WS-0087)" in model.sent_back[0]
+    verdict = (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[0]["result"]["verdict"]
+    assert verdict["summary"] == "Same attack as #1198." and verdict["source_update"]["comment"].endswith("see #1198.")
+    with owner_conn() as c:
+        rows = dict(c.execute("SELECT id, (case_id, case_status)::text FROM alarms WHERE id = ANY(%s)",
+                              ([w["alarm"], other, closed],)).fetchall())
+        queued = c.execute("SELECT count(*) FROM ai_runs WHERE status = 'queued'").fetchone()[0]
+    assert rows[w["alarm"]] == rows[other] and "to_verify" in rows[other] and rows[closed] == "(,)"
+    assert queued == 0  # the linked alarm was assessed: no automatic follow-up

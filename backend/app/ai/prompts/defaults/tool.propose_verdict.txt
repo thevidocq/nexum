@@ -11,12 +11,12 @@ What happened and why, in 2-5 sentences.
 Proposed update of the source incident.
 
 [source_update.comment]
-The comment for the source incident, read by analysts and by the customer. They do not see this investigation: no source numbers in brackets, no step numbers, and no codes (the outcome and the category in plain words).
+The comment for the source incident, read by analysts and by the customer. They do not see this investigation: no source numbers in brackets, no step numbers, and no codes (the outcome and the category in plain words). They do see the other incidents: name each one by its number and title.
 Write it as a short report in prose, analytical and descriptive: full sentences, short paragraphs separated by an empty line. Bold for the titles, each on its own line, and `code` for commands; no tables and no # headings.
 The first paragraph has no title: the outcome and the severity in bold, then what happened and why it matters, in one or two sentences.
 Then three parts, each under a bold title in the language of the report:
-1. The reconstruction: the events told in order, with times (UTC), accounts, hosts, addresses and commands, and how each leads to the next.
-2. The assessment: why the evidence leads to this outcome, what it may mean, and what remains to be verified. Give as certain only what the logs show, with the numbers they show, never larger ones.
+1. The reconstruction: the events told in order, with times (UTC), accounts, hosts, addresses and commands, and how each leads to the next. Where another incident is part of the same attack, name it there (its number, its title, its host or account).
+2. The assessment: why the evidence leads to this outcome, what it may mean, and what remains to be verified. Give as certain only what the logs show, with the numbers they show, never larger ones. Name the related incidents you assessed and do not consider part of the attack, each with the reason in a few words.
 3. The recommended actions: what the organization's procedure asks for, when known, then the actions as a short bulleted list, the most urgent first. Only this part has bullets.
 For a simple alarm (a false positive, an expected activity) one or two paragraphs without titles are enough. At most 350 words.
 
@@ -66,13 +66,13 @@ Accounts, hosts, addresses, files or processes involved, as written in the logs.
 confirmed: the logs show it; suspected: likely but not shown; ruled_out: checked and excluded.
 
 [chain]
-The alarms among `chain_candidates` that belong to the same threat as this one (steps of one attack chain: same actor, consistent order in time and MITRE tactics), with the role of each. Candidates with `in_this_case` true were grouped into this alarm's case and wait for your assessment: list each one that belongs; one you leave out is proposed to be taken out of the case. Leave `alarms` empty when none does; never link an alarm only because it shares an entity.
+The alarms among `chain_candidates`, and among those related_alarms gave with a `key`, that belong to the same threat as this one (steps of one attack chain: same actor, consistent order in time and MITRE tactics), with the role of each. Candidates with `in_this_case` true were grouped into this alarm's case and wait for your assessment: list each one that belongs; one you leave out is proposed to be taken out of the case. Leave `alarms` empty when none does; never link an alarm only because it shares an entity.
 
 [chain.role]
 The step of the attack this alarm is, as a short label of 1 to 4 words naming the kill chain stage (e.g. Initial access, Persistence, Lateral movement, Collection), in the language of the report. No sentence: why it belongs goes in the verdict's analysis.
 
 [chain.alarms.key]
-The candidate's key (C1, C2, ...).
+The alarm's key (ALARM-1, ALARM-2, ...). Only here: in the texts, an incident is named by its number.
 
 [chain.alarms.role]
 Its step of the attack, as a short label of 1 to 4 words naming the kill chain stage (e.g. Initial access, Persistence, Exfiltration), in the language of the report. No sentence.

@@ -53,7 +53,7 @@ TOOLS: dict[str, dict[str, Any]] = {name: {"name": name, "parameters": parameter
         reclassification_reason=TEXT, recommendations=_list(TEXT),
         events=_list(_object(["title", "status", "steps"], title=TEXT, time=TEXT, entities=_list(TEXT),
                              tactic=_one_of(TACTICS), status=_one_of(EVENT_STATUSES), steps=STEPS)),
-        # Only with chain candidates (without_chain)
+        # Only where alarms can be linked (with_chain)
         chain=_object(["alarms"], role=TEXT, alarms=_list(_object(["key", "role"], key=TEXT, role=TEXT)))),
     "report_check": _object(["about_main_alarm", "unsupported"], about_main_alarm={"type": "boolean"},
                             main_alarm_note=TEXT,
@@ -62,11 +62,14 @@ TOOLS: dict[str, dict[str, Any]] = {name: {"name": name, "parameters": parameter
 }.items()}
 
 
-def with_chain(verdict: dict[str, Any], candidates: bool) -> dict[str, Any]:
-    """The verdict tool; with chain candidates, the verdict must also say which belong to the same threat."""
+def with_chain(verdict: dict[str, Any], candidates: bool, optional: bool = False) -> dict[str, Any]:
+    """The verdict tool; with chain candidates, the verdict must also say which belong to the same threat. `optional`:
+    without candidates, it may still link the alarms the investigation finds."""
     params = verdict["parameters"]
     if candidates:
         return {**verdict, "parameters": {**params, "required": [*params["required"], "chain"]}}
+    if optional:
+        return verdict
     return {**verdict, "parameters": {**params, "properties": {k: v for k, v in params["properties"].items()
                                                                 if k != "chain"}}}
 

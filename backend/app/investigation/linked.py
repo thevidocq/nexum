@@ -1,0 +1,87 @@
+"""The other alarms a verdict can link to its own: those Nexum offers from the start (app.cases.chains) and those the
+agent finds while it investigates. The model names each by a key (ALARM-1, ALARM-2, …) that means nothing outside the
+investigation, so in every text the key gives way to the incident's number."""
+
+import re
+import uuid
+from typing import Any
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.cases.chains import KEY
+from app.domain.alarm_states import OPEN_STATES
+from app.models import Alarm
+
+KEYS = re.compile(rf"\b{KEY}(\d+)\b", re.IGNORECASE)
+
+
+class LinkedAlarms:
+    def __init__(self, offered: list[dict[str, Any]], allowed: bool):
+        self.offered = offered
+        self.allowed = allowed  # grouping into cases is on for the organization
+        self.found: list[dict[str, Any]] = []
+
+    @property
+    def by_key(self) -> dict[str, dict[str, Any]]:
+        return {c["key"]: c for c in [*self.offered, *self.found]}
+
+    async def add(self, db: AsyncSession, alarms: list[dict[str, Any]]) -> dict[str, str]:
+        """The keys of the alarms a correlation found, by their id: open ones, not repetitions of another."""
+        if not self.allowed or not alarms:
+            return {}
+        known = {c["alarm_id"]: c["key"] for c in self.by_key.values()}
+        new = [a for a in alarms if a["id"] not in known]
+        linkable = {str(i) for i in (await db.scalars(select(Alarm.id).where(
+            Alarm.id.in_([uuid.UUID(a["id"]) for a in new]), Alarm.duplicate_of.is_(None),
+            Alarm.state.in_(OPEN_STATES)))).all()} if new else set()
+        for a in new:
+            if a["id"] in linkable:
+                key = f"{KEY}{len(self.offered) + len(self.found) + 1}"
+                self.found.append({"key": key, "alarm_id": a["id"], "ref": a["reference"], "title": a["title"]})
+                known[a["id"]] = key
+        return {a["id"]: known[a["id"]] for a in alarms if a["id"] in known}
+
+    def chain(self, given: Any) -> dict[str, Any] | None:
+        """The alarms the model linked, by their keys (unknown keys are dropped)."""
+        by_key = self.by_key
+        if not by_key:
+            return None
+        offered = [c["alarm_id"] for c in self.offered]
+        if not isinstance(given, dict):  # no assessment: nothing is taken out, but the candidates were seen
+            return {"role": None, "alarms": [], "assessed": [], "offered": offered} if offered else None
+        alarms, seen = [], set()
+        for x in given.get("alarms") or []:
+            c = by_key.get(str(x.get("key", "")).strip().upper()) if isinstance(x, dict) else None
+            if c is None or c["key"] in seen:
+                continue
+            seen.add(c["key"])
+            alarms.append({"alarm_id": c["alarm_id"], "ref": c["ref"], "title": c["title"],
+                           "role": str(x.get("role") or "")[:500]})
+        # Every candidate offered was assessed: at approval, a case alarm to verify that is not linked is taken out.
+        # One found meanwhile counts when it is linked.
+        assessed = [*offered, *(a["alarm_id"] for a in alarms if a["alarm_id"] not in offered)]
+        return {"role": str(given.get("role") or "")[:500] or None, "alarms": alarms, "assessed": assessed,
+                "offered": assessed}
+
+    def named(self, value: Any) -> Any:
+        """Every text with the incident's number (its title, for an alarm without one) in place of the key. Only the
+        keys of this investigation: anything else stays."""
+        if isinstance(value, dict):
+            return {k: v if k == "chain" else self.named(v) for k, v in value.items()}
+        if isinstance(value, list):
+            return [self.named(v) for v in value]
+        if not isinstance(value, str) or not KEYS.search(value):
+            return value
+        for key, c in self.by_key.items():
+            name = c["ref"] or f"“{c['title']}”"
+            k, n = re.escape(key), re.escape(name)
+            # A key beside its own number is one name, not two.
+            value = re.sub(rf"\b{k}\b\s*[(\[]\s*{n}\s*[)\]]|{n}\s*[(\[]\s*{k}\s*[)\]]|\b{k}\b", lambda _, name=name: name, value,
+                           flags=re.IGNORECASE)
+        return value
+
+    def not_named(self, comment: str, given: Any) -> list[str]:
+        """The incidents the verdict links and the comment does not name, with their titles."""
+        return [f"{a['ref']} ({a['title']})" for a in (self.chain(given) or {}).get("alarms", [])
+                if a["ref"] and not re.search(rf"(?<!\w){re.escape(a['ref'].lstrip('#'))}(?!\w)", comment)]
