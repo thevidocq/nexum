@@ -613,9 +613,6 @@ h1.sev-mark + .page-sub { padding-left: 15px; }
 .case-tbl a { color: inherit; text-decoration: none; }
 @media (hover: hover) { .case-tbl a:hover { text-decoration: underline; } }
 .case-tbl .strong { color: var(--text-strong); }
-.case-tbl .why { color: var(--text-2); font-size: 12.5px; margin-top: 2px; }
-.case-tbl tr.dup td { color: var(--muted); padding-top: 5px; padding-bottom: 5px; }
-.case-tbl tr.dup td.t { padding-left: 16px; }
 .pgroup-h { margin: 0 0 4px; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 11px;
   font-weight: 600; letter-spacing: 1px; text-transform: uppercase; color: var(--muted); }
 .pgroup-h span { text-transform: none; letter-spacing: 0; font-weight: 400; }
@@ -1150,29 +1147,6 @@ pre.query { margin: 8px 0 0; padding: 10px 12px; border-radius: 6px; background:
 .merge-actions { margin-left: auto; display: flex; gap: 8px; }
 .queue .c-composition { width: 170px; }
 
-/* Phones: the case's alarms and entities as stacked rows instead of fixed columns (the title never gets squeezed). */
-@media (max-width: 640px) {
-  .overview-card .case-tbl thead, .overview-card .case-tbl colgroup { display: none; }
-  .overview-card .case-tbl, .overview-card .case-tbl tbody { display: block; }
-  .overview-card .case-tbl tr { display: grid; grid-template-columns: auto auto 1fr; column-gap: 12px; row-gap: 4px;
-    padding: 10px 0; border-bottom: 1px solid var(--row-border); }
-  .overview-card .case-tbl tr:last-child { border-bottom: 0; }
-  .overview-card .case-tbl td { display: block; padding: 0; border: 0; }
-  .overview-card .case-tbl td:empty { display: none; }
-  /* Alarms: time · ID · severity and state / title and role / tactic · in the case · action */
-  .case-alarms tr > td:nth-child(1) { grid-area: 1 / 1; }
-  .case-alarms tr > td:nth-child(2) { grid-area: 1 / 2; }
-  .case-alarms tr > td:nth-child(5) { grid-area: 1 / 3; justify-self: end; }
-  .case-alarms tr > td:nth-child(3) { grid-area: 2 / 1 / 3 / 4; }
-  .case-alarms tr > td:nth-child(4) { grid-area: 3 / 1 / 4 / 3; color: var(--text-2); }
-  .case-alarms tr > td:nth-child(6) { grid-area: 3 / 3; justify-self: end; color: var(--text-2); }
-  .case-alarms tr > td:nth-child(7) { grid-area: 4 / 3; justify-self: end; }
-  /* Entities: type · alarms / value */
-  .case-ents tr > td:nth-child(1) { grid-area: 1 / 1; }
-  .case-ents tr > td:nth-child(3) { grid-area: 1 / 2 / 2 / 4; justify-self: end; }
-  .case-ents tr > td:nth-child(2) { grid-area: 2 / 1 / 3 / 4; }
-  .case-ents tr > td:nth-child(4) { grid-area: 3 / 1 / 4 / 4; }
-}
 
 /* Account page: one column of setting rows */
 .account-page { display: flex; flex-direction: column; gap: 12px; }
@@ -1309,3 +1283,44 @@ textarea.input.prompts-text { field-sizing: content; min-height: 200px; max-heig
 .sort-head.desc svg { transform: rotate(180deg); }
 .sort-head.active { color: var(--text-strong); } .sort-head.active svg { opacity: 1; }
 @media (hover: hover) { .sort-head:hover { color: var(--text-strong); } .sort-head:not(.active):hover svg { opacity: .5; } }
+
+/* Tree (a case's alarms and entities): a row per node, dashed branches from the parent's toggle to each child. */
+.tree, .tree ul { list-style: none; margin: 0; padding: 0; }
+.tree { --step: 26px; --row: 34px; --line: 1px dashed color-mix(in srgb, var(--muted) 60%, transparent); padding: 2px 0 6px; font-size: 13.5px; }
+.tree ul { padding-left: var(--step); }
+.tree li { position: relative; }
+.tree ul > li::before { content: ""; position: absolute; left: calc(9px - var(--step)); top: 0; bottom: 0; border-left: var(--line); }
+.tree ul > li:last-child::before { bottom: auto; height: calc(var(--row) / 2); }
+.tree ul > li::after { content: ""; position: absolute; left: calc(9px - var(--step)); top: calc(var(--row) / 2); width: calc(var(--step) - 11px); border-top: var(--line); }
+.tree-row { display: flex; align-items: center; gap: 10px; min-height: var(--row); padding-right: 4px; border-radius: 6px; }
+.tree-row.parent { cursor: pointer; }
+.tree-row a { color: inherit; text-decoration: none; }
+@media (hover: hover) { .tree-row:hover { background: var(--row-hover); } .tree-row a:hover { text-decoration: underline; } }
+.tree-toggle { flex: none; width: 18px; height: 18px; display: grid; place-items: center; padding: 0; border: 1px solid var(--border); border-radius: 4px;
+  background: var(--panel); color: var(--text-2); font: 13px/1 var(--mono); cursor: pointer; position: relative; z-index: 1; }
+.tree-leaf { flex: none; width: 18px; }
+.tree ul .tree-leaf { border-top: var(--line); }
+.tree-name { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tree-row .strong { color: var(--text-strong); font-weight: 500; }
+.tree .top > .tree-row .strong { font-weight: 600; }
+.tree-row .sev { flex: none; width: 58px; }
+.tree-id { flex: none; font-size: 12.5px; color: var(--text-2); }
+.tree-count, .tree-dups, .tree-time { flex: none; color: var(--muted); font-size: 12.5px; font-weight: 400; white-space: nowrap; }
+.tree-count b { font-weight: 500; color: var(--text); }
+.tree-time { width: 88px; text-align: right; font-family: var(--mono); }
+.tree-state { flex: none; width: 88px; font-size: 13px; color: var(--text-2); }
+.tree-act { flex: none; width: 56px; text-align: right; font-size: 13px; }
+.tree .dup > .tree-row { color: var(--muted); }
+.tree-note { padding: 6px 4px 6px 28px; line-height: 1.5; color: var(--text-2); font-size: 13px; }
+.tree-note p { margin: 0; }
+.tree-head { display: flex; gap: 10px; padding: 6px 4px 6px 0; border-bottom: 1px solid var(--row-border); font-size: 12px; font-weight: 500; color: var(--muted); }
+.tree-head span { font: inherit; color: inherit; }
+/* Phones: colour, reference and title; the rest is under the alarm. */
+@media (max-width: 760px) {
+  .tree { --step: 20px; --row: 38px; }
+  .tree-row { gap: 8px; }
+  .tree-head, .tree-state, .tree-act, .tree-dups, .tree .tree-time { display: none; }
+  .tree .dup .tree-time { display: block; }
+  .tree-row .sev { width: 9px; font-size: 0; gap: 0; }
+}
+.prop dd .prop-window { white-space: normal; }
