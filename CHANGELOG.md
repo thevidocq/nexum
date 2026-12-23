@@ -6,6 +6,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Fixed
+
+- **Pieces of the model's call format in an investigation** (a question that began with `<parameter name="question_1">`), and the questions lost with it: a list given one item at a time, or an argument written inside another one, is now read where it belongs, for every tool (`ai/tool_args.py`).
+
 ### Changed
 
 - **Headings of the alarm and case tables:** a closed row, lower and slightly lighter than the rows, with lines between the columns that meet the ones above and below; more space under the search bar.

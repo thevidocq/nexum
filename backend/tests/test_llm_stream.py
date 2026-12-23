@@ -117,7 +117,7 @@ async def test_the_reasoning_setting_is_sent_as_reasoning_effort():
 
 def test_arguments_sent_as_text_are_read_as_their_schema_says():
     """A small model sent the classification's questions as the JSON text of a list: shown one character a line."""
-    from app.ai.llm import as_schema
+    from app.ai.tool_args import as_schema
 
     schema = {"type": "object", "properties": {
         "questions": {"type": "array", "items": {"type": "string"}},
