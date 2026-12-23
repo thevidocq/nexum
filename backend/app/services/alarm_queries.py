@@ -19,11 +19,12 @@ from app.services import list_order
 from app.services.context import Actor
 from app.services.list_order import Key
 
-View = Literal["awaiting", "needs_analyst", "running", "open", "unassigned", "mine", "stalled",
+View = Literal["awaiting", "needs_analyst", "failed", "running", "open", "unassigned", "mine", "stalled",
                "waiting_organization", "escalated", "closed_recent", "all"]
-# awaiting, needs_analyst, running: by the alarm's latest investigation (a verdict to approve, work for an analyst,
+# awaiting, needs_analyst, failed, running: by the alarm's latest investigation (a verdict to approve, a verdict that
+# leaves work to an analyst, no verdict because the investigation failed or was stopped,
 # an investigation in progress); the others by the alarm's state and owner.
-VIEWS: tuple[str, ...] = ("awaiting", "needs_analyst", "running", "open", "unassigned", "mine", "stalled",
+VIEWS: tuple[str, ...] = ("awaiting", "needs_analyst", "failed", "running", "open", "unassigned", "mine", "stalled",
               "waiting_organization",
                           "escalated", "closed_recent")
 CLOSED_RECENT = timedelta(hours=24)
@@ -96,10 +97,13 @@ def _latest_run(column):
 def apply_view(q: Select, view: View, actor: Actor, stalled_cutoff: datetime | None = None) -> Select:
     # A series is one row: the alarms that repeat another (`duplicate_of`) are its occurrences, shown on its page.
     q = q.where(Alarm.duplicate_of.is_(None))
-    if view in ("awaiting", "needs_analyst"):
-        return q.where(Alarm.state.in_(OPEN_STATES), _latest_run(AiRun.review_state) == view)
+    if view in ("awaiting", "needs_analyst"):  # with a verdict: a failed investigation has its own view
+        return q.where(Alarm.state.in_(OPEN_STATES), _latest_run(AiRun.review_state) == view,
+                       _latest_run(AiRun.status) == "succeeded")
+    if view == "failed":
+        return q.where(Alarm.state.in_(OPEN_STATES), _latest_run(AiRun.status) == "failed")
     if view == "running":
-        return q.where(_latest_run(AiRun.status).in_(("queued", "running")))
+        return q.where(Alarm.state.in_(OPEN_STATES), _latest_run(AiRun.status).in_(("queued", "running")))
     if view == "open":
         return q.where(Alarm.state.in_(OPEN_STATES))
     if view == "unassigned":
@@ -264,12 +268,13 @@ async def stalled_cutoff_for(db: AsyncSession, actor: Actor) -> datetime | None:
     return datetime.now(UTC) - timedelta(hours=hours) if hours else None
 
 
-async def view_counts(db: AsyncSession, actor: Actor, organization_id: list[uuid.UUID] | None = None) -> dict[str, int]:
+async def view_counts(db: AsyncSession, actor: Actor, f: Filters) -> dict[str, int]:
+    """The alarms of every view with the queue's other filters applied: what choosing the view would list."""
     cutoff = await stalled_cutoff_for(db, actor)
     out = {}
-    for view in VIEWS:
-        q = apply_view(scoped(actor, select(func.count(Alarm.id))), view, actor, cutoff)  # type: ignore[arg-type]
-        out[view] = int(await db.scalar(in_organizations(q, organization_id)) or 0)
+    for view in (*VIEWS, "all"):
+        q = apply_filters(scoped(actor, select(func.count(Alarm.id))), replace(f, view=view), actor, cutoff)  # type: ignore[arg-type]
+        out[view] = int(await db.scalar(q) or 0)
     return out
 
 
@@ -302,7 +307,8 @@ async def trend(db: AsyncSession, actor: Actor, organization_id: list[uuid.UUID]
 async def severity_counts(db: AsyncSession, actor: Actor, f: Filters) -> dict[str, int]:
     """Alarms per severity with every filter applied except severity (the counts of the severity menu)."""
     f = replace(f, severity=None)
-    q = apply_filters(scoped(actor, select(Alarm.severity, func.count(Alarm.id))), f, actor).group_by(Alarm.severity)
+    cutoff = await stalled_cutoff_for(db, actor) if f.view == "stalled" else None
+    q = apply_filters(scoped(actor, select(Alarm.severity, func.count(Alarm.id))), f, actor, cutoff).group_by(Alarm.severity)
     rows = dict((await db.execute(q)).all())
     return {sev: int(rows.get(sev, 0)) for sev in ("critical", "high", "medium", "low")}
 

@@ -80,17 +80,9 @@ def _order(sort: str) -> list[Key]:
     return [*keys, Key(Case.created_at, True), Key(Case.id, True)]
 
 
-async def list_cases(db: AsyncSession, actor: Actor, *, open_only: bool = True, severity: list[str] | None = None,
-                     organization_id: list[uuid.UUID] | None = None, q: str | None = None, since=None, until=None,
-                     connector_id: uuid.UUID | None = None, sort: str = list_order.DEFAULT,
-                     limit: int = MAX_LISTED) -> list[tuple[Case, str, list[Alarm]]]:
-    """The cases with their alarms, sorted by any column, as the alarm queue.
-    `connector_id`: those with an alarm of this source."""
-    query = _scoped(actor, select(Case, Organization.name).join(Organization, Organization.id == Case.organization_id)
-                    .outerjoin(Lead, Lead.id == Case.lead_alarm_id).outerjoin(User, User.id == Lead.owner_id))
-    if open_only:
-        query = query.where(select(func.count(Alarm.id)).where(Alarm.case_id == Case.id, Alarm.state.in_(OPEN_STATES))
-                            .scalar_subquery() > 0)
+def _filtered(query, *, severity: list[str] | None = None, organization_id: list[uuid.UUID] | None = None,
+              connector_id: uuid.UUID | None = None, q: str | None = None, since=None, until=None):
+    """The list's filters. `connector_id`: the cases with an alarm of this source. The query joins the organization."""
     if severity:
         query = query.where(Case.severity.in_(severity))
     if organization_id:
@@ -112,6 +104,18 @@ async def list_cases(db: AsyncSession, actor: Actor, *, open_only: bool = True, 
         query = query.where(when >= since)
     if until is not None:
         query = query.where(when < until)
+    return query
+
+
+async def list_cases(db: AsyncSession, actor: Actor, *, open_only: bool = True, sort: str = list_order.DEFAULT,
+                     limit: int = MAX_LISTED, **filters: Any) -> list[tuple[Case, str, list[Alarm]]]:
+    """The cases with their alarms (`_filtered`), sorted by any column, as the alarm queue."""
+    query = _scoped(actor, select(Case, Organization.name).join(Organization, Organization.id == Case.organization_id)
+                    .outerjoin(Lead, Lead.id == Case.lead_alarm_id).outerjoin(User, User.id == Lead.owner_id))
+    if open_only:
+        query = query.where(select(func.count(Alarm.id)).where(Alarm.case_id == Case.id, Alarm.state.in_(OPEN_STATES))
+                            .scalar_subquery() > 0)
+    query = _filtered(query, **filters)
     rows = (await db.execute(query.order_by(*list_order.ordering(_order(sort))).limit(limit))).all()
     members: dict[uuid.UUID, list[Alarm]] = {c.id: [] for c, _ in rows}
     if rows:
@@ -320,9 +324,9 @@ async def context_for(db: AsyncSession, alarm: Alarm, limit: int = 15) -> dict[s
                               "entities": ents.get(a.id, [])[:15]} for a in others]}
 
 
-async def count_all(db: AsyncSession, actor: Actor, organization_id: list[uuid.UUID] | None = None) -> int:
-    query = _scoped(actor, select(func.count(Case.id)))
-    return int(await db.scalar(query.where(Case.organization_id.in_(organization_id)) if organization_id else query) or 0)
+async def count_all(db: AsyncSession, actor: Actor, **filters: Any) -> int:
+    query = _scoped(actor, select(func.count(Case.id)).join(Organization, Organization.id == Case.organization_id))
+    return int(await db.scalar(_filtered(query, **filters)) or 0)
 
 
 async def trend(db: AsyncSession, actor: Actor, organization_id: list[uuid.UUID] | None = None) -> dict[str, Any]:

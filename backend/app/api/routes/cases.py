@@ -38,7 +38,7 @@ class AddIn(BaseModel):
     alarm_id: uuid.UUID
 
 
-CASE_VIEWS = ("to_verify", "awaiting", "needs_analyst", "running", "open", "mine", "all")
+CASE_VIEWS = ("to_verify", "awaiting", "needs_analyst", "failed", "running", "open", "mine", "all")
 
 
 def _alarm(a: Alarm, inv: dict | None, refs: dict[uuid.UUID, str | None]) -> dict[str, Any]:
@@ -64,9 +64,11 @@ def _in_view(view: str, item: dict[str, Any], user_id: uuid.UUID | None) -> bool
     inv = lead.get("investigation") or {}
     is_open = lead.get("state") in OPEN_STATES
     if view in ("awaiting", "needs_analyst"):
-        return is_open and inv.get("review_state") == view
+        return is_open and inv.get("status") == "succeeded" and inv.get("review_state") == view
+    if view == "failed":
+        return is_open and inv.get("status") == "failed"
     if view == "running":
-        return inv.get("status") in ("queued", "running")
+        return is_open and inv.get("status") in ("queued", "running")
     if view == "to_verify":
         return is_open and (item.get("status") == "to_verify" or item.get("to_verify", 0) > 0)
     if view == "mine":
@@ -104,7 +106,7 @@ async def _listed(s: Signed, view: str, **filters: Any) -> list[dict[str, Any]]:
 @router.get("/cases")
 async def list_cases(view: str = Query("open"), sort: str = Query(list_order.DEFAULT, max_length=20),
                      filters: dict = Depends(_filters), s: Signed = Depends(READ)) -> list[dict[str, Any]]:
-    """Cases by view (awaiting | needs_analyst | running: by the lead alarm's investigation; mine: the lead alarm
+    """Cases by view (awaiting | needs_analyst | failed | running: by the lead alarm's investigation; mine: the lead alarm
     is mine; open: at least one open alarm; all), with optional severity, organization, source, search and time-range
     filters; sorted by any column, as the alarm queue."""
     return await _listed(s, view, sort=list_order.allowed(sort, ai=s.actor.can(Perm.AI_USE)), **filters)
@@ -119,10 +121,11 @@ async def severity_counts(view: str = Query("open"), filters: dict = Depends(_fi
 
 
 @router.get("/cases/counts")
-async def counts(organization_id: list[uuid.UUID] | None = Query(None), s: Signed = Depends(READ)) -> dict[str, int]:
-    items = await _listed(s, "open", organization_id=organization_id)
+async def counts(filters: dict = Depends(_filters), s: Signed = Depends(READ)) -> dict[str, int]:
+    """The cases of every view, for the view menu: every filter but the view."""
+    items = await _listed(s, "open", **filters)
     return {**{v: sum(_in_view(v, i, s.actor.user_id) for i in items) for v in CASE_VIEWS if v != "all"},
-            "all": await service.count_all(s.db, s.actor, organization_id)}
+            "all": await service.count_all(s.db, s.actor, **filters)}
 
 
 @router.get("/cases/trend")

@@ -6,6 +6,15 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Added
+
+- **View *Investigation failed*** (alarms and cases, `view=failed`): the open ones whose latest investigation failed or was stopped. *Requires analyst* now lists only investigations that ended with a verdict.
+
+### Fixed
+
+- **Counts of the views:** the *View* menu follows every filter (severity, source, period, search), not the organization only, in both lists; *All* has its count in the alarm queue too. The severity menu of *Stalled* no longer shows 0.
+- *Investigation in progress* no longer lists closed alarms and cases.
+
 ### Changed
 
 - **Alarm and case lists:** every heading is centred, the title's too (titles stay on the left); a taller search bar.

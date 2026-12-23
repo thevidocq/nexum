@@ -15,7 +15,7 @@ import { bounds } from "../../components/timeRange";
 import { CasesTrend } from "./CasesTrend";
 import { PoolManager } from "../../components/PoolManager";
 import { useRememberList } from "../../components/listAddress";
-import { organizationQuery, useOrgPools, type OrgPool } from "../../components/pools";
+import { useOrgPools, type OrgPool } from "../../components/pools";
 import type { Connector, Organization, Severity } from "../../api/types";
 import { formatDateTime, formatRelative } from "../../i18n";
 import { PageHead } from "../../layouts/Shell";
@@ -25,7 +25,7 @@ import { type CaseItem, type CaseView, tacticLabel } from "./api";
 import { useCaseName } from "./name";
 
 // To verify comes from grouping at arrival (no AI needed); the other decisions come from the lead's investigation.
-const DECIDE: CaseView[] = ["awaiting", "needs_analyst", "running"];
+const DECIDE: CaseView[] = ["awaiting", "needs_analyst", "failed", "running"];
 const WORK: CaseView[] = ["to_verify", "open", "mine"];
 const REST: CaseView[] = ["all"];
 /** Rows shown at first, and more at each request, as in the alarm queue. */
@@ -89,9 +89,10 @@ export function Cases() {
   const sevCounts = useQuery({ queryKey: ["cases", "severity-counts", query.toString(), time], enabled: pools.ready, refetchInterval: REFRESH_MS,
     queryFn: () => api.get<Record<Severity, number>>(`/api/v1/cases/severity-counts?${at()}`) });
   const orgIds = organization ? [organization] : pools.organizationIds;
-  const counts = useQuery({ queryKey: ["case-counts", orgIds], enabled: pools.ready, refetchInterval: REFRESH_MS,
-    queryFn: () => api.get<Record<string, number>>(`/api/v1/cases/counts${organizationQuery(orgIds)}`) });
-  // Without the organization filter: what the filtered rows are out of.
+  // Counts for the view menu: every filter but the view.
+  const counts = useQuery({ queryKey: ["case-counts", "views", query.toString(), severity.join(","), time], enabled: pools.ready, refetchInterval: REFRESH_MS,
+    queryFn: () => api.get<Record<string, number>>(`/api/v1/cases/counts?${at(severity.map((x): [string, string] => ["severity", x]))}`) });
+  // Without any filter: what the filtered rows are out of.
   const totals = useQuery({ queryKey: ["case-counts"], queryFn: () => api.get<Record<string, number>>("/api/v1/cases/counts"), refetchInterval: REFRESH_MS });
   const filtered = severity.length > 0 || !!organization || !!poolId || !!connector || !!q || !!time;
   const found = list.data ?? [];
