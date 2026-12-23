@@ -486,7 +486,7 @@
     "clear_filters": "Clear filters",
     "all_m": "All",
     "all_f": "All",
-    "col_alarm": "Alarm",
+    "col_alarm": "Alarm name",
     "related_to": "Alarms related to {{ref}}: {{count}}",
     "col_id": "ID",
     "select_all": "Select all alarms shown",
@@ -1532,7 +1532,7 @@
   "cases": {
     "title": "Cases",
     "filtered": "{{shown}} of {{total}} cases",
-    "col_case": "Case",
+    "col_case": "Case name",
     "col_alarms": "Alarms",
     "empty": "No case with open alarms in this view.",
     "empty_all": "No cases.",
@@ -1603,7 +1603,19 @@
     "tactic_in_one": "in alarm",
     "tactic_in_other": "in alarms",
     "also_tactics": "also {{tactics}}",
-    "refs_more": "{{refs}} and {{count}} more"
+    "refs_more": "{{refs}} and {{count}} more",
+    "select_all": "Select all the cases shown",
+    "bulk_assign_title_one": "Assign {{count}} case",
+    "bulk_assign_title_other": "Assign {{count}} cases",
+    "bulk_assign_lead": "All the open alarms of the selected cases are assigned.",
+    "bulk_close_title_one": "Close {{count}} case",
+    "bulk_close_title_other": "Close {{count}} cases",
+    "bulk_close_confirm_one": "Close {{count}} case",
+    "bulk_close_confirm_other": "Close {{count}} cases",
+    "bulk_close_lead_one": "The outcome and the note apply to all the open alarms of the case.",
+    "bulk_close_lead_other": "The outcome and the note apply to all the open alarms of the {{count}} cases.",
+    "bulk_close_to_verify_one": "{{count}} alarm is still to verify and is closed too.",
+    "bulk_close_to_verify_other": "{{count}} alarms are still to verify and are closed too."
   },
   "attack_graph": {
     "title": "Attack graph",

@@ -14,7 +14,8 @@ import { OrganizationFilter } from "../../components/OrganizationFilter";
 import { formatDateTime, formatRelative } from "../../i18n";
 import { PageHead } from "../../layouts/Shell";
 import { AiVerdictCell } from "./AiVerdictCell";
-import { BulkActions } from "./BulkActions";
+import { BulkActions } from "../../components/BulkActions";
+import { SelectAll, SelectRow, useSelection } from "../../components/RowSelection";
 import { PoolManager } from "../../components/PoolManager";
 import { organizationQuery, useOrgPools, type OrgPool } from "../../components/pools";
 import { useRememberList } from "../../components/listAddress";
@@ -56,15 +57,14 @@ export function AlarmQueue() {
     time: time && !time.startsWith("abs:") ? time : null }, !relatedTo);
   useRememberList("/alarms", !relatedTo);
   const [search, setSearch] = useState(q);
-  // The alarms selected for a bulk investigation (ids), kept while the list refreshes.
-  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const selection = useSelection();
+  const { selected } = selection;
   const [poolEdit, setPoolEdit] = useState<OrgPool | "new" | null>(null);
   const canInvestigate = can("ai.use");
   const canBulk = can("alarm.handle");
-  const toggle = (id: string) => setSelected((x) => { const n = new Set(x); if (n.has(id)) n.delete(id); else n.add(id); return n; });
 
   const update = (changes: Record<string, string | string[] | null>) => {
-    setSelected(new Set());  // a selection belongs to the list it was made on
+    selection.clear();  // a selection belongs to the list it was made on
     const next = new URLSearchParams(params);
     for (const [k, v] of Object.entries(changes)) {
       next.delete(k);
@@ -170,8 +170,7 @@ export function AlarmQueue() {
         )}
         <ErrorAlert error={list.error ?? pools.error} />
         {can("alarm.handle") && (
-          <BulkActions selected={[...selected]} organizationId={selectedOrg}
-            onDone={() => setSelected(new Set())} onClear={() => setSelected(new Set())} />
+          <BulkActions kind="alarms" selected={[...selected]} organizationId={selectedOrg} onClear={selection.clear} />
         )}
         <div className="table-wrap">
           {/* One alarm per row: selection, severity, the alarm's id in its source, the title with its origin under it, its case, the AI verdict, then who and how old. */}
@@ -180,11 +179,7 @@ export function AlarmQueue() {
               {canInvestigate && <col className="c-ai" />}<col className="c-state" /><col className="c-owner" /><col className="c-age" /></colgroup>
             <thead>
               <tr>
-                {canBulk && (
-                  <th className="select-cell"><input type="checkbox" aria-label={t("alarms.select_all")}
-                    checked={rows.length > 0 && rows.every((a) => selected.has(a.id))}
-                    onChange={(e) => setSelected(e.target.checked ? new Set(rows.map((a) => a.id)) : new Set())} /></th>
-                )}
+                {canBulk && <SelectAll ids={rows.map((a) => a.id)} selection={selection} label={t("alarms.select_all")} />}
                 <SortHeader column="severity" {...order}>{t("alarm.severity")}</SortHeader>
                 <SortHeader column="id" {...order}>{t("alarms.col_id")}</SortHeader>
                 <SortHeader column="title" {...order}>{t("alarms.col_alarm")}</SortHeader>
@@ -198,11 +193,7 @@ export function AlarmQueue() {
             <tbody>
               {rows.map((a) => (
                 <tr key={a.id} className={`clickable sev-row ${a.severity}`} onClick={() => navigate(`/alarms/${a.id}`)}>
-                  {canBulk && (
-                    <td className="select-cell" onClick={(e) => e.stopPropagation()}>
-                      <input type="checkbox" aria-label={t("alarms.select_alarm", { ref: a.external_ref ?? a.title })}
-                        checked={selected.has(a.id)} onChange={() => toggle(a.id)} /></td>
-                  )}
+                  {canBulk && <SelectRow id={a.id} selection={selection} label={t("alarms.select_alarm", { ref: a.external_ref ?? a.title })} />}
                   <td className="sev-cell"><SeverityLabel severity={a.severity} /></td>
                   <td className="mono">{a.external_ref ?? "—"}</td>
                   <td className="alarm-cell">

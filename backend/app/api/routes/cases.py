@@ -5,18 +5,22 @@ from datetime import datetime
 from typing import Any
 
 from fastapi import APIRouter, Depends, Query, Response
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 
+from app.ai import runs as inv_runs
 from app.ai import settings as ai_settings
 from app.api.deps import Signed, require
+from app.api.schemas import BulkAction, BulkActOut
+from app.cases import bulk as case_bulk
 from app.cases import service
-from app.core.errors import Invalid
+from app.core.errors import Forbidden, Invalid
 from app.core.permissions import Perm
 from app.domain.alarm_states import OPEN_STATES
 from app.investigation.service import summaries
 from app.models import Alarm, AlarmEntity, Case, Organization, User
 from app.services import list_order
+from app.services.alarms import MAX_BULK
 
 router = APIRouter(prefix="/api/v1", tags=["cases"])
 READ = require(Perm.ALARM_READ)
@@ -36,6 +40,10 @@ class MergeIn(BaseModel):
 class AddIn(BaseModel):
     version: int
     alarm_id: uuid.UUID
+
+
+class BulkCasesIn(BulkAction):
+    case_ids: list[uuid.UUID] = Field(min_length=1, max_length=MAX_BULK)
 
 
 CASE_VIEWS = ("to_verify", "awaiting", "needs_analyst", "failed", "running", "open", "mine", "all")
@@ -132,6 +140,24 @@ async def counts(filters: dict = Depends(_filters), s: Signed = Depends(READ)) -
 async def trend(organization_id: list[uuid.UUID] | None = Query(None), s: Signed = Depends(READ)) -> dict[str, Any]:
     """The band above the cases table: open cases by severity, to verify, opened and confirmed in 24 h."""
     return await service.trend(s.db, s.actor, organization_id)
+
+
+@router.post("/cases/bulk")
+async def bulk(body: BulkCasesIn, s: Signed = Depends(HANDLE)) -> BulkActOut:
+    """Act on a selection of cases (up to 100): investigate their lead alarms, or assign or close all their open
+    alarms. A case that cannot be acted on is skipped with its reason; the rest go ahead."""
+    if body.action == "investigate":
+        if not s.actor.can(Perm.AI_USE):
+            raise Forbidden("forbidden", "You cannot start investigations.")
+        started, skipped = await case_bulk.investigate(s.db, s.actor, body.case_ids)
+        await s.db.commit()
+        for run in started:
+            await inv_runs.enqueue(run.id)
+        return BulkActOut(done=len(started), skipped=skipped)
+    done, skipped = await case_bulk.act(s.db, s.actor, body.action, body.case_ids, user_id=body.user_id,
+                                        outcome=body.outcome, note=body.note or "")
+    await s.db.commit()
+    return BulkActOut(done=done, skipped=skipped)
 
 
 async def _detail(s: Signed, case: Case) -> dict[str, Any]:

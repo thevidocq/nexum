@@ -1,20 +1,23 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { api } from "../../api/client";
-import type { Outcome } from "../../api/types";
-import { useAuth } from "../../auth/AuthContext";
-import { OUTCOMES } from "../../components/AlarmBits";
-import { ErrorAlert } from "../../components/Feedback";
-import { Modal } from "../../components/Modal";
+import { api } from "../api/client";
+import type { Outcome } from "../api/types";
+import { useAuth } from "../auth/AuthContext";
+import { OUTCOMES } from "./AlarmBits";
+import { ErrorAlert } from "./Feedback";
+import { Modal } from "./Modal";
 
 interface BulkResult { done: number; skipped: Record<string, string> }
 interface Assignee { id: string; display_name: string }
 
-/** The queue's selection bar: run the investigation, assign, or close every selected alarm at once (up to 100).
- *  Each action reports how many it changed and how many it skipped (and why). */
-export function BulkActions({ selected, organizationId, onDone, onClear }: {
-  selected: string[]; organizationId: string | null; onDone: () => void; onClear: () => void;
+type Kind = "alarms" | "cases";
+
+/** The selection bar of the alarm queue and of the case list: run the investigation (a case's: its lead alarm's), assign,
+ *  or close everything selected at once (up to 100; a case's: its open alarms). Each action reports how many it changed
+ *  and how many it skipped. `toVerify`: the alarms of the selected cases that nobody has confirmed yet. */
+export function BulkActions({ kind, selected, organizationId, toVerify = 0, onClear }: {
+  kind: Kind; selected: string[]; organizationId: string | null; toVerify?: number; onClear: () => void;
 }) {
   const { t } = useTranslation();
   const { can } = useAuth();
@@ -23,10 +26,10 @@ export function BulkActions({ selected, organizationId, onDone, onClear }: {
   const n = selected.length;
   const tooMany = n > 100;
 
-  const refresh = () => { for (const k of ["alarms", "alarm-counts", "alarm-severity-counts", "alarm-trend"]) void qc.invalidateQueries({ queryKey: [k] }); };
+  const refresh = () => { for (const k of ["alarms", "alarm-counts", "alarm-severity-counts", "alarm-trend", "cases", "case-counts", "case"]) void qc.invalidateQueries({ queryKey: [k] }); };
   const act = useMutation({
-    mutationFn: (body: Record<string, unknown>) => api.post<BulkResult>("/api/v1/alarms/bulk", { alarm_ids: selected, ...body }),
-    onSuccess: () => { refresh(); setDialog(null); onDone(); },
+    mutationFn: (body: Record<string, unknown>) => api.post<BulkResult>(`/api/v1/${kind}/bulk`, { [kind === "cases" ? "case_ids" : "alarm_ids"]: selected, ...body }),
+    onSuccess: () => { refresh(); setDialog(null); onClear(); },
   });
 
   if (n === 0 && !act.data && !act.error) return null;
@@ -47,17 +50,17 @@ export function BulkActions({ selected, organizationId, onDone, onClear }: {
         {Object.keys(act.data.skipped).length > 0 && <> · {t("alarms.bulk_skipped", { count: Object.keys(act.data.skipped).length })}</>}</span>}
       <ErrorAlert error={act.error} />
 
-      {dialog === "assign" && <AssignDialog n={n} organizationId={organizationId} pending={act.isPending} error={act.error}
+      {dialog === "assign" && <AssignDialog kind={kind} n={n} organizationId={organizationId} pending={act.isPending} error={act.error}
         onClose={() => setDialog(null)} onSubmit={(user_id) => act.mutate({ action: "assign", user_id })} />}
-      {dialog === "close" && <CloseManyDialog n={n} pending={act.isPending} error={act.error}
+      {dialog === "close" && <CloseManyDialog kind={kind} toVerify={toVerify} n={n} pending={act.isPending} error={act.error}
         onClose={() => setDialog(null)} onSubmit={(outcome, note) => act.mutate({ action: "close", outcome, note })} />}
     </div>
   );
 }
 
-/** Assign every selected alarm to one analyst (or take them all yourself). */
-function AssignDialog({ n, organizationId, pending, error, onClose, onSubmit }: {
-  n: number; organizationId: string | null; pending: boolean; error: unknown;
+/** Assign everything selected to one analyst (or take them all yourself). */
+function AssignDialog({ kind, n, organizationId, pending, error, onClose, onSubmit }: {
+  kind: Kind; n: number; organizationId: string | null; pending: boolean; error: unknown;
   onClose: () => void; onSubmit: (userId: string) => void;
 }) {
   const { t } = useTranslation();
@@ -69,12 +72,13 @@ function AssignDialog({ n, organizationId, pending, error, onClose, onSubmit }: 
     queryFn: () => api.get<Assignee[]>(`/api/v1/alarms/assignable?organization_id=${organizationId}`),
   });
   return (
-    <Modal title={t("alarms.bulk_assign_title", { count: n })} onClose={onClose} footer={<>
+    <Modal title={t(`${kind}.bulk_assign_title`, { count: n })} onClose={onClose} footer={<>
       <button className="btn" type="button" onClick={onClose}>{t("common.cancel")}</button>
       <button className="btn primary" type="button" disabled={pending || !userId}
         onClick={() => onSubmit(userId)}>{t("alarms.bulk_assign_confirm")}</button>
     </>}>
       <ErrorAlert error={error ?? people.error} />
+      {kind === "cases" && <p className="dialog-lead">{t("cases.bulk_assign_lead")}</p>}
       <label className="field"><span>{t("alarm.owner")}</span>
         <select className="input" value={userId} onChange={(e) => setUserId(e.target.value)}>
           <option value="" disabled>{t("alarms.choose_owner")}</option>
@@ -87,22 +91,23 @@ function AssignDialog({ n, organizationId, pending, error, onClose, onSubmit }: 
   );
 }
 
-/** Close every selected alarm with one outcome and note. "Duplicate" is excluded: it needs one original per alarm. */
-function CloseManyDialog({ n, pending, error, onClose, onSubmit }: {
-  n: number; pending: boolean; error: unknown; onClose: () => void; onSubmit: (o: Outcome, note: string) => void;
+/** Close everything selected with one outcome and note. "Duplicate" is excluded: it needs one original per alarm. */
+function CloseManyDialog({ kind, toVerify, n, pending, error, onClose, onSubmit }: {
+  kind: Kind; toVerify: number; n: number; pending: boolean; error: unknown; onClose: () => void; onSubmit: (o: Outcome, note: string) => void;
 }) {
   const { t } = useTranslation();
   const [outcome, setOutcome] = useState<Outcome | "">("");
   const [note, setNote] = useState("");
   const ready = outcome && note.trim();
   return (
-    <Modal title={t("alarms.bulk_close_title", { count: n })} onClose={onClose} footer={<>
+    <Modal title={t(`${kind}.bulk_close_title`, { count: n })} onClose={onClose} footer={<>
       <button className="btn" type="button" onClick={onClose}>{t("common.cancel")}</button>
       <button className="btn primary" type="button" disabled={pending || !ready}
-        onClick={() => ready && onSubmit(outcome as Outcome, note.trim())}>{t("alarms.bulk_close_confirm", { count: n })}</button>
+        onClick={() => ready && onSubmit(outcome as Outcome, note.trim())}>{t(`${kind}.bulk_close_confirm`, { count: n })}</button>
     </>}>
       <ErrorAlert error={error} />
-      <p className="dialog-lead">{t("alarms.bulk_close_lead", { count: n })}</p>
+      <p className="dialog-lead">{t(`${kind}.bulk_close_lead`, { count: n })}
+        {toVerify > 0 && <> {t("cases.bulk_close_to_verify", { count: toVerify })}</>}</p>
       <label className="field"><span>{t("alarm.outcome")}</span>
         <select className="input" value={outcome} onChange={(e) => setOutcome(e.target.value as Outcome)}>
           <option value="" disabled>{t("alarm.choose_outcome")}</option>

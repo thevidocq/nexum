@@ -4,8 +4,9 @@ import uuid
 from datetime import datetime
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator, model_validator
 
+from app.core.errors import Invalid
 from app.services import list_order
 
 Language = Literal["en", "it"]
@@ -52,6 +53,28 @@ class InvitationAcceptIn(TokenPasswordIn):
 class InvitationInfoOut(BaseModel):
     email: str
     display_name: str
+
+
+class BulkAction(BaseModel):
+    """What to do with a selection of alarms or of cases."""
+    action: Literal["investigate", "assign", "close"]
+    user_id: uuid.UUID | None = None            # assign
+    outcome: str | None = None                  # close
+    note: str | None = Field(None, max_length=20_000)  # close
+
+    @model_validator(mode="after")
+    def _complete(self):
+        self.note = (self.note or "").strip()
+        if self.action == "assign" and self.user_id is None:
+            raise Invalid("user_required", "Choose an analyst to assign to.")
+        if self.action == "close" and not (self.outcome and self.note):
+            raise Invalid("outcome_and_note_required", "An outcome and a note are required.")
+        return self
+
+
+class BulkActOut(BaseModel):
+    done: int
+    skipped: dict[str, str]  # id -> error code
 
 
 class AlarmQueueState(BaseModel):

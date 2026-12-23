@@ -6,6 +6,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Added
+
+- **Selection in the case list**, as in the alarm queue: investigate (the lead alarms), assign or close several cases at once (all their open alarms; `POST /api/v1/cases/bulk`). A case is acted on whole or skipped. The headings of the two lists are *Alarm name* and *Case name*.
+
+### Fixed
+
+- An analyst who may not assign to others could not assign a selection to themself: every alarm was skipped. It now takes them.
+
 ### Changed
 
 - **The comment for the source is a short report:** outcome, reconstruction, assessment and recommended actions, in prose with bold titles, instead of one block of text. The structure is in the prompt `tool.propose_verdict`, so it can be edited; a tenant that customized that prompt keeps its own text. What a verdict lacks is asked for again in the words of the prompt too. Splunk and Google SecOps get the comment without Markdown signs.
