@@ -15,7 +15,9 @@ async def test_alarm_queue_state_is_saved_per_user_and_returned_at_sign_in(clien
     state = {"view": "needs_analyst", "sort": "newest", "severity": ["high", "critical"]}
     assert (await client.put("/api/v1/account/alarm-queue", json=state, headers=H)).status_code == 204
     saved = (await client.get("/api/v1/auth/me")).json()["alarm_queue_state"]
-    assert saved["view"] == "needs_analyst" and saved["sort"] == "newest" and saved["severity"] == ["high", "critical"]
+    assert saved["view"] == "needs_analyst" and saved["severity"] == ["high", "critical"]
+    assert saved["sort"] == "age"  # the order of the former menu, as the column it is now
+    assert (await client.put("/api/v1/account/alarm-queue", json={"sort": "password"}, headers=H)).status_code == 422
     # Unknown views and fields are refused; the search text is not part of it.
     assert (await client.put("/api/v1/account/alarm-queue", json={"view": "secret"}, headers=H)).status_code == 422
     assert (await client.put("/api/v1/account/alarm-queue", json={"q": "x"}, headers=H)).status_code == 422

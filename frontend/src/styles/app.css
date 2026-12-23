@@ -1214,7 +1214,6 @@ pre.query { margin: 8px 0 0; padding: 10px 12px; border-radius: 6px; background:
 .time-sub { font-size: 12px; color: var(--muted); }
 .time-row { display: flex; gap: 8px; } .time-row .num { width: 90px; } .time-row select { flex: 1; }
 .time-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 4px; font-size: 12px; }
-.toolbar-right { margin-left: auto; display: flex; gap: 10px; align-items: center; }
 @media (max-width: 760px) { .time-pop { grid-template-columns: 1fr; width: min(92vw, 340px); } .time-tabs { flex-direction: row; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--divider); } }
 /* Stalled-ownership marker and bulk bar extras */
 .stalled-mark { margin-top: 2px; font-size: 11px; color: var(--muted); }
@@ -1302,3 +1301,11 @@ textarea.input.prompts-text { field-sizing: content; min-height: 200px; max-heig
 .tbl.queue th, .tbl.queue td { text-align: center; }
 .tbl.queue .alarm-cell, .tbl.queue .sev-cell, .tbl.queue th.title-col { text-align: left; }
 .tbl.queue.cases col.c-id { width: 86px; }
+
+/* A heading that sorts its column (alarm queue and case list): the arrow beside the text takes no room, and shows on the
+   column in use or under the pointer. */
+.sort-head { position: relative; padding: 4px 0; border: 0; background: none; font: inherit; letter-spacing: inherit; color: inherit; cursor: pointer; white-space: nowrap; }
+.sort-head svg { position: absolute; left: 100%; top: 50%; margin: -6px 0 0 1px; opacity: 0; }
+.sort-head.desc svg { transform: rotate(180deg); }
+.sort-head.active { color: var(--text-strong); } .sort-head.active svg { opacity: 1; }
+@media (hover: hover) { .sort-head:hover { color: var(--text-strong); } .sort-head:not(.active):hover svg { opacity: .5; } }

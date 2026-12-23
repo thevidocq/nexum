@@ -2,7 +2,7 @@
 
 import uuid
 from datetime import datetime
-from typing import Any, Literal
+from typing import Any
 
 from fastapi import APIRouter, Depends, Query, Response
 from pydantic import BaseModel
@@ -16,6 +16,7 @@ from app.core.permissions import Perm
 from app.domain.alarm_states import OPEN_STATES
 from app.investigation.service import summaries
 from app.models import Alarm, AlarmEntity, Case, Organization, User
+from app.services import list_order
 
 router = APIRouter(prefix="/api/v1", tags=["cases"])
 READ = require(Perm.ALARM_READ)
@@ -101,12 +102,12 @@ async def _listed(s: Signed, view: str, **filters: Any) -> list[dict[str, Any]]:
 
 
 @router.get("/cases")
-async def list_cases(view: str = Query("open"), sort: Literal["priority", "newest"] = "priority",
+async def list_cases(view: str = Query("open"), sort: str = Query(list_order.DEFAULT, max_length=20),
                      filters: dict = Depends(_filters), s: Signed = Depends(READ)) -> list[dict[str, Any]]:
     """Cases by view (awaiting | needs_analyst | running: by the lead alarm's investigation; mine: the lead alarm
     is mine; open: at least one open alarm; all), with optional severity, organization, source, search and time-range
-    filters; sorted as the alarm queue (by severity, then the newest; or the newest first)."""
-    return await _listed(s, view, sort=sort, **filters)
+    filters; sorted by any column, as the alarm queue."""
+    return await _listed(s, view, sort=list_order.allowed(sort, ai=s.actor.can(Perm.AI_USE)), **filters)
 
 
 @router.get("/cases/severity-counts")

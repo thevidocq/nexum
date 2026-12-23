@@ -7,15 +7,17 @@ from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from typing import Literal
 
-from sqlalchemy import Select, and_, case, exists, func, or_, select, tuple_
+from sqlalchemy import Select, and_, case, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from app.ai import standing
 from app.core.errors import Invalid, NotFound
 from app.domain.alarm_states import OPEN_STATES
-from app.models import AiRun, Alarm, AlarmEntity, Connector, Organization, User
+from app.models import AiRun, Alarm, AlarmEntity, Case, Connector, Organization, User
+from app.services import list_order
 from app.services.context import Actor
+from app.services.list_order import Key
 
 View = Literal["awaiting", "needs_analyst", "running", "open", "unassigned", "mine", "stalled",
                "waiting_organization", "escalated", "closed_recent", "all"]
@@ -24,7 +26,6 @@ View = Literal["awaiting", "needs_analyst", "running", "open", "unassigned", "mi
 VIEWS: tuple[str, ...] = ("awaiting", "needs_analyst", "running", "open", "unassigned", "mine", "stalled",
               "waiting_organization",
                           "escalated", "closed_recent")
-Sort = Literal["priority", "newest"]
 CLOSED_RECENT = timedelta(hours=24)
 
 
@@ -210,7 +211,30 @@ class QueueRow:
     owner_name: str | None
 
 
-async def list_alarms(db: AsyncSession, actor: Actor, f: Filters, sort: Sort, cursor: str | None,
+def _order(sort: str) -> list[Key]:
+    """The keys of the queue's order: the column, then the newest first."""
+    column, desc = list_order.parse(sort, list_order.ALARM_COLUMNS)
+    if column == "severity":
+        keys = [Key(Alarm.severity_rank, desc, int)]
+    elif column == "id":
+        keys = list_order.reference(Alarm.external_ref, desc)
+    elif column == "title":
+        keys = [Key(list_order.text(Alarm.title), desc)]
+    elif column == "case":
+        number = select(Case.number).where(Case.id == Alarm.case_id).correlate(Alarm).scalar_subquery()
+        keys = list_order.values(number, desc, int)
+    elif column == "verdict":
+        keys = list_order.verdict(Alarm, desc)
+    elif column == "state":
+        keys = list_order.state(Alarm, desc)
+    elif column == "owner":
+        keys = list_order.values(list_order.text(User.display_name), desc)
+    else:  # the smallest age is the latest detection
+        keys = [Key(detected_at(), not desc, datetime)]
+    return [*keys, Key(Alarm.created_at, True, datetime), Key(Alarm.id, True, uuid.UUID)]
+
+
+async def list_alarms(db: AsyncSession, actor: Actor, f: Filters, sort: str, cursor: str | None,
                       limit: int) -> tuple[list[QueueRow], str | None, int]:
     cutoff = await stalled_cutoff_for(db, actor) if f.view == "stalled" else None
     base = apply_filters(scoped(actor, select(Alarm.id)), f, actor, cutoff)
@@ -220,27 +244,15 @@ async def list_alarms(db: AsyncSession, actor: Actor, f: Filters, sort: Sort, cu
                              .join(Organization, Organization.id == Alarm.organization_id)
                              .join(Connector, Connector.id == Alarm.connector_id)
                              .outerjoin(User, User.id == Alarm.owner_id)), f, actor, cutoff)
-    if sort == "priority":
-        keys = (Alarm.severity_rank, Alarm.created_at, Alarm.id)
-    else:
-        keys = (Alarm.created_at, Alarm.id)
+    keys = _order(sort)
     if cursor:
-        values = decode_cursor(cursor)
-        if len(values) != len(keys):
-            raise Invalid("invalid_cursor", "The page cursor is not valid.")
-        parsed = [int(values[0]), datetime.fromisoformat(values[1]), uuid.UUID(values[2])] if sort == "priority" \
-            else [datetime.fromisoformat(values[0]), uuid.UUID(values[1])]
-        q = q.where(tuple_(*keys) < tuple_(*parsed))
-    q = q.order_by(*(k.desc() for k in keys)).limit(limit + 1)
+        q = q.where(list_order.after(keys, decode_cursor(cursor)))
+    q = q.add_columns(*(k.expression for k in keys)).order_by(*list_order.ordering(keys)).limit(limit + 1)
     rows = (await db.execute(q)).all()
     more = len(rows) > limit
     rows = rows[:limit]
-    out = [QueueRow(a, cn, cc, kn, on) for a, cn, cc, kn, on in rows]
-    next_cursor = None
-    if more and out:
-        last = out[-1].alarm
-        next_cursor = encode_cursor([last.severity_rank, last.created_at.isoformat(), str(last.id)] if sort == "priority"
-                                    else [last.created_at.isoformat(), str(last.id)])
+    out = [QueueRow(*r[:5]) for r in rows]
+    next_cursor = encode_cursor([list_order.written(v) for v in rows[-1][5:]]) if more and rows else None
     return out, next_cursor, int(total or 0)
 
 

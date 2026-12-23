@@ -39,7 +39,7 @@ from app.core.errors import Forbidden, Invalid
 from app.core.permissions import Perm
 from app.investigation import service as investigations
 from app.models import Alarm, AlarmEntity, Case, Connector, Organization, User
-from app.services import alarms, idempotency
+from app.services import alarms, idempotency, list_order
 from app.services.alarm_queries import (
     RELATED_DAYS,
     Filters,
@@ -152,14 +152,15 @@ def queue_filters(
 @router.get("", response_model=AlarmPage)
 async def queue(
     f: Filters = Depends(queue_filters),
-    sort: Literal["priority", "newest"] = "priority",
-    cursor: str | None = Query(None, max_length=300),
+    sort: str = Query(list_order.DEFAULT, max_length=20),
+    cursor: str | None = Query(None, max_length=2000),
     limit: int = Query(50, ge=1, le=200),
     s: Signed = Depends(READ),
 ) -> AlarmPage:
     tenant_of(s)
     if f.related_to:
         await get_alarm(s.db, s.actor, f.related_to)  # the alarm the filter refers to must be visible
+    sort = list_order.allowed(sort, ai=s.actor.can(Perm.AI_USE))
     rows, next_cursor, total = await list_alarms(s.db, s.actor, f, sort, cursor, limit)
     found = await investigations.summaries(s.db, [r.alarm.id for r in rows]) if s.actor.can(Perm.AI_USE) else {}
     cases = await case_refs(s, [r.alarm for r in rows])

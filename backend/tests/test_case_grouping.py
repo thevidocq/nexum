@@ -385,7 +385,13 @@ async def test_the_list_sorts_filters_and_counts_as_the_alarm_queue(client):
         return [x["id"] for x in (await client.get("/api/v1/cases", params=params)).json()]
 
     assert await ids() == [str(first), str(second)]  # by severity
-    assert await ids(sort="newest") == [str(second), str(first)]
+    assert await ids(sort="newest") == await ids(sort="age") == [str(second), str(first)]
+    assert await ids(sort="severity") == await ids(sort="-id") == [str(second), str(first)] == (await ids(sort="id"))[::-1]
+    names = {c["id"]: c["subjects"][0].lower() for c in (await client.get("/api/v1/cases")).json()}
+    assert [names[i] for i in await ids(sort="title")] == sorted(names.values())
+    assert await ids(sort="-title") == (await ids(sort="title"))[::-1]
+    for column in ("composition", "verdict", "state", "owner"):
+        assert len(await ids(sort=column)) == len(await ids(sort=f"-{column}")) == 2
     assert await ids(connector_id=str(w["k"])) == [str(first), str(second)]
     assert await ids(connector_id=str(uuid.uuid4())) == []
     sev = (await client.get("/api/v1/cases/severity-counts", params={"severity": "low"})).json()

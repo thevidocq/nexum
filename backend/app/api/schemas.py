@@ -4,7 +4,9 @@ import uuid
 from datetime import datetime
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
+
+from app.services import list_order
 
 Language = Literal["en", "it"]
 Theme = Literal["dark", "grey", "light"]
@@ -58,7 +60,7 @@ class AlarmQueueState(BaseModel):
     model_config = ConfigDict(extra="forbid")
     view: Literal["awaiting", "needs_analyst", "running", "open", "unassigned", "mine", "stalled", "waiting_organization",
                   "escalated", "closed_recent", "all"] = "open"
-    sort: Literal["priority", "newest"] = "priority"
+    sort: str = list_order.DEFAULT  # a column of the queue, "-" before it when descending
     severity: list[Literal["critical", "high", "medium", "low"]] = Field(default_factory=list, max_length=4)
     organization_id: uuid.UUID | None = None
     connector_id: uuid.UUID | None = None
@@ -66,6 +68,14 @@ class AlarmQueueState(BaseModel):
     # The time range when relative ("rel:24h", "today"...); a range of fixed dates is not kept (at the next sign-in it
     # would hide every new alarm).
     time: str | None = Field(default=None, pattern=r"^(rel:\d{1,4}[mhd]|today|yesterday|week)$")
+
+    @field_validator("sort")
+    @classmethod
+    def _sort(cls, value: str) -> str:
+        value = list_order.FORMER.get(value, value)
+        if value.removeprefix("-") not in list_order.ALARM_COLUMNS:
+            raise ValueError("unknown sort column")
+        return value
 
 
 class MeOut(BaseModel):

@@ -25,7 +25,8 @@ export interface Me {
 /** The alarm queue's view, sort and filters, saved on the user's account. */
 export interface AlarmQueueState {
   view: AlarmView;
-  sort: "priority" | "newest";
+  /** A column of the queue, "-" before it when descending. */
+  sort: string;
   severity: Severity[];
   organization_id: string | null;
   connector_id: string | null;
