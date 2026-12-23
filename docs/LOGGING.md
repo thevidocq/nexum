@@ -281,6 +281,7 @@ The catalogue lives in `backend/app/core/events.py`; `backend/tests/test_event_c
 | `ai.verdict.correction_failed` | warning | no | The model failed while correcting a checked verdict: the verdict stands |
 | `ai.verdict.check_unavailable` | warning | no | The checker model could not check a verdict (the rules still did) |
 | `ai.mentis.failed` | warning | no | Mentis gave no answer to an investigation's question (code, reason, duration) |
+| `ai.model.adapted` | info | no | A model refuses a request setting: the request is sent without it from now on |
 | `ai.model.retried` | warning | no | A model turn failed with a server or connection error and is asked again |
 | `ai.context.shortened` | warning | no | Oldest tool results shortened to fit the model's context window |
 | `ai.context.exceeded` | warning | no | AI run stopped: the conversation exceeds the model's context window |
