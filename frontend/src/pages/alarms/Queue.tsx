@@ -1,7 +1,7 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../../api/client";
 import type { AlarmPage, AlarmView, Connector, Organization, Severity } from "../../api/types";
 import { useAuth } from "../../auth/AuthContext";
@@ -16,7 +16,7 @@ import { BulkActions } from "./BulkActions";
 import { PoolManager } from "../../components/PoolManager";
 import { organizationQuery, useOrgPools, type OrgPool } from "../../components/pools";
 import { useRememberList } from "../../components/listAddress";
-import { CaseMark } from "./CaseMark";
+import { SeriesMark } from "./SeriesMark";
 import { QueueTrend } from "./QueueTrend";
 import { TimeRangePicker } from "../../components/TimeRangePicker";
 import { bounds } from "../../components/timeRange";
@@ -175,9 +175,9 @@ export function AlarmQueue() {
             onDone={() => setSelected(new Set())} onClear={() => setSelected(new Set())} />
         )}
         <div className="table-wrap">
-          {/* One alarm per row: selection, severity, the alarm's id in its source, the title with its origin under it, the AI verdict, then who and how old. */}
+          {/* One alarm per row: selection, severity, the alarm's id in its source, the title with its origin under it, its case, the AI verdict, then who and how old. */}
           <table className="tbl queue">
-            <colgroup>{canBulk && <col className="c-select" />}<col className="c-sev" /><col className="c-id" /><col />
+            <colgroup>{canBulk && <col className="c-select" />}<col className="c-sev" /><col className="c-id" /><col /><col className="c-case" />
               {canInvestigate && <col className="c-ai" />}<col className="c-state" /><col className="c-owner" /><col className="c-age" /></colgroup>
             <thead>
               <tr>
@@ -189,6 +189,7 @@ export function AlarmQueue() {
                 <th>{t("alarm.severity")}</th>
                 <th>{t("alarms.col_id")}</th>
                 <th>{t("alarms.col_alarm")}</th>
+                <th>{t("investigation.kv_case")}</th>
                 {canInvestigate && <th>{t("alarms.col_ai_verdict")}</th>}
                 <th>{t("alarm.state")}</th>
                 <th>{t("alarm.owner")}</th>
@@ -209,9 +210,11 @@ export function AlarmQueue() {
                     <a className="alarm-title" href={`/alarms/${a.id}`} onClick={(e) => e.preventDefault()}>{a.title}</a>
                     <div className="alarm-sub">
                       {a.organization.name}<span className="sep">·</span>{a.connector.name}
-                      <CaseMark alarm={a} />
+                      <SeriesMark alarm={a} />
                     </div>
                   </td>
+                  <td>{a.case ? <Link className="mono mark-link" to={`/cases/${a.case.id}`} onClick={(e) => e.stopPropagation()}>{a.case.ref}</Link>
+                    : <span className="muted">—</span>}</td>
                   {canInvestigate && <AiVerdictCell inv={a.investigation} />}
                   <td title={t(`state.${a.state}`)}><StateTag state={a.state} /></td>
                   <td className={a.owner ? "" : "unassigned"} title={a.owner?.name}>
