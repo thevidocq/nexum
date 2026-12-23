@@ -6,6 +6,15 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Changed
+
+- **The verdict check reports what matters:** the checker says whether a statement could change the outcome, the severity or the actions (at most 4); the minor ones are closed in one line and do not flag the verdict.
+- **The verdict is corrected before the analyst sees it,** in *Warn* mode too (setting *Correction before the analyst*, on by default): it goes back once to the model with what the check found. If the model fails meanwhile, the checked verdict stands (`ai.verdict.correction_failed`).
+
+### Fixed
+
+- **The verdict check did not see what the agent had read,** and reported true values as absent: a query keeps 50 rows (were 20) and the checker gets them all, the steps the verdict cites always come first, and a step is no longer cut in the middle. Without raw logs, it gets the frequent values the agent was given (it had nothing).
+
 ### Fixed
 
 - **Pieces of the model's call format in an investigation** (a question that began with `<parameter name="question_1">`), and the questions lost with it: a list given one item at a time, or an argument written inside another one, is now read where it belongs, for every tool (`ai/tool_args.py`).

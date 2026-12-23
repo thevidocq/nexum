@@ -93,6 +93,7 @@ _DEFS: list[tuple[str, str, bool, str]] = [
     ("ai.language.failed", "error", False, "The language of a request could not be identified (the analyst's own is used)"),
     ("ai.run.result_discarded", "warning", False, "A run's result arrived after the run was ended as interrupted"),
     ("ai.verdict.checked", "info", False, "A proposed verdict was checked (rules and checker model): mode, status, issues"),
+    ("ai.verdict.correction_failed", "warning", False, "The model failed while correcting a checked verdict: the verdict stands"),
     ("ai.verdict.check_unavailable", "warning", False, "The checker model could not check a verdict (the rules still did)"),
     ("ai.mentis.failed", "warning", False, "Mentis gave no answer to an investigation's question (code, reason, duration)"),
     ("ai.model.retried", "warning", False, "A model turn failed with a server or connection error and is asked again"),

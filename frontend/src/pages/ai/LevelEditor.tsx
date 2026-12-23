@@ -115,6 +115,11 @@ export function LevelEditor({ view, endpoint, onSaved, providers, testMentis, mo
             <option value="off">{t("ai.check_mode_off")}</option>
           </select>
         </Row>
+        <Row label={t("ai.check_correct")} hint={t("ai.check_correct_hint")}>
+          <Toggle label={t("common.enabled")} disabled={ro("verdict_check") || value("verdict_check").mode !== "warn"}
+            checked={value("verdict_check").mode === "block" || (value("verdict_check").mode === "warn" && value("verdict_check").correct)}
+            onChange={(v) => set("verdict_check", { correct: v })} />
+        </Row>
         <Row label={t("ai.check_model")} hint={t("ai.check_model_hint")}>
           <select className="input" disabled={ro("verdict_check") || value("verdict_check").mode === "off"}
             value={value("verdict_check").provider_id ?? ""}

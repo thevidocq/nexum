@@ -158,7 +158,7 @@ async def test_without_mentis_no_enrichment(client, simulated):  # noqa: F811
     assert [s["kind"] for s in inv["steps"]][0] == "triage"
     assert all(s["data"]["stage"] != "enrichment" for s in inv["steps"])
     v = inv["result"]["verdict"]
-    assert v["confidence"] == 0.8  # the first proposal is final
+    assert v["confidence"] == 0.9 and v["check"]["retried"]  # sent back once by the check only: it names no entity
     # Without Mentis step 3 is the failed query (Firewall_CL, not in the source): it showed nothing, so the answer
     # does not cite it.
     assert inv["steps"][2]["status"] == "failed"

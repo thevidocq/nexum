@@ -1056,7 +1056,7 @@
     "check_mode_block": "Block",
     "check_mode_off": "Off",
     "check_hint": "Before the verdict is shown, Nexum checks with fixed rules that it concerns the main alarm and that the addresses, e-mails and hashes it cites exist in the collected data; then a checker model reads it again with the screening's data.",
-    "check_mode_warn_hint": "the verdict is shown with the issues.",
+    "check_mode_warn_hint": "the verdict is shown with the issues that remain; approving asks nothing else.",
     "check_mode_block_hint": "a verdict with issues is sent back to the model once; if issues remain, approving requires acknowledging them and the verdict is never approved automatically.",
     "check_mode_off_hint": "fixed rules only.",
     "check_model": "Checker model",
@@ -1085,7 +1085,9 @@
     "zero_no_limit": "0: no limit.",
     "max_parallel_runs": "Investigations in parallel",
     "max_parallel_runs_hint": "AI investigations running at the same time on the whole platform; the others wait in the queue. Set it to what your model server handles.",
-    "group_prompts": "Prompts"
+    "group_prompts": "Prompts",
+    "check_correct": "Correction before the analyst",
+    "check_correct_hint": "When the check finds errors, the verdict goes back once to the model that wrote it, to be corrected; you see only what remains. It adds one turn of the model and a second check. Always on with Block."
   },
   "trend": {
     "title": "Trend",
@@ -1409,7 +1411,7 @@
     "start_short": "Start",
     "check_issues_one": "Verdict check: {{count}} issue",
     "check_issues_other": "Verdict check: {{count}} issues",
-    "check_retried": "the verdict was sent back to the model once",
+    "check_retried": "already corrected once by the model",
     "check_ok": "Verdict check passed",
     "check_rules_only": "Verdict check: fixed rules only (checker model unavailable)",
     "check_by": "Checked by: {{checker}}",
@@ -1440,7 +1442,9 @@
     "follow_up_failed": "Follow-up failed",
     "follow_up_stopped": "Follow-up stopped",
     "follow_up_text": "Request: {{text}}",
-    "follow_up_again": "Try again"
+    "follow_up_again": "Try again",
+    "check_minor_one": "{{count}} minor inaccuracy",
+    "check_minor_other": "{{count}} minor inaccuracies"
   },
   "schema": {
     "title": "Source schema",

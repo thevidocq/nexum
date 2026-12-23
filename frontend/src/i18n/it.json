@@ -1056,7 +1056,7 @@
     "check_mode_block": "Blocca",
     "check_mode_off": "Disattivata",
     "check_hint": "Prima di mostrare il verdetto, Nexum controlla con regole fisse che riguardi l'allarme principale e che indirizzi, e-mail e hash citati esistano nei dati raccolti; poi un modello di verifica lo rilegge con i dati dello screening.",
-    "check_mode_warn_hint": "il verdetto è mostrato con le segnalazioni.",
+    "check_mode_warn_hint": "il verdetto è mostrato con le segnalazioni rimaste; l'approvazione non chiede altro.",
     "check_mode_block_hint": "un verdetto con segnalazioni è rimandato al modello una volta; se ne restano, l'approvazione richiede di confermarle e il verdetto non è mai approvato automaticamente.",
     "check_mode_off_hint": "solo le regole fisse.",
     "check_model": "Modello di verifica",
@@ -1085,7 +1085,9 @@
     "zero_no_limit": "0: nessun limite.",
     "max_parallel_runs": "Indagini in parallelo",
     "max_parallel_runs_hint": "Indagini AI che girano contemporaneamente su tutta la piattaforma; le altre aspettano in coda. Impostalo su quanto regge il server del modello.",
-    "group_prompts": "Prompt"
+    "group_prompts": "Prompt",
+    "check_correct": "Correzione prima dell'analista",
+    "check_correct_hint": "Se la verifica trova errori, il verdetto torna una volta al modello che lo ha scritto, che lo corregge; vedi solo ciò che resta. Aggiunge un turno del modello e una seconda verifica. Con Blocca è sempre attiva."
   },
   "trend": {
     "title": "Andamento",
@@ -1409,7 +1411,7 @@
     "start_short": "Avvia",
     "check_issues_one": "Verifica del verdetto: {{count}} segnalazione",
     "check_issues_other": "Verifica del verdetto: {{count}} segnalazioni",
-    "check_retried": "il verdetto è stato rimandato al modello una volta",
+    "check_retried": "già corretto una volta dal modello",
     "check_ok": "Verifica del verdetto superata",
     "check_rules_only": "Verifica del verdetto: solo regole fisse (modello di verifica non disponibile)",
     "check_by": "Verificato da: {{checker}}",
@@ -1440,7 +1442,9 @@
     "follow_up_failed": "Approfondimento non riuscito",
     "follow_up_stopped": "Approfondimento interrotto",
     "follow_up_text": "Richiesta: {{text}}",
-    "follow_up_again": "Riprova"
+    "follow_up_again": "Riprova",
+    "check_minor_one": "{{count}} imprecisione minore",
+    "check_minor_other": "{{count}} imprecisioni minori"
   },
   "schema": {
     "title": "Schema della sorgente",

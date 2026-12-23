@@ -11,14 +11,18 @@ investigation's steps and says whether the verdict assesses the main alarm and w
 support. Its failure never fails the investigation: the check says it could not run.
 
 Modes (AI settings, section `verdict_check`):
-- "warn" (default): the verdict is shown with the issues;
+- "warn" (default): the verdict goes back to the model once with its issues (setting `correct`, on by default) and is
+  shown with those that remain;
 - "block": a verdict with issues is sent back to the model once with them; if issues remain, approving needs the
   analyst to acknowledge them, and the verdict is never approved automatically;
 - "off": level 2 does not run (level 1 still does).
 
+An issue is important unless the checker says it could not change the outcome, the severity or the actions: a minor one
+is kept apart (`minor`), and by itself neither flags a verdict nor sends it back.
+
 Stored in the verdict as `check`: {"mode", "status": "ok" | "issues", "judge": "ok" | "unavailable" | "off",
 "issues": [{"level": 1, "code", "value"?} | {"level": 2, "code": "not_main_alarm" | "unsupported", "text"}],
-"checker": "provider · model" | None, "retried": bool}.
+"minor": [as an "unsupported" issue], "checker": "provider · model" | None, "retried": bool}.
 """
 
 import json
@@ -29,7 +33,11 @@ from app.investigation import check_values
 
 MODES = ("warn", "block", "off")
 MAX_ISSUES = 10
-EVIDENCE_CHARS = 24_000
+MAX_IMPORTANT = MAX_MINOR = 4  # statements of the checker's report, as its prompt asks
+# The steps the checker reads, in characters: a part of its context window, between these bounds.
+EVIDENCE_CHARS = (24_000, 90_000)
+STEP_CHARS = 12_000
+STUBS_CHARS = 4_000
 CONTEXT_CHARS = 8_000
 # What the investigation knew of other alarms before its first step: a verdict may state it without citing a step.
 GIVEN = ("chain_candidates", "case", "known_false_positives")
@@ -91,48 +99,81 @@ def rules(verdict: dict[str, Any], alarm_context: dict[str, Any], steps: list[di
     return issues[:MAX_ISSUES]
 
 
-def evidence(steps: list[dict[str, Any]], raw_logs: bool) -> str:
-    """The investigation's steps for the judge, compact and bounded. Rows only where raw logs may leave (the checker
-    can be another provider); otherwise the summaries the agent saw. Integration records (reputation, EDR, tickets)
-    are evidence too. A query comes with the period it covered. Over the bound, the oldest steps go first (the latest
-    usually decide), and the judge is told which are missing."""
-    items = []
-    for s in steps:
-        d = s.get("data") or {}
-        item: dict[str, Any] = {"step": s.get("seq"), "kind": s.get("kind"), "status": s.get("status")}
-        for k in ("purpose", "query", "row_count", "columns", "question", "answer", "value", "reason", "text",
-                  "product", "operation"):
-            if d.get(k) not in (None, "", []):
-                item[k] = str(d[k])[:800] if isinstance(d[k], str) else d[k]
-        if d.get("start") and d.get("end"):
-            item["period"] = {"from": d["start"], "to": d["end"]}
-        if raw_logs and d.get("sample"):
-            item["rows"] = d["sample"][:20]
-        if d.get("top_values"):
-            item["top_values"] = d["top_values"]
-        if d.get("records"):
-            item["records"] = [r for r in d["records"][:10] if isinstance(r, dict)]
-        if d.get("items"):
-            item["alarms"] = [{"ref": a.get("reference"), "title": a.get("title"),
-                                "at": a.get("first_event_at") or a.get("created_at"),
-                                "from_this_alarm": a.get("from_this_alarm")} for a in d["items"][:10]
-                              if isinstance(a, dict)]
-        items.append(json.dumps(item, ensure_ascii=False, default=str)[:4000])
-    kept: list[str] = []
+def cited(verdict: dict[str, Any]) -> set[int]:
+    """The steps the verdict rests on."""
+    parts = [*(verdict.get("evidence") or []), *(verdict.get("events") or []), *(verdict.get("questions") or [])]
+    return {n for p in parts if isinstance(p, dict) for n in p.get("steps") or [] if isinstance(n, int)}
+
+
+def evidence(steps: list[dict[str, Any]], raw_logs: bool, first: set[int] = frozenset(),  # type: ignore[assignment]
+             budget: int = EVIDENCE_CHARS[0]) -> str:
+    """The investigation's steps for the judge, compact and bounded, with what the agent itself was given of them: the
+    rows only where raw logs may leave (the checker can be another provider), otherwise the summaries. Integration
+    records (reputation, EDR, tickets) are evidence too. A query comes with the period it covered. Over the bound, the
+    steps the verdict cites (`first`) stay, then the latest; of the others the judge gets what they looked for and how
+    much they found."""
+    items = [_item(s, raw_logs) for s in steps]
+    texts = [_fitted(x) for x in items]
+    order = sorted(range(len(steps)), key=lambda i: (steps[i].get("seq") not in first, -i))
+    kept: set[int] = set()
     size = 2
-    for text in reversed(items):  # newest first
-        if size + len(text) + 1 > EVIDENCE_CHARS:
-            break
-        kept.append(text)
-        size += len(text) + 1
-    left_out = [s.get("seq") for s in steps[:len(steps) - len(kept)]]
-    if left_out:
-        kept.append(json.dumps({"left_out_for_length": left_out}))
-    return "[" + ",".join(reversed(kept)) + "]"
+    for i in order:
+        if size + len(texts[i]) + 1 <= budget:
+            kept.add(i)
+            size += len(texts[i]) + 1
+    out = [texts[i] for i in range(len(steps)) if i in kept]
+    if left := [i for i in range(len(steps)) if i not in kept]:
+        stubs = [{k: str(items[i][k])[:160] if k == "purpose" else items[i][k]
+                  for k in ("step", "kind", "status", "purpose", "row_count") if k in items[i]} for i in left]
+        while len(json.dumps(stubs, ensure_ascii=False)) > STUBS_CHARS:
+            longest = next((x for x in stubs if "purpose" in x), None)
+            if longest is None:
+                break
+            del longest["purpose"]
+        out.insert(0, json.dumps({"left_out_for_length": stubs}, ensure_ascii=False))
+    return "[" + ",".join(out) + "]"
+
+
+def _item(s: dict[str, Any], raw_logs: bool) -> dict[str, Any]:
+    """A step as the judge reads it."""
+    d = s.get("data") or {}
+    item: dict[str, Any] = {"step": s.get("seq"), "kind": s.get("kind"), "status": s.get("status")}
+    for k in ("purpose", "query", "row_count", "columns", "question", "answer", "value", "reason", "text",
+              "product", "operation"):
+        if d.get(k) not in (None, "", []):
+            limit = 4000 if k == "answer" else 800
+            item[k] = str(d[k])[:limit] if isinstance(d[k], str) else d[k]
+    if d.get("start") and d.get("end"):
+        item["period"] = {"from": d["start"], "to": d["end"]}
+    if raw_logs and d.get("sample"):
+        item["rows"] = d["sample"]
+    if d.get("top_values"):
+        item["top_values"] = d["top_values"]
+    if d.get("records"):
+        item["records"] = [r for r in d["records"][:10] if isinstance(r, dict)]
+    if d.get("items"):
+        item["alarms"] = [{"ref": a.get("reference"), "title": a.get("title"),
+                            "at": a.get("first_event_at") or a.get("created_at"),
+                            "from_this_alarm": a.get("from_this_alarm")} for a in d["items"][:10]
+                          if isinstance(a, dict)]
+    return item
+
+
+def _fitted(item: dict[str, Any]) -> str:
+    """The step as JSON within its bound: fewer rows (saying how many are shown), never a text cut in the middle."""
+    item = dict(item)
+    text = json.dumps(item, ensure_ascii=False, default=str)
+    while len(text) > STEP_CHARS and item.get("rows"):
+        item["rows"] = item["rows"][:len(item["rows"]) * 3 // 4]
+        item["rows_shown"] = len(item["rows"])
+        text = json.dumps(item, ensure_ascii=False, default=str)
+    return text[:STEP_CHARS]
 
 
 def judge_messages(verdict: dict[str, Any], alarm_context: dict[str, Any], steps: list[dict[str, Any]],
-                   language: str, raw_logs: bool, prompts: Prompts = ORIGINAL) -> list[dict[str, Any]]:
+                   language: str, raw_logs: bool, prompts: Prompts = ORIGINAL, window: int = 0) -> list[dict[str, Any]]:
+    low, high = EVIDENCE_CHARS
+    budget = min(high, max(low, window * 6 // 5))  # about 40% of the window, at 3 characters a token
     main = {k: alarm_context.get(k) for k in ("title", "description", "severity", "rule", "mitre_tactics",
                                               "first_event_at", "last_event_at", "now_utc",
                                               "entities", *(("raw",) if raw_logs else ()))}
@@ -145,13 +186,15 @@ def judge_messages(verdict: dict[str, Any], alarm_context: dict[str, Any], steps
     return [{"role": "system", "content": prompts.render("verdict_check", {"language": language})},
             {"role": "user", "content": "MAIN ALARM:\n" + json.dumps(main, ensure_ascii=False, default=str)[:4000] + others
              + "\n\nVERDICT:\n" + json.dumps(shown, ensure_ascii=False, default=str)[:12000]
-             + "\n\nEVIDENCE:\n" + evidence(steps, raw_logs)}]
+             + "\n\nEVIDENCE:\n" + evidence(steps, raw_logs, cited(verdict), budget)}]
 
 
-def judge_issues(args: dict[str, Any] | None) -> list[dict[str, Any]]:
-    """Level 2: the checker's report as issues."""
+def judge_issues(args: dict[str, Any] | None) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Level 2: the checker's report as issues, the important ones and the minor ones."""
     args = args or {}
     issues: list[dict[str, Any]] = []
+    important: list[dict[str, Any]] = []
+    minor: list[dict[str, Any]] = []
     if args.get("about_main_alarm") is False:
         note = str(args.get("main_alarm_note") or "").strip()
         issues.append({"level": 2, "code": "not_main_alarm", "text": note[:400]})
@@ -165,12 +208,12 @@ def judge_issues(args: dict[str, Any] | None) -> list[dict[str, Any]]:
         if key in seen:
             continue  # a checker that reports the same statement more than once: shown once
         seen.add(key)
-        issues.append({"level": 2, "code": "unsupported", "text": text})
-    return issues[:MAX_ISSUES]
+        (minor if u.get("importance") == "minor" else important).append({"level": 2, "code": "unsupported", "text": text})
+    return issues + important[:MAX_IMPORTANT], minor[:MAX_MINOR]
 
 
 def feedback(issues: list[dict[str, Any]]) -> str:
-    """The issues, for the model asked to revise its verdict (block mode)."""
+    """The issues, for the model asked to revise its verdict."""
     lines = []
     for i in issues:
         if i["code"] == "unknown_value":

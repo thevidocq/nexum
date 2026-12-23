@@ -76,8 +76,9 @@ DEFAULTS: dict[str, dict[str, Any]] = {
     "playbooks": {"enabled": True},
     # Verdict check (app.investigation.verdict_check): "warn" shows the verdict with the issues, "block" sends a verdict
     # with issues back to the model once and makes approving it need an acknowledgement, "off" keeps the rules only.
-    # `provider_id`: the checker model; none: the investigation's.
-    "verdict_check": {"mode": "warn", "provider_id": None},
+    # `provider_id`: the checker model; none: the investigation's. `correct`: in "warn" too, the verdict goes back to the
+    # model once to be corrected before the analyst sees it.
+    "verdict_check": {"mode": "warn", "provider_id": None, "correct": True},
     # Platform only. max_tokens_per_day 0: no maximum. max_parallel_runs: AI investigations running at the same time
     # on the whole platform (every worker); the others wait in the queue.
     "enforced": {"no_raw_logs": False, "max_analyses_per_hour": 120,
