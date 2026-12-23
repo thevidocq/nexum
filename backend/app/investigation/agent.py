@@ -600,13 +600,13 @@ class InvestigationRunner(Runner):
                 continue
             messages += self._mentis_arrived()
             if not reply.tool_calls:
-                messages += [{"role": "assistant", "content": reply.text or ""},
+                messages += [reply.message(),
                              {"role": "user", "content": "Call propose_verdict now, with what the steps show." if closing
                               else "Continue with the tools, or call propose_verdict."}]
                 continue
             if reply.text and reply.text.strip():
                 await self.add_step("plan", {"text": reply.text.strip()[:4000]})
-            messages.append({"role": "assistant", "content": reply.text, "tool_calls": reply.tool_calls})
+            messages.append(reply.message())
             retire_drafts(messages)
             for call in reply.tool_calls:
                 if closing and call["name"] != "propose_verdict":
@@ -793,8 +793,7 @@ class InvestigationRunner(Runner):
             if call:
                 args = call["arguments"] or {}
                 break
-            messages += [{"role": "assistant", "content": reply.text or ""},
-                         {"role": "user", "content": "Call classify_alarm."}]
+            messages += [reply.message(), {"role": "user", "content": "Call classify_alarm."}]
         if not args and draft is not None:
             return draft
         args = args or {}

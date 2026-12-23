@@ -172,7 +172,9 @@ class Runner:
         return tenant.default_language if tenant else "en"
 
     def _estimate(self, messages: list[dict[str, Any]], tools: list[dict[str, Any]]) -> int:
-        return len(json.dumps([messages, tools], ensure_ascii=False, default=str)) // CHARS_PER_TOKEN
+        # `blocks` repeats a message with the model's reasoning: the model's own count corrects for it.
+        plain = [{k: v for k, v in m.items() if k != "blocks"} for m in messages]
+        return len(json.dumps([plain, tools], ensure_ascii=False, default=str)) // CHARS_PER_TOKEN
 
     def _tokens(self, provider: ProviderAccess, messages: list[dict[str, Any]], tools: list[dict[str, Any]]) -> int:
         """The conversation's size in the model's tokens: the estimate, corrected by the model's own count."""

@@ -5,8 +5,11 @@ One internal message format:
   {"role": "system"|"user", "content": str}
   {"role": "assistant", "content": str | None, "tool_calls": [{"id", "name", "arguments": dict}]}
   {"role": "tool", "tool_call_id": str, "name": str, "content": str}
+An assistant message can also carry `blocks`: the reply as Anthropic gave it, with the model's reasoning, which goes back
+unchanged (Reply.message). What a model does not accept is learned from its refusals (app/ai/adapt.py).
 """
 
+import copy
 import json
 import re
 import time
@@ -15,6 +18,7 @@ from typing import Any
 
 import httpx
 
+from app.ai import adapt
 from app.ai.providers import ProviderAccess
 from app.ai.tool_args import as_schema
 from app.core import outbound
@@ -34,10 +38,11 @@ NOT_CHAT = re.compile(r"embedding|tts|whisper|dall-e|davinci|babbage|moderation|
 
 
 class LlmError(Exception):
-    def __init__(self, code: str, message: str, status: int | None = None):
+    def __init__(self, code: str, message: str, status: int | None = None, body: str = ""):
         super().__init__(message)
         self.code = code
         self.status = status
+        self.body = body  # what the provider answered, to read which setting it refuses
 
 
 @dataclass
@@ -49,6 +54,16 @@ class Reply:
     duration_ms: int = 0
     cached_tokens: int = 0  # input read from the provider's prompt cache (billed at a fraction)
     truncated: bool = False  # the reply stopped at max_tokens: a tool call in it may be cut
+    blocks: list[dict[str, Any]] | None = None  # the reply as given, when it holds the model's reasoning (Anthropic)
+
+    def message(self) -> dict[str, Any]:
+        """The reply as the assistant's message of the conversation."""
+        m: dict[str, Any] = {"role": "assistant", "content": self.text if self.tool_calls else self.text or ""}
+        if self.tool_calls:
+            m["tool_calls"] = self.tool_calls
+        if self.blocks:
+            m["blocks"] = self.blocks
+        return m
 
 
 def _page_title(text: str) -> str | None:
@@ -106,7 +121,7 @@ def _error(resp: httpx.Response) -> LlmError:
         code = "llm_no_credit"
     elif resp.status_code in (400, 404) and MODEL_ERROR.search(detail):
         code = "llm_model_not_found"
-    return LlmError(code, f"HTTP {resp.status_code}: {detail}", resp.status_code)
+    return LlmError(code, f"HTTP {resp.status_code}: {detail}", resp.status_code, resp.text[:4000])
 
 
 async def chat(p: ProviderAccess, messages: list[dict[str, Any]], tools: list[dict[str, Any]],
@@ -116,10 +131,15 @@ async def chat(p: ProviderAccess, messages: list[dict[str, Any]], tools: list[di
     start = time.perf_counter()
     try:
         async with httpx.AsyncClient(timeout=TIMEOUT, transport=outbound.transport(transport)) as client:
-            if p.kind == "anthropic":
-                reply = await _anthropic(client, p, messages, tools, max_tokens, force)
-            else:
-                reply = await _openai(client, p, messages, tools, max_tokens, force)
+            reply = await _adapted(client, p, messages, tools, max_tokens, force)
+            if force and not reply.tool_calls and not reply.truncated and adapt.FORCED_TOOL in adapt.left_out(p):
+                # A tool that can only be asked for: asked once more in words, in this turn only.
+                first = reply
+                reply = await _adapted(client, p, [*messages, first.message(), {"role": "user", "content":
+                                       f"Call {force} now, with your answer in it."}], tools, max_tokens, force)
+                reply.input_tokens += first.input_tokens
+                reply.output_tokens += first.output_tokens
+                reply.cached_tokens += first.cached_tokens
     except httpx.TimeoutException as exc:
         raise LlmError("llm_timeout", "The model did not answer in time.") from exc
     except httpx.HTTPError as exc:
@@ -129,6 +149,32 @@ async def chat(p: ProviderAccess, messages: list[dict[str, Any]], tools: list[di
     for call in reply.tool_calls:
         call["arguments"] = as_schema(call.get("arguments") or {}, schemas.get(call["name"], {}))
     return reply
+
+
+async def _adapted(client: httpx.AsyncClient, p: ProviderAccess, messages, tools, max_tokens: int,
+                   force: str | None) -> Reply:
+    """The request, sent again without a setting that the model says it does not accept (each at most once)."""
+    ask = _anthropic if p.kind == "anthropic" else _openai
+    while True:
+        skip = adapt.left_out(p)
+        sent = {adapt.TEMPERATURE, adapt.MAX_TOKENS} - skip
+        if p.kind == "anthropic":
+            sent.discard(adapt.MAX_TOKENS)
+        if force and tools:
+            sent |= {adapt.FORCED_TOOL} - skip
+        if p.reasoning != "default":
+            sent |= {adapt.EFFORT} - skip
+        if any(m.get("blocks") for m in messages):
+            sent.add(adapt.STALE_THINKING)
+        try:
+            return await ask(client, p, messages, tools, adapt.reply_limit(p, max_tokens), force, skip)
+        except LlmError as exc:
+            what = adapt.refused(p, exc.body or str(exc), sent) if exc.status == 400 else None
+            if what is None:
+                raise
+            if what == adapt.STALE_THINKING:
+                for m in messages:
+                    m.pop("blocks", None)  # the calls and the texts stay, without the reasoning
 
 
 @dataclass
@@ -243,15 +289,18 @@ def _openai_messages(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 async def _openai(client: httpx.AsyncClient, p: ProviderAccess, messages, tools, max_tokens,
-                  force: str | None = None) -> Reply:
-    body: dict[str, Any] = {"messages": _openai_messages(messages), "max_tokens": max_tokens, "temperature": 0.1}
-    if p.reasoning != "default":
+                  force: str | None, skip: set[str]) -> Reply:
+    limit = "max_completion_tokens" if adapt.MAX_TOKENS in skip else "max_tokens"
+    body: dict[str, Any] = {"messages": _openai_messages(messages), limit: max_tokens}
+    if adapt.TEMPERATURE not in skip:
+        body["temperature"] = 0.1
+    if p.reasoning != "default" and adapt.EFFORT not in skip:
         # The OpenAI field, also read by Ollama, llama.cpp and vLLM; "none" turns thinking off.
         body["reasoning_effort"] = "none" if p.reasoning == "off" else p.reasoning
     if tools:
         body["tools"] = [{"type": "function", "function": {"name": t["name"], "description": t["description"],
                                                            "parameters": t["parameters"]}} for t in tools]
-        if force:
+        if force and adapt.FORCED_TOOL not in skip:
             body["tool_choice"] = {"type": "function", "function": {"name": force}}
     headers = {"content-type": "application/json"}
     if p.kind == "azure_openai":
@@ -323,6 +372,9 @@ def _anthropic_messages(messages: list[dict[str, Any]]) -> tuple[str, list[dict[
         if m["role"] == "system":
             continue
         if m["role"] == "assistant":
+            if m.get("blocks"):
+                out.append({"role": "assistant", "content": list(m["blocks"])})
+                continue
             blocks: list[dict[str, Any]] = []
             if m.get("content"):
                 blocks.append({"type": "text", "text": m["content"]})
@@ -356,17 +408,21 @@ def _cache_last(msgs: list[dict[str, Any]]) -> None:
 
 
 async def _anthropic(client: httpx.AsyncClient, p: ProviderAccess, messages, tools, max_tokens,
-                     force: str | None = None) -> Reply:
+                     force: str | None, skip: set[str]) -> Reply:
     system, msgs = _anthropic_messages(messages)
     # The instructions and the conversation so far are cached: each turn pays in full only what is new.
     body: dict[str, Any] = {"model": p.model, "max_tokens": max_tokens,
                             "system": [{"type": "text", "text": system, "cache_control": CACHE}] if system else [],
-                            "messages": msgs, "temperature": 0.1}
+                            "messages": msgs}
+    if adapt.TEMPERATURE not in skip:
+        body["temperature"] = 0.1
+    if p.reasoning != "default" and adapt.EFFORT not in skip:
+        body["output_config"] = {"effort": "low" if p.reasoning == "off" else p.reasoning}
     _cache_last(msgs)
     if tools:
         body["tools"] = [{"name": t["name"], "description": t["description"], "input_schema": t["parameters"]}
                          for t in tools]
-        if force:
+        if force and adapt.FORCED_TOOL not in skip:
             body["tool_choice"] = {"type": "tool", "name": force}
     headers = {"x-api-key": p.api_key or "", "anthropic-version": "2023-06-01", "content-type": "application/json"}
     body["stream"] = True
@@ -379,7 +435,9 @@ async def _anthropic(client: httpx.AsyncClient, p: ProviderAccess, messages, too
     cached = usage.get("cache_read_input_tokens", 0) or 0
     total_in = (usage.get("input_tokens", 0) or 0) + (usage.get("cache_creation_input_tokens", 0) or 0) + cached
     return Reply("\n".join(text_parts) or None, calls, total_in, usage.get("output_tokens", 0), cached_tokens=cached,
-                 truncated=data.get("stop_reason") == "max_tokens")
+                 truncated=data.get("stop_reason") == "max_tokens",
+                 blocks=copy.deepcopy(data["content"]) if any(b.get("type") in ("thinking", "redacted_thinking")
+                                                              for b in data.get("content", [])) else None)
 
 
 def _anthropic_joined(events: list[dict[str, Any]]) -> dict[str, Any]:
@@ -400,6 +458,11 @@ def _anthropic_joined(events: list[dict[str, Any]]) -> dict[str, Any]:
             delta = e.get("delta") or {}
             if delta.get("type") == "text_delta":
                 blocks.setdefault(e["index"], {"type": "text", "text": ""})["text"] += delta.get("text", "")
+            elif delta.get("type") == "thinking_delta":
+                block = blocks.setdefault(e["index"], {"type": "thinking"})
+                block["thinking"] = (block.get("thinking") or "") + delta.get("thinking", "")
+            elif delta.get("type") == "signature_delta":
+                blocks.setdefault(e["index"], {"type": "thinking"})["signature"] = delta.get("signature", "")
             elif delta.get("type") == "input_json_delta":
                 partial.setdefault(e["index"], []).append(delta.get("partial_json", ""))
         elif kind == "message_delta":

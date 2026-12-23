@@ -6,6 +6,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Added
+
+- **Any model for the investigations and the verdict check,** those that refuse a temperature or a forced tool included (Claude Sonnet 5.6, Opus 5.6, OpenAI reasoning models): Nexum learns from each model what it accepts (`app/ai/adapt.py`, event `ai.model.adapted`). The *Reasoning* of a provider applies to Anthropic too.
+
 ### Changed
 
 - **The verdict check reports what matters:** the checker says whether a statement could change the outcome, the severity or the actions (at most 4); the minor ones are closed in one line and do not flag the verdict.
