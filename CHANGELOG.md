@@ -8,6 +8,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Changed
 
+- **Case column in the alarm queue:** the case an alarm is in (link; a dash when none) has its own column, no longer in the small text under the title. On a laptop the queues use the side margins.
 - **The case in an alarm's verdict:** beside the category and the severity, the case the alarm is in (link, number of alarms); the note under the verdict lists the incidents the approval updates (`#1199, #1198, #1218`), on the case page too, following the alarms chosen there.
 - **Comment for the source without the investigation's reference numbers** (`[1, 2]`): nobody can look them up in the source.
 - **A rejection starts a new investigation, led by its reason** (*Investigation 3 of 3* in the selector; the rejected one stays as it was)**:** new classification with the reason and what was rejected in it (each point becomes a question), Mentis asked about the reason first and again before the verdict, the full number of queries spent on it point by point, and a verdict that says what was found for each point. New prompts *Rejected verdict: new classification* and *Rejected verdict* (questions to Mentis), editable as the others.
