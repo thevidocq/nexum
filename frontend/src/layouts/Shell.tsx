@@ -6,6 +6,7 @@ import { api } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
 import { ErrorBoundary } from "../components/ErrorBoundary";
 import { Icon, Wordmark } from "../components/Icon";
+import { useListAddress } from "../components/listAddress";
 
 interface Item {
   to: string;
@@ -33,6 +34,7 @@ export function Shell() {
     enabled: can("alarm.read"),
     refetchInterval: 30_000,
   });
+  const listAddress = useListAddress();
   const counts = useQuery({
     queryKey: ["alarm-counts"],
     queryFn: () => api.get<Record<string, number>>("/api/v1/alarms/counts"),
@@ -41,12 +43,13 @@ export function Shell() {
   });
   if (!me) return null;
 
+  // The two lists open as the user left them, filters included.
   const sections: { title: string; items: Item[] }[] = [
     { title: t("nav.operations"), items: [
       // Two zones: the badges count what waits for a decision (verdicts to approve), else the open alarms.
-      { to: "/alarms", icon: "bell", label: t("nav.alarms"), perm: "alarm.read",
+      { to: listAddress("/alarms"), icon: "bell", label: t("nav.alarms"), perm: "alarm.read",
         badge: can("ai.use") ? counts.data?.awaiting : counts.data?.open },
-      { to: "/cases", icon: "layers", label: t("nav.cases"), perm: "alarm.read",
+      { to: listAddress("/cases"), icon: "layers", label: t("nav.cases"), perm: "alarm.read",
         badge: can("ai.use") ? cases.data?.awaiting : cases.data?.open },
     ] },
     { title: t("nav.platform"), items: [
@@ -100,7 +103,7 @@ export function Shell() {
               <div key={sec.title} className="nav-group">
                 <div className="sec">{sec.title}</div>
                 {items.map((i) => (
-                  <NavLink key={i.to} to={i.to} title={rail ? i.label : undefined}
+                  <NavLink key={i.icon + i.label} to={i.to} title={rail ? i.label : undefined}
                     className={({ isActive }) => (isActive ? "active" : undefined)}>
                     <Icon name={i.icon} /> <span className="nav-label">{i.label}</span>
                     {!!i.badge && <span className="nav-count mono">{i.badge}</span>}

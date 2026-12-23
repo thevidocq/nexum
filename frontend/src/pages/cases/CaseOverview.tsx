@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router-dom";
 import { api } from "../../api/client";
 import type { Alarm, Investigation } from "../../api/types";
+import { useListAddress } from "../../components/listAddress";
 import { SeverityLabel } from "../../components/AlarmBits";
 import { useToast } from "../../components/Feedback";
 import { formatDateTime } from "../../i18n";
@@ -110,12 +111,13 @@ function ChainRow({ kase, alarm: a, canWrite, lead }: { kase: CaseDetail; alarm:
   const qc = useQueryClient();
   const toast = useToast();
   const navigate = useNavigate();
+  const listAddress = useListAddress();
   const detach = useMutation({
     mutationFn: () => api.post<{ dissolved?: boolean }>(`/api/v1/cases/${kase.id}/alarms/${a.id}/detach`, { version: kase.version }),
     onSuccess: (r) => {
       void qc.invalidateQueries({ queryKey: ["cases"] });
       void qc.invalidateQueries({ queryKey: ["case-counts"] });
-      if (r.dissolved) navigate("/cases"); else void qc.invalidateQueries({ queryKey: ["case", kase.id] });
+      if (r.dissolved) navigate(listAddress("/cases")); else void qc.invalidateQueries({ queryKey: ["case", kase.id] });
     },
     onError: (e) => { toast.error(e); staleCase(qc, e, kase.id); },
   });

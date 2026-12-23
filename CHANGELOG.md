@@ -15,6 +15,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Fixed
 
+- **Back to the list with its filters:** the breadcrumb of an alarm or a case and the menu opened the list without the organization, pool and other filters chosen. They return to the list as it was left in that tab (view, filters, search), or, for the alarms, as saved on the account.
 - **Alarms on a busy host not grouped at arrival:** the hub threshold (15 alarms) counted the alarms of `max_age_days` (7 days), so a server with a few alarms a day never formed a case until an investigation linked them. It counts those within `idle_hours` (24) of the alarm.
 - **No verdict from nothing:** a request or a rejection whose queries were all refused or failed ends as *Follow-up not carried out* (`no_new_data`), and a request leaves the verdict before it standing. A verdict whose queries all wait for an analyst says so.
 - **Verdict check:** the pieces of evidence that cite no step with data are one line, not one each.
