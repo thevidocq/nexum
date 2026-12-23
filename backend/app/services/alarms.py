@@ -315,6 +315,19 @@ async def assignable_users(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID) 
 MAX_BULK = 100
 
 
+async def act(db: AsyncSession, actor: Actor, action: str, alarm_id: uuid.UUID, *, user_id: uuid.UUID | None = None,
+              outcome: str | None = None, note: str | None = None) -> None:
+    """One alarm of a selection: assign it (to oneself: who may not assign to others takes it) or close it."""
+    if action == "assign" and user_id == actor.user_id and not actor.can(Perm.ALARM_ASSIGN_ANY):
+        await take(db, actor, alarm_id)
+    elif action == "assign":
+        await assign(db, actor, alarm_id, user_id, (await get_alarm(db, actor, alarm_id)).version)
+    elif action == "close":
+        await close(db, actor, alarm_id, outcome, note, (await get_alarm(db, actor, alarm_id)).version, None)
+    else:
+        raise Invalid("invalid_bulk_action", "Unknown bulk action.")
+
+
 async def bulk_act(db: AsyncSession, actor: Actor, action: str, alarm_ids: list[uuid.UUID], *,
                    user_id: uuid.UUID | None = None, outcome: str | None = None, note: str | None = None,
                    ) -> tuple[int, dict[str, str]]:
@@ -326,12 +339,7 @@ async def bulk_act(db: AsyncSession, actor: Actor, action: str, alarm_ids: list[
     for alarm_id in dict.fromkeys(alarm_ids):  # de-duplicated, order kept
         try:
             async with db.begin_nested():  # a failure rolls back only this alarm, never the whole batch
-                if action == "assign":
-                    await assign(db, actor, alarm_id, user_id, (await get_alarm(db, actor, alarm_id)).version)
-                elif action == "close":
-                    await close(db, actor, alarm_id, outcome, note, (await get_alarm(db, actor, alarm_id)).version, None)
-                else:
-                    raise Invalid("invalid_bulk_action", "Unknown bulk action.")
+                await act(db, actor, action, alarm_id, user_id=user_id, outcome=outcome, note=note)
             done += 1
         except AppError as exc:
             skipped[str(alarm_id)] = exc.code

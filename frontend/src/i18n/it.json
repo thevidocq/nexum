@@ -486,7 +486,7 @@
     "clear_filters": "Azzera filtri",
     "all_m": "Tutti",
     "all_f": "Tutte",
-    "col_alarm": "Allarme",
+    "col_alarm": "Nome allarme",
     "related_to": "Allarmi correlati a {{ref}}: {{count}}",
     "col_id": "ID",
     "select_all": "Seleziona tutti gli allarmi mostrati",
@@ -1532,7 +1532,7 @@
   "cases": {
     "title": "Casi",
     "filtered": "{{shown}} di {{total}} casi",
-    "col_case": "Caso",
+    "col_case": "Nome caso",
     "col_alarms": "Allarmi",
     "empty": "Nessun caso con allarmi aperti in questa vista.",
     "empty_all": "Nessun caso.",
@@ -1603,7 +1603,19 @@
     "tactic_in_one": "nell'allarme",
     "tactic_in_other": "negli allarmi",
     "also_tactics": "anche {{tactics}}",
-    "refs_more": "{{refs}} e altri {{count}}"
+    "refs_more": "{{refs}} e altri {{count}}",
+    "select_all": "Seleziona tutti i casi mostrati",
+    "bulk_assign_title_one": "Assegna {{count}} caso",
+    "bulk_assign_title_other": "Assegna {{count}} casi",
+    "bulk_assign_lead": "Vengono assegnati tutti gli allarmi aperti dei casi selezionati.",
+    "bulk_close_title_one": "Chiudi {{count}} caso",
+    "bulk_close_title_other": "Chiudi {{count}} casi",
+    "bulk_close_confirm_one": "Chiudi {{count}} caso",
+    "bulk_close_confirm_other": "Chiudi {{count}} casi",
+    "bulk_close_lead_one": "Esito e nota vengono applicati a tutti gli allarmi aperti del caso.",
+    "bulk_close_lead_other": "Esito e nota vengono applicati a tutti gli allarmi aperti dei {{count}} casi.",
+    "bulk_close_to_verify_one": "{{count}} allarme è ancora da verificare e viene chiuso anche lui.",
+    "bulk_close_to_verify_other": "{{count}} allarmi sono ancora da verificare e vengono chiusi anche loro."
   },
   "attack_graph": {
     "title": "Attack graph",

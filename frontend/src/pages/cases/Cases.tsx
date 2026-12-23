@@ -3,6 +3,8 @@ import { useTranslation } from "react-i18next";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../../api/client";
 import { SEVERITIES, SeverityLabel, StateTag } from "../../components/AlarmBits";
+import { BulkActions } from "../../components/BulkActions";
+import { SelectAll, SelectRow, useSelection } from "../../components/RowSelection";
 import { ErrorAlert } from "../../components/Feedback";
 import { FiltersApplied, ListFooter, ListUpdated } from "../../components/ListParts";
 import { MultiFilter, SelectFilter } from "../../components/FilterMenu";
@@ -52,10 +54,13 @@ export function Cases() {
   const connector = params.get("connector_id") ?? "";
   const sort = params.get("sort") ?? DEFAULT_SORT;
   const q = params.get("q") ?? "";
+  const selection = useSelection();
+  const canBulk = can("alarm.handle");
   const [shown, setShown] = useState(PAGE);
   const [search, setSearch] = useState(q);
   const update = (patch: Record<string, string | string[] | null>) => {
     setShown(PAGE);
+    selection.clear();  // a selection belongs to the list it was made on
     const next = new URLSearchParams(params);
     for (const [k, v] of Object.entries(patch)) {
       if (v == null || v === "" || (Array.isArray(v) && v.length === 0)) next.delete(k);
@@ -97,6 +102,9 @@ export function Cases() {
   const filtered = severity.length > 0 || !!organization || !!poolId || !!connector || !!q || !!time;
   const found = list.data ?? [];
   const rows = found.slice(0, shown);
+  const picked = found.filter((c) => selection.selected.has(c.id));
+  // The one organization of the selected cases: who can be assigned.
+  const orgsPicked = new Set(picked.map((c) => c.organization_id));
   const groups: [string, CaseView[]][] = [...(withAi ? [["decide", DECIDE] as [string, CaseView[]]] : []), ["work", WORK], ["rest", REST]];
   return (
     <>
@@ -135,11 +143,15 @@ export function Cases() {
             onClear={() => { setSearch(""); update({ severity: [], organization_id: null, pool: null, connector_id: null, q: null, time: null }); }} />
         )}
         <ErrorAlert error={list.error ?? pools.error} />
+        {canBulk && <BulkActions kind="cases" selected={[...selection.selected]} onClear={selection.clear}
+          organizationId={picked.length === selection.selected.size && orgsPicked.size === 1 ? [...orgsPicked][0] : null}
+          toVerify={picked.reduce((n, c) => n + c.to_verify, 0)} />}
         <div className="table-wrap">
           <table className="tbl queue cases">
-            <colgroup><col className="c-sev" /><col className="c-id" /><col /><col className="c-composition" />{withAi && <col className="c-ai" />}
+            <colgroup>{canBulk && <col className="c-select" />}<col className="c-sev" /><col className="c-id" /><col /><col className="c-composition" />{withAi && <col className="c-ai" />}
               <col className="c-state" /><col className="c-owner" /><col className="c-age" /></colgroup>
             <thead><tr>
+              {canBulk && <SelectAll ids={rows.map((c) => c.id)} selection={selection} label={t("cases.select_all")} />}
               <SortHeader column="severity" {...order}>{t("alarm.severity")}</SortHeader><SortHeader column="id" {...order}>{t("alarms.col_id")}</SortHeader><SortHeader column="title" {...order}>{t("cases.col_case")}</SortHeader>
               <SortHeader column="composition" {...order}>{t("cases.col_composition")}</SortHeader>
               {withAi && <SortHeader column="verdict" {...order}>{t("alarms.col_ai_verdict")}</SortHeader>}<SortHeader column="state" {...order}>{t("alarm.state")}</SortHeader><SortHeader column="owner" {...order}>{t("alarm.owner")}</SortHeader>
@@ -148,6 +160,7 @@ export function Cases() {
             <tbody>
               {rows.map((c) => (
                 <tr key={c.id} className={`clickable sev-row ${c.severity}`} onClick={() => navigate(`/cases/${c.id}`)}>
+                  {canBulk && <SelectRow id={c.id} selection={selection} label={t("alarms.select_alarm", { ref: c.ref })} />}
                   <td className="sev-cell"><SeverityLabel severity={c.severity} /></td>
                   <td className="mono">{c.ref}</td>
                   <td className="alarm-cell">

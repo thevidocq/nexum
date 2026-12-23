@@ -6,7 +6,7 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, Header, Query, Request, Response
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field
+from pydantic import Field
 from sqlalchemy import select
 
 from app.ai import runs as inv_runs
@@ -19,6 +19,8 @@ from app.api.schemas import (
     AlarmState,
     AssigneeOut,
     AssignIn,
+    BulkAction,
+    BulkActOut,
     CaseRef,
     CloseIn,
     ConnectorRef,
@@ -235,17 +237,8 @@ async def _done(s: Signed, a: Alarm) -> AlarmOut:
     return await detail(s, await get_alarm(s.db, s.actor, a.id))
 
 
-class BulkActionIn(BaseModel):
-    action: Literal["investigate", "assign", "close"]
+class BulkActionIn(BulkAction):
     alarm_ids: list[uuid.UUID] = Field(min_length=1, max_length=alarms.MAX_BULK)
-    user_id: uuid.UUID | None = None            # assign
-    outcome: str | None = None                  # close
-    note: str | None = Field(None, max_length=alarms.MAX_BODY)  # close
-
-
-class BulkActOut(BaseModel):
-    done: int
-    skipped: dict[str, str]  # alarm id -> error code
 
 
 @router.post("/bulk", response_model=BulkActOut)
@@ -260,12 +253,8 @@ async def bulk(body: BulkActionIn, s: Signed = Depends(HANDLE)) -> BulkActOut:
         for run in started:
             await inv_runs.enqueue(run.id)
         return BulkActOut(done=len(started), skipped=skipped)
-    if body.action == "assign" and body.user_id is None:
-        raise Invalid("user_required", "Choose an analyst to assign to.")
-    if body.action == "close" and not (body.outcome and (body.note or "").strip()):
-        raise Invalid("outcome_and_note_required", "An outcome and a note are required.")
     done, skipped = await alarms.bulk_act(s.db, s.actor, body.action, body.alarm_ids,
-                                          user_id=body.user_id, outcome=body.outcome, note=(body.note or "").strip())
+                                          user_id=body.user_id, outcome=body.outcome, note=body.note)
     await s.db.commit()
     return BulkActOut(done=done, skipped=skipped)
 
