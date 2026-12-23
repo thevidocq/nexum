@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import { api } from "../../api/client";
 import type { AlarmQueueState, Me } from "../../api/types";
+import { DEFAULT_SORT } from "../../components/SortHeader";
 
 /* The alarm queue as the user left it: saved on their account on every change of view, sort or filter,
    and where sign-in takes them back. No saved state: the Open view. */
@@ -14,7 +15,7 @@ export function alarmQueueUrl(state: AlarmQueueState | null, canUseAi: boolean):
   if (!state) return "/alarms";
   const p = new URLSearchParams();
   if (state.view !== "open" && (canUseAi || !AI_VIEWS.has(state.view))) p.set("view", state.view);
-  if (state.sort !== "priority") p.set("sort", state.sort);
+  if (state.sort !== DEFAULT_SORT) p.set("sort", state.sort);
   state.severity.forEach((s) => p.append("severity", s));
   if (state.organization_id) p.set("organization_id", state.organization_id);
   if (state.pool) p.set("pool", state.pool);

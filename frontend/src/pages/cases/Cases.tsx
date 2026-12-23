@@ -6,6 +6,7 @@ import { SEVERITIES, SeverityLabel, StateTag } from "../../components/AlarmBits"
 import { ErrorAlert } from "../../components/Feedback";
 import { FiltersApplied, ListFooter, ListUpdated } from "../../components/ListParts";
 import { MultiFilter, SelectFilter } from "../../components/FilterMenu";
+import { DEFAULT_SORT, SortHeader } from "../../components/SortHeader";
 import { OrganizationFilter } from "../../components/OrganizationFilter";
 import { useAuth } from "../../auth/AuthContext";
 import { useState } from "react";
@@ -49,7 +50,7 @@ export function Cases() {
   const [poolEdit, setPoolEdit] = useState<OrgPool | "new" | null>(null);
   const time = params.get("time") ?? "";
   const connector = params.get("connector_id") ?? "";
-  const sort = params.get("sort") ?? "priority";
+  const sort = params.get("sort") ?? DEFAULT_SORT;
   const q = params.get("q") ?? "";
   const [shown, setShown] = useState(PAGE);
   const [search, setSearch] = useState(q);
@@ -64,6 +65,7 @@ export function Cases() {
   };
   const organizations = useQuery({ queryKey: ["organizations"], enabled: can("organization.read"),
     queryFn: () => api.get<Organization[]>("/api/v1/organizations") });
+  const order = { sort, onSort: (v: string) => update({ sort: v === DEFAULT_SORT ? null : v }) };
   const pools = useOrgPools(poolId, () => update({ pool: null }));
   const withAi = can("ai.use");
   const connectors = useQuery({ queryKey: ["connectors"], queryFn: () => api.get<Connector[]>("/api/v1/connectors"), enabled: can("connector.read") });
@@ -119,10 +121,6 @@ export function Cases() {
             <SelectFilter label={t("alarm.source")} value={connector} active={!!connector} onChange={(v) => update({ connector_id: v })}
               options={[{ value: "", label: t("alarms.all_sources"), short: t("alarms.all_f") }, ...connectors.data.map((c) => ({ value: c.id, label: c.name }))]} />
           )}
-          <div className="toolbar-right">
-            <SelectFilter label={t("alarms.sort")} value={sort} align="right" onChange={(v) => update({ sort: v === "priority" ? null : v })}
-              options={[{ value: "priority", label: t("alarms.sort_priority") }, { value: "newest", label: t("alarms.sort_newest") }]} />
-          </div>
         </div>
         <div className="toolbar-search">
           <form onSubmit={(e) => { e.preventDefault(); update({ q: search.trim() || null }); }}>
@@ -141,10 +139,10 @@ export function Cases() {
             <colgroup><col className="c-sev" /><col className="c-id" /><col /><col className="c-composition" />{withAi && <col className="c-ai" />}
               <col className="c-state" /><col className="c-owner" /><col className="c-age" /></colgroup>
             <thead><tr>
-              <th>{t("alarm.severity")}</th><th>{t("alarms.col_id")}</th><th className="title-col">{t("cases.col_case")}</th>
-              <th>{t("cases.col_composition")}</th>
-              {withAi && <th>{t("alarms.col_ai_verdict")}</th>}<th>{t("alarm.state")}</th><th>{t("alarm.owner")}</th>
-              <th>{t("alarm.age")}</th>
+              <SortHeader column="severity" {...order}>{t("alarm.severity")}</SortHeader><SortHeader column="id" {...order}>{t("alarms.col_id")}</SortHeader><SortHeader column="title" className="title-col" {...order}>{t("cases.col_case")}</SortHeader>
+              <SortHeader column="composition" {...order}>{t("cases.col_composition")}</SortHeader>
+              {withAi && <SortHeader column="verdict" {...order}>{t("alarms.col_ai_verdict")}</SortHeader>}<SortHeader column="state" {...order}>{t("alarm.state")}</SortHeader><SortHeader column="owner" {...order}>{t("alarm.owner")}</SortHeader>
+              <SortHeader column="age" {...order}>{t("alarm.age")}</SortHeader>
             </tr></thead>
             <tbody>
               {rows.map((c) => (

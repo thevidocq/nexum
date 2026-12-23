@@ -9,6 +9,7 @@ import { SEVERITIES, SeverityLabel, StateTag } from "../../components/AlarmBits"
 import { ErrorAlert } from "../../components/Feedback";
 import { FiltersApplied, ListFooter, ListUpdated } from "../../components/ListParts";
 import { MultiFilter, SelectFilter } from "../../components/FilterMenu";
+import { DEFAULT_SORT, SortHeader } from "../../components/SortHeader";
 import { OrganizationFilter } from "../../components/OrganizationFilter";
 import { formatDateTime, formatRelative } from "../../i18n";
 import { PageHead } from "../../layouts/Shell";
@@ -43,14 +44,14 @@ export function AlarmQueue() {
   const organization = params.get("organization_id") ?? "";
   const poolId = params.get("pool") ?? "";
   const connector = params.get("connector_id") ?? "";
-  const sort = params.get("sort") ?? "priority";
+  const sort = params.get("sort") ?? DEFAULT_SORT;
   const q = params.get("q") ?? "";
   const time = params.get("time") ?? "";
   // From an alarm's footer: the alarms related to it (same organization, an entity in common, last 30 days).
   const relatedTo = params.get("related_to") ?? "";
   const relatedRef = params.get("related_ref") ?? "";
   // Where the user leaves the queue is where sign-in takes them back (not a related-alarms list).
-  useSaveAlarmQueueState({ view, sort: sort === "newest" ? "newest" : "priority", severity,
+  useSaveAlarmQueueState({ view, sort, severity,
     organization_id: organization || null, connector_id: connector || null, pool: poolId || null,
     time: time && !time.startsWith("abs:") ? time : null }, !relatedTo);
   useRememberList("/alarms", !relatedTo);
@@ -73,6 +74,7 @@ export function AlarmQueue() {
     setParams(next, { replace: true });
   };
 
+  const order = { sort, onSort: (v: string) => update({ sort: v === DEFAULT_SORT ? null : v }) };
   const pools = useOrgPools(poolId, () => update({ pool: null }));
   const query = new URLSearchParams({ view, sort, limit: "50" });
   // A pool is sent as its organizations: they are in the cache key too, so an edited pool reloads the queue.
@@ -147,10 +149,6 @@ export function AlarmQueue() {
             <SelectFilter label={t("alarm.source")} value={connector} active={!!connector} onChange={(v) => update({ connector_id: v })}
               options={[{ value: "", label: t("alarms.all_sources"), short: t("alarms.all_f") }, ...connectors.data.map((c) => ({ value: c.id, label: c.name }))]} />
           )}
-          <div className="toolbar-right">
-            <SelectFilter label={t("alarms.sort")} value={sort} align="right" onChange={(v) => update({ sort: v })}
-              options={[{ value: "priority", label: t("alarms.sort_priority") }, { value: "newest", label: t("alarms.sort_newest") }]} />
-          </div>
         </div>
         {/* The search on its own row, as wide as the queue: titles, references and entities are long. */}
         <div className="toolbar-search">
@@ -182,14 +180,14 @@ export function AlarmQueue() {
                     checked={rows.length > 0 && rows.every((a) => selected.has(a.id))}
                     onChange={(e) => setSelected(e.target.checked ? new Set(rows.map((a) => a.id)) : new Set())} /></th>
                 )}
-                <th>{t("alarm.severity")}</th>
-                <th>{t("alarms.col_id")}</th>
-                <th className="title-col">{t("alarms.col_alarm")}</th>
-                <th>{t("investigation.kv_case")}</th>
-                {canInvestigate && <th>{t("alarms.col_ai_verdict")}</th>}
-                <th>{t("alarm.state")}</th>
-                <th>{t("alarm.owner")}</th>
-                <th>{t("alarm.age")}</th>
+                <SortHeader column="severity" {...order}>{t("alarm.severity")}</SortHeader>
+                <SortHeader column="id" {...order}>{t("alarms.col_id")}</SortHeader>
+                <SortHeader column="title" className="title-col" {...order}>{t("alarms.col_alarm")}</SortHeader>
+                <SortHeader column="case" {...order}>{t("investigation.kv_case")}</SortHeader>
+                {canInvestigate && <SortHeader column="verdict" {...order}>{t("alarms.col_ai_verdict")}</SortHeader>}
+                <SortHeader column="state" {...order}>{t("alarm.state")}</SortHeader>
+                <SortHeader column="owner" {...order}>{t("alarm.owner")}</SortHeader>
+                <SortHeader column="age" {...order}>{t("alarm.age")}</SortHeader>
               </tr>
             </thead>
             <tbody>

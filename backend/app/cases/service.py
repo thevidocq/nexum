@@ -11,18 +11,21 @@ from sqlalchemy import Text, delete, func, literal, or_, select, update
 from sqlalchemy import case as case_expression
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from app.cases.membership import case_label, refresh, relead, tactics, take_out
 from app.core.errors import Conflict, Invalid, NotFound
 from app.domain.alarm_states import OPEN_STATES
-from app.models import Alarm, Case, CaseExclusion, CaseMergeProposal, JournalEntry, Organization
-from app.services import audit
+from app.models import Alarm, Case, CaseExclusion, CaseMergeProposal, JournalEntry, Organization, User
+from app.services import audit, list_order
 from app.services.context import Actor
+from app.services.list_order import Key
 from app.services.timespan import position
 
 SEVERITIES = ("critical", "high", "medium", "low")
 MAX_LISTED = 500
 TREND_HOURS = 24
+Lead = aliased(Alarm)  # the alarm whose investigation is the case's
 
 
 def _scoped(actor: Actor, q):
@@ -48,13 +51,43 @@ def view(case: Case, organization: str | None, alarms: list[Alarm]) -> dict[str,
             "created_at": case.created_at, "updated_at": case.updated_at}
 
 
+def _order(sort: str) -> list[Key]:
+    """The keys of the list's order: the column, then the newest first. The state, the owner and the verdict are the
+    lead alarm's."""
+    column, desc = list_order.parse(sort, list_order.CASE_COLUMNS)
+    if column == "severity":
+        rank = {s: len(SEVERITIES) - n for n, s in enumerate(SEVERITIES)}
+        keys = [Key(case_expression(rank, value=Case.severity, else_=0), desc)]
+    elif column == "id":
+        keys = [Key(Case.number, desc)]
+    elif column == "title":  # the name is built from the subjects
+        first, second = Case.subjects[0].astext, Case.subjects[1].astext
+        keys = [*list_order.values(list_order.text(first), desc), Key(list_order.text(func.coalesce(second, "")), desc)]
+    elif column == "composition":
+        to_verify = (select(func.count(Alarm.id)).where(Alarm.case_id == Case.id, Alarm.case_status == "to_verify",
+                                                        Alarm.duplicate_of.is_(None),
+                                                        Alarm.id.is_distinct_from(Case.lead_alarm_id))
+                     .correlate(Case).scalar_subquery())
+        keys = [Key(to_verify, desc)]
+    elif column == "verdict":
+        keys = list_order.verdict(Lead, desc)
+    elif column == "state":
+        keys = list_order.state(Lead, desc)
+    elif column == "owner":
+        keys = list_order.values(list_order.text(User.display_name), desc)
+    else:
+        keys = [Key(Case.created_at, not desc)]
+    return [*keys, Key(Case.created_at, True), Key(Case.id, True)]
+
+
 async def list_cases(db: AsyncSession, actor: Actor, *, open_only: bool = True, severity: list[str] | None = None,
                      organization_id: list[uuid.UUID] | None = None, q: str | None = None, since=None, until=None,
-                     connector_id: uuid.UUID | None = None, sort: str = "priority",
+                     connector_id: uuid.UUID | None = None, sort: str = list_order.DEFAULT,
                      limit: int = MAX_LISTED) -> list[tuple[Case, str, list[Alarm]]]:
-    """The cases with their alarms, sorted as the alarm queue: by severity then the newest, or the newest first.
+    """The cases with their alarms, sorted by any column, as the alarm queue.
     `connector_id`: those with an alarm of this source."""
-    query = _scoped(actor, select(Case, Organization.name).join(Organization, Organization.id == Case.organization_id))
+    query = _scoped(actor, select(Case, Organization.name).join(Organization, Organization.id == Case.organization_id)
+                    .outerjoin(Lead, Lead.id == Case.lead_alarm_id).outerjoin(User, User.id == Lead.owner_id))
     if open_only:
         query = query.where(select(func.count(Alarm.id)).where(Alarm.case_id == Case.id, Alarm.state.in_(OPEN_STATES))
                             .scalar_subquery() > 0)
@@ -79,9 +112,7 @@ async def list_cases(db: AsyncSession, actor: Actor, *, open_only: bool = True, 
         query = query.where(when >= since)
     if until is not None:
         query = query.where(when < until)
-    rank = case_expression({s: n for n, s in enumerate(SEVERITIES)}, value=Case.severity, else_=len(SEVERITIES))
-    order = ([rank] if sort == "priority" else []) + [Case.created_at.desc(), Case.id]
-    rows = (await db.execute(query.order_by(*order).limit(limit))).all()
+    rows = (await db.execute(query.order_by(*list_order.ordering(_order(sort))).limit(limit))).all()
     members: dict[uuid.UUID, list[Alarm]] = {c.id: [] for c, _ in rows}
     if rows:
         for a in (await db.scalars(select(Alarm).where(Alarm.case_id.in_(list(members)))

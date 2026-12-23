@@ -8,6 +8,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Changed
 
+- **Sorting by the column headings** in the alarm queue and the case list (a click sorts, another one reverses); the *Sort by* menu is gone. `sort` takes a column (`title`, `-title`; default `-severity`) in `GET /api/v1/alarms` and `/cases`, with one shared order (`services/list_order.py`, `SortHeader`). Empty values are last in both directions. *Age* sorts by the time shown (the source's, else the arrival). Saved queues with the former orders are read as `-severity` and `age`.
 - **The alarm queue and the case list are one interface:** same band of figures (the cases opened per hour now too), filters (source for the cases), sort order (priority or newest), counts in the menus, row with the filtered total and *Clear filters*, time of the last refresh and footer with *Load more*. The parts are shared components (`ListTrend`, `ListParts`).
 - **Lists more compact:** narrower columns with a thin line between their headings; short columns centred, titles from the left.
 - **Case column in the alarm queue:** the case an alarm is in (link; a dash when none) has its own column, no longer in the small text under the title. On a laptop the queues use the side margins.

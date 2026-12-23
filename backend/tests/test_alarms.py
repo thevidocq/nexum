@@ -396,3 +396,41 @@ async def test_tenant_settings_expose_and_validate_stalled(client):
     bad = await client.patch("/api/v1/settings", json={"version": s["version"], "stalled_warn_hours": 0,
                                                        "stalled_release_hours": 24})
     assert bad.status_code == 422
+
+
+async def test_the_queue_sorts_by_every_column_both_ways_and_across_pages(client):
+    w = world()
+    a4 = make_alarm(w["tid"], w["bo"], w["k_bo"], "audit policy", "low", minutes_ago=20)
+    ids = {w["a1"]: ("#1000", "ana"), w["a2"]: ("#999", "ben"), w["a3"]: ("#20", None), a4: (None, None)}
+    with owner_conn() as c:
+        for aid, (ref, owner) in ids.items():
+            c.execute("UPDATE alarms SET external_ref = %s, owner_id = %s, source_created_at = NULL WHERE id = %s",
+                      (ref, w[owner] if owner else None, aid))
+        c.execute("UPDATE alarms SET state = 'escalated' WHERE id = %s", (w["a1"],))
+        c.execute("UPDATE users SET display_name = email")
+    await sign_in(client, "lead@acme.test")
+
+    async def order(sort):
+        whole = [i["id"] for i in (await client.get("/api/v1/alarms", params={"sort": sort})).json()["items"]]
+        paged, cursor = [], None
+        while True:
+            params = {"sort": sort, "limit": 1} | ({"cursor": cursor} if cursor else {})
+            page = (await client.get("/api/v1/alarms", params=params)).json()
+            paged += [i["id"] for i in page["items"]]
+            cursor = page["next_cursor"]
+            if not cursor:
+                break
+        assert paged == whole and len(whole) == 4, sort  # no row lost or repeated between pages
+        names = {str(w["a1"]): 1, str(w["a2"]): 2, str(w["a3"]): 3, str(a4): 4}
+        return [names[i] for i in whole]
+
+    assert await order("title") == [4, 2, 1, 3] and await order("-title") == [3, 1, 2, 4]  # whatever the case
+    assert await order("id") == [3, 2, 1, 4] and await order("-id") == [1, 2, 3, 4]  # as numbers, none last
+    assert await order("-severity") == [1, 2, 3, 4] and await order("severity") == [4, 3, 2, 1]
+    assert await order("age") == [3, 1, 2, 4] and await order("-age") == [4, 2, 1, 3]
+    assert await order("owner") == [1, 2, 3, 4] and await order("-owner") == [2, 1, 3, 4]  # unassigned last
+    assert await order("state") == [3, 2, 4, 1] and await order("-state") == [1, 3, 2, 4]
+    for column in ("case", "verdict"):
+        assert await order(column) == await order(f"-{column}") == [3, 1, 2, 4]  # empty: the newest first
+    assert "invalid_sort" in (await client.get("/api/v1/alarms", params={"sort": "password"})).text
+    assert (await client.get("/api/v1/alarms", params={"sort": "title", "cursor": "WzFd"})).status_code == 422
