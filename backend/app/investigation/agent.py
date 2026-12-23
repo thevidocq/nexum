@@ -31,7 +31,7 @@ from sqlalchemy import func, select, update
 from app.ai import llm, mentis, run_control, standing
 from app.ai import prompts as prompt_texts
 from app.ai import settings as ai_settings
-from app.ai.engine import LANG, OUTCOMES, AnalysisFailed, Runner, _alarm_context
+from app.ai.engine import LANG, OUTCOMES, RELATED_DAYS, AnalysisFailed, Runner, _alarm_context
 from app.ai.prompts import ORIGINAL, Prompts
 from app.ai.prompts.catalog import GUIDED
 from app.ai.providers import ProviderAccess, access
@@ -712,9 +712,11 @@ class InvestigationRunner(Runner):
             return await self._lookup(args)
         output = await self._tool(call, alarm)
         if call["name"] == "related_alarms":
-            seq = await self.add_step("related", {"value": str(args.get("value", ""))[:300],
+            seq = await self.add_step("related", {"value": str(args.get("value", ""))[:300], "days": RELATED_DAYS,
                                                   "count": len(output) if isinstance(output, list) else 0,
                                                   "items": output[:10] if isinstance(output, list) else []})
+            if isinstance(output, list):  # the ids are for the page's links
+                output = [{k: v for k, v in x.items() if k != "id"} for x in output]
             return {"step": seq, "alarms": output}
         return output
 

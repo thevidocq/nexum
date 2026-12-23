@@ -6,6 +6,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Fixed
+
+- **Correlation in an investigation (`related_alarms`) missed alarms:** it compared names letter by letter, so `p.bianchi` did not find `p.bianchi@acme.it`, nor `WS-12` `ws-12.corp.local`, and the agent read *no other alarm*. It now matches the short and the full name, as the cases do (`cases/keys.py`, `written_as`); an alarm with the value twice is listed once.
+- **A correlation step that found nothing opened empty:** it now says what was looked for and over how many days; one that found alarms lists them with severity, state, time and link.
+
 ### Added
 
 - **View *Investigation failed*** (alarms and cases, `view=failed`): the open ones whose latest investigation failed or was stopped. *Requires analyst* now lists only investigations that ended with a verdict.
