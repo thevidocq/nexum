@@ -142,6 +142,7 @@ class InvestigationRunner(Runner):
         self.void: set[int] = set()  # steps that showed nothing (refused, failed, held): never evidence
         self.proven: set[int] = set()
         self.check_retried = False
+        self.sent_back: dict[str, Any] = {}  # the verdict just sent back: a missing part, the issues of the check
         self.checked: dict[str, Any] | None = None  # the verdict sent back for its issues, while it is corrected
         self.check_mode = "off"
         self.check_corrects = False  # a verdict with issues goes back to the model once
@@ -628,6 +629,11 @@ class InvestigationRunner(Runner):
                                                             "their messages, correct one and run it first."})})
                     continue
                 if call["name"] == "propose_verdict":
+                    # Sent back (a missing part, the issues of the check), the model may give a part alone or drop
+                    # another one: what the verdict had stays. On the last turn, what any earlier one had.
+                    had = self.sent_back or (self.last_proposal or {} if final_turn else {})
+                    call["arguments"] = _completed(had, call["arguments"] or {})
+                    self.sent_back = {}
                     self.last_proposal = call["arguments"] or {}  # kept: never lost if the turns run out
                 if call["name"] == "propose_verdict" and closing_from is None:
                     closing_from = i  # from here, the turns are the verdict's
@@ -664,6 +670,7 @@ class InvestigationRunner(Runner):
                     continue
                 missing = self._missing(call["arguments"]) if call["name"] == "propose_verdict" else {}
                 if missing and not final_turn:
+                    self.sent_back = dict(call["arguments"] or {})
                     # A verdict lacking a part is sent back while a closing turn is left:
                     # the comment is what the analyst approves, the severity and the events what the band and the
                     # attack graph show.
@@ -680,6 +687,7 @@ class InvestigationRunner(Runner):
                     if check["status"] == "issues" and self.check_corrects and not self.check_retried and not final_turn:
                         # The verdict goes back to the model once with the issues; what remains is shown.
                         self.check_retried = True
+                        self.sent_back = dict(call["arguments"] or {})
                         self.checked = {**verdict, "check": {**check, "retried": False}}
                         messages.append({"role": "tool", "tool_call_id": call["id"], "name": call["name"],
                                          "content": json.dumps({
@@ -1157,6 +1165,14 @@ EMAIL = re.compile(r"\b[\w.+-]+@[\w-]+(?:\.[\w-]+)+\b")
 HOST_COLUMNS = {"devicename", "computer", "hostname", "host"}
 ACCOUNT_COLUMNS = {"accountname", "userprincipalname", "userid", "targetusername", "account"}
 EMERGED_MAX = 8
+
+
+def _completed(before: dict[str, Any], given: dict[str, Any]) -> dict[str, Any]:
+    """A verdict sent back for a missing part, as given again: a part left empty now keeps what it had."""
+    def empty(v: Any) -> bool:
+        return not any(v.values()) if isinstance(v, dict) else v in (None, "", [])
+
+    return {**before, **{k: v for k, v in given.items() if not (empty(v) and before.get(k))}}
 
 
 def _comment_of(args: dict[str, Any] | None) -> str:
