@@ -7,6 +7,7 @@ import { CitedText } from "../../../components/Citations";
 import { Markdown } from "../../../components/Markdown";
 import { RecordList } from "../../integrations/RecordList";
 import type { InvestigationApi } from "../useInvestigation";
+import { RelatedStep } from "./RelatedStep";
 import type { ScreeningRow } from "./steps";
 
 /** The full content of a screening step, opened under its row: why the agent took it, then the query with its rows
@@ -43,9 +44,7 @@ export function StepDetail({ run, row, evidence = [], inv, source, canAct }: {
           {d.error ? <span className="tag danger">{d.error}</span> : <RecordList records={d.records ?? []} />}
         </>
       )}
-      {step.kind === "related" && d.items?.length > 0 && (
-        <div className="hint">{d.items.map((x: { reference: string | null; title: string }) => x.reference ?? x.title).join(" · ")}</div>
-      )}
+      {step.kind === "related" && <RelatedStep value={d.value} days={d.days} items={d.items ?? []} />}
     </div>
   );
 }

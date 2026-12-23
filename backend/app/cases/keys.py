@@ -90,6 +90,20 @@ def _short_sql():
                 else_=literal(None))
 
 
+def written_as(value: str):
+    """The entities that are this value, whatever its type and however it is written: an account or a host by its short
+    name or in full, as in `keys` (`p.bianchi` and `p.bianchi@acme.it`; `WS-12` and `ws-12.corp.local`). For a value
+    without a type, such as one a model asks about."""
+    v = (value or "").strip().lower()
+    match = [_full_sql().in_({v, full_key("account", v)})]
+    if account := short_key("account", v):
+        match.append(and_(AlarmEntity.type.in_(IDENTITY), _short_sql() == account))
+    host = None if "@" in v or "\\" in v else short_key("host", v)
+    if host:
+        match.append(and_(AlarmEntity.type.in_(MACHINE), _short_sql() == host))
+    return or_(*match)
+
+
 async def sharing(db: AsyncSession, entities: Iterable[tuple[str, str]], *where: Any,
                   types: tuple[str, ...] | None = MATCH_TYPES, hub: int = MAX_FANOUT,
                   hub_between: tuple[datetime, datetime] | None = None) -> dict[uuid.UUID, list[str]]:
@@ -137,4 +151,4 @@ async def sharing(db: AsyncSession, entities: Iterable[tuple[str, str]], *where:
     return out
 
 
-__all__ = ["joinable", "keys", "full_key", "short_key", "sharing", "MAX_FANOUT", "MATCH_TYPES"]
+__all__ = ["joinable", "keys", "full_key", "short_key", "sharing", "written_as", "MAX_FANOUT", "MATCH_TYPES"]

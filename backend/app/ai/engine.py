@@ -13,10 +13,11 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import httpx
-from sqlalchemy import func, or_, select, update
+from sqlalchemy import and_, exists, func, or_, select, update
 
 from app.ai import language, llm, mentis, run_control, standing
 from app.ai.providers import ProviderAccess
+from app.cases.keys import written_as
 from app.core.db import session_scope
 from app.core.logging import bind_context, emit, emit_error
 from app.models import AiRequest, AiRun, Alarm, AlarmEntity, JournalEntry, Tenant, User
@@ -102,20 +103,28 @@ class Runner:
             await db.commit()
 
     async def related(self, alarm: Alarm, value: str) -> list[dict[str, Any]]:
+        """The organization's other alarms of the last days with this value among their entities, an account or a host
+        in any of its forms (as for cases); the newest first, each once."""
+        if not value.strip():
+            return []
         since = now() - timedelta(days=RELATED_DAYS)
+        same = and_(AlarmEntity.alarm_id == Alarm.id, written_as(value))
+
+        def entity(column):  # noqa: ANN001, ANN202
+            return (select(column).where(same).order_by(AlarmEntity.type, AlarmEntity.value).limit(1)
+                    .correlate(Alarm).scalar_subquery())
+
         async with session_scope("tenant", alarm.tenant_id) as db:
             rows = (await db.execute(
-                select(Alarm.external_ref, Alarm.title, Alarm.severity, Alarm.state, Alarm.outcome, Alarm.created_at,
-                       AlarmEntity.type, Alarm.first_event_at)
-                .join(AlarmEntity, AlarmEntity.alarm_id == Alarm.id)
+                select(Alarm.id, Alarm.external_ref, Alarm.title, Alarm.severity, Alarm.state, Alarm.outcome,
+                       Alarm.created_at, Alarm.first_event_at, entity(AlarmEntity.type), entity(AlarmEntity.value))
                 .where(Alarm.tenant_id == alarm.tenant_id, Alarm.organization_id == alarm.organization_id,
-                       Alarm.id != alarm.id, Alarm.created_at >= since,
-                       func.lower(AlarmEntity.value) == value.strip().lower())
+                       Alarm.id != alarm.id, Alarm.created_at >= since, exists().where(same))
                 .order_by(Alarm.created_at.desc()).limit(RELATED_LIMIT))).all()
-        return [{"reference": r[0], "title": r[1], "severity": r[2], "state": r[3], "outcome": r[4],
-                 "first_event_at": (r[7] or r[5]).isoformat(),
-                 "from_this_alarm": position(r[7] or r[5], alarm.first_event_at or alarm.created_at),
-                 "created_at": r[5].isoformat(), "matched_as": r[6]} for r in rows]
+        return [{"id": str(r[0]), "reference": r[1], "title": r[2], "severity": r[3], "state": r[4], "outcome": r[5],
+                 "first_event_at": (r[7] or r[6]).isoformat(),
+                 "from_this_alarm": position(r[7] or r[6], alarm.first_event_at or alarm.created_at),
+                 "created_at": r[6].isoformat(), "matched_as": r[8], "matched_value": r[9]} for r in rows]
 
     async def check_limits(self, limits: dict[str, int]) -> None:
         async with session_scope("tenant", self.run.tenant_id) as db:
@@ -265,7 +274,7 @@ class Runner:
         args = call["arguments"] or {}
         if call["name"] == "related_alarms":
             value = str(args.get("value", ""))
-            found = await self.related(alarm, value) if value else []
+            found = await self.related(alarm, value)
             self.steps.append({"tool": "related_alarms", "summary": f"{value}: {len(found)}"})
             return found
         return {"error": "unknown_tool"}
