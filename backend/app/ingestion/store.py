@@ -88,7 +88,8 @@ async def quarantine(db: AsyncSession, connector: Connector, run_id: uuid.UUID, 
     overlap, or returned by the source on every poll) counts one more occurrence and is not a new failure."""
     new = await db.scalar(insert(IngestQuarantine).values(
         tenant_id=connector.tenant_id, connector_id=connector.id, run_id=run_id,
-        external_id=external_id[:200] if external_id else None, error=error[:2000], payload=cap_json(payload), record_key=_record_key(external_id, payload))
+        external_id=external_id[:200] if external_id else None, error=error[:2000],
+        payload=cap_json(payload), record_key=_record_key(external_id, payload))
         .on_conflict_do_update(index_elements=["connector_id", "record_key"], set_={
             "occurrences": IngestQuarantine.occurrences + 1, "last_seen_at": func.now(), "run_id": run_id,
             "error": error[:2000]})
