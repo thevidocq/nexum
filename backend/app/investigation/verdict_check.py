@@ -139,8 +139,8 @@ def cited(verdict: dict[str, Any]) -> set[int]:
 def evidence(steps: list[dict[str, Any]], raw_logs: bool, first: set[int] = frozenset(),  # type: ignore[assignment]
              budget: int = EVIDENCE_CHARS[0], rows: int | None = None) -> str:
     """The investigation's steps for the judge, compact and bounded, with what the agent itself was given of them: the
-    rows (at most `rows` a query) only where raw logs may leave (the checker can be another provider), otherwise the
-    summaries. Integration records (reputation, EDR, tickets) are evidence too. A query comes with the period it covered. Over the bound, the
+    rows (at most `rows` each) only where raw logs may leave (the checker can be another provider), else the summaries. Integration
+    records (reputation, EDR, tickets) are evidence too. A query comes with the period it covered. Over the bound, the
     steps the verdict cites (`first`) stay, then the latest; of the others the judge gets what they looked for and how
     much they found."""
     items = [_item(s, raw_logs, rows) for s in steps]

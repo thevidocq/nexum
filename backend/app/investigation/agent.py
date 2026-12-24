@@ -392,7 +392,8 @@ class InvestigationRunner(Runner):
                 item = {"step": st.seq, "query": d.get("query"), "status": st.status, "row_count": d.get("row_count"),
                         "approved_by": d.get("approved_by")}
                 if st.status == "ok":
-                    item["result"] = ({"columns": d.get("columns"), "rows": (d.get("sample") or [])[:min(10, self.rules["model_rows"])]} if raw_logs
+                    rows = (d.get("sample") or [])[:min(10, self.rules["model_rows"])]
+                    item["result"] = ({"columns": d.get("columns"), "rows": rows} if raw_logs
                                       else {"top_values": summarize_rows(d.get("columns") or [], d.get("sample") or [])})
                 out.append(item)
             elif st.kind in ("request", "verdict", "context"):

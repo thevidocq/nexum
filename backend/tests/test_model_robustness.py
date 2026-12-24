@@ -307,7 +307,8 @@ async def test_a_rate_limit_is_waited_out(run, monkeypatch):
     assert waits == [7, 2 * engine.RATE_WAIT_S]
     waits.clear()
     with pytest.raises(engine.AnalysisFailed) as exc:  # not forever
-        await run(lambda r: httpx.Response(429, headers={"retry-after": "9000"}))._chat(_p(), [{"role": "user", "content": "x"}], [])
+        await run(lambda r: httpx.Response(429, headers={"retry-after": "9000"}))._chat(
+            _p(), [{"role": "user", "content": "x"}], [])
     assert exc.value.code == "llm_rate_limited" and waits == [engine.RATE_WAIT_MAX_S] * (engine.RATE_ATTEMPTS - 1)
     waits.clear()
     with pytest.raises(engine.AnalysisFailed) as exc:  # no credit left: waiting does not help
@@ -334,7 +335,8 @@ async def test_a_verdict_beside_one_sent_back_is_not_taken(client, simulated):  
         part = {k: v for k, v in VERDICT.items() if k != "severity"}
         given = [part, {**VERDICT, "summary": "Beside."}] if n == 1 else [{**VERDICT, "summary": "Completed."}]
         return httpx.Response(200, json={"choices": [{"message": {"tool_calls": [
-            {"id": f"c{n}{i}", "function": {"name": "propose_verdict", "arguments": json.dumps(v)}} for i, v in enumerate(given)]}}]})
+            {"id": f"c{n}{i}", "function": {"name": "propose_verdict", "arguments": json.dumps(v)}}
+            for i, v in enumerate(given)]}}]})
     model = Scripted(turn)
     inv = await _investigate(client, model)
     assert inv["result"]["verdict"]["summary"] == "Completed."
@@ -402,6 +404,7 @@ async def test_the_check_reads_a_query_an_analyst_ran(client, simulated):  # noq
             if request.url.host == "llm.local" and '"report_check"' in (body := request.content.decode()):
                 checks.append(json.loads(json.loads(body)["messages"][1]["content"].split("EVIDENCE:\n")[1]))
             return await super().handle_async_request(request)
-    assert await engine.run_analysis(uuid.UUID(again["id"]), transport=WithCheck(lambda *_: ("propose_verdict", VERDICT))) == "succeeded"
+    model = WithCheck(lambda *_: ("propose_verdict", VERDICT))
+    assert await engine.run_analysis(uuid.UUID(again["id"]), transport=model) == "succeeded"
     query = next(s for s in checks[0] if s["kind"] == "query")
     assert query["row_count"] == 2 and query["top_values"] and "rows" not in query
