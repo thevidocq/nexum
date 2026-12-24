@@ -32,6 +32,9 @@ def _one_of(values: Any) -> dict[str, Any]:
     return {"type": "string", "enum": list(values)}
 
 
+# The verdict of an investigation whose data does not decide: stored without an outcome, always an analyst's to settle.
+UNDETERMINED = "undetermined"
+
 TOOLS: dict[str, dict[str, Any]] = {name: {"name": name, "parameters": parameters} for name, parameters in {
     "query_source": _object(["query", "purpose"], query=TEXT, start=TEXT, end=TEXT, purpose=TEXT),
     "describe_table": _object(["table"], table=TEXT),
@@ -44,7 +47,7 @@ TOOLS: dict[str, dict[str, Any]] = {name: {"name": name, "parameters": parameter
     "propose_verdict": _object(
         ["outcome", "confidence", "summary", "analysis", "evidence", "questions", "category", "severity", "events",
          "source_update"],
-        outcome=_one_of(OUTCOMES), confidence={"type": "number", "minimum": 0, "maximum": 1}, summary=TEXT,
+        outcome=_one_of([*OUTCOMES, UNDETERMINED]), confidence={"type": "number", "minimum": 0, "maximum": 1}, summary=TEXT,
         source_update=_object(["comment"], comment=TEXT), analysis=TEXT,
         evidence=_list(_object(["finding"], finding=TEXT, steps=STEPS)),
         questions=_list(_object(["question", "status", "answer"], question=TEXT,

@@ -17,6 +17,8 @@ These are supported, never report them:
   and times are what the source detected. No query has to show them again.
 - An interpretation presented as one: "consistent with", "probably", "suggests", "typical of". It does not claim that the
   thing happened.
+- The outcome "undetermined": it says that the data does not decide. Report it only when the steps clearly prove another
+  outcome.
 - One of the times of an alarm: its first event and the moment the source raised it differ by minutes, and both are right.
 If your own reason says that an alarm or a step confirms the statement, do not report it.
 Do report a deduction stated as a fact, such as "account compromised" when the steps show only a successful sign-in after
