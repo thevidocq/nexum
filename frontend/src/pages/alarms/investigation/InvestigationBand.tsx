@@ -48,6 +48,8 @@ export function InvestigationBand({ alarmId, runs, inv, source, canDecide, canSt
   }
   if (isBusy(latest)) {
     const phase = phaseOf(latest);
+    // Asked once: the worker takes some seconds to stop it, and a second request would be a second entry in the timeline.
+    const stopping = !inv.stop.isError && inv.stop.variables?.id === latest.id;
     // Literal keys, so the i18n check sees them.
     const label: Record<Phase, string> = { classification: t("investigation.phase_classification"),
       screening: t("investigation.phase_screening"), verdict: t("investigation.phase_verdict") };
@@ -68,7 +70,7 @@ export function InvestigationBand({ alarmId, runs, inv, source, canDecide, canSt
           </div>
           <div className="vband-actions">
             <AnalysisLink alarmId={alarmId} runId={latest.id} caseId={kase?.id} />
-            <RunActivity run={latest} stopping={inv.stop.isPending} onStop={() => inv.stop.mutate(latest)} />
+            <RunActivity run={latest} stopping={stopping} onStop={() => inv.stop.mutate(latest)} />
           </div>
         </div>
         <ErrorAlert error={inv.stop.error} />

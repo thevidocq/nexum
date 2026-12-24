@@ -815,8 +815,8 @@ h1.sev-mark + .page-sub { padding-left: 15px; }
 .update-tags .muted { margin-right: 4px; }
 .comment-box { padding: 10px 12px; border-radius: 6px; background: var(--raised); white-space: pre-wrap; line-height: 1.5; }
 .verdict-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 16px; border-top: 1px solid var(--divider); font-size: 12px; }
-.verdict-foot .actions, .trace .actions { margin-left: auto; display: flex; gap: 8px; }
-.trace .actions { margin: 10px 0 0; }
+.verdict-foot .actions, .step-detail .actions { margin-left: auto; display: flex; gap: 8px; }
+.step-detail .actions { margin: 10px 0 0; }
 .journal.trace { padding: 14px 16px; }
 .journal.timeline > li[data-kind="held"]::after { border-color: var(--warn); }
 .journal.timeline > li[data-kind="running"]::after { border-color: var(--accent-text); }
