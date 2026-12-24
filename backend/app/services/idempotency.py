@@ -10,7 +10,7 @@ import re
 import uuid
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import Invalid
@@ -28,6 +28,9 @@ def check_key(key: str | None) -> str | None:
 
 
 async def lookup(db: AsyncSession, user_id: uuid.UUID, key: str, request: str) -> tuple[int, Any] | None:
+    """The stored answer. The key is the caller's until its transaction ends: a second request with it, sent while the
+    first is under way (a double click), waits here and finds the first one's answer."""
+    await db.execute(text("SELECT pg_advisory_xact_lock(hashtextextended(:k, 0))"), {"k": f"idempotency:{user_id}:{key}"})
     rec = await db.scalar(select(IdempotencyKey).where(IdempotencyKey.key == key, IdempotencyKey.user_id == user_id))
     if rec is None:
         return None

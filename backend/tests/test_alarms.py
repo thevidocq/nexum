@@ -437,3 +437,14 @@ async def test_the_queue_sorts_by_every_column_both_ways_and_across_pages(client
         assert await order(column) == await order(f"-{column}") == [3, 1, 2, 4]  # empty: the newest first
     assert "invalid_sort" in (await client.get("/api/v1/alarms", params={"sort": "password"})).text
     assert (await client.get("/api/v1/alarms", params={"sort": "title", "cursor": "WzFd"})).status_code == 422
+
+
+async def test_a_double_click_gets_the_first_answer(client):
+    """The same Idempotency-Key while the first request is under way: one entry, the same answer, no error."""
+    w = world()
+    await sign_in(client, "ana@acme.test")
+    url = f"/api/v1/alarms/{w['a1']}/journal"
+    answers = await asyncio.gather(*(client.post(url, json={"type": "note", "body": "Called the user"},
+                                                 headers={"Idempotency-Key": "k-double-click-0001"}) for _ in range(5)))
+    assert [r.status_code for r in answers] == [201] * 5 and len({r.json()["id"] for r in answers}) == 1
+    assert len((await client.get(url)).json()) == 1
