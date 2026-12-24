@@ -5,7 +5,7 @@ import datetime as dt
 import uuid
 
 from app.cases import chains
-from app.connectors.base import NormalizedAlarm
+from app.connectors.base import Entity, NormalizedAlarm
 from app.core.db import session_scope
 from app.ingestion.store import PageResult, existing_for, store_page
 from app.models import Connector
@@ -132,6 +132,24 @@ async def test_a_long_series_stays_one_series(client):
     for i, a in enumerate([first, *ids]):
         _set(a, created_at=NOW + dt.timedelta(seconds=i))
     assert await _detect(w, ids) == 25
+
+
+async def test_the_case_follows_the_severity_of_the_source(client):
+    w = _world()
+    a = _alarm(w, "Inbox rule", hours_ago=2, account="a.ferri")
+    _set(w["alarm"], severity="low")
+    _set(a, severity="low", external_id="s-1")
+    await _group()
+    case_id = _row(a, "case_id")
+    assert _case(case_id, "severity") == "low"
+    async with session_scope("tenant", w["tid"]) as db:
+        k = await db.get(Connector, w["k"])
+        rec = NormalizedAlarm(external_id="s-1", title="Inbox rule", source_severity="High",
+                              source_updated_at=dt.datetime.now(dt.UTC) + dt.timedelta(minutes=1),
+                              entities=[Entity(type="account", value="a.ferri")])
+        await store_page(db, k, {}, [rec], await existing_for(db, k.id, ["s-1"]), None, PageResult())
+        await db.commit()
+    assert _row(a, "severity") == "high" and _case(case_id, "severity") == "high"
 
 
 async def test_two_analysts_closing_the_same_alarms_in_opposite_order(client):

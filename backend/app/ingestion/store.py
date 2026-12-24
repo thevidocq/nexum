@@ -20,11 +20,12 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.cases.locks import cases_of, lock_cases, lock_rows
+from app.cases.membership import refresh
 from app.connectors.base import NormalizedAlarm
 from app.core.logging import emit
 from app.guardrails import rules
 from app.guardrails.matching import Facts
-from app.models import Alarm, AlarmEntity, Connector, ConnectorState, IngestQuarantine, JournalEntry
+from app.models import Alarm, AlarmEntity, Case, Connector, ConnectorState, IngestQuarantine, JournalEntry
 
 SEVERITY_RANK = {"critical": 4, "high": 3, "medium": 2, "low": 1}
 MAX_RAW_BYTES = 1_000_000
@@ -36,6 +37,8 @@ class Existing:
     source_updated_at: datetime
     source_status: str | None
     severity: str
+    first_event_at: datetime | None = None
+    last_event_at: datetime | None = None
 
 
 @dataclass
@@ -70,7 +73,8 @@ async def existing_for(db: AsyncSession, connector_id: uuid.UUID, external_ids: 
     if not external_ids:
         return {}
     rows = (await db.execute(
-        select(Alarm.external_id, Alarm.id, Alarm.source_updated_at, Alarm.source_status, Alarm.severity)
+        select(Alarm.external_id, Alarm.id, Alarm.source_updated_at, Alarm.source_status, Alarm.severity,
+               Alarm.first_event_at, Alarm.last_event_at)
         .where(Alarm.connector_id == connector_id, Alarm.external_id.in_(external_ids))
     )).all()
     return {r.external_id: Existing(*tuple(r)[1:]) for r in rows}
@@ -111,6 +115,7 @@ async def store_page(db: AsyncSession, connector: Connector, default_map: dict[s
     stored = [existing[a.external_id].id for a in alarms if a.external_id in existing]
     await lock_cases(db, await cases_of(db, stored))
     await lock_rows(db, stored)
+    changed_cases: set[uuid.UUID] = set()
     for a in alarms:
         mapped = map_severity(connector, a.source_severity, default_map)
         # Raised before the import filter: an alarm a rule makes severe is never left out for its severity.
@@ -142,7 +147,7 @@ async def store_page(db: AsyncSession, connector: Connector, default_map: dict[s
             set_={**{f: getattr(ex, f) for f in source_fields}, "updated_at": now, "version": Alarm.version + 1},
             where=or_(Alarm.source_updated_at < ex.source_updated_at,
                       (Alarm.source_updated_at == ex.source_updated_at) & (Alarm.content_hash != ex.content_hash)),
-        ).returning(Alarm.id, (literal_column("xmax") == 0).label("inserted"))
+        ).returning(Alarm.id, (literal_column("xmax") == 0).label("inserted"), Alarm.case_id)
         row = (await db.execute(stmt)).first()
         if row is None:  # stored version is the same or newer
             result.unchanged += 1
@@ -168,12 +173,22 @@ async def store_page(db: AsyncSession, connector: Connector, default_map: dict[s
             emit("alarm.created", alarm_id=alarm_id, connector_id=connector.id, source=connector.type, severity=severity)
         else:
             result.updated += 1
+            if row.case_id is not None and known is not None and (
+                    (known.severity, known.first_event_at, known.last_event_at)
+                    != (severity, a.first_event_at, a.last_event_at)):
+                changed_cases.add(row.case_id)
             if known is not None and known.source_status != a.source_status:
                 db.add(_system_entry(connector, alarm_id, "ingestion",
                                      f"Status in {connector.name}: {known.source_status} -> {a.source_status}",
                                      {"event": "source_status", "connector": connector.name,
                                       "from": known.source_status, "to": a.source_status}))
             emit("alarm.updated_from_source", alarm_id=alarm_id, connector_id=connector.id)
+    if changed_cases:
+        await db.flush()  # the new entities, which name the cases
+    for case_id in sorted(changed_cases):  # a case has the highest severity and the time window of its alarms
+        case = await db.get(Case, case_id)
+        if case is not None:
+            await refresh(db, case)
     if cursor is not None:
         await db.execute(update(ConnectorState).where(
             ConnectorState.connector_id == connector.id,
