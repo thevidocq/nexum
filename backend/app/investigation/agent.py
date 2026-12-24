@@ -392,7 +392,7 @@ class InvestigationRunner(Runner):
                 item = {"step": st.seq, "query": d.get("query"), "status": st.status, "row_count": d.get("row_count"),
                         "approved_by": d.get("approved_by")}
                 if st.status == "ok":
-                    item["result"] = ({"columns": d.get("columns"), "rows": (d.get("sample") or [])[:10]} if raw_logs
+                    item["result"] = ({"columns": d.get("columns"), "rows": (d.get("sample") or [])[:min(10, self.rules["model_rows"])]} if raw_logs
                                       else {"top_values": summarize_rows(d.get("columns") or [], d.get("sample") or [])})
                 out.append(item)
             elif st.kind in ("request", "verdict", "context"):
@@ -1103,7 +1103,7 @@ class InvestigationRunner(Runner):
             try:
                 reply = await self._chat(self.checker, verdict_check.judge_messages(
                     verdict, self.alarm_context, steps, self.check_language, self.raw_logs, self.prompts,
-                    self.checker.context_window),
+                    self.checker.context_window, self.rules["model_rows"]),
                     [self.prompts.tool(TOOLS["report_check"])],
                     force="report_check", max_tokens=1500, activity="check")
                 call = next((c for c in reply.tool_calls if c["name"] == "report_check"), None)

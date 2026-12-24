@@ -2,6 +2,7 @@
 
 import json
 import uuid
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import httpx
@@ -251,3 +252,37 @@ async def test_a_refusal_with_such_characters_ends_the_run(client, simulated):  
                                              (float("nan"), 0.0), ("high", 0.0), (None, 0.0)])
 def test_a_confidence_given_as_a_percentage_is_never_certainty(given, read):
     assert _confidence(given) == read
+
+
+async def test_the_rows_sent_to_the_model_keep_their_limit_everywhere(client, simulated):  # noqa: F811
+    """The guardrail *Rows sent to the model*: in the investigation, in what a follow-up reads of it, in the check."""
+    checks = []
+
+    class WithCheck(Scripted):
+        async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+            if request.url.host == "llm.local" and '"report_check"' in (body := request.content.decode()):
+                checks.append(json.loads(body)["messages"][1]["content"])
+            return await super().handle_async_request(request)
+
+    def turn(n: int, _) -> tuple:
+        return ("query_source", {"query": "SigninLogs | take 21", "purpose": "Sign-ins", "start": start}) if n == 1 else (
+            "propose_verdict", VERDICT)
+    start = (datetime.now(UTC) - timedelta(days=5)).isoformat()
+    w, run_id = await _start(client, "warn")
+    t = (await client.get("/api/v1/ai/settings")).json()
+    r = await client.patch("/api/v1/ai/settings", json={"version": t["version"], "sections": {
+        "data": {"raw_logs": True, "exclude_llm": False}, "guardrails": {**t["effective"]["guardrails"], "model_rows": 5}}})
+    assert r.status_code == 200, r.text
+    url = f"/api/v1/alarms/{w['alarm']}/investigations"
+    first = WithCheck(turn)
+    assert await engine.run_analysis(uuid.UUID(run_id), transport=first) == "succeeded"
+    result = json.loads(next(m["content"] for m in first.sent[1]["messages"] if m["role"] == "tool"))
+    assert result["row_count"] == 21 and len(result["rows"]) == 5, result
+    checked = json.loads(checks[0].split("EVIDENCE:\n")[1])
+    assert [(len(s["rows"]), s["rows_shown"], s["row_count"]) for s in checked if s["kind"] == "query"] == [(5, 5, 21)]
+    again = (await client.post(url, json={"request": "Other hosts?"})).json()
+    second = WithCheck(turn)
+    assert await engine.run_analysis(uuid.UUID(again["id"]), transport=second) == "succeeded"
+    so_far = next(m["content"] for m in second.sent[0]["messages"] if "The investigation so far" in m["content"])
+    steps = json.loads(so_far.split(":\n", 1)[1].split("\n\n")[0])
+    assert [len(s["result"]["rows"]) for s in steps if "result" in s] == [5]
