@@ -32,7 +32,7 @@ export function TokenPassword({ mode }: { mode: "invite" | "reset" }) {
 
   useEffect(() => {
     if (mode === "invite" && token) {
-      api.get<{ email: string; display_name: string }>(`/api/v1/auth/invitations/${encodeURIComponent(token)}`)
+      api.post<{ email: string; display_name: string }>("/api/v1/auth/invitations/info", { token })
         .then(setWho).catch(setError);
     }
   }, [mode, token]);

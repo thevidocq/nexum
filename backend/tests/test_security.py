@@ -74,3 +74,10 @@ def test_roles():
     assert Perm.USER_MANAGE not in permissions_of(Role.SOC_LEAD)
     assert Perm.ALARM_ASSIGN_ANY in permissions_of(Role.SOC_LEAD)
     assert Perm.ALARM_ASSIGN_ANY not in permissions_of(Role.ANALYST)
+
+
+def test_no_route_takes_a_token_in_its_address():
+    """The web server's access log has the address of every request: a link's token there could be used by who reads it."""
+    from app.main import app
+
+    assert [p for p in app.openapi()["paths"] if "token" in p or "password}" in p] == []

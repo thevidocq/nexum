@@ -40,8 +40,11 @@ class LoginOut(BaseModel):
     qr_svg: str | None = None
 
 
-class TokenPasswordIn(BaseModel):
+class TokenIn(BaseModel):
     token: str = Field(min_length=20, max_length=200)
+
+
+class TokenPasswordIn(TokenIn):
     password: str = Field(min_length=1, max_length=256)
 
 

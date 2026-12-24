@@ -48,7 +48,7 @@ async def test_tenant_onboarding_and_administration(client):
     token = invite_url.split("token=")[1]
     await client.post("/api/v1/auth/logout")
 
-    info = await client.get(f"/api/v1/auth/invitations/{token}")
+    info = await client.post("/api/v1/auth/invitations/info", json={"token": token})
     assert info.json()["email"] == "lead@acme.test"
     r = await client.post("/api/v1/auth/invitations/accept", json={"token": token, "password": "weak"})
     assert r.status_code == 422 and r.json()["error"]["code"] == "password_too_short"

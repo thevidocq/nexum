@@ -632,7 +632,7 @@ Same model as Mentis.
 - Password policy: ≥ 12 characters, upper and lower case, a digit, ≤ 256.
 - **Audit log** (append-only table): every authentication event, every change to users, roles, organizations, connectors, settings, and every alarm/incident action. Syslog forwarding (tenant setting).
 - CSRF protection on cookie-authenticated writes: every `POST`/`PATCH`/`PUT`/`DELETE` under `/api/` must carry the `X-Nexum-Client` header (a cross-site form cannot set it; a cross-site script cannot send it without a CORS preflight, which the API never grants), plus `SameSite=Strict` cookies. Strict CSP from nginx; fonts are bundled, the browser loads nothing from third parties; no secrets in logs.
-- Until e-mail delivery exists, invitation and reset links are shown once to the admin who creates them; there is no self-service password reset. Links carry the token in the URL fragment, so it never reaches server logs.
+- Until e-mail delivery exists, invitation and reset links are shown once to the admin who creates them; there is no self-service password reset. Links carry the token in the URL fragment, and the pages send it in the body of their requests, never in the address, so it never reaches server logs.
 
 ### Implementation notes (0.1)
 
