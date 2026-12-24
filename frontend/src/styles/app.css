@@ -1160,7 +1160,7 @@ pre.query { margin: 8px 0 0; padding: 10px 12px; border-radius: 6px; background:
 
 /* Account page: one column of setting rows */
 .account-page { display: flex; flex-direction: column; gap: 12px; }
-.account-page .set-row { grid-template-columns: minmax(0, 1fr) 432px; }
+@media (min-width: 761px) { .account-page .set-row { grid-template-columns: minmax(0, 1fr) 432px; } }  /* narrower: one column, as every setting row */
 .account-page .set-row.top { align-items: start; }
 @media (max-width: 760px) { .account-page .set-row { grid-template-columns: minmax(0, 1fr); } } /* after the rule above, or it would win */
 .panel-count { margin-left: 8px; font-family: var(--mono); font-size: 12px; font-weight: 400; color: var(--muted); }
