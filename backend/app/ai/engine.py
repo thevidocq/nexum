@@ -21,11 +21,11 @@ from app.ai.providers import ProviderAccess
 from app.cases.keys import written_as
 from app.core.db import session_scope
 from app.core.logging import bind_context, emit, emit_error
+from app.guardrails import events as guardrail_events
 from app.models import AiRequest, AiRun, Alarm, AlarmEntity, JournalEntry, Tenant, User
 from app.services.timespan import position
 
 OUTCOMES = ["true_positive_malicious", "true_positive_authorized", "benign", "false_positive", "duplicate"]
-RELATED_DAYS = 30
 RELATED_LIMIT = 10
 
 
@@ -80,6 +80,8 @@ def _alarm_context(alarm: Alarm, entities: list[AlarmEntity], raw_logs: bool) ->
 class Runner:
     def __init__(self, run: AiRun, transport: httpx.AsyncBaseTransport | None = None):
         self.run = run
+        self.interventions: set[str] = set()  # the guardrails that intervened in this run
+        self.related_days = 30  # the organization's setting, once read
         self.transport = transport
         self.steps: list[dict[str, Any]] = []
         self.context_shortened: set[int] = set()  # steps whose results the model now sees shortened
@@ -103,12 +105,22 @@ class Runner:
                              error_code=error_code))
             await db.commit()
 
+    async def intervened(self, key: str, detail: str | None = None, *, once: bool = False) -> None:
+        """A guardrail stopped or flagged something in this run (`once`: counted once, however many times it is seen)."""
+        if once and key in self.interventions:
+            return
+        self.interventions.add(key)
+        async with session_scope("tenant", self.run.tenant_id) as db:
+            guardrail_events.record(db, key, tenant_id=self.run.tenant_id, organization_id=self.run.organization_id,
+                                    alarm_id=self.run.alarm_id, detail=detail)
+            await db.commit()
+
     async def related(self, alarm: Alarm, value: str) -> list[dict[str, Any]]:
         """The organization's other alarms of the last days with this value among their entities, an account or a host
         in any of its forms (as for cases); the newest first, each once."""
         if not value.strip():
             return []
-        since = now() - timedelta(days=RELATED_DAYS)
+        since = now() - timedelta(days=self.related_days)
         same = and_(AlarmEntity.alarm_id == Alarm.id, written_as(value))
 
         def entity(column):  # noqa: ANN001, ANN202
@@ -139,8 +151,10 @@ class Runner:
             tokens = await db.scalar(select(func.coalesce(func.sum(AiRequest.input_tokens + AiRequest.output_tokens), 0))
                                      .where(AiRequest.tenant_id == self.run.tenant_id, AiRequest.created_at >= day_start))
         if hour >= limits["analyses_per_hour"]:
+            await self.intervened("analyses_per_hour", str(hour))
             raise AnalysisFailed("ai_limit_hourly", "Hourly analysis limit reached.")
         if limits["tokens_per_day"] and tokens >= limits["tokens_per_day"]:  # 0: no daily limit
+            await self.intervened("tokens_per_day", str(tokens))
             raise AnalysisFailed("ai_limit_tokens", "Daily token limit reached.")
 
     async def language(self, tenant: Tenant | None) -> str:

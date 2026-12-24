@@ -366,6 +366,8 @@ export type AiValues = {
   };
   tuning: { enabled: boolean; min_false_positives: number; window_days: number };
   playbooks: { enabled: boolean };
+  /** Edited one value at a time on the Guardrails page. */
+  guardrails: Record<string, unknown>;
   verdict_check: { mode: "warn" | "block" | "off"; provider_id: string | null; correct: boolean };
   /** max_tokens_per_day 0: no maximum. max_parallel_runs: AI investigations running at once on the platform. */
   enforced: { no_raw_logs: boolean; max_analyses_per_hour: number; max_tokens_per_day: number; max_parallel_runs: number };
@@ -385,6 +387,38 @@ export interface AiLevelView {
   mentis_key_hint: string | null;
   notes: string[];
   providers?: AiProvider[];
+}
+
+/** A guardrail at one level (GET …/guardrails). `value`: none for a fixed one and for a switch. */
+export type GuardrailValue = number | string | string[] | null;
+export interface GuardrailState { active: boolean; value: GuardrailValue }
+export interface Guardrail extends GuardrailState {
+  key: string;
+  group: "verdict" | "queries" | "actions" | "cases" | "usage";
+  kind: "fixed" | "switch" | "number" | "choice" | "tables";
+  default_active: boolean;
+  default_value: GuardrailValue;
+  custom: boolean;
+  switchable: boolean;
+  locked: boolean;
+  low: number;
+  high: number;
+  unit: string;
+  options: string[];
+  /** Interventions of the last 30 days and their trend: of an organization, when they are counted. */
+  hits: number | null;
+  trend: number[] | null;
+  differing: ({ id: string; name: string } & GuardrailState)[];
+}
+export interface GuardrailsView {
+  level: AiLevel;
+  version: number;
+  items: Guardrail[];
+  last_change: { at: string; by: string | null } | null;
+}
+export interface GuardrailDetail {
+  recent: { alarm_id: string; ref: string | null; title: string; detail: string | null; at: string }[];
+  changes: { at: string; by: string | null; before: GuardrailState; after: GuardrailState }[];
 }
 
 export type ProviderKind = "anthropic" | "openai" | "mistral" | "azure_openai" | "openai_compatible";

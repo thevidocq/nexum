@@ -103,6 +103,8 @@ _DEFS: list[tuple[str, str, bool, str]] = [
     ("ai.context.cut_by_server", "warning", False, "Run stopped: the model's server cuts the conversation (smaller context)"),
     ("ai.context.truncated", "warning", False, "The model read its whole context window: its server likely cut the conversation"),
     ("ai.settings.updated", "info", True, "AI analysis settings changed (platform, tenant or organization)"),
+    ("guardrail.changed", "info", True, "A guardrail was changed or restored (platform, tenant or organization)"),
+    ("guardrail.intervened", "info", False, "A guardrail stopped or flagged something on an alarm"),
     ("ai.prompt.saved", "info", True, "A new version of a prompt was saved and is in use (platform or tenant)"),
     ("ai.prompt.activated", "info", True, "An earlier version of a prompt, or the inherited text, was put back in use"),
     ("ai.provider.created", "info", True, "Language model provider added"),

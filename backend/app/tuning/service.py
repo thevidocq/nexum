@@ -34,7 +34,6 @@ from app.services.context import Actor, system_actor
 
 # The detection of an alarm: its rule, or its title when the source gives no rule name.
 DETECTION = func.coalesce(Alarm.rule_name, Alarm.title)
-MIN_SHARE = 0.6        # an entity value is "in common" when at least 60 % of the alarms have it
 MAX_ALARMS = 50
 COLUMNS = {  # field names suggested by type, per query language (the analyst adapts them to the rule's tables)
     "kql": {"account": "UserPrincipalName", "user": "UserPrincipalName", "host": "DeviceName", "device": "DeviceName",
@@ -63,14 +62,15 @@ def rules_draft(language: str | None, common: list[dict[str, Any]]) -> str:
     return "\n".join(parts) if lang == "kql" else "| search " + " ".join(parts)
 
 
-async def _common(db: AsyncSession, alarm_ids: list[uuid.UUID]) -> list[dict[str, Any]]:
+async def _common(db: AsyncSession, alarm_ids: list[uuid.UUID], share: int) -> list[dict[str, Any]]:
+    """The entity values that at least `share` % of the alarms have."""
     rows = (await db.execute(select(AlarmEntity.alarm_id, AlarmEntity.type, AlarmEntity.value)
                              .where(AlarmEntity.alarm_id.in_(alarm_ids)))).all()
     seen: Counter[tuple[str, str]] = Counter()
     for key in {(r.alarm_id, r.type, r.value.lower()) for r in rows}:
         seen[(key[1], key[2])] += 1
     out = [{"type": t, "value": v, "share": round(n / len(alarm_ids), 2)}
-           for (t, v), n in seen.most_common() if n / len(alarm_ids) >= MIN_SHARE]
+           for (t, v), n in seen.most_common() if n * 100 >= share * len(alarm_ids)]
     return out[:8]
 
 
@@ -154,7 +154,7 @@ async def _propose(db: AsyncSession, tenant_id: uuid.UUID, org_id: uuid.UUID, co
     connector = await db.get(Connector, connector_id)
     plugin = registry.get(connector.type) if connector else None
     language = plugin.capabilities.query_language if plugin else None
-    common = await _common(db, [a.id for a in alarms])
+    common = await _common(db, [a.id for a in alarms], conf.values["guardrails"]["common_share"])
     drafted = await _model_draft(db, tenant_id, org_id, conf, rule, language, common, alarms)
     if drafted:
         exclusion, rationale, by = *drafted, "model"
@@ -224,10 +224,10 @@ async def decide(db: AsyncSession, actor: Actor, proposal_id: uuid.UUID, decisio
     return p
 
 
-async def known_false_positives(db: AsyncSession, alarm: Alarm, limit: int = 5) -> list[dict[str, Any]]:
+async def known_false_positives(db: AsyncSession, alarm: Alarm, days: int, limit: int = 5) -> list[dict[str, Any]]:
     """For the investigation: recent alarms of the same detection in the organization that analysts closed as false
     positive, with their entities and the closing note, newest first."""
-    since = datetime.now(UTC) - timedelta(days=90)
+    since = datetime.now(UTC) - timedelta(days=days)
     rows = list((await db.scalars(select(Alarm).where(
         Alarm.organization_id == alarm.organization_id, DETECTION == (alarm.rule_name or alarm.title), Alarm.id != alarm.id,
         Alarm.outcome == "false_positive", Alarm.closed_at >= since).order_by(Alarm.closed_at.desc()).limit(limit))).all())

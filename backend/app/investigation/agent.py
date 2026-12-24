@@ -31,7 +31,7 @@ from sqlalchemy import func, select, update
 from app.ai import llm, mentis, run_control, standing
 from app.ai import prompts as prompt_texts
 from app.ai import settings as ai_settings
-from app.ai.engine import LANG, OUTCOMES, RELATED_DAYS, AnalysisFailed, Runner, _alarm_context
+from app.ai.engine import LANG, OUTCOMES, AnalysisFailed, Runner, _alarm_context
 from app.ai.prompts import ORIGINAL, Prompts
 from app.ai.prompts.catalog import GUIDED
 from app.ai.providers import ProviderAccess, access
@@ -46,7 +46,7 @@ from app.investigation import mentis_questions, verdict_check, verdict_text
 from app.investigation import schema as source_schema
 from app.investigation.linked import LinkedAlarms
 from app.investigation.review import result_data
-from app.investigation.source_query import run_query
+from app.investigation.source_query import QueryOutcome, run_query
 from app.investigation.tools import (
     CATEGORIES,
     EVENT_STATUSES,
@@ -78,7 +78,6 @@ TOOL_RESULT_CHARS = 8000  # one tool result in the conversation: every later tur
 VERDICT_TURNS = 4  # turns reserved for the verdict: draft, revision with Mentis, completion, correction (see _screen)
 VOID_STATUSES = ("refused", "failed", "held")  # a step with this status showed nothing
 REPLY_TOKENS = 8000  # one reply of the model: a full verdict (evidence, questions, chain, comment) fits; billed as used
-MODEL_ROWS = 50  # rows given to the model when raw logs are allowed
 CELL_CHARS = 300
 TOP_VALUES = 5
 MAX_COLUMNS = 20
@@ -157,6 +156,8 @@ class InvestigationRunner(Runner):
         self.alarm_severity: str | None = None
         self.queries_ok = 0
         self.queries_held = 0
+        self.rules: dict[str, Any] = dict(ai_settings.DEFAULTS["guardrails"])  # the organization's, once read
+        self.downgraded: dict[str, None] = {}  # events the model called confirmed without data
         self.queries_tried = 0
         self.query_budget: int | None = None
         self.told_nothing_read = False
@@ -421,13 +422,15 @@ class InvestigationRunner(Runner):
                        if check_conf["provider_id"] and check_conf["mode"] != "off" else None)
             case_context = await case_service.context_for(db, alarm) if alarm else None
             self.candidates = await chains.candidates(db, alarm) if alarm and alarm.duplicate_of is None else []
-            known_fp = await tuning_service.known_false_positives(db, alarm) if alarm else []
+            rules = conf.values["guardrails"]
+            known_fp = await tuning_service.known_false_positives(db, alarm, rules["known_fp_days"]) if alarm else []
             self.prompts = await prompt_texts.load(db, run.tenant_id)
         async with session_scope("platform") as pdb:
             tenant = await pdb.get(Tenant, run.tenant_id)
         if alarm is None or org is None:
             raise AnalysisFailed("alarm_not_found", "The alarm no longer exists.")
         await self.check_limits(conf.values["limits"])
+        self.rules, self.related_days = rules, rules["related_days"]
         notes: list[str] = list(conf.notes)
         data = conf.values["data"]
         if data["exclude_llm"]:
@@ -581,7 +584,7 @@ class InvestigationRunner(Runner):
         # completion of a part that is missing and the correction after the check. These never depend on the query
         # limit. On the last of them the verdict is taken as it is (no further Mentis question, no sending back), so a
         # verdict is never thrown away.
-        screen_turns = min(limits["max_queries"] + 6, 40)
+        screen_turns = min(limits["max_queries"] + 6, self.rules["max_turns"])
         closing_from: int | None = None
         i = -1
         while True:
@@ -731,6 +734,13 @@ class InvestigationRunner(Runner):
 
     async def _conclude(self, verdict: dict[str, Any], with_context: bool, notes: list[str]) -> dict[str, Any]:
         """The verdict as the investigation's last step, and the run's result."""
+        percent = round(verdict["confidence"] * 100)
+        if self.rules["confidence_check"] and percent < self.rules["min_confidence"]:
+            await self.intervened("min_confidence", f"{percent}%", once=True)
+        if self.rules["open_questions"] and (left := _open_questions(verdict["questions"])):
+            await self.intervened("open_questions", str(left), once=True)
+        if self.downgraded:
+            await self.intervened("unproven_events", next(iter(self.downgraded)), once=True)
         await self.add_step("verdict", verdict)
         return {"verdict": verdict, "mode": "hybrid" if with_context else "llm", "notes": notes,
                 "queries": self.queries_ok, "held": self.queries_held, "context": self.context()}
@@ -747,7 +757,7 @@ class InvestigationRunner(Runner):
             return await self._lookup(args)
         output = await self._tool(call, alarm)
         if call["name"] == "related_alarms":
-            seq = await self.add_step("related", {"value": str(args.get("value", ""))[:300], "days": RELATED_DAYS,
+            seq = await self.add_step("related", {"value": str(args.get("value", ""))[:300], "days": self.related_days,
                                                   "count": len(output) if isinstance(output, list) else 0,
                                                   "items": output[:10] if isinstance(output, list) else []})
             if isinstance(output, list):  # the ids are for the page's links
@@ -905,6 +915,8 @@ class InvestigationRunner(Runner):
         if outcome.status != "ok" or outcome.result is None:
             if outcome.status == "held":
                 self.queries_held += 1
+            if stopped := self._query_guardrail(outcome):
+                await self.intervened(stopped, ", ".join(outcome.tables))
             seq = await self.add_step("query", step, outcome.status)
             note = "Held for an analyst's approval; do not repeat it." if outcome.status == "held" else \
                 "Not run: read the message, correct the query or change approach; never send it again unchanged."
@@ -934,12 +946,20 @@ class InvestigationRunner(Runner):
         out: dict[str, Any] = {"step": seq, "status": "ok", "columns": res.columns, "row_count": len(res.rows),
                                "truncated": res.truncated}
         if raw_logs:
-            out.update(_fit_rows(out, [[_cell(c) for c in r] for r in res.rows[:MODEL_ROWS]]))
+            out.update(_fit_rows(out, [[_cell(c) for c in r] for r in res.rows[:self.rules["model_rows"]]]))
         else:
             out["top_values"] = summarize_rows(res.columns, res.rows)
             out["note"] = "Raw rows are not shared with the model for this organization: most frequent values only."
         self.asked[key] = out
         return out
+
+    def _query_guardrail(self, outcome: QueryOutcome) -> str | None:
+        """The guardrail that held or refused a query, if it was one."""
+        if outcome.forbidden:
+            return "read_only"
+        budget = "max_queries" if not self.run.question or self.rejected is not None else "max_queries_follow_up"
+        return {"query_budget_spent": budget, "window_too_long": "max_window_hours", "table_not_allowed": "allowed_tables",
+                "approval_policy": "query_approval", "relative_time": "alarm_time"}.get(outcome.reason or "")
 
     def _verdict(self, r: dict[str, Any]) -> dict[str, Any]:
         try:
@@ -959,7 +979,6 @@ class InvestigationRunner(Runner):
         initial = (self.triage or {}).get("category")
         category = r.get("category") if r.get("category") in CATEGORIES else initial
         reclassified = bool(initial and category and category != initial)
-        open_questions = sum(q["status"] in ("inconclusive", "unverified") for q in questions)
         return {
             "outcome": outcome if outcome in OUTCOMES else None,
             "confidence": confidence,
@@ -975,8 +994,11 @@ class InvestigationRunner(Runner):
             "sources": list(self.sources),
             "reclassification_reason": (verdict_text.text(r.get("reclassification_reason"), 2000) or None) if reclassified
             else None,
-            # An analyst takes over below 0.5, without an outcome, or with a question left unanswered.
-            "needs_analyst": confidence < 0.5 or outcome not in OUTCOMES or open_questions > 0,
+            # An analyst takes over without an outcome and, by the guardrails, below the minimum confidence or with a
+            # question left open.
+            "needs_analyst": outcome not in OUTCOMES
+            or (self.rules["confidence_check"] and round(confidence * 100) < self.rules["min_confidence"])
+            or (self.rules["open_questions"] and _open_questions(questions) > 0),
             "chain": self.linked.chain(r.get("chain")),
             "events": self._events(r.get("events")),
         }
@@ -1037,6 +1059,7 @@ class InvestigationRunner(Runner):
                 continue
             if status == "confirmed" and not set(steps) & self.proven:
                 status = "suspected"
+                self.downgraded[title] = None
             at = _when(e.get("time"), None) if status != "ruled_out" else None
             out.append({"title": title, "at": at.isoformat() if at else None, "status": status, "steps": steps,
                         "tactic": e.get("tactic") if e.get("tactic") in TACTICS else None,
@@ -1058,7 +1081,9 @@ class InvestigationRunner(Runner):
         """Level 1 (rules), then level 2 (the checker model) unless off. The checker failing never fails the run."""
         steps = await self._investigation_steps()
         # Out of the event loop: on many rows it takes a moment, and the worker has other runs to serve.
-        issues = await asyncio.to_thread(verdict_check.rules, verdict, self.alarm_context, steps)
+        issues = await asyncio.to_thread(verdict_check.rules, verdict, self.alarm_context, steps, self.rules)
+        for issue in issues:
+            await self.intervened(verdict_check.GUARDRAIL[issue["code"]], issue.get("value"), once=True)
         if self.run.question and self.queries_held and not self.queries_ok:
             issues.insert(0, {"level": 1, "code": "queries_waiting"})
         minor: list[dict[str, Any]] = []
@@ -1124,6 +1149,10 @@ class InvestigationRunner(Runner):
                         "answer": str(a.get("answer") or "")[:1000] if a and status else None,
                         "steps": self._shown(a.get("steps")) if a and status else []})
         return out
+
+
+def _open_questions(questions: list[dict[str, Any]]) -> int:
+    return sum(q["status"] in ("inconclusive", "unverified") for q in questions)
 
 
 def _fit_rows(out: dict[str, Any], rows: list[list[Any]]) -> dict[str, Any]:

@@ -48,8 +48,6 @@ export function CorrelationSettings({ value, readOnly, status, onChange }: {
       {num("idle_hours", "ai.correlation_idle", 1, 168, grouping, "ai.correlation_idle_hint")}
       {num("max_age_days", "ai.correlation_max_age", 1, 30, grouping, "ai.correlation_max_age_hint")}
       {num("ip_window_hours", "ai.correlation_ip_window", 1, value.idle_hours, grouping)}
-      {num("max_alarms", "ai.correlation_max_alarms", 2, 200, grouping)}
-      {num("hub_threshold", "ai.correlation_hub", 2, 100, off, "ai.correlation_hub_hint")}
       {num("max_candidates", "ai.correlation_max_candidates", 1, 50, grouping)}
       <Row label={t("ai.correlation_closed_case")}>
         <select className="input" disabled={grouping} value={value.closed_case}

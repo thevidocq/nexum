@@ -37,6 +37,7 @@ const PATHS: Record<string, string> = {
   "minus-circle": "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M8 12h8",
   // A warning triangle, as in Mentis's chat.
   "alert-triangle": "M12 3l9 16H3zM12 10v4M12 17h.01",
+  lock: "M7 11V8a5 5 0 0 1 10 0v3M6 11h12a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1",
   "alert-circle": "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M12 8v5M12 16v.5",
 };
 

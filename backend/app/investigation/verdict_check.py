@@ -98,14 +98,20 @@ def _not_given(said: str, passages: list[str]) -> list[str]:
     return [v.text for v in left if not check_values._ip_port(v, pieces)]
 
 
-def rules(verdict: dict[str, Any], alarm_context: dict[str, Any], steps: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Level 1: exact checks, no model."""
+# The guardrail (app/guardrails/catalog.py) each rule is.
+GUARDRAIL = {"unknown_value": "invented_values", "main_alarm_absent": "main_alarm", "evidence_without_step": "evidence_steps"}
+
+
+def rules(verdict: dict[str, Any], alarm_context: dict[str, Any], steps: list[dict[str, Any]],
+          on: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+    """Level 1: exact checks, no model. `on`: the guardrails' settings (none: every rule)."""
+    on = on or dict.fromkeys(GUARDRAIL.values(), True)
     said = _text(verdict)
     passages = [_flat(alarm_context), *(_flat(s.get("data") or {}) for s in steps)]
     corpus = "\n".join(passages).lower()
     issues: list[dict[str, Any]] = []
     seen: set[str] = set()
-    for value in _not_given(said, passages):
+    for value in _not_given(said, passages) if on["invented_values"] else []:
         if value.lower() in seen:
             continue
         # Written as in the data (an account's short form read as a domain, "e.russo"): not invented.
@@ -116,10 +122,10 @@ def rules(verdict: dict[str, Any], alarm_context: dict[str, Any], steps: list[di
     # An entity named in full or by its short form (an account without its domain, a host without its domain).
     values = {f for e in alarm_context.get("entities") or [] for v in [str(e.get("value") or "").lower()]
               for f in (v, v.split("@")[0], v.split("\\")[-1]) if len(f) >= 3}
-    if values and not any(v in said.lower() for v in values):
+    if on["main_alarm"] and values and not any(v in said.lower() for v in values):
         issues.append({"level": 1, "code": "main_alarm_absent"})
     # Evidence left with no step that showed something (it cited none, or only refused, failed or held ones).
-    if without := [e.get("n") for e in verdict.get("evidence") or [] if not e.get("steps")]:
+    if on["evidence_steps"] and (without := [e.get("n") for e in verdict.get("evidence") or [] if not e.get("steps")]):
         issues.append({"level": 1, "code": "evidence_without_step", "ns": without})
     return issues[:MAX_ISSUES]
 

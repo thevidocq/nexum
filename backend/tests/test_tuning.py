@@ -52,6 +52,6 @@ async def test_tuning_proposal_after_false_positives(client):
     fresh = make_alarm(w["tid"], w["bo"], w["k"], "Backup job login 9")
     _rule(fresh, "Service account logon")
     async with session_scope("tenant", w["tid"]) as db:
-        known = await tuning.known_false_positives(db, await db.get(Alarm, fresh))
+        known = await tuning.known_false_positives(db, await db.get(Alarm, fresh), 90)
     assert len(known) == 5 and "account: svc-backup@bancaorizzonte.it" in known[0]["entities"]
     assert uuid.UUID(p["id"])

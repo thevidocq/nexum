@@ -6,7 +6,7 @@ text inside a string can neither hide a forbidden call nor cut the query short. 
 
 import re
 
-from app.connectors.base import InvalidQuery
+from app.connectors.base import ForbiddenQuery, InvalidQuery
 
 # Not a plain read of this workspace: control commands, calls out, other workspaces or clusters, plugins.
 _FORBIDDEN = re.compile(r"(?im)^\s*\.|\b(externaldata|evaluate|http_request|http_request_post|workspace|"
@@ -112,7 +112,7 @@ def tables(text: str) -> list[str]:
     if not body:
         raise InvalidQuery("The query is empty.")
     if _FORBIDDEN.search(body):
-        raise InvalidQuery("Only queries on the workspace's own tables are allowed (no commands, plugins or "
+        raise ForbiddenQuery("Only queries on the workspace's own tables are allowed (no commands, plugins or "
                            "other workspaces).")
     if ";" in body.rstrip("; \t\r\n"):
         raise InvalidQuery("One statement only: remove what follows ';' and send it as another query.")

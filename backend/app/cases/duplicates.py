@@ -60,7 +60,7 @@ async def detect(db: AsyncSession, connector: Connector, alarm_ids: list[uuid.UU
             .with_for_update(read=True).execution_options(populate_existing=True))
         if original is None:
             continue
-        if await mark(db, alarm, original):
+        if await mark(db, alarm, original, rules["duplicate_window_hours"]):
             found += 1
     return found
 
@@ -89,7 +89,7 @@ async def _original(db: AsyncSession, alarm: Alarm, window: timedelta = WINDOW, 
     return None
 
 
-async def mark(db: AsyncSession, alarm: Alarm, original: Alarm) -> bool:
+async def mark(db: AsyncSession, alarm: Alarm, original: Alarm, hours: int) -> bool:
     """Make a new alarm an occurrence of the series' first; False when it is no longer new and alone (an analyst
     acted on it meanwhile): the state machine only goes from new to in_series."""
     values: dict = {"duplicate_of": original.id, "state": "in_series", "version": Alarm.version + 1}
@@ -105,9 +105,10 @@ async def mark(db: AsyncSession, alarm: Alarm, original: Alarm) -> bool:
     await db.execute(update(Alarm).where(Alarm.duplicate_of == alarm.id).values(
         duplicate_of=original.id, version=Alarm.version + 1, **moved))
     db.add(JournalEntry(tenant_id=alarm.tenant_id, alarm_id=alarm.id, author_label="Nexum", type="enrichment",
-                        body=f"Duplicate of {alarm_label(original)}: same detection on the same entity within 24 hours. "
+                        body=f"Duplicate of {alarm_label(original)}: same detection on the same entity within {hours} hours. "
                              "In series: closed when that alarm is closed or its verdict approved.",
-                        details={"event": "duplicate_detected", "of": alarm_label(original), "of_id": str(original.id)}))
+                        details={"event": "duplicate_detected", "of": alarm_label(original), "of_id": str(original.id),
+                                 "hours": hours}))
     await audit.record(db, system_actor(), "alarm.duplicate.detected", tenant_id=alarm.tenant_id, target_type="alarm",
                        target_id=alarm.id, target_label=(alarm_label(alarm) + " " + alarm.title[:200]).strip(),
                        changes={"duplicate_of": str(original.id)})

@@ -78,6 +78,10 @@ class InvalidQuery(Exception):
     """The text is not a read-only query this source can run (e.g. a control command)."""
 
 
+class ForbiddenQuery(InvalidQuery):
+    """The text would do more than read this source's own data: write, send data out, run code, read elsewhere."""
+
+
 class Entity(BaseModel):
     type: str = Field(max_length=32)     # account, host, ip, url, file_hash, process, mailbox, …
     value: str = Field(max_length=1000)

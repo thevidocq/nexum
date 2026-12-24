@@ -288,6 +288,8 @@ The catalogue lives in `backend/app/core/events.py`; `backend/tests/test_event_c
 | `ai.context.cut_by_server` | warning | no | Run stopped: the model's server cuts the conversation (smaller context) |
 | `ai.context.truncated` | warning | no | The model read its whole context window: its server likely cut the conversation |
 | `ai.settings.updated` | info | yes | AI analysis settings changed (platform, tenant or organization) |
+| `guardrail.changed` | info | yes | A guardrail was changed or restored (platform, tenant or organization) |
+| `guardrail.intervened` | info | no | A guardrail stopped or flagged something on an alarm |
 | `ai.prompt.saved` | info | yes | A new version of a prompt was saved and is in use (platform or tenant) |
 | `ai.prompt.activated` | info | yes | An earlier version of a prompt, or the inherited text, was put back in use |
 | `ai.provider.created` | info | yes | Language model provider added |
