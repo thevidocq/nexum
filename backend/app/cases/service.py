@@ -214,6 +214,7 @@ async def merge(db: AsyncSession, actor: Actor, case_id: uuid.UUID, other_id: uu
         .values(status="merged", decided_label=actor.name or actor.label, updated_at=func.now()))
     await _carry_over(db, actor, case, other)
     await db.delete(other)
+    await relead(db, case, actor)  # this case was closed: an open alarm of the other one leads
     case.reason = "manual"
     await refresh(db, case)
     return case
@@ -269,6 +270,7 @@ async def add_alarm(db: AsyncSession, actor: Actor, case_id: uuid.UUID, alarm_id
                                                                      "case_id": str(case.id), "reason": "manual"}))
     await audit.record(db, actor, "case.alarm.added", tenant_id=case.tenant_id, target_type="case", target_id=case.id,
                        target_label=case_label(case), changes={"alarm_id": str(alarm.id), "reason": "manual"})
+    await relead(db, case, actor)  # added to a closed case: it leads
     case.reason = "manual"
     await refresh(db, case)
     return case

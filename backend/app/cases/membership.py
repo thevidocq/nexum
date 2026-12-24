@@ -154,12 +154,15 @@ async def take_out(db: AsyncSession, case: Case, alarm: Alarm, *, by: str, actor
 
 
 async def relead(db: AsyncSession, case: Case, actor: Actor | None = None) -> Alarm | None:
-    """A new lead for a case whose lead left it or was closed: its earliest open alarm (else its earliest alarm).
-    The case's investigation continues on it."""
+    """The lead of a case after a change: the one it has while open, else its earliest open alarm, on which the case's
+    investigation continues. With no open alarm the lead stays (its verdict is the case's), unless it left the case."""
     rows = await members(db, case.id)
     if not rows:
         return None
-    lead = next((a for a in rows if a.state in OPEN_STATES), rows[0])
+    current = next((a for a in rows if a.id == case.lead_alarm_id), None)
+    if current is not None and current.state in OPEN_STATES:
+        return current
+    lead = next((a for a in rows if a.state in OPEN_STATES), current or rows[0])
     if lead.id == case.lead_alarm_id:
         return lead
     before = case.lead_alarm_id

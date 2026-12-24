@@ -239,7 +239,9 @@ async def close(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, outcome: st
 
 async def reopen(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, note: str, version: int) -> Alarm:
     _require(actor, Perm.ALARM_REOPEN)
-    alarm = await get_alarm(db, actor, alarm_id)
+    # Its case first (the lock order of app/cases/locks.py): the alarm may lead it again.
+    await lock_cases(db, [(await get_alarm(db, actor, alarm_id)).case_id])
+    alarm = await get_alarm(db, actor, alarm_id, for_update=True)
     if alarm.state != "closed":
         raise Invalid("alarm_not_closed", "The alarm is not closed.")
     if not note.strip():
@@ -250,6 +252,10 @@ async def reopen(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, note: str,
                                                "duplicate_of": None})
     db.add(_entry(alarm, actor, "state_change", note.strip(), {"event": "reopened", "previous_outcome": outcome}))
     await _record(db, actor, "alarm.reopened", alarm, {"state": ["closed", state], "outcome": [outcome, None]})
+    if alarm.case_id is not None:
+        case = await db.get(Case, alarm.case_id)
+        if case is not None:
+            await relead(db, case, actor)  # a case is led by an open alarm
     return alarm
 
 
