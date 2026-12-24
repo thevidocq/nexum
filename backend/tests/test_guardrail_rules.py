@@ -6,9 +6,10 @@ import uuid
 import pytest
 
 from app.ai import runs
-from app.cases import case_runs
+from app.cases import case_runs, chains
 from app.core.db import session_scope
 from app.guardrails.matching import Facts, Matcher, clean
+from app.models import Alarm
 from tests.conftest import make_alarm, make_connector, make_organization, make_tenant, make_user, owner_conn, sign_in
 from tests.sentinel_fake import FakeAzure, incident
 from tests.test_ai import world
@@ -49,6 +50,7 @@ def _sql(q: str, *args):
     (_when("ip", "one_of", "10.20.0.0/24"), True),
     (_when("ip", "one_of", "10.20.1.15"), False),
     (_when("ip", "one_of", "192.0.2.0/24"), True),                    # written as IPv6
+    (_when("ip", "one_of", "::ffff:192.0.2.0/120"), True),
     (_when("host", "one_of", "dc"), True),                            # short names of any length
     (_when("detection", "contains", "replication"), True),
     (_when("severity", "one_of", "low", "medium"), True),
@@ -287,3 +289,41 @@ async def test_an_approved_verdict_is_not_asked_again_about_the_same_alarms(clie
                    json.dumps({"verdict": {"chain": {"alarms": [], "assessed": [], "offered": [str(other)]}}})))
     async with session_scope("tenant", w["tid"]) as db:
         assert (await case_runs.after_decision(db, w["alarm"]) is not None) is again
+
+
+async def _approved(w, offered: list) -> None:
+    run = uuid.uuid4()
+    with owner_conn() as c:
+        first = c.execute("SELECT investigation_id FROM ai_runs WHERE alarm_id = %s LIMIT 1", (w["alarm"],)).fetchone()
+        c.execute("DELETE FROM ai_runs WHERE status = 'queued'")
+        c.execute("INSERT INTO ai_runs (id, tenant_id, organization_id, alarm_id, mode, trigger, status, kind, investigation_id, "
+                  "requested_label, review_state, result, version, input_tokens, output_tokens, created_at) VALUES (%s,%s,%s,%s,"
+                  "'llm','automatic','succeeded','investigation',%s,'automatic','approved',%s,1,0,0,clock_timestamp())",
+                  (run, w["tid"], w["bo"], w["alarm"], first[0] if first else run,
+                   json.dumps({"verdict": {"chain": {"alarms": [], "assessed": [], "offered": offered}}})))
+
+
+async def test_a_case_above_the_limit_is_assessed_a_part_at_a_time_and_ends(client):
+    w = world()
+    others = [make_alarm(w["tid"], w["bo"], w["k"], f"Step {n}") for n in range(3)]
+    case = _case(w, others[0])
+    with owner_conn() as c:
+        c.execute("UPDATE alarms SET case_id = %s, case_status = 'to_verify' WHERE id = ANY(%s)", (case, others))
+    await sign_in(client, "admin@acme.test")
+    t = (await client.get("/api/v1/ai/settings")).json()
+    r = await client.patch("/api/v1/ai/settings", json={"version": t["version"], "sections": {
+        "automatic": {"enabled": True, "min_severity": "low"},
+        "correlation": {**t["effective"]["correlation"], "max_candidates": 1}}})
+    assert r.status_code == 200, r.text
+    given = []
+    for _ in range(5):
+        async with session_scope("tenant", w["tid"]) as db:
+            offered = [c["alarm_id"] for c in await chains.candidates(db, await db.get(Alarm, w["alarm"]))]
+        given += offered
+        await _approved(w, offered)
+        async with session_scope("tenant", w["tid"]) as db:
+            again = await case_runs.after_decision(db, w["alarm"])
+            await db.commit()
+        if again is None:
+            break
+    assert again is None and sorted(given) == sorted(str(x) for x in others)  # each once

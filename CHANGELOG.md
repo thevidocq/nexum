@@ -28,7 +28,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ### Fixed
 
 - **Allowed tables could still be got around** in KQL (nested parentheses, `partition … { }`, `make-graph … with`, quoted names with spaces, `arg("")`), SPL (`tstats append=t`, `union datamodel`, `startdaysago=`) and UDM (backtick strings). KQL sources are now read with their parentheses matched, SPL commands come from a list of allowed ones; what cannot be named is held.
-- **Investigations that never ended:** with automatic approval and a case alarm the verdict did not link, each approval started another investigation. The alarms an approved verdict was given are no longer asked about again.
+- **Investigations that never ended:** with automatic approval and a case alarm the verdict did not link, each approval started another investigation. An investigation is no longer asked again about alarms it was already given; a case with more alarms than the limit is assessed a part at a time.
 - The verdict's page told Nexum to take out of the case also the alarms the analyst had not touched, so the guardrail *Alarms the verdict left out* had no effect when off.
 - Automatic investigations: many alarms left out (automatic analysis off, a rule) no longer keep those of other organizations waiting.
 - A number field cleared and confirmed kept its last digit.

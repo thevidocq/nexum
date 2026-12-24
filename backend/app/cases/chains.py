@@ -19,6 +19,7 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai import settings as ai_settings
+from app.cases import assessed as already
 from app.cases.keys import sharing
 from app.cases.locks import cases_of, lock_alarms, lock_cases
 from app.cases.membership import (
@@ -58,6 +59,9 @@ async def candidates(db: AsyncSession, alarm: Alarm) -> list[dict[str, Any]]:
     pending: list[Alarm] = []
     if alarm.case_id is not None:
         pending = [a for a in await members(db, alarm.case_id) if a.id != alarm.id and a.case_status == "to_verify"]
+        # Those not assessed yet first: a case with more than the limit is assessed a part at a time.
+        done = await already.seen(db, alarm)
+        pending.sort(key=lambda a: str(a.id) in done)
     entities = [(e.type, e.value) for e in (await db.scalars(
         select(AlarmEntity).where(AlarmEntity.alarm_id == alarm.id))).all()]
     window = timedelta(hours=rules["idle_hours"])

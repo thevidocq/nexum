@@ -6,11 +6,14 @@ import type { GuardrailRule, GuardrailsView, RuleAction, RuleCondition, RuleFiel
 import { ErrorAlert, useErrorText, useToast } from "../../components/Feedback";
 import { Icon } from "../../components/Icon";
 import { formatNumber } from "../../i18n";
+import { Toggle } from "../ai/SettingsLayout";
 import { AlarmLine } from "./lists";
 import { ACTIONS, CHOICES, FIELDS, joinValues, splitValues } from "./rules";
 
 /** A condition being written: its values as typed, so that a comma can be typed. */
 interface Draft { id: number; field: RuleField; op: RuleOperator; text: string; chosen: string[] }
+/** Errors that mean the page shows something no longer so: it is read again. */
+export const RELOAD = new Set(["version_conflict", "guardrail_not_found"]);
 let nextId = 0;
 const draftOf = (c?: RuleCondition): Draft => ({ id: nextId++, field: c?.field ?? "host", op: c?.op ?? "one_of",
   text: c && !CHOICES[c.field] ? joinValues(c.field, c.values) : "", chosen: c && CHOICES[c.field] ? c.values : [] });
@@ -45,7 +48,7 @@ export function RuleForm({ rule, endpoint, onClose, onSaved, more, stale }: {
         : api.post<GuardrailsView>(base, body);
     },
     onSuccess: (v) => { onSaved(v); toast.success(t("common.saved")); },
-    onError: (e) => { if (e instanceof ApiError && e.code === "version_conflict") void qc.invalidateQueries({ queryKey: ["guardrails", endpoint] }); },
+    onError: (e) => { if (e instanceof ApiError && RELOAD.has(e.code)) void qc.invalidateQueries({ queryKey: ["guardrails", endpoint] }); },
     onSettled: () => { sending.current = false; },
   });
   useEffect(() => { if (save.isError) save.reset(); }, [name, JSON.stringify(conditions), JSON.stringify(actions)]);  // eslint-disable-line react-hooks/exhaustive-deps
@@ -64,8 +67,7 @@ export function RuleForm({ rule, endpoint, onClose, onSaved, more, stale }: {
         <label className="field"><span>{t("guardrails.rule.name")}</span>
           <input className="input" value={name} maxLength={120} placeholder={t("guardrails.rule.name_example")} autoFocus={!rule}
             onChange={(e) => setName(e.target.value)} /></label>
-        {rule && <label className="g-rule-on"><input type="checkbox" role="switch" className="g-switch" checked={enabled}
-          onChange={(e) => setEnabled(e.target.checked)} />{t("guardrails.on")}</label>}
+        {rule && <Toggle label={t("common.enabled")} checked={enabled} onChange={setEnabled} />}
       </div>
       <div className="g-rule-body">
         <fieldset>
@@ -100,8 +102,7 @@ export function RuleForm({ rule, endpoint, onClose, onSaved, more, stale }: {
         </fieldset>
       </div>
       {stale || <ErrorAlert error={save.error} />}
-      <Preview endpoint={`${base}/preview`} conditions={conditions} complete={complete}>
-        {more}
+      <Preview endpoint={`${base}/preview`} conditions={conditions} complete={complete} left={more}>
         <button type="button" className="btn" onClick={onClose}>{t("common.cancel")}</button>
         <button type="submit" className="btn primary" disabled={save.isPending || !!stale || !complete || !name.trim()}>
           {t(rule ? "common.save" : "guardrails.rule.create")}</button>
@@ -147,8 +148,8 @@ function Remove({ onClick }: { onClick: () => void }) {
 }
 
 /** The foot of the form: how many alarms of the last 30 days the conditions match, which ones on a click, the buttons. */
-function Preview({ endpoint, conditions, complete, children }: {
-  endpoint: string; conditions: RuleCondition[]; complete: boolean; children: ReactNode;
+function Preview({ endpoint, conditions, complete, left, children }: {
+  endpoint: string; conditions: RuleCondition[]; complete: boolean; left?: ReactNode; children: ReactNode;
 }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
@@ -170,6 +171,7 @@ function Preview({ endpoint, conditions, complete, children }: {
         </div>
       )}
       <div className="g-rule-foot">
+        {left}
         <span className={waiting ? "g-note waiting" : "g-note"} aria-live="polite">
           {error && <span className="warn-text">{errorText(error)}</span>}
           {found && (found.count ? <>{t("guardrails.rule.preview")}{" "}

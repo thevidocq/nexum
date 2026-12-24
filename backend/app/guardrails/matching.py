@@ -80,8 +80,14 @@ def _names(kind: str, values: list[str]) -> Callable[[Facts], bool]:
     return lambda facts: any(same(t, v) for t, v in facts.entities if t in ENTITY_TYPES[kind])
 
 
+def _network(value: str) -> ipaddress.IPv4Network | ipaddress.IPv6Network:
+    network = ipaddress.ip_network(value, strict=False)
+    mapped = getattr(network.network_address, "ipv4_mapped", None)
+    return ipaddress.ip_network((mapped, network.prefixlen - 96)) if mapped and network.prefixlen >= 96 else network
+
+
 def _networks(values: list[str]) -> Callable[[Facts], bool]:
-    networks = [ipaddress.ip_network(v, strict=False) for v in values]
+    networks = [_network(v) for v in values]
     single = {n.network_address for n in networks if n.num_addresses == 1}
     wide = [n for n in networks if n.num_addresses > 1]
     return lambda facts: any(a in single or any(a.version == n.version and a in n for n in wide) for a in facts.addresses())

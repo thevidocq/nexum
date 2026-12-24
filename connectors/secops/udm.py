@@ -52,6 +52,9 @@ def event_types(text: str) -> list[str]:
         raise InvalidQuery(f"Not a UDM search: '{body[:40]}…' is not a UDM search. A UDM search is a condition on "
                            'UDM fields, e.g. metadata.event_type = "USER_LOGIN" AND principal.ip = "10.0.0.1". '
                            "Write the query as a UDM search, not SQL, KQL or SPL.")
+    tokens = [t for t in (m.group(0) for m in _TOKEN.finditer(body)) if not t.startswith('"')]
+    if any(t.startswith(("//", "/*")) or ("'" in t and not t.startswith("/")) for t in tokens):
+        raise InvalidQuery("Write strings in double quotes, and no comments.")
     if "`" in body:
         raise InvalidQuery('Write strings in double quotes: "value".')
     if not re.search(r"[a-z_]+\.[a-z_.]+\s*(=|!=|>|<)", body):

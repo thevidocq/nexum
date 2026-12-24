@@ -3,7 +3,7 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import BigInteger, CheckConstraint, DateTime, Index, String, Text, func
+from sqlalchemy import BigInteger, CheckConstraint, DateTime, Index, String, Text, func, text
 from sqlalchemy.dialects.postgresql import INET, JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -17,6 +17,7 @@ class AuditRecord(Base):
         CheckConstraint("outcome IN ('succeeded', 'denied', 'failed')", name="outcome"),
         Index("ix_audit_log_tenant_id_id", "tenant_id", "id"),
         Index("ix_audit_log_tenant_id_ts", "tenant_id", "ts"),
+        Index("ix_audit_log_guardrails", "tenant_id", text("id DESC"), postgresql_where=text("action LIKE 'guardrail.%'")),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)

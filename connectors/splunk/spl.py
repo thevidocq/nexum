@@ -14,9 +14,9 @@ FORBIDDEN = ("delete", "collect", "mcollect", "meventcollect", "tscollect", "out
 # datamodel) or is unknown: refused.
 ALLOWED = frozenset("""abstract accum addcoltotals addinfo addtotals anomalies anomalousvalue anomalydetection appendpipe
     arules associate autoregress bin bucket chart cluster cofilter concurrency contingency convert correlate dedup delta
-    eval eventstats extract fieldformat fields fieldsummary filldown fillnull foreach format geostats head highlight
+    erex eval eventstats extract fieldformat fields fieldsummary filldown fillnull foreach format fromjson geostats head highlight
     iplocation kmeans kv makecontinuous makemv multikv mvcombine mvexpand nomv outlier predict rangemap rare regex
-    reltime rename replace reverse rex search sort spath stats strcat streamstats table tags tail timechart timewrap top
+    reltime rename replace reverse rex search sort spath stats strcat streamstats table tags tail timechart timewrap tojson top
     transaction transpose trendline typer uniq untable where x11 xmlkv xpath xyseries""".split())
 _COMMAND = re.compile(r"[|\[]\s*([A-Za-z_][\w-]*)")
 _INDEX = re.compile(r"""\bindex\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s|()]+))""", re.I)
@@ -74,11 +74,15 @@ def indexes(text: str) -> list[str]:
     for part in plain.split("|"):
         if "[" in part and part.split("[")[0].strip().lower().split(" ")[0] not in _OWN_STEPS:
             raise InvalidQuery("Subsearches are not allowed: one search of named indexes.")
-    for name in _COMMAND.findall(plain):
-        if name.lower() not in ALLOWED:
-            raise InvalidQuery(f"The command '{name}' is not available: use the ones that work on the events found "
-                               "(stats, eval, where, table, rex, timechart, …).")
-    if (_PERIOD.search(plain) or _OLD_PERIOD.search(plain.split("|")[0])) and not relative_time(body):
+    steps = [plain[m.end():] for m in re.finditer(r"[|\[]", plain)]
+    for step in steps:
+        command = re.match(r"\s*([A-Za-z_][\w-]*)", step)
+        if command is None or command.group(1).lower() not in ALLOWED:
+            raise InvalidQuery(f"The command '{(command.group(1) if command else step.strip()[:20])}' is not available: use the "
+                               "ones that work on the events found (stats, eval, where, table, rex, timechart, …).")
+    # In the search only: after the first command, `earliest` and the like are names a field may have.
+    searches = " ".join(p for i, p in enumerate(plain.split("|")) if i == 0 or re.match(r"\s*search\b", p, re.I))
+    if (_PERIOD.search(searches) or _OLD_PERIOD.search(searches)) and not relative_time(body):
         raise InvalidQuery("The period goes in `start` and `end`, not in the search: remove earliest and latest.")
     names = [next(g for g in m.groups() if g) for m in _INDEX.finditer(body)]
     for m in _INDEX_IN.finditer(body):

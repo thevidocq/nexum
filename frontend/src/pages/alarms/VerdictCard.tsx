@@ -141,7 +141,12 @@ export function VerdictCard({ run, inv, source, canDecide, scope, notice, failur
           <ModelLine runs={[run]} />
           <CheckNotice check={v.check} />
           {kase && pending.length > 0 && <CaseComposition pending={pending} chosen={chosen} readOnly={!canDecide} dropsLeftOut={kase.drops_left_out}
-            onToggle={(id, on) => setOverrides((m) => new Map(m).set(id, on))} />}
+            onToggle={(id, on) => setOverrides((m) => {
+              const next = new Map(m);
+              // Back as the verdict has it: no choice of the analyst.
+              if (pending.find((p) => p.id === id)?.linked === on) next.delete(id); else next.set(id, on);
+              return next;
+            })} />}
           {mode === "view" && (
             <div className="vband-update">
               <div className="vband-update-title">{t(run.review_state === "approved" ? "investigation.approved_update_title" : "investigation.update_title", { source })}</div>

@@ -2118,6 +2118,7 @@
     "reload": "Load the current value",
     "added": "added {{names}}",
     "removed": "removed {{names}}",
-    "zero": "0: no limit"
+    "zero": "0: no limit",
+    "retry": "Another setting was changed meanwhile. Save again."
   }
 }

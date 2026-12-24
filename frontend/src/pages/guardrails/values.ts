@@ -38,7 +38,7 @@ export function changeText(t: TFunction, g: Guardrail, c: { by: string | null; b
     const [before, after] = [c.before.value as string[], c.after.value as string[]];
     const added = after.filter((x) => !before.includes(x));
     const removed = before.filter((x) => !after.includes(x));
-    if (before.length && after.length) {
+    if (before.length && after.length && (added.length || removed.length)) {
       return `${by}: ${[added.length && t("guardrails.added", { names: added.join(", ") }),
         removed.length && t("guardrails.removed", { names: removed.join(", ") })].filter(Boolean).join("; ")}`;
     }

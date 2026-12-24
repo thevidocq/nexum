@@ -7,6 +7,7 @@ import type { AiLevel, Guardrail, GuardrailDetail, GuardrailState, GuardrailsVie
 import { ErrorAlert, useToast } from "../../components/Feedback";
 import { formatDateTime, formatNumber } from "../../i18n";
 import { IntInput } from "../ai/IntInput";
+import { Toggle } from "../ai/SettingsLayout";
 import { AlarmLine, List, Stale } from "./lists";
 import { changeText, interventionText, stateText } from "./values";
 
@@ -19,11 +20,11 @@ export function GuardrailEditor({ item, level, version, endpoint, onClose, onSav
   const toast = useToast();
   const qc = useQueryClient();
   // What the form started from. Changed meanwhile by someone else, it is not saved over without a look.
-  const [base, setBase] = useState<GuardrailState>({ active: item.active, value: item.value });
+  const [base, setBase] = useState<GuardrailState & { version: number }>({ active: item.active, value: item.value, version });
   const [active, setActive] = useState(item.active);
   const [value, setValue] = useState<GuardrailValue>(item.value);
-  const start = (s: GuardrailState) => { setBase({ active: s.active, value: s.value }); setActive(s.active); setValue(s.value); };
-  const stale = item.active !== base.active || JSON.stringify(item.value) !== JSON.stringify(base.value);
+  const start = (s: GuardrailState, at: number) => { setBase({ active: s.active, value: s.value, version: at }); setActive(s.active); setValue(s.value); };
+  const stale = version > base.version && (item.active !== base.active || JSON.stringify(item.value) !== JSON.stringify(base.value));
   const detailKey = ["guardrail", endpoint, item.key];
   const detail = useQuery({ queryKey: detailKey, queryFn: () => api.get<GuardrailDetail>(`${endpoint}/${item.key}`) });
   const sending = useRef(false);  // a double click sends once
@@ -32,7 +33,7 @@ export function GuardrailEditor({ item, level, version, endpoint, onClose, onSav
       api.patch<GuardrailsView>(`${endpoint}/${item.key}`, { version, ...body }),
     onSuccess: (v) => {
       const now = v.items.find((i) => i.key === item.key);
-      if (now) start(now);
+      if (now) start(now, v.version);
       onSaved(v);
       void qc.invalidateQueries({ queryKey: detailKey });
       toast.success(t("common.saved"));
@@ -40,6 +41,8 @@ export function GuardrailEditor({ item, level, version, endpoint, onClose, onSav
     onError: (e) => { if (e instanceof ApiError && e.code === "version_conflict") void qc.invalidateQueries({ queryKey: ["guardrails", endpoint] }); },
     onSettled: () => { sending.current = false; },
   });
+  // The version is the level's: another setting changed, read again meanwhile. The same save can be sent.
+  const conflict = save.error instanceof ApiError && save.error.code === "version_conflict";
   const next = item.kind === "tables" ? (value as string[]).map((x) => x.trim()).filter(Boolean) : value;
   const newValue = JSON.stringify(next) !== JSON.stringify(base.value) && (active || !item.switchable);
   const newActive = item.switchable && active !== base.active;
@@ -55,15 +58,15 @@ export function GuardrailEditor({ item, level, version, endpoint, onClose, onSav
       {item.kind === "fixed" ? <div><p className="g-note">{t("guardrails.fixed_hint")}</p></div> : (
         <form onSubmit={submit}>
           {item.switchable && (
-            <label className="g-field"><span>{t("guardrails.on")}<small>{item.locked ? t("guardrails.locked") : item.kind === "switch" ? byDefault : null}</small></span>
-              <input type="checkbox" role="switch" className="g-switch" checked={active} disabled={item.locked}
-                onChange={(e) => setActive(e.target.checked)} /></label>
+            <div className="g-field"><span>{t("guardrails.col_state")}<small>{item.locked ? t("guardrails.locked") : item.kind === "switch" ? byDefault : null}</small></span>
+              <Toggle label={t("common.enabled")} checked={active} disabled={item.locked} onChange={setActive} /></div>
           )}
           {item.kind !== "switch" && <Setting item={item} value={value} hint={byDefault} disabled={item.switchable && !active} onChange={setValue} />}
-          {stale ? <Stale onReload={() => { save.reset(); start(item); }} /> : <ErrorAlert error={save.error} />}
+          {stale ? <Stale onReload={() => { save.reset(); start(item, version); }} /> : conflict ? (
+            <div className="alert info" role="alert"><div>{t("guardrails.retry")}</div></div>) : <ErrorAlert error={save.error} />}
           <div className="g-actions">
             {item.custom && !item.locked && (
-              <button type="button" className="link-btn" disabled={save.isPending} onClick={() => save.mutate({ reset: true })}>{t("guardrails.restore")}</button>
+              <button type="button" className="link-btn" disabled={save.isPending || stale} onClick={() => save.mutate({ reset: true })}>{t("guardrails.restore")}</button>
             )}
             <button type="button" className="btn" onClick={onClose}>{t("common.cancel")}</button>
             <button type="submit" className="btn primary" disabled={save.isPending || stale || !(newValue || newActive)}>{t("common.save")}</button>

@@ -42,9 +42,10 @@ def applies(rule: GuardrailRule, facts: Facts) -> bool:
 
 
 def _in_force(*where: Any):  # noqa: ANN202
-    """The rules turned on, kept from being deleted until the caller's transaction records what they did."""
+    """The rules turned on (one being deleted is already gone); they cannot be deleted until
+    the caller's transaction records what they did."""
     return select(GuardrailRule).where(GuardrailRule.enabled.is_(True), *where).order_by(GuardrailRule.created_at) \
-        .with_for_update(read=True, key_share=True)
+        .with_for_update(read=True, key_share=True, skip_locked=True)
 
 
 def _does(rule: GuardrailRule, action: str) -> dict[str, Any] | None:

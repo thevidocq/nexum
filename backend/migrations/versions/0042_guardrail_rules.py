@@ -19,6 +19,9 @@ depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
+    # First: it reads the audit log, and what follows locks the alarms until the end.
+    op.create_index('ix_audit_log_guardrails', 'audit_log', ['tenant_id', sa.text('id DESC')],
+                    postgresql_where=sa.text("action LIKE 'guardrail.%'"))
     op.create_table('guardrail_rules',
         sa.Column('id', sa.UUID(), nullable=False),
         sa.Column('tenant_id', sa.UUID(), nullable=False),
@@ -43,8 +46,6 @@ def upgrade() -> None:
     op.create_foreign_key(op.f('fk_guardrail_events_rule_id_guardrail_rules'), 'guardrail_events', 'guardrail_rules',
                           ['rule_id'], ['id'], ondelete='CASCADE')
     op.add_column('alarms', sa.Column('base_severity', sa.String(length=16), nullable=True))
-    op.create_index('ix_audit_log_guardrails', 'audit_log', ['tenant_id', sa.text('id DESC')],
-                    postgresql_where=sa.text("action LIKE 'guardrail.%'"))
     op.create_index(op.f('ix_guardrail_events_rule_id'), 'guardrail_events', ['rule_id'])
 
 

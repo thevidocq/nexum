@@ -7,15 +7,16 @@ export function IntInput({ value, onChange, ...props }: Omit<InputHTMLAttributes
   value: number; onChange: (n: number) => void;
 }) {
   const [text, setText] = useState(String(value));
-  const before = useRef(value);  // when it got the focus
-  useEffect(() => { setText(String(value)); }, [value]);
+  const before = useRef(value);  // when it got the focus, or since what was typed was saved
+  const typed = useRef(value);
+  useEffect(() => { setText(String(value)); if (typed.current !== value) before.current = value; }, [value]);
   return (
     <input {...props} className="input mono num" type="number" step={1} required value={text}
       onFocus={() => { before.current = value; }}
       onChange={(e) => {
         setText(e.target.value);
         const n = Number.parseInt(e.target.value, 10);
-        if (!Number.isNaN(n)) onChange(n);
+        if (!Number.isNaN(n)) { typed.current = n; onChange(n); }
       }}
       onBlur={(e) => {
         const back = e.target.value === "" ? before.current : value;

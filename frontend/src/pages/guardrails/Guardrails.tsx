@@ -133,8 +133,8 @@ function Hits({ hits, trend }: { hits: number | null; trend: number[] | null }) 
 
 function State({ active, fixed }: { active: boolean; fixed?: boolean }) {
   const { t } = useTranslation();
-  if (fixed) return <span className="g-status fixed"><Icon name="lock" size={13} />{t("guardrails.fixed")}</span>;
-  return <span className={active ? "g-status on" : "g-status"}><i aria-hidden="true" />{t(active ? "guardrails.on" : "guardrails.off")}</span>;
+  if (fixed) return <span className="sev muted g-fixed"><Icon name="lock" size={13} />{t("guardrails.fixed")}</span>;
+  return <span className={active ? "sev" : "sev muted"}><span className={active ? "dot healthy" : "dot g-off"} aria-hidden="true" />{t(active ? "guardrails.on" : "guardrails.off")}</span>;
 }
 
 function Summary({ view }: { view: GuardrailsView }) {
