@@ -92,3 +92,97 @@ async def test_a_refusal_says_what_it_is_about(message, code):
     with pytest.raises(llm.LlmError) as exc:
         await _ask(lambda r: httpx.Response(400, json={"error": {"message": message}}))
     assert exc.value.code == code
+
+
+# --- The size of a conversation ---------------------------------------------------------------------------------------
+
+@pytest.fixture
+def run(monkeypatch):
+    """A run whose model is `server`; nothing is stored."""
+    async def nothing(*_, **__) -> None: ...
+    monkeypatch.setattr(engine.Runner, "log", nothing)
+    monkeypatch.setattr(engine.run_control, "set_activity", nothing)
+    return lambda server: engine.Runner(SimpleNamespace(id=uuid.uuid4()), httpx.MockTransport(server))
+
+
+class Reasons:
+    """A model that takes no temperature and no forced tool, and reads again its own reasoning (6,000 tokens a turn)
+    unless what comes before it changed. `words`: the replies it gives in words before calling a tool."""
+
+    def __init__(self, words: tuple[int, ...] = ()):
+        self.words, self.accepted, self.sent, self.bound = words, 0, [], {}
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        if "temperature" in body or "tool_choice" in body:
+            return httpx.Response(400, json={"error": {"message": "temperature, tool_choice: not supported"}})
+        plain = [[m["role"], json.dumps(m["content"]).replace(', "cache_control": {"type": "ephemeral"}', "")
+                  if isinstance(m["content"], list) else m["content"]] for m in body["messages"]]
+        reasoning = [i for i, m in enumerate(body["messages"]) if isinstance(m["content"], list)
+                     and m["content"][0]["type"] == "thinking"]
+        if any(self.bound[body["messages"][i]["content"][0]["signature"]] != i for i in reasoning):
+            return httpx.Response(400, json={"error": {"message": "The block is bound to a different conversation."}})
+        self.sent.append(body)
+        self.accepted += 1
+        self.bound[str(self.accepted)] = len(plain)
+        call = {"type": "text", "text": "Fine."} if self.accepted in self.words else {
+            "type": "tool_use", "id": f"t{self.accepted}", "name": "report", "input": {"ok": True}}
+        return httpx.Response(200, json={
+            "content": [{"type": "thinking", "thinking": "", "signature": str(self.accepted)}, call],
+            "usage": {"input_tokens": len(json.dumps(plain)) // 3 + 6000 * len(reasoning), "output_tokens": 10}})
+
+
+def _turn(messages: list, reply: llm.Reply, result: int) -> None:
+    messages += [reply.message(), {"role": "tool", "tool_call_id": reply.tool_calls[0]["id"], "name": "report",
+                                   "content": "z " * result}]
+
+
+async def test_reasoning_left_out_is_not_a_conversation_cut_by_the_server(run):
+    runner, p = run(Reasons()), _p("anthropic", 200_000)
+    messages = [{"role": "system", "content": "s"}, {"role": "user", "content": "x " * 3000}]
+    for i in range(4):
+        reply = await runner._chat(p, messages, [TOOL])
+        if i == 2:  # an answer of Mentis that arrived meanwhile goes before the reply, whose reasoning no longer holds
+            messages.append({"role": "user", "content": "y " * 1500})
+        _turn(messages, reply, 1500)
+    assert runner.context() is None
+
+
+async def test_a_turn_asked_twice_does_not_count_as_a_conversation_twice_as_long(run):
+    server = Reasons(words=(1,))
+    runner, p = run(server), _p("anthropic", 200_000)
+    messages = [{"role": "system", "content": "s"}, {"role": "user", "content": "x " * 9000}]
+    first = await runner._chat(p, messages, [TOOL], force="report")
+    assert len(server.sent) == 2 and first.input_tokens > 2 * 6000 and first.asked_before
+    _turn(messages, first, 3000)
+    await runner._chat(p, messages, [TOOL], force="report")
+    assert runner._scale[p.id] < 1.9 and runner.input_tokens > first.input_tokens  # both requests are counted as spent
+
+
+async def test_the_verdict_check_is_not_compared_with_the_investigation(run):
+    """The same model checks the verdict on rows of digits (more tokens for the same characters)."""
+    def server(request: httpx.Request) -> httpx.Response:
+        text = json.dumps(json.loads(request.content)["messages"])
+        return httpx.Response(200, json={"choices": [{"message": {"content": "ok"}}], "usage": {
+            "prompt_tokens": len(text) // (2 if "0f3a" in text else 4), "completion_tokens": 1}})
+    runner, p = run(server), _p()
+    messages = [{"role": "user", "content": "word " * 14000}]
+    await runner._chat(p, messages, [])
+    await runner._chat(p, [{"role": "user", "content": "0f3a" * 16000}], [], activity="check")
+    await runner._chat(p, [*messages, {"role": "user", "content": "Correct it."}], [])
+
+
+@pytest.mark.parametrize("window", [64_000, 128_000])
+async def test_the_room_for_the_reasoning_is_part_of_the_window(run, window):
+    server = Reasons()
+    p = _p("anthropic", window)
+    await run(server)._chat(p, [{"role": "user", "content": "x"}], [TOOL], max_tokens=8000)
+    most = 0
+    for size in range(window, window * 3, 3000):
+        try:
+            await run(server)._chat(p, [{"role": "user", "content": "a" * size}], [TOOL], max_tokens=8000)
+        except engine.AnalysisFailed as exc:
+            assert exc.code == "context_exceeded"
+            break
+        most = size // 3 + server.sent[-1]["max_tokens"]
+    assert window * 0.8 < most <= window

@@ -16,7 +16,7 @@ from typing import Any
 import httpx
 from sqlalchemy import and_, exists, func, or_, select, update
 
-from app.ai import language, llm, mentis, run_control, standing
+from app.ai import adapt, language, llm, mentis, run_control, standing
 from app.ai.providers import ProviderAccess
 from app.cases.keys import written_as
 from app.core.db import session_scope
@@ -59,6 +59,7 @@ KEEP_RECENT = 2
 # 1,500 tokens (several turns), for any provider that reports its usage.
 PLATEAU = 1.02
 PLATEAU_GROWTH = 1500
+OWN_CONVERSATION = ("check", "classification")  # purposes of a request that is not a turn of the investigation
 MIN_SERVER_WINDOW = 1000  # the latest tool results are never shortened
 
 
@@ -88,7 +89,8 @@ class Runner:
         self.context_cut = False  # the model's server likely cut the conversation
         self.context_window = 0
         self._scale: dict[Any, float] = {}  # provider -> tokens the model read per estimated token
-        self._server_read: dict[Any, tuple[int, int]] = {}  # provider -> (most tokens read, conversation size then)
+        # (provider, conversation) -> (most tokens read, conversation size then)
+        self._server_read: dict[Any, tuple[int, int]] = {}
         self.input_tokens = 0
         self.cached_tokens = 0  # of input_tokens, read from the provider's prompt cache
         self.output_tokens = 0
@@ -211,7 +213,7 @@ class Runner:
         a conversation cut short by its server. Returns the reply's token limit."""
         window = self.context_window = provider.context_window
         reply = min(max_tokens, window // 4)
-        budget = int(window * CONTEXT_USE) - reply
+        budget = int(window * CONTEXT_USE) - adapt.reply_limit(provider, reply)  # as sent, with room for the reasoning
         if self._tokens(provider, messages, tools) <= budget:
             return reply
         results = [m for m in messages if m.get("role") == "tool" and not m.get("shortened")]
@@ -237,6 +239,9 @@ class Runner:
         purpose = purpose or activity
         max_tokens = await self._fit(provider, messages, tools, max_tokens)
         await run_control.set_activity(self.run.id, activity, provider.name)
+        # The verdict check and the classification are conversations of their own: their sizes are not compared.
+        talk = purpose if purpose in OWN_CONVERSATION else "investigation"
+        with_reasoning = any(m.get("blocks") for m in messages)
         for attempt in range(2):
             began = time.monotonic()
             try:
@@ -253,13 +258,16 @@ class Runner:
                     await asyncio.sleep(RETRY_AFTER_S)
                     continue
                 raise AnalysisFailed(exc.code, str(exc)) from exc
-        self._check_server_window(provider, messages, tools, reply.input_tokens)
-        self._learn_scale(provider, messages, tools, reply.input_tokens)
-        if reply.input_tokens >= provider.context_window * 0.98 and not self.context_cut:
+        if with_reasoning and not any(m.get("blocks") for m in messages):
+            self._server_read.pop((provider.id, talk), None)  # the reasoning was left out: fewer tokens, nothing cut
+        read = reply.input_tokens - reply.asked_before
+        self._check_server_window(provider, messages, tools, read, talk)
+        self._learn_scale(provider, messages, tools, read)
+        if read >= provider.context_window * 0.98 and not self.context_cut:
             # The model read as much as its window holds: its server likely cut the conversation itself.
             self.context_cut = True
             emit("ai.context.truncated", run_id=str(self.run.id), window=provider.context_window,
-                 input_tokens=reply.input_tokens)
+                 input_tokens=read)
         self.input_tokens += reply.input_tokens
         self.output_tokens += reply.output_tokens
         self.cached_tokens += reply.cached_tokens
@@ -267,7 +275,8 @@ class Runner:
                        ms=reply.duration_ms)
         return reply
 
-    def _check_server_window(self, provider: ProviderAccess, messages, tools, read: int) -> None:  # noqa: ANN001
+    def _check_server_window(self, provider: ProviderAccess, messages, tools, read: int,  # noqa: ANN001
+                             talk: str = "investigation") -> None:
         """Any provider whose server reads less than the conversation (a context smaller than the one set in the
         provider, e.g. Ollama's default 4,096 when OLLAMA_CONTEXT_LENGTH is not set) cuts its start: the instructions
         and the tools. Seen as the tokens the model reads that stop growing while the conversation grows: the run
@@ -275,9 +284,9 @@ class Runner:
         if read < MIN_SERVER_WINDOW:
             return  # no usage reported, or a figure no real context is (a test double, a proxy's placeholder)
         sent = self._estimate(messages, tools)
-        peak, sent_at_peak = self._server_read.get(provider.id, (0, 0))
+        peak, sent_at_peak = self._server_read.get((provider.id, talk), (0, 0))
         if read > peak * PLATEAU or sent < sent_at_peak:
-            self._server_read[provider.id] = (read, sent)  # still growing, or the conversation was shortened
+            self._server_read[provider.id, talk] = (read, sent)  # still growing, or the conversation was shortened
             return
         if sent - sent_at_peak >= PLATEAU_GROWTH:
             emit("ai.context.cut_by_server", run_id=str(self.run.id), window=provider.context_window, read=read)

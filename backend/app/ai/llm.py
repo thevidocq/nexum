@@ -61,6 +61,7 @@ class Reply:
     input_tokens: int = 0  # every input token, cached ones included
     output_tokens: int = 0
     duration_ms: int = 0
+    asked_before: int = 0  # of input_tokens, those of the turn's first request, when it was asked twice
     cached_tokens: int = 0  # input read from the provider's prompt cache (billed at a fraction)
     truncated: bool = False  # the reply stopped at max_tokens: a tool call in it may be cut
     blocks: list[dict[str, Any]] | None = None  # the reply as given, when it holds the model's reasoning (Anthropic)
@@ -150,6 +151,7 @@ async def chat(p: ProviderAccess, messages: list[dict[str, Any]], tools: list[di
                 reply = await _adapted(client, p, [*messages, first.message(), {"role": "user", "content":
                                        f"Call {force} now, with your answer in it."}], tools, max_tokens, force)
                 reply.input_tokens += first.input_tokens
+                reply.asked_before = first.input_tokens
                 reply.output_tokens += first.output_tokens
                 reply.cached_tokens += first.cached_tokens
     except httpx.TimeoutException as exc:
