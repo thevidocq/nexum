@@ -152,6 +152,11 @@ async def _bump(db: AsyncSession, case: Case, version: int) -> None:
     await db.refresh(case)
 
 
+async def _manual(db: AsyncSession, case: Case) -> None:
+    """An analyst changed the case. Written at once: `refresh` reads the case again, and would drop a pending change."""
+    await db.execute(update(Case).where(Case.id == case.id).values(reason="manual"))
+
+
 def _entry(alarm: Alarm, actor: Actor, body: str, details: dict) -> JournalEntry:
     return JournalEntry(tenant_id=alarm.tenant_id, alarm_id=alarm.id, author_id=actor.user_id,
                         author_label=actor.name or actor.label or "", type="enrichment", body=body, details=details)
@@ -169,7 +174,7 @@ async def detach(db: AsyncSession, actor: Actor, case_id: uuid.UUID, alarm_id: u
     if sum(a.duplicate_of is None for a in rest) <= 1:
         await dissolve(db, actor, case, rest)
         return None
-    case.reason = "manual"
+    await _manual(db, case)
     if alarm.id == case.lead_alarm_id:  # the lead left: the case's investigation continues on its earliest alarm
         await relead(db, case, actor)
     await refresh(db, case)
@@ -215,7 +220,7 @@ async def merge(db: AsyncSession, actor: Actor, case_id: uuid.UUID, other_id: uu
     await _carry_over(db, actor, case, other)
     await db.delete(other)
     await relead(db, case, actor)  # this case was closed: an open alarm of the other one leads
-    case.reason = "manual"
+    await _manual(db, case)
     await refresh(db, case)
     return case
 
@@ -271,7 +276,7 @@ async def add_alarm(db: AsyncSession, actor: Actor, case_id: uuid.UUID, alarm_id
     await audit.record(db, actor, "case.alarm.added", tenant_id=case.tenant_id, target_type="case", target_id=case.id,
                        target_label=case_label(case), changes={"alarm_id": str(alarm.id), "reason": "manual"})
     await relead(db, case, actor)  # added to a closed case: it leads
-    case.reason = "manual"
+    await _manual(db, case)
     await refresh(db, case)
     return case
 

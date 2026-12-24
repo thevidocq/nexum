@@ -59,6 +59,32 @@ async def test_an_open_alarm_added_to_a_closed_case_leads_it(client):
     assert _case(case_id, "lead_alarm_id") == new
 
 
+async def test_a_closed_case_that_takes_an_open_one_is_led_by_an_open_alarm(client):
+    w, first, second, case_id = await _two_in_a_case(client)
+    await _close(client, first)
+    await _close(client, second)
+    x, y = _alarm(w, "X", hours_ago=1, account="m.rossi"), _alarm(w, "Y", hours_ago=0.5, account="m.rossi")
+    await _group()
+    other = _row(x, "case_id")
+    assert other and _row(y, "case_id") == other
+    r = await client.post(f"{C}/{case_id}/merge", json={"other_id": str(other), "version": _case(case_id, "version"),
+                                                        "other_version": _case(other, "version")})
+    assert r.status_code == 200, r.text
+    assert _case(case_id, "lead_alarm_id") == x
+    counts, listed = await _open_views(client, case_id)
+    assert listed["to_verify"] == [str(case_id)]
+    assert _case(case_id, "reason") == "manual"
+
+
+async def test_taking_an_alarm_out_makes_the_case_manual(client):
+    w, first, second, case_id = await _two_in_a_case(client)
+    _alarm(w, "Third", hours_ago=1, account="a.ferri")
+    await _group()
+    r = await client.post(f"{C}/{case_id}/alarms/{second}/detach", json={"version": _case(case_id, "version")})
+    assert r.status_code == 200, r.text
+    assert r.json()["reason"] == "manual" and _case(case_id, "reason") == "manual"
+
+
 async def test_an_alarm_closed_during_its_investigation_leads_no_case(client):
     w = _world()
     other = _alarm(w, "Inbox rule", hours_ago=1, account="m.rossi")
