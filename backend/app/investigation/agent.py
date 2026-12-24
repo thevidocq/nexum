@@ -624,7 +624,15 @@ class InvestigationRunner(Runner):
                 await self.add_step("plan", {"text": reply.text.strip()[:4000]})
             messages.append(reply.message())
             retire_drafts(messages)
+            proposed = False
             for call in reply.tool_calls:
+                if call["name"] == "propose_verdict" and proposed:
+                    # Written before the answer to the one beside it (what is missing, the issues, Mentis's knowledge).
+                    messages.append({"role": "tool", "tool_call_id": call["id"], "name": call["name"],
+                                     "content": json.dumps({"status": "not_read", "note": "One verdict at a time: read the "
+                                                            "answer to the first."})})
+                    continue
+                proposed = proposed or call["name"] == "propose_verdict"
                 if closing and call["name"] != "propose_verdict":
                     # Closing turns offer only the verdict. Some servers (Ollama) do not enforce the forced tool, and a
                     # model may still call a tool it saw earlier: it is not run (no query outside the budget, no turn

@@ -326,6 +326,20 @@ async def test_a_spent_budget_leaves_every_turn_of_the_verdict(client, simulated
     assert (inv["error_code"], inv["review_state"]) == ("no_result", "needs_analyst")
 
 
+async def test_a_verdict_beside_one_sent_back_is_not_taken(client, simulated):  # noqa: F811
+    """Two verdicts in one reply: the second does not know what the first was sent back for."""
+    def turn(n: int, _) -> httpx.Response:
+        part = {k: v for k, v in VERDICT.items() if k != "severity"}
+        given = [part, {**VERDICT, "summary": "Beside."}] if n == 1 else [{**VERDICT, "summary": "Completed."}]
+        return httpx.Response(200, json={"choices": [{"message": {"tool_calls": [
+            {"id": f"c{n}{i}", "function": {"name": "propose_verdict", "arguments": json.dumps(v)}} for i, v in enumerate(given)]}}]})
+    model = Scripted(turn)
+    inv = await _investigate(client, model)
+    assert inv["result"]["verdict"]["summary"] == "Completed."
+    answers = [json.loads(m["content"])["status"] for m in model.sent[1]["messages"] if m["role"] == "tool"]
+    assert answers == ["incomplete", "not_read"]
+
+
 async def test_a_held_query_run_by_two_analysts_reaches_the_source_once(client, simulated):  # noqa: F811
     w, run_id = await _start(client, "off")
     model = Scripted(lambda n, _: ("query_source", {"query": "SigninLogs | take 2", "purpose": "Long", "start": "2020-01-01"})
