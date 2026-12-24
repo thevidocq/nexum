@@ -5,10 +5,13 @@ import json
 
 import httpx
 import pytest
+from connectors.secops import PLUGIN as SECOPS
 from connectors.secops import cases
+from connectors.splunk import PLUGIN as SPLUNK
 from connectors.splunk import notables
 
 from app.connectors.base import InvalidRecord
+from app.connectors.http import ConnectorError, SourceHttp, new_client
 from app.ingestion import runner
 from tests.conftest import make_connector, make_organization, make_tenant, owner_conn
 from tests.sentinel_fake import FakeAzure, incident
@@ -17,6 +20,10 @@ from tests.sentinel_fake import FakeAzure, incident
 def q(sql, *args):
     with owner_conn() as c:
         return c.execute(sql, args).fetchall()
+
+
+async def no_sleep(_s):
+    return None
 
 
 @pytest.mark.parametrize("field,value,quarantined", [
@@ -50,3 +57,38 @@ def test_times_no_calendar_has_are_an_invalid_record():
     for read, value in ((notables.ts, "1e300"), (notables.ts, "inf"), (cases.ms, "9" * 30)):
         with pytest.raises(InvalidRecord):
             read(value)
+
+
+class Lossy:
+    """Takes each write, then loses the answer to the first one."""
+
+    def __init__(self):
+        self.comments: list[str] = []
+
+    def handler(self, request: httpx.Request) -> httpx.Response:
+        body, path = request.content.decode(), request.url.path
+        if path.endswith("/token"):
+            return httpx.Response(200, json={"access_token": "t"})
+        if path.endswith("/notable_update") or (path.endswith("/caseComments") and request.method == "POST"):
+            self.comments.append(body)
+            if len(self.comments) == 1:
+                raise httpx.ReadTimeout("lost", request=request)
+            return httpx.Response(200, json={"success": True})
+        if path.endswith("/search/jobs"):
+            return httpx.Response(200, json={"results": [{"count": str(len(self.comments))}]})
+        return httpx.Response(200, json={"caseComments": [{"comment": "Benign. [nexum:c-1]"} for _ in self.comments]})
+
+
+@pytest.mark.parametrize("plugin,config,secrets", [
+    (SPLUNK, {"base_url": "https://splunk.example.com:8089"}, {"token": "t"}),
+    (SECOPS, {"project_id": "p", "customer_id": "c", "region": "eu"}, None)])
+async def test_a_comment_whose_answer_is_lost_is_written_once(plugin, config, secrets):
+    source = Lossy()
+    http = SourceHttp(client=new_client(httpx.MockTransport(source.handler)), sleep=no_sleep)
+    conn = plugin.factory(config, secrets or plugin.simulator_placeholders(), http,
+                          None if secrets else {"oauth": "http://sim/token", "api": "http://sim"})
+    with pytest.raises(ConnectorError) as lost:
+        await conn.update_incident("7", comment="Benign.", comment_id="c-1", labels=[])
+    assert lost.value.retryable  # the outbox sends it again, and finds the comment
+    await conn.update_incident("7", comment="Benign.", comment_id="c-1", labels=[])
+    assert len(source.comments) == 1

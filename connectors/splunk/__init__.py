@@ -139,7 +139,7 @@ class SplunkConnector(Connector):
             data["status"] = CLOSED_STATUS
         if len(data) == 1:
             return
-        body = await self.http.post_json(f"{self._base}/services/notable_update", operation="notable_update",
+        body = await self.http.post_json(f"{self._base}/services/notable_update", operation="notable_update", once=True,
                                          data={**data, "output_mode": "json"}, headers=self._headers)
         if isinstance(body, dict) and body.get("success") is False:
             raise ConnectorError("invalid_response", f"notable_update: {str(body.get('message'))[:300]}")

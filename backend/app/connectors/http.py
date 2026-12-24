@@ -117,7 +117,9 @@ class SourceHttp:
     stats: HttpStats = field(default_factory=HttpStats)
     sleep: Callable[[float], Awaitable[None]] = asyncio.sleep
 
-    async def request(self, method: str, url: str, *, operation: str, **kwargs: Any) -> httpx.Response:
+    async def request(self, method: str, url: str, *, operation: str, once: bool = False, **kwargs: Any) -> httpx.Response:
+        """`once`: a write that adds something each time it arrives (a comment). After a timeout or a server error the
+        source may have done it: it is not sent again here, but by the outbox, which first looks for what is there."""
         attempt = 0
         while True:
             attempt += 1
@@ -144,7 +146,7 @@ class SourceHttp:
                 if code == "rate_limited":
                     self.stats.rate_limited += 1
                     wait = _retry_after(resp)
-            will_retry = err.retryable and attempt < self.max_attempts
+            will_retry = err.retryable and attempt < self.max_attempts and (not once or err.code == "rate_limited")
             if self.on_error is not None:
                 await self.on_error(ErrorReport(operation, err.endpoint, err.http_status, err.vendor_code, err.code,
                                                 attempt, will_retry, err.message))
