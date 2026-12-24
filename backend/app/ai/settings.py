@@ -346,8 +346,8 @@ async def save_level(db: AsyncSession, actor: Actor, level: str, tenant_id: uuid
                 data[section] = kept
         else:
             checked = _check(section, value)
-            data[section] = {**{k: v for k, v in checked.items() if k in value or k not in ON_GUARDRAILS.get(section, ())},
-                             **{k: v for k, v in kept.items() if k not in value}}
+            # The page sends the whole section: the values it shows elsewhere would be fixed here instead of inherited.
+            data[section] = {k: v for k, v in checked.items() if k not in ON_GUARDRAILS.get(section, ())} | kept
     if level != "platform":
         # Only what is being saved: a stored value the platform has since tightened past never blocks other
         # sections (it is clamped when resolved).

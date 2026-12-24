@@ -103,12 +103,15 @@ async def test_the_ai_page_keeps_the_values_of_the_guardrails(client):
     await _set(client, url, "max_alarms", value=30)
     view = await _get(client, ai)
     assert "correlation" not in view["own"]  # the section still reads as inherited there
-    values = {k: v for k, v in view["effective"]["correlation"].items() if k not in ON_GUARDRAILS["correlation"]}
-    for section in ({**values, "idle_hours": 10}, None):
+    # The page sends the section whole, with the values it does not show: they are not taken from it.
+    for section in ({**view["effective"]["correlation"], "idle_hours": 10, "max_alarms": 99}, None):
         r = await client.patch(ai, json={"version": view["version"], "sections": {"correlation": section}})
         assert r.status_code == 200, r.text
         view = r.json()
         assert view["effective"]["correlation"]["max_alarms"] == 30
+        hub = _item(await _set(client, "/api/v1/guardrails", "hub_threshold", value=20 if section else 25), "hub_threshold")
+        mine = _item(await _get(client, url), "hub_threshold")
+        assert mine["value"] == hub["value"] and not mine["custom"]  # still inherited
     assert view["effective"]["correlation"]["idle_hours"] == DEFAULTS["correlation"]["idle_hours"]
 
 
