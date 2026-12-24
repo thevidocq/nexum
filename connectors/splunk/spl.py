@@ -3,6 +3,7 @@
 import re
 
 from app.connectors.base import InvalidQuery
+from app.connectors.scope import ANY, bound, word
 
 # Commands that write (indexes, lookups, KV store), send data out, run code or read other systems' configuration.
 FORBIDDEN = ("delete", "collect", "mcollect", "meventcollect", "tscollect", "outputlookup", "outputcsv", "outputtext",
@@ -12,6 +13,10 @@ FORBIDDEN = ("delete", "collect", "mcollect", "meventcollect", "tscollect", "out
 _COMMAND = re.compile(r"\|\s*([A-Za-z_][\w-]*)")
 _INDEX = re.compile(r"""\bindex\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s|()]+))""", re.I)
 _INDEX_IN = re.compile(r"\bindex\s+IN\s*\(([^)]*)\)", re.I)
+_STRING = re.compile(r'"(?:[^"\\]|\\.)*"')
+_SPLIT = re.compile(r'(?:[^\s()"]|"(?:[^"\\]|\\.)*")+|[()]')
+_PERIOD = re.compile(r"\b(?:_index_)?(?:earliest|latest)(?:_time)?\s*=", re.I)
+_OWN_STEPS = ("appendpipe", "foreach")  # commands whose brackets hold steps on the results, not another search
 _NOT_SPL = re.compile(r"^\s*(select|with|insert|update|delete)\b", re.I)
 
 
@@ -21,8 +26,22 @@ def search_text(text: str) -> str:
     return body if body.startswith("|") or re.match(r"search\b", body, re.I) else f"search {body}"
 
 
+def _index_term(term: str) -> set[str]:
+    found = _INDEX.fullmatch(term)
+    return {next(g for g in found.groups() if g)} if found else set()
+
+
+def _is_bound(body: str) -> bool:
+    """Every event of the search is in an index it names: not so for `index=a OR host=b`, nor for `NOT index=a`."""
+    end = _STRING.sub(lambda m: "x" * len(m.group(0)), body).find("|")
+    first = re.sub(r"^\s*search\b", "", body if end < 0 else body[:end], flags=re.I)
+    first = _INDEX_IN.sub('index="in"', first)
+    first = re.sub(r"\b(index)\s*=\s*", r"\1=", first, flags=re.I)
+    return bound([word(t) for t in _SPLIT.findall(first)], _index_term, or_first=True) is not None
+
+
 def indexes(text: str) -> list[str]:
-    """Indexes read by an SPL query; refuses anything but a read of named indexes."""
+    """Indexes read by an SPL query, and ANY when it can read others; refuses anything but a read of named indexes."""
     body = text.strip()
     if not body:
         raise InvalidQuery("The query is empty.")
@@ -38,6 +57,11 @@ def indexes(text: str) -> list[str]:
         raise InvalidQuery("Macros are not allowed: a macro can expand to any search. Write the search out.")
     if re.search(r"\[\s*search\b|\[\s*\|", body, re.I):
         raise InvalidQuery("Subsearches are not allowed: one search of named indexes.")
+    for part in _STRING.sub('""', body).split("|"):
+        if "[" in part and part.split("[")[0].strip().lower().split(" ")[0] not in _OWN_STEPS:
+            raise InvalidQuery("Subsearches are not allowed: one search of named indexes.")
+    if _PERIOD.search(_STRING.sub('""', body)) and not relative_time(body):
+        raise InvalidQuery("The period goes in `start` and `end`, not in the search: remove earliest and latest.")
     names = [next(g for g in m.groups() if g) for m in _INDEX.finditer(body)]
     for m in _INDEX_IN.finditer(body):
         names += [x.strip().strip("\"'") for x in m.group(1).split(",") if x.strip()]
@@ -45,7 +69,7 @@ def indexes(text: str) -> list[str]:
         raise InvalidQuery("The query must name its indexes (index=…).")
     if any("*" in n for n in names):
         raise InvalidQuery("Name each index: wildcards in index names are not allowed.")
-    return sorted(set(names))
+    return sorted(set(names)) if _is_bound(body) else [*sorted(set(names)), ANY]
 
 
 def relative_time(text: str) -> str | None:

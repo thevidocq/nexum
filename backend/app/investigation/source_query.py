@@ -17,6 +17,7 @@ from app.ai import settings as ai_settings
 from app.connectors.base import InvalidQuery, QueryResult
 from app.connectors.factory import build_connector
 from app.connectors.http import ConnectorError, SourceHttp, new_client
+from app.connectors.scope import ANY
 from app.core.logging import emit
 from app.models import Alarm, Connector, SourceSchema
 from app.services import audit
@@ -75,7 +76,8 @@ async def run_query(db: AsyncSession, actor: Actor, alarm: Alarm, text: str, sta
             return _refused("query_invalid", [], str(exc))
         schema = await db.get(SourceSchema, connector.id)
         known = {t["name"].lower() for t in schema.tables} if schema and schema.tables else None
-        missing = [t for t in tables if known is not None and t.lower() not in known]
+        # A function, or "any table", is no table of the schema: only the list of allowed tables stops it.
+        missing = [t for t in tables if known is not None and t != ANY and not t.endswith("()") and t.lower() not in known]
         if missing:  # not sent to the source: the table does not exist in this workspace
             return _refused("table_not_in_source", tables, f"Not in this source: {', '.join(missing)}.")
         # A query held before this rule and approved by an analyst runs as it was approved.
