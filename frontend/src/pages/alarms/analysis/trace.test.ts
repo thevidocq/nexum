@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { activeAt, askedBy, clock, currentAt, doneBy, ticks, timeline, tokensAt, type Party, type Trace } from "./trace";
+import { activeAt, askedBy, clock, currentAt, doneBy, isLost, ticks, timeline, tokensAt, type Party, type Trace } from "./trace";
 
 const at = (s: number) => new Date(Date.UTC(2026, 11, 24, 9) + s * 1000).toISOString();
 const ex = (party: Party, from: number, to: number | null, tokens = 0) => ({ party, started_at: at(from), ended_at: to === null ? null : at(to),
@@ -24,6 +24,10 @@ describe("the timeline of an investigation", () => {
 
   it("links a reply of the model to what it asked for", () => {
     expect(askedBy(all, all[1], 60_000).map((e) => e.party)).toEqual(["source"]);
+  });
+
+  it("tells what came to nothing, a refused query included", () => {
+    expect(["ok", "failed", "refused", "held", "running"].map((status) => isLost({ ...all[0], status }))).toEqual([false, true, true, false, false]);
   });
 
   it("has round marks", () => {

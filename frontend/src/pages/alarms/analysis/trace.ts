@@ -34,6 +34,9 @@ export const begunAt = (all: Exchange[], t: number) => all.filter((e) => e.from 
 
 export const isOver = (e: Exchange, t: number) => e.to !== null && e.to <= t;
 
+/** Whether it came to nothing: an error, or a query the rules refused. */
+export const isLost = (e: Exchange) => e.status === "failed" || e.status === "refused";
+
 /** Those going on at a moment: more than one, since Mentis answers while the model goes on. */
 export const activeAt = (all: Exchange[], t: number) => all.filter((e) => e.from <= t && !isOver(e, t));
 

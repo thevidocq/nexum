@@ -15,6 +15,7 @@ import { ExchangeDetail } from "./ExchangeDetail";
 import { Lanes } from "./Lanes";
 import { LiveMap } from "./LiveMap";
 import { Log } from "./Log";
+import { PartyList } from "./PartyList";
 import { activeAt, begunAt, clock, currentAt, timeline, tokensAt, type Party, type Trace } from "./trace";
 import { useMoment } from "./useMoment";
 import { useNames } from "./useNames";
@@ -74,7 +75,9 @@ function RunAnalysis({ alarmId, run, inv, source, alarmRef }: {
   const was = useRef(running);
   useEffect(() => { if (was.current && !running) void q.refetch(); was.current = running; }, [running]); // eslint-disable-line react-hooks/exhaustive-deps
   const [log, setLog] = useState(false);
-  const [chosen, setChosen] = useState<number>();
+  const [chosen, choose] = useState<number>();
+  const [party, setParty] = useState<Party>(); // its exchanges are listed, instead of one in full
+  const setChosen = (id?: number) => { setParty(undefined); choose(id); };
   const names = useNames(run, source);
   const { exchanges, start } = q.data ? timeline(q.data.trace) : { exchanges: [], start: 0 };
   const end = Math.max(1, q.data?.trace.finished_at ? Date.parse(q.data.trace.finished_at) - start : 0, ...exchanges.map((e) => e.to ?? 0));
@@ -90,11 +93,20 @@ function RunAnalysis({ alarmId, run, inv, source, alarmRef }: {
   // Whom the agent asks: the source, Mentis and the other alarms always have their place while it runs.
   const sides = (["source", "knowledge", "related", "integration"] as Party[]).filter((p) => has(p) || (running && p !== "integration"));
   const lanes = (["model", ...sides, "check"] as Party[]).filter((p) => p === "model" || has(p) || running);
-  const last = activeAt(exchanges, at).at(-1);
+  const active = activeAt(exchanges, at);
+  const last = active.at(-1);
+  // What the agent does: its own work, or whom it waits for.
+  const mine = active.filter((e) => e.party === "model" || e.party === "alarm").at(-1);
+  const doing = mine ? names.title(mine) : last && t("analysis.waits_for", { who: names.party[last.party] });
   const notes: Partial<Record<Party, string>> = { alarm: alarmRef, model: exchanges.find((e) => e.party === "model" || e.party === "alarm")?.model ?? run.model ?? "",
     check: exchanges.find((e) => e.party === "check")?.model ?? t("analysis.note_check"), source: t("analysis.note_source"), knowledge: t("analysis.note_knowledge"),
     related: t("analysis.note_related"), integration: t("analysis.note_integration") };
-  const pick = (p: Party) => setChosen([...begun].reverse().find((e) => e.party === p)?.id);
+  const own = begun.filter((e) => e.party === party);
+  const pick = (p: Party) => {
+    const of = begun.filter((e) => e.party === p);
+    setChosen(of.at(-1)?.id);
+    if (of.length > 1) setParty(p);
+  };
   // A live axis leaves room ahead, so the blocks do not shrink at every tick.
   const total = running ? Math.max(120_000, Math.ceil((at * 1.15) / 60_000) * 60_000) : end;
   const tokens = tokensAt(exchanges, at);
@@ -116,17 +128,19 @@ function RunAnalysis({ alarmId, run, inv, source, alarmRef }: {
       {log ? <section className="panel analysis-main"><Log run={run} exchanges={exchanges} t={at} names={names.party} title={names.title} selected={shown?.id} onSelect={setChosen} /></section>
         : <>
           <section className="panel analysis-main">
-            <LiveMap exchanges={exchanges} t={at} sides={sides} names={names.party} notes={notes} onPick={pick}
-              current={last ? names.title(last) : t(running ? "analysis.thinks" : "analysis.over")} />
+            <LiveMap exchanges={exchanges} t={at} sides={sides} names={names.party} notes={notes} onPick={pick} picked={party}
+              current={doing ?? t(running ? "analysis.thinks" : "analysis.over")} />
           </section>
           <section className="panel"><Lanes exchanges={exchanges} t={at} total={total} parties={lanes} names={names.party} title={names.title}
-            selected={shown?.id} onSelect={setChosen} /></section>
+            selected={party ? undefined : shown?.id} onSelect={setChosen} /></section>
         </>}
       {shown && (
         <section className="panel analysis-detail">
           {chosen !== undefined && begun.some((e) => e.id === chosen) && running &&
             <button type="button" className="link-btn analysis-follow" onClick={() => setChosen(undefined)}>{t("analysis.follow")}</button>}
-          <ExchangeDetail run={run} e={shown} exchanges={exchanges} t={at} inv={inv} source={source} names={names.party} title={names.title} onSelect={setChosen} />
+          {party && !log ? <PartyList key={party} run={run} party={party} own={own} exchanges={exchanges} t={at} inv={inv} source={source}
+            names={names.party} title={names.title} onSelect={setChosen} />
+            : <ExchangeDetail run={run} e={shown} exchanges={exchanges} t={at} inv={inv} source={source} names={names.party} title={names.title} onSelect={setChosen} />}
         </section>
       )}
     </>

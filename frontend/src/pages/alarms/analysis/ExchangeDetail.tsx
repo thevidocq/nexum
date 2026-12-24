@@ -11,9 +11,11 @@ import { Outcome } from "./Log";
 import { askedBy, isOver, type Exchange, type Party } from "./trace";
 
 /** One exchange in full: what the agent asked and what it got, as the investigation keeps it. */
-export function ExchangeDetail({ run, e, exchanges, t: at, inv, source, names, title, onSelect }: {
+export function ExchangeDetail({ run, e, exchanges, t: at, inv, source, names, title, onSelect, bare }: {
   run: Investigation; e: Exchange; exchanges: Exchange[]; t: number; inv: InvestigationApi; source: string; names: Record<Party, string>;
   title: (e: Exchange) => string; onSelect: (id: number) => void;
+  /** Without its heading: under its row in a list, which says the same. */
+  bare?: boolean;
 }) {
   const { t } = useTranslation();
   const over = isOver(e, at);
@@ -21,12 +23,12 @@ export function ExchangeDetail({ run, e, exchanges, t: at, inv, source, names, t
   const tokens = e.input_tokens + e.output_tokens;
   return (
     <div className="exchange">
-      <div className="exchange-head">
+      {!bare && <div className="exchange-head">
         <b>{title(e)}</b>
         <span className="muted">{[names[e.party], formatDuration(Math.round((over ? e.to! : at) - e.from)), e.model,
           over && tokens > 0 && t("analysis.tokens_in_out", { read: formatNumber(e.input_tokens), written: formatNumber(e.output_tokens) })]
           .filter(Boolean).join(" · ")}{over && <> · <Outcome e={e} step={step} /></>}</span>
-      </div>
+      </div>}
       {over ? <Content /> : <Pending />}
     </div>
   );

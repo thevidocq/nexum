@@ -27,7 +27,7 @@
 .live-map .edge { fill: none; stroke: var(--divider); stroke-width: 1.4; }
 .live-map .edge.used { stroke: var(--border-hover); }
 .live-map .edge.on { stroke: var(--accent); stroke-width: 2; }
-.live-map .pulse { fill: var(--accent); }
+.live-map .pulse { fill: var(--accent); opacity: .65; }
 .live-map .node { cursor: default; outline: none; }
 .live-map .node rect { fill: var(--bg-chrome); stroke: var(--divider); stroke-width: 1.2; }
 .live-map .node .ico { fill: none; stroke: var(--muted); stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
@@ -37,8 +37,13 @@
 .live-map .node.used rect { stroke: var(--border-hover); }
 .live-map .node.used .name, .live-map .node.on .name { fill: var(--text-strong); }
 .live-map .node.used:hover rect { fill: var(--hover); }
+.live-map .node.picked rect { stroke: var(--text-strong); stroke-width: 1.8; }
 .live-map .node.on { cursor: pointer; }
 .live-map .node.on rect { fill: var(--selected); stroke: var(--accent); }
+.live-map .working { transform-origin: 24px 24px; animation: spinner-turn .9s linear infinite; }
+.live-map .working circle, .live-map .working path { fill: none; stroke-width: 2.4; stroke-linecap: round; }
+.live-map .working circle { stroke: var(--divider); }
+.live-map .working path { stroke: var(--accent-text); }
 .live-map .node.on .ico { stroke: var(--accent-text); }
 .live-map .node.on .state { fill: var(--accent-text); }
 .live-map .node:focus-visible rect { stroke: var(--accent); stroke-width: 2.4; }
@@ -73,9 +78,21 @@
 .exchange .step-label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 2px; }
 .exchange .asked { margin: 2px 0 0; padding-left: 18px; line-height: 1.6; }
 
+.party-list th:first-child, .party-list tr:not(.party-open) td:first-child { padding-left: 16px; }
+.party-list { max-height: 60vh; overflow: auto; margin: 0 -16px -14px; border-top: 1px solid var(--row-border); }
+.party-list tbody tr:not(.party-open) { cursor: pointer; }
+.party-list tr.selected td { background: var(--selected); }
+.party-list .p-time { width: 76px; }
+.party-list .p-result { width: 260px; }
+.party-list .p-dur { width: 100px; }
+.party-list .p-open { width: 36px; color: var(--muted); }
+.party-list .p-open.on svg { transform: rotate(180deg); }
+.party-list .party-open td { padding: 10px 16px 14px; background: var(--bg-chrome); }
+
 @media (prefers-reduced-motion: reduce) {
   .analysis-state i { animation: none; }
   .live-map .pulse { display: none; }
+  .live-map .working { animation-duration: 2.5s; }
 }
 @media (max-width: 760px) {
   .main:has(> .analysis) { padding: 14px; }

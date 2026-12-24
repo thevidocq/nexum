@@ -9,12 +9,14 @@ const ICON: Record<Party, string> = { alarm: "bell", model: "spark", check: "rev
 const W = 220, H = 68;
 type Place = Record<string, { x: number; y: number }>;
 
-/** The agent at the centre, those it talks to around it. A line is lit while they talk, and a point runs along it: there
- *  with the request, back with the answer. */
-export function LiveMap({ exchanges, t: at, sides, names, notes, current, onPick }: {
+/** The agent at the centre, those it talks to around it. A line is lit while they talk, and a point goes slowly along it:
+ *  there with the request, back with the answer. The icon of who is at work gives way to a spinner. */
+export function LiveMap({ exchanges, t: at, sides, names, notes, current, onPick, picked }: {
   exchanges: Exchange[]; t: number; sides: Party[]; names: Record<Party, string>; notes: Partial<Record<Party, string>>;
   /** What the agent is doing, said on its node. */
   current: string; onPick: (p: Party) => void;
+  /** The one whose exchanges are listed. */
+  picked?: Party;
 }) {
   const { t } = useTranslation();
   const phone = usePhone();
@@ -22,12 +24,15 @@ export function LiveMap({ exchanges, t: at, sides, names, notes, current, onPick
   const used = new Set(begunAt(exchanges, at).map((e) => e.party));
   const { place, width, height } = phone ? narrow(sides) : wide(sides);
   const others: Party[] = ["alarm", ...sides, "check"];
+  // Who is at work: the classification is the agent's, reading the alarm.
+  const works = (p: Party) => (p === "model" ? active.has("model") || active.has("alarm") : p !== "alarm" && active.has(p));
+  const since = (p: Party) => Math.floor((at - Math.min(...activeAt(exchanges, at).filter((e) => e.party === p).map((e) => e.from))) / 1000) * 1000;
   const state = (p: Party): string => {
     if (p === "model") return current;
-    if (active.has(p)) return t("analysis.going_on");
+    if (p !== "alarm" && active.has(p)) return `${t("analysis.going_on")} ${formatDuration(since(p))}`;
     const done = doneBy(exchanges, p, at);
     if (!done.count) return t("analysis.not_yet");
-    if (p === "alarm") return t("analysis.read");
+    if (p === "alarm") return t(active.has(p) ? "analysis.reading" : "analysis.read");
     return `${t("analysis.requests", { count: done.count })} · ${formatDuration(done.ms)}`;
   };
   return (
@@ -38,8 +43,8 @@ export function LiveMap({ exchanges, t: at, sides, names, notes, current, onPick
         return (
           <g key={p}>
             <path className={`edge${on ? " on" : used.has(p) ? " used" : ""}`} d={d} />
-            {on && <circle className="pulse" r={5}><animateMotion dur="2.4s" repeatCount="indefinite" path={d} calcMode="linear"
-              keyPoints="0;1;0" keyTimes="0;0.5;1" /></circle>}
+            {on && <circle className="pulse" r={3.5}><animateMotion dur="7s" repeatCount="indefinite" path={d} calcMode="spline"
+              keyPoints="0;1;0" keyTimes="0;0.5;1" keySplines=".4 0 .6 1;.4 0 .6 1" /></circle>}
           </g>
         );
       })}
@@ -49,11 +54,12 @@ export function LiveMap({ exchanges, t: at, sides, names, notes, current, onPick
         const can = used.has(p);
         const pick = () => can && onPick(p);
         return (
-          <g key={p} className={`node${on ? " on" : can ? " used" : ""}`} transform={`translate(${x} ${y})`} role="button" tabIndex={can ? 0 : -1}
+          <g key={p} className={`node${on ? " on" : can ? " used" : ""}${p === picked ? " picked" : ""}`} transform={`translate(${x} ${y})`} role="button" tabIndex={can ? 0 : -1}
             aria-disabled={!can} aria-label={`${names[p]}: ${state(p)}`} onClick={pick}
             onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(); } }}>
             <rect width={W} height={H} rx={10} />
-            <path className="ico" d={iconPath(ICON[p])} transform="translate(14 14) scale(.83)" />
+            {works(p) ? <g className="working" aria-hidden="true"><circle cx={24} cy={24} r={9} /><path d="M24 15a9 9 0 0 1 9 9" /></g>
+              : <path className="ico" d={iconPath(ICON[p])} transform="translate(14 14) scale(.83)" />}
             <text className="name" x={44} y={22}>{cut(names[p], 24)}</text>
             <text className="note" x={44} y={39}>{cut(notes[p] ?? "", 26)}</text>
             <text className="state" x={44} y={56}>{cut(state(p), 27)}</text>

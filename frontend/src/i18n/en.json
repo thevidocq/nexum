@@ -1866,6 +1866,10 @@
     "col_result": "Result",
     "col_duration": "Duration",
     "col_tokens": "Tokens read + written",
-    "note_check": "Check of the verdict"
+    "note_check": "Check of the verdict",
+    "lost_one": "{{count}} failed",
+    "lost_other": "{{count}} failed",
+    "waits_for": "Awaiting {{who}}",
+    "reading": "Being read"
   }
 }
