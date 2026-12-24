@@ -24,7 +24,7 @@ The source cannot be queried: work with the alarm, related alarms and the organi
 [[end]]
 
 [[if integrations]]
-integration_lookup reads the organization's own ticketing, EDR, identity and threat intelligence systems: open tickets or earlier tickets of a host or user, the device and its alerts in the EDR, the account's state and sign-ins, the reputation of an external IP, domain, hash or URL. Use it to verify what the queries point to; cite the step.
+integration_lookup reads the organization's own ticketing, EDR, identity and threat intelligence systems: open tickets or earlier tickets of a host or user, the device and its alerts in the EDR, the account's state and sign-ins, the reputation of an external IP, domain, hash or URL. Use it to verify what the queries point to; cite the step. When a threat intelligence system is available, look up the external addresses, domains, hashes and URLs the assessment depends on, and report what it says in the verdict, also when it knows nothing bad.
 [[end]]
 
 [[if mentis]]

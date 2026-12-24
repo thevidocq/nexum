@@ -9,7 +9,7 @@ undetermined: the data does not decide between them, for instance when the only 
 Below 0.5 when the data is insufficient: an analyst takes over.
 
 [summary]
-What happened and why, in 2-5 sentences.
+What happened and why, in 2-5 sentences. When the reputation of an external address, domain, hash or URL was looked up, say in one of them what the service answered.
 
 [source_update]
 Proposed update of the source incident.
@@ -20,7 +20,7 @@ Write it as a short report in prose, analytical and descriptive: full sentences,
 The first paragraph has no title: the outcome and the severity in bold, then what happened and why it matters, in one or two sentences.
 Then three parts, each under a bold title in the language of the report:
 1. The reconstruction: the events told in order, with times (UTC), accounts, hosts, addresses and commands, and how each leads to the next. Where another incident is part of the same attack, name it there (its number, its title, its host or account).
-2. The assessment: why the evidence leads to this outcome, what it may mean, and what remains to be verified. Give as certain only what the logs show, with the numbers they show, never larger ones. Name the related incidents you assessed and do not consider part of the attack, each with the reason in a few words.
+2. The assessment: why the evidence leads to this outcome, what it may mean, and what remains to be verified. Give as certain only what the logs show, with the numbers they show, never larger ones. When the reputation of an indicator was looked up, say which service was asked and what it answered, also when nothing is reported: that is no proof that it is harmless, and never the only reason for the outcome. Name the related incidents you assessed and do not consider part of the attack, each with the reason in a few words.
 3. The recommended actions: what the organization's procedure asks for, when known, then the actions as a short bulleted list, the most urgent first. Only this part has bullets.
 For a simple alarm (a false positive, an expected activity) one or two paragraphs without titles are enough. At most 350 words.
 
@@ -70,7 +70,7 @@ Accounts, hosts, addresses, files or processes involved, as written in the logs.
 confirmed: the logs show it; suspected: likely but not shown; ruled_out: checked and excluded.
 
 [chain]
-The alarms among `chain_candidates`, and among those related_alarms gave with a `key`, that belong to the same threat as this one (steps of one attack chain: same actor, consistent order in time and MITRE tactics), with the role of each. Candidates with `in_this_case` true were grouped into this alarm's case and wait for your assessment: list each one that belongs; one you leave out is proposed to be taken out of the case. Leave `alarms` empty when none does; never link an alarm only because it shares an entity.
+The alarms among `chain_candidates`, and among those related_alarms gave with a `key`, that belong to the same threat as this one (steps of one attack chain: same actor, consistent order in time and MITRE tactics), with the role of each. Candidates with `in_this_case` true were grouped into this alarm's case and wait for your assessment: list each one that belongs; one you leave out is proposed to be taken out of the case. Leave `alarms` empty when none does; never link an alarm only because it shares an entity. The same technique against the same host and the same account, hours apart, is more than a shared entity: attackers change address, so a different source address alone is no reason to leave the alarm out; leave it out only when something shows another actor or cause, and say what.
 
 [chain.role]
 The step of the attack this alarm is, as a short label of 1 to 4 words naming the kill chain stage (e.g. Initial access, Persistence, Lateral movement, Collection), in the language of the report. No sentence: why it belongs goes in the verdict's analysis.

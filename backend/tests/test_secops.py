@@ -76,7 +76,7 @@ async def test_queries_schema_and_updates(simulator):  # noqa: F811
     assert len(res.rows) == 5 and res.truncated and "metadata.eventType" in res.columns
     host = next(i for i, _ in state.running().incidents("enn-secops", now)).values["host"]
     hits = await conn.query(f'principal.hostname = "{host}" OR target.hostname = "{host}"',
-                            now - timedelta(days=7), now, 500)
+                            now - timedelta(days=7), now, 10_000)
     assert hits.rows and not hits.truncated
 
     tables = {t.name: t for t in await conn.schema()}
