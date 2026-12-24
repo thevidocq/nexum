@@ -1,12 +1,14 @@
 """The trace of an investigation: who the agent talked to, in order, with times and tokens; for old runs too."""
 
+import json
 import uuid
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 from app.ai import engine
+from app.integrations import instances
 from app.investigation.trace import build
-from tests.conftest import make_tenant, make_user, sign_in
+from tests.conftest import make_tenant, make_user, owner_conn, sign_in
 from tests.test_investigation import simulated  # noqa: F401  (fixture)
 from tests.test_verdict_check import Checker, _start
 
@@ -70,3 +72,39 @@ async def test_the_trace_of_an_investigation_and_who_can_read_it(client, simulat
     make_user("admin@globex.test", "tenant_admin", make_tenant("Globex"))
     await sign_in(client, "admin@globex.test")
     assert (await client.get(url)).status_code == 404  # another tenant
+
+
+def test_each_integration_is_on_its_own():
+    steps = [_step(1, "lookup", 10, integration="vt-prod", product="VirusTotal"),
+             _step(2, "lookup", 14, "failed", integration="jira", product="Jira")]
+    since = _at(20).timestamp()
+    got = build(_at(0), steps, [], {"kind": "lookup", "detail": "VirusTotal (vt-prod)", "since": since})
+    assert [(e.party, e.integration, e.status) for e in got] == [
+        ("integration", "vt-prod", "ok"), ("integration", "jira", "failed"), ("integration", "vt-prod", "running")]
+
+
+async def test_the_trace_names_the_integrations_the_agent_can_ask_and_those_it_asked(client, simulated, monkeypatch):  # noqa: F811
+    async def all_on(_db):
+        return {"virustotal", "defender", "soar_webhook"}
+
+    monkeypatch.setattr(instances, "enabled_plugins", all_on)
+    of_type = {"virustotal": ("VirusTotal", "threat_intel"), "defender": ("Defender", "edr"), "soar_webhook": ("Webhook", "soar")}
+    monkeypatch.setattr(instances.registry, "get", lambda name: SimpleNamespace(
+        manifest=SimpleNamespace(label=of_type[name][0], type=of_type[name][1])))
+    w, run_id = await _start(client, "warn")
+    with owner_conn() as c:
+        for name, plugin, on in (("vt", "virustotal", True), ("edr", "defender", True), ("old", "defender", False),
+                                 ("playbooks", "soar_webhook", True)):
+            c.execute("INSERT INTO integrations (id, tenant_id, organization_id, plugin, name, config, enabled, version) "
+                      "VALUES (%s, %s, %s, %s, %s, '{}', %s, 1)", (uuid.uuid4(), w["tid"], w["bo"], plugin, name, on))
+        c.execute("INSERT INTO investigation_steps (id, tenant_id, run_id, alarm_id, seq, kind, status, version, data) VALUES "
+                  "(%s, %s, %s, %s, 1, 'lookup', 'ok', 1, %s)", (uuid.uuid4(), w["tid"], run_id, w["alarm"], json.dumps(
+                      {"integration": "vt", "product": "VirusTotal", "type": "threat_intel", "records": []})))
+        c.execute("UPDATE ai_runs SET status = 'running', started_at = now() WHERE id = %s", (run_id,))
+    url = f"/api/v1/alarms/{w['alarm']}/investigations/{run_id}/trace"
+    body = (await client.get(url)).json()
+    assert [(i["name"], i["type"]) for i in body["integrations"]] == [("edr", "edr"), ("vt", "threat_intel")]
+    assert body["exchanges"][0]["integration"] == "vt"
+    with owner_conn() as c:
+        c.execute("UPDATE ai_runs SET status = 'failed', finished_at = now() WHERE id = %s", (run_id,))
+    assert [i["name"] for i in (await client.get(url)).json()["integrations"]] == ["vt"]

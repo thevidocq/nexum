@@ -4,7 +4,7 @@ import { formatDuration } from "../../../i18n";
 import { usePhone } from "../../../components/usePhone";
 import { activeAt, begunAt, doneBy, type Exchange, type Party } from "./trace";
 
-const ICON: Record<Party, string> = { nexum: "spark", alarm: "bell", model: "spark", check: "review", source: "search", integration: "plug",
+const ICON: Partial<Record<Party, string>> = { nexum: "spark", alarm: "bell", model: "spark", check: "review", source: "search",
   related: "layers", knowledge: "file" };
 const W = 220, H = 68;
 type Place = Record<string, { x: number; y: number }>;
@@ -59,7 +59,7 @@ export function LiveMap({ exchanges, t: at, sides, names, notes, current, onPick
             onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(); } }}>
             <rect width={W} height={H} rx={10} />
             {works(p) ? <g className="working" aria-hidden="true"><circle cx={24} cy={24} r={9} /><path d="M24 15a9 9 0 0 1 9 9" /></g>
-              : <path className="ico" d={iconPath(ICON[p])} transform="translate(14 14) scale(.83)" />}
+              : <path className="ico" d={iconPath(ICON[p] ?? "plug")} transform="translate(14 14) scale(.83)" />}
             <text className="name" x={44} y={22}>{cut(names[p], 24)}</text>
             <text className="note" x={44} y={39}>{cut(notes[p] ?? "", 26)}</text>
             <text className="state" x={44} y={56}>{cut(state(p), 27)}</text>

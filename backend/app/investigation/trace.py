@@ -29,6 +29,7 @@ class Exchange:
     status: str = "ok"
     seq: int | None = None  # the step with its content
     purpose: str | None = None  # of a request to the model: verdict
+    integration: str | None = None  # which one, by its name in the organization
     detail: str | None = None  # of an exchange going on, before its step is stored: the purpose of the query
     model: str | None = None
     input_tokens: int = 0
@@ -55,6 +56,7 @@ def build(start: datetime, steps: list[InvestigationStep], requests: list[AiRequ
             continue
         asked = max([before, *(t for t in ends if t <= s.created_at)])
         out.append(Exchange(party, min(asked, s.created_at), s.created_at, status=s.status, seq=s.seq,
+                            integration=(s.data or {}).get("integration") if party == "integration" else None,
                             error_code=(s.data or {}).get("reason") if s.status in ("failed", "refused") else None))
         before = s.created_at
     if activity and (party := OF_ACTIVITY.get(str(activity.get("kind")))) and activity.get("since") \
@@ -63,8 +65,14 @@ def build(start: datetime, steps: list[InvestigationStep], requests: list[AiRequ
         # The activity outlives what it says by a moment: one already in the log is over.
         if not any(e.party in (party, "alarm") and e.ended_at and e.started_at >= since - timedelta(seconds=1) for e in out):
             out.append(Exchange("alarm" if party == "model" and triage is None else party, since, None, status="running",
+                                integration=_named(activity.get("detail")) if party == "integration" else None,
                                 detail=activity.get("detail") if party == "source" else None))
     return sorted(out, key=lambda e: e.started_at)
+
+
+def _named(detail: Any) -> str | None:
+    """The integration of a lookup going on, said as `Product (name)`."""
+    return str(detail).partition(" (")[2][:-1] or None if detail else None
 
 
 def _to_model(r: AiRequest, triage: InvestigationStep | None) -> Exchange:
