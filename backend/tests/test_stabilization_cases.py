@@ -307,3 +307,30 @@ async def test_the_problem_of_a_connector_ends_when_it_works_again_or_is_turned_
                   "(%s, %s, 'warning', 'connector.state.changed', 'x')", (w["tid"], f"connector:{w['k']}"))
     out = await run(w["k"], FakeAzure([]))
     assert out.status == "succeeded" and still_open() == 0
+
+
+async def _case_of_six(client):
+    w = _world()
+    lead = _alarm(w, "First", hours_ago=2, account="a.ferri")
+    rest = [w["alarm"], *[_alarm(w, f"Alarm {i}", hours_ago=1, account="a.ferri") for i in range(4)]]
+    await _group()
+    case_id = _row(lead, "case_id")
+    assert case_id and _case(case_id, "lead_alarm_id") == lead
+    await sign_in(client, "admin@acme.test")
+    return w, lead, rest, case_id
+
+
+async def test_a_case_closed_from_a_selection_keeps_its_lead(client):
+    close = {"action": "close", "outcome": "benign", "note": "x"}
+    _, lead, _, case_id = await _case_of_six(client)
+    r = await client.post(f"{C}/bulk", json={**close, "case_ids": [str(case_id)]})
+    assert r.status_code == 200 and r.json()["done"] == 1, r.text
+    assert _case(case_id, "lead_alarm_id") == lead
+
+
+async def test_a_case_whose_alarms_are_closed_from_a_selection_keeps_its_lead(client):
+    close = {"action": "close", "outcome": "benign", "note": "x"}
+    _, lead, rest, case_id = await _case_of_six(client)
+    r = await client.post(f"{A}/bulk", json={**close, "alarm_ids": [str(a) for a in [lead, *rest]]})
+    assert r.status_code == 200 and r.json()["done"] == 6, r.text
+    assert _case(case_id, "lead_alarm_id") == lead

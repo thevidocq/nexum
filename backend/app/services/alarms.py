@@ -355,7 +355,9 @@ async def bulk_act(db: AsyncSession, actor: Actor, action: str, alarm_ids: list[
     # other, whatever their order, never a deadlock.
     await lock_cases(db, await cases_of(db, alarm_ids))
     await lock_rows(db, alarm_ids)
-    for alarm_id in dict.fromkeys(alarm_ids):  # de-duplicated, order kept
+    # The leads of cases last: the last alarm closed leads a closed case, which keeps its investigation's verdict.
+    leads = set((await db.scalars(select(Case.lead_alarm_id).where(Case.lead_alarm_id.in_(alarm_ids)))).all())
+    for alarm_id in sorted(dict.fromkeys(alarm_ids), key=lambda i: i in leads):  # de-duplicated, order kept
         try:
             async with db.begin_nested():  # a failure rolls back only this alarm, never the whole batch
                 await act(db, actor, action, alarm_id, user_id=user_id, outcome=outcome, note=note)

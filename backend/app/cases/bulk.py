@@ -30,7 +30,9 @@ async def act(db: AsyncSession, actor: Actor, action: str, case_ids: list[uuid.U
                 case = await service.get_case(db, actor, case_id)
                 open_alarms = (await db.scalars(
                     select(Alarm.id).where(Alarm.case_id == case.id, Alarm.state.in_(OPEN_STATES),
-                                           Alarm.duplicate_of.is_(None)).order_by(Alarm.id))).all()
+                                           Alarm.duplicate_of.is_(None))
+                    # The lead last: the last alarm closed leads a closed case, which keeps its investigation's verdict.
+                    .order_by(Alarm.id == case.lead_alarm_id, Alarm.id))).all()
                 if not open_alarms:
                     raise Invalid("case_closed", "The case has no open alarms.")
                 for alarm_id in open_alarms:
