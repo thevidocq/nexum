@@ -28,7 +28,7 @@ def connector(transport, key: str = "enn-secops"):
 
 def test_udm_guard_and_rows():
     assert udm.event_types('metadata.event_type = "USER_LOGIN" AND principal.ip = "10.0.0.1"') == ["USER_LOGIN"]
-    assert udm.event_types('principal.hostname = "ENN-DC01"') == []
+    assert udm.event_types('principal.hostname = "ENN-DC01"') == ["*"]  # it may return any type
     with pytest.raises(InvalidQuery, match="Not a UDM search"):
         udm.event_types("SELECT * FROM events")
     for bad in ("", "SigninLogs | take 5", "index=edr_logon | head 5", "ENN-DC01"):

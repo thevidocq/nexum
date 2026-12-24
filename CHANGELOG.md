@@ -24,6 +24,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Fixed
 
+- **The list of allowed tables could be got around** by a second KQL statement, `in (Table)`, a quoted table name, a UDM search without an event type or with `OR`, an SPL search with `index=a OR ...` or a command in brackets; and a time written in an SPL search replaced the period checked against the limit. These forms are now refused, or held for an analyst when a list is set. Without a list, UDM and SPL searches run as before.
 - **Tens of seconds lost before the verdict check:** its fixed rules also made a comparison whose result is not used, on every row of the investigation (33 s to 0.4 s on 27 steps), and kept the worker from its other runs meanwhile. Same results.
 - **The verdict check reported statements that its own reason confirmed:** the checker now closes each with a finding, and Nexum discards those the data shows. The two times of an alarm (first event, when it was raised) are not an error, and a long reason is no longer cut in the middle of a word.
 - **A model missing from the provider's list can be used:** *Another model…* takes its name (Mistral 5 Nano and Flash, in preview), the connection test asks the model instead of the list, and Mistral's list no longer hides models it does not mark as calling tools.
