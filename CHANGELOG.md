@@ -65,6 +65,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 - **A reopened alarm was *Stalled* at once,** and released from its owner within 5 minutes where the automatic release is on: the time it was closed counted. The same for an alarm that takes the owner of its case.
 - A case changed by an analyst (an alarm taken out or added, a merge) was not marked *manual*: the change was lost before it was saved.
 - **Cases missing from every view to decide:** a closed case with an alarm reopened, added or merged into it kept its closed lead, so it was in *Open* only, with no action possible. An open alarm leads it now. A case whose last alarm is closed keeps its lead, and so its verdict.
+- *Settings › General*: turning the stalled warning off with an automatic release set was refused, on a field that could not be changed, and the error was in English.
 - A user's own name changed in *Users* stayed the old one in the sidebar; the state of an organization is worded the same in its form.
 - Clearing a number field of *Settings › General* (stalled ownership) or of a source (*First import*) saved 0, which turned the control off or read nothing back; the context window of a model showed 0. A cleared field shows its value again, as in the other settings.
 - An organization's address with a tab the user may not open (or that does not exist) showed an error or an empty page: it opens the overview.

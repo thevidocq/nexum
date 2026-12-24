@@ -54,7 +54,7 @@ function GeneralSettings() {
   }, [q.data]);
 
   const save = useMutation({
-    mutationFn: () => api.patch<TenantSettings>("/api/v1/settings", { version: q.data?.version, default_language: lang, default_theme: theme, stalled_warn_hours: warn, stalled_release_hours: release }),
+    mutationFn: () => api.patch<TenantSettings>("/api/v1/settings", { version: q.data?.version, default_language: lang, default_theme: theme, stalled_warn_hours: warn, stalled_release_hours: warn ? release : 0 }),
     onSuccess: async (data) => {
       qc.setQueryData(["tenant-settings"], data);
       await refresh();
@@ -85,7 +85,7 @@ function GeneralSettings() {
               <IntInput className="input" min={0} max={720} value={warn} onChange={setWarn} />
               <span className="hint">{t("settings.stalled_warn_hint")}</span></label>
             <label className="field" style={{ maxWidth: 360 }}><span>{t("settings.stalled_release")}</span>
-              <IntInput className="input" min={0} max={720} value={release} disabled={warn === 0} onChange={setRelease} />
+              <IntInput className="input" min={0} max={720} value={warn ? release : 0} disabled={warn === 0} onChange={setRelease} />
               <span className="hint">{t("settings.stalled_release_hint")}</span></label>
           </div>
           <div><button className="btn primary" type="submit" disabled={!q.data || save.isPending}>{t("common.save")}</button></div>
