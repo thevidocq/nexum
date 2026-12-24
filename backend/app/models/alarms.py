@@ -114,6 +114,14 @@ class Alarm(Base):
     updated_at: Mapped[datetime] = updated_at()
 
 
+_LOWERED = "lower(trim(both from value))"
+KEY_FULL = (rf"CASE WHEN type IN ('account', 'user') THEN regexp_replace({_LOWERED}, '^.*\\', '') "
+            f"ELSE {_LOWERED} END")
+KEY_SHORT = (f"CASE WHEN type IN ('account', 'user') THEN split_part({KEY_FULL}, '@', 1) "
+             rf"WHEN type IN ('host', 'device') AND {_LOWERED} !~ '^([0-9.]+|.*\:.*)$' "
+             f"THEN split_part({_LOWERED}, '.', 1) END")
+
+
 class AlarmEntity(Base):
     __tablename__ = "alarm_entities"
 
@@ -125,6 +133,9 @@ class AlarmEntity(Base):
     type: Mapped[str] = mapped_column(String(32), nullable=False)
     value: Mapped[str] = mapped_column(String(1000), nullable=False)
     details: Mapped[dict | None] = mapped_column(JSONB)
+    # The matching keys of the value, as app.cases.keys computes them (migration 0043).
+    key_full: Mapped[str | None] = mapped_column(Text, Computed(KEY_FULL, persisted=True), index=True, deferred=True)
+    key_short: Mapped[str | None] = mapped_column(Text, Computed(KEY_SHORT, persisted=True), index=True, deferred=True)
 
     __table_args__ = (Index("ix_alarm_entities_lookup", "tenant_id", "type", "value"),)
 

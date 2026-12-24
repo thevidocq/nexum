@@ -5,6 +5,7 @@ import datetime as dt
 import uuid
 
 from app.cases import chains
+from app.cases.keys import full_key, short_key
 from app.connectors.base import Entity, NormalizedAlarm
 from app.core.db import session_scope
 from app.ingestion.store import PageResult, existing_for, store_page
@@ -12,7 +13,7 @@ from app.models import Alarm, Connector
 from app.services.stalled import release_stalled
 from app.tuning import service as tuning
 from tests.conftest import make_alarm, owner_conn, sign_in
-from tests.test_case_grouping import NOW, _alarm, _case, _group, _row, _set, _world
+from tests.test_case_grouping import NOW, _alarm, _case, _entity, _group, _row, _set, _world
 from tests.test_cases import _detect
 
 A = "/api/v1/alarms"
@@ -249,3 +250,18 @@ async def test_the_band_counts_the_cases_to_verify_as_the_list(client):
     counts, listed = await _open_views(client, case_id)
     assert counts["to_verify"] == len(listed["to_verify"]) == 1
     assert (await client.get(f"{C}/trend")).json()["to_verify"] == 1
+
+
+def test_the_stored_keys_of_an_entity_are_those_of_python():
+    values = [("account", "ACME\\A.Ferri"), ("user", " a.ferri@Acme.it "), ("account", "x\\y\\z@k"), ("host", "BO-WS-1.corp.local"),
+              ("device", "10.1.2.3"), ("host", "fe80::1"), ("mailbox", "Info@Acme.it"), ("ip", "8.8.8.8"), ("file", "C:\\Tmp\\A.exe")]
+    w = _world()
+    a = make_alarm(w["tid"], w["bo"], w["k"], "Keys")
+    for typ, value in values:
+        _entity(w["tid"], a, typ, value)
+    with owner_conn() as c:
+        rows = c.execute("SELECT type, value, key_full, key_short FROM alarm_entities WHERE alarm_id = %s", (a,)).fetchall()
+    assert len(rows) == len(values)
+    for typ, value, full, short in rows:
+        assert full == full_key(typ, value)
+        assert (short if short and len(short) >= 3 else None) == short_key(typ, value)
