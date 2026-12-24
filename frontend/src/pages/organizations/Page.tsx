@@ -24,7 +24,6 @@ export function OrganizationPage() {
   const { can } = useAuth();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
-  const tab = (params.get("tab") as Tab) || "overview";
   const [editing, setEditing] = useState(false);
   const org = useQuery({ queryKey: ["organization", id], queryFn: () => api.get<Organization>(`/api/v1/organizations/${id}`) });
   const all = useQuery({ queryKey: ["connectors"], queryFn: () => api.get<Connector[]>("/api/v1/connectors"),
@@ -33,6 +32,7 @@ export function OrganizationPage() {
   const o = org.data;
   const tabs: Tab[] = ["overview", ...(can("connector.read") ? ["sources" as Tab, "integrations" as Tab] : []),
     ...(can("settings.manage") ? ["ai" as Tab, "guardrails" as Tab] : [])];
+  const tab = tabs.find((x) => x === params.get("tab")) ?? "overview";  // one the user may open
   const [addingIntegration, setAddingIntegration] = useState(false);
   const [addingRule, setAddingRule] = useState(false);
 
