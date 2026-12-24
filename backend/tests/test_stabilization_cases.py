@@ -334,3 +334,42 @@ async def test_a_case_whose_alarms_are_closed_from_a_selection_keeps_its_lead(cl
     r = await client.post(f"{A}/bulk", json={**close, "alarm_ids": [str(a) for a in [lead, *rest]]})
     assert r.status_code == 200 and r.json()["done"] == 6, r.text
     assert _case(case_id, "lead_alarm_id") == lead
+
+
+async def _while_another_acts(w, alarm, request):
+    """`request` while another analyst's transaction holds `alarm` and then writes its audit record."""
+    with owner_conn() as c:
+        c.autocommit = False
+        c.execute("SELECT id FROM alarms WHERE id = %s FOR UPDATE", (alarm,))
+        task = asyncio.create_task(request)
+        await asyncio.sleep(1)  # the request is now waiting for the alarm
+
+        def audit_and_commit():
+            c.execute("SET LOCAL deadlock_timeout = '20s'")  # in a deadlock, the request is the one that fails
+            c.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (f"audit:{w['tid']}",))
+            c.commit()
+
+        await asyncio.to_thread(audit_and_commit)
+        return await task
+
+
+async def test_closing_a_case_while_another_acts_on_its_alarm_never_deadlocks(client):
+    w, lead, rest, case_id = await _case_of_six(client)
+    r = await _while_another_acts(w, max(rest), client.post(f"{C}/bulk", json={
+        "action": "close", "outcome": "benign", "note": "x", "case_ids": [str(case_id)]}))
+    assert r.status_code == 200 and r.json()["done"] == 1, r.text
+
+
+async def test_closing_a_series_while_another_acts_on_its_occurrence_never_deadlocks(client):
+    w = _world()
+    await sign_in(client, "admin@acme.test")
+    first = [_alarm(w, f"Series {i}", hours_ago=1, account=f"user.{i}") for i in range(2)]
+    repeat = [_alarm(w, f"Series {i}", hours_ago=1, account=f"user.{i}") for i in range(2)]
+    assert await _detect(w, repeat) == 2
+    close = {"outcome": "benign", "note": "x"}
+    r = await _while_another_acts(w, repeat[0], client.post(f"{A}/{first[0]}/close", json={
+        **close, "version": _row(first[0], "version")}))
+    assert r.status_code == 200 and _row(repeat[0], "state") == "closed", r.text
+    r = await _while_another_acts(w, repeat[1], client.post(f"{A}/bulk", json={
+        **close, "action": "close", "alarm_ids": [str(first[1])]}))
+    assert r.status_code == 200 and _row(repeat[1], "state") == "closed", r.text

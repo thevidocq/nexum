@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.cases import duplicates
 from app.cases.duplicates import alarm_label
-from app.cases.locks import cases_of, lock_cases, lock_rows
+from app.cases.locks import cases_of, lock_cases, lock_series
 from app.cases.membership import refresh, relead
 from app.core.errors import AppError, Conflict, Forbidden, Invalid
 from app.core.logging import emit
@@ -194,6 +194,7 @@ async def close(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, outcome: st
     # Its case first (the lock order of app/cases/locks.py): closing a case's lead hands the case to another alarm.
     case_id = (await get_alarm(db, actor, alarm_id)).case_id
     await lock_cases(db, [case_id])
+    await lock_series(db, [alarm_id])  # with its occurrences, closed with it
     # Locked: an import marking a new occurrence of this alarm waits, so close_for sees it (or the import sees the
     # alarm closed and starts a new series), and no occurrence attaches while it is closed as a duplicate.
     alarm = await get_alarm(db, actor, alarm_id, for_update=True)
@@ -354,7 +355,7 @@ async def bulk_act(db: AsyncSession, actor: Actor, action: str, alarm_ids: list[
     # All of them first, in the one lock order (app/cases/locks.py): two selections with alarms in common wait on each
     # other, whatever their order, never a deadlock.
     await lock_cases(db, await cases_of(db, alarm_ids))
-    await lock_rows(db, alarm_ids)
+    await lock_series(db, alarm_ids)
     # The leads of cases last: the last alarm closed leads a closed case, which keeps its investigation's verdict.
     leads = set((await db.scalars(select(Case.lead_alarm_id).where(Case.lead_alarm_id.in_(alarm_ids)))).all())
     for alarm_id in sorted(dict.fromkeys(alarm_ids), key=lambda i: i in leads):  # de-duplicated, order kept

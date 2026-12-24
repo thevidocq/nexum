@@ -9,7 +9,7 @@ then locks and reads the alarms again; an alarm that moved to another case meanw
 import uuid
 from collections.abc import Iterable
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Alarm, Case
@@ -38,6 +38,15 @@ async def lock_rows(db: AsyncSession, ids: Iterable[uuid.UUID]) -> None:
     wanted = sorted(set(ids))
     if wanted:
         await db.execute(select(Alarm.id).where(Alarm.id.in_(wanted)).order_by(Alarm.id).with_for_update())
+
+
+async def lock_series(db: AsyncSession, ids: Iterable[uuid.UUID]) -> None:
+    """Lock the alarms and those that repeat them, in id order, before the first audit record: the audit chain is one
+    lock for the tenant, so a writer that holds it must not wait for an alarm (its holder may be waiting for the chain)."""
+    wanted = set(ids)
+    if wanted:
+        await lock_rows(db, (await db.scalars(select(Alarm.id).where(
+            or_(Alarm.id.in_(wanted), Alarm.duplicate_of.in_(wanted))))).all())
 
 
 async def lock_alarms(db: AsyncSession, ids: Iterable[uuid.UUID]) -> dict[uuid.UUID, Alarm]:
