@@ -27,6 +27,15 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Fixed
 
+- **One odd record stopped a source's import for good:** a null character in a title or a command line, or a field of the wrong type, failed the run and every run after it. Such characters are replaced, such records go to quarantine.
+- **A comment could be written twice in Splunk and Google SecOps** when the answer to the first request was lost (timeout, 5xx).
+- **Only the first ten playbooks of a SOAR could be chosen;** up to 100 now.
+- **Allowed tables, KQL:** a comment ended by a carriage return, zero-width spaces, `['toscalar'](T)`, `toscalar kind=nooptimization (T)`, `totable(T)` and a quote inside `long(…)` hid a table from the check.
+- **Queries refused for no reason:** KQL whose first source is in parentheses, `dynamic({…})` with a date, `filter` in a subquery; SPL `foreach` on more lines, `selfjoin`; UDM event types with `nocase`. `let` is answered again with what to do.
+- KQL that ends with `;` or `render` passed the check, then the source refused it.
+- A Splunk search that ends with a fatal error was read as *no results*, a partial answer of Log Analytics as all the rows.
+- Connector test: a credential with a character no header can hold (a token pasted with "…") answered with an internal error.
+- The console address of Splunk and Google SecOps must be an `http(s)` address: it becomes a link on every alarm.
 - **Allowed tables could still be got around** in KQL (nested parentheses, `partition … { }`, `make-graph … with`, quoted names with spaces, `arg("")`), SPL (`tstats append=t`, `union datamodel`, `startdaysago=`) and UDM (backtick strings). KQL sources are now read with their parentheses matched, SPL commands come from a list of allowed ones; what cannot be named is held.
 - **Investigations that never ended:** with automatic approval and a case alarm the verdict did not link, each approval started another investigation. An investigation is no longer asked again about alarms it was already given; a case with more alarms than the limit is assessed a part at a time.
 - The verdict's page told Nexum to take out of the case also the alarms the analyst had not touched, so the guardrail *Alarms the verdict left out* had no effect when off.
