@@ -8,6 +8,7 @@ import { RunActivity } from "../RunActivity";
 import type { InvestigationApi } from "../useInvestigation";
 import type { CaseDetail } from "../../cases/api";
 import { VerdictCard } from "../VerdictCard";
+import { AnalysisLink } from "../analysis/AnalysisLink";
 import { PlaybooksPanel } from "./PlaybooksPanel";
 import { isBusy, runsOf, standingRun } from "./steps";
 import { failureText, verdictLabel } from "./StepTable";
@@ -66,6 +67,7 @@ export function InvestigationBand({ alarmId, runs, inv, source, canDecide, canSt
             </ol>
           </div>
           <div className="vband-actions">
+            <AnalysisLink alarmId={alarmId} runId={latest.id} caseId={kase?.id} />
             <RunActivity run={latest} stopping={inv.stop.isPending} onStop={() => inv.stop.mutate(latest)} />
           </div>
         </div>
@@ -85,12 +87,11 @@ export function InvestigationBand({ alarmId, runs, inv, source, canDecide, canSt
               {latest.finished_at && <><span className="sep">·</span>{formatDateTime(latest.finished_at)}</>}</div>
             <div>{failureText(latest, t)}</div>
           </div>
-          {canStart && (
-            <div className="vband-actions">
-              <button className="btn" type="button" disabled={inv.start.isPending} onClick={() => inv.start.mutate(rejection)}>
-                {t("investigation.start_again")}</button>
-            </div>
-          )}
+          <div className="vband-actions">
+            {latest.steps.length > 0 && <AnalysisLink alarmId={alarmId} runId={latest.id} caseId={kase?.id} />}
+            {canStart && <button className="btn" type="button" disabled={inv.start.isPending} onClick={() => inv.start.mutate(rejection)}>
+              {t("investigation.start_again")}</button>}
+          </div>
         </div>
         <ErrorAlert error={inv.start.error} />
       </section>

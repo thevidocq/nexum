@@ -8,6 +8,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Added
 
+- **Show analysis:** an investigation from the inside, live while it runs and as a replay once it is over, past ones included: a map of whom the agent talks to (source, Mentis, related alarms, integrations, verdict check), a timeline of where the time went, a log with durations and tokens, and each exchange in full. Opened by a link beside the times of the investigation, on the alarm and on the case (`GET /api/v1/alarms/{id}/investigations/{run}/trace`, `app/investigation/trace.py`; page `pages/alarms/analysis/`). The log of the requests to the models says what each was for (classification, verdict, check). No migration.
 - **Mistral** among the language model providers (La Plateforme, `https://api.mistral.ai/v1`), for the investigations and the verdict check, with its own rules (`app/ai/mistral.py`). Migration **0040**.
 - The *Reasoning* field of a provider is shown for Anthropic too: it applied, but could not be set.
 - **Any model for the investigations and the verdict check,** those that refuse a temperature or a forced tool included (Claude Sonnet 5.6, Opus 5.6, OpenAI reasoning models): Nexum learns from each model what it accepts (`app/ai/adapt.py`, event `ai.model.adapted`). The *Reasoning* of a provider applies to Anthropic too.

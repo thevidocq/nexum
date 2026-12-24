@@ -1,0 +1,142 @@
+import { useQuery } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { Link, useParams, useSearchParams } from "react-router-dom";
+import { api } from "../../../api/client";
+import type { Alarm, Investigation } from "../../../api/types";
+import { CitationsProvider, citationsOf } from "../../../components/Citations";
+import { ErrorAlert } from "../../../components/Feedback";
+import { Icon } from "../../../components/Icon";
+import { formatDateTime, formatNumber } from "../../../i18n";
+import type { CaseDetail } from "../../cases/api";
+import { isBusy, runsOf, standingRun } from "../investigation/steps";
+import { useInvestigations } from "../useInvestigation";
+import { ExchangeDetail } from "./ExchangeDetail";
+import { Lanes } from "./Lanes";
+import { LiveMap } from "./LiveMap";
+import { Log } from "./Log";
+import { activeAt, begunAt, clock, currentAt, timeline, tokensAt, type Party, type Trace } from "./trace";
+import { useClock } from "./useClock";
+import { useNames } from "./useNames";
+
+/** An investigation from the inside: who the agent talks to, what each says, where the time and the tokens go. Live while
+ *  it runs, a replay once it is over. Opened from the alarm or the case, where it goes back to. */
+export function AnalysisPage() {
+  const { t } = useTranslation();
+  const { id = "" } = useParams();
+  const [params, setParams] = useSearchParams();
+  const caseId = params.get("case");
+  const alarm = useQuery({ queryKey: ["alarm", id], queryFn: () => api.get<Alarm>(`/api/v1/alarms/${id}`) });
+  const kase = useQuery({ queryKey: ["case", caseId], enabled: !!caseId, queryFn: () => api.get<CaseDetail>(`/api/v1/cases/${caseId}`) });
+  const inv = useInvestigations(id);
+  const runs = inv.list.data ?? [];
+  const run = runs.find((r) => r.id === params.get("run")) ?? standingRun(runs);
+  const error = alarm.error ?? inv.list.error;
+  if (error) return <ErrorAlert error={error} />;
+  if (!alarm.data || !inv.list.data) return <div className="muted">{t("common.loading")}</div>;
+  const back = caseId ? `/cases/${caseId}` : `/alarms/${id}`;
+  const ref = caseId ? kase.data?.ref ?? "" : alarm.data.external_ref ?? alarm.data.title;
+  return (
+    <div className="analysis">
+      <div className="analysis-head">
+        <div className="analysis-title">
+          <div className="crumb">{caseId ? t("cases.title") : t("alarms.title")} / <Link className="mono" to={back}>{ref}</Link> / {t("analysis.crumb")}</div>
+          <h1>{t("analysis.title", { ref })}</h1>
+          <div className="muted">{alarm.data.title} · {alarm.data.organization.name}</div>
+        </div>
+        {runs.length > 1 && run && (
+          <select className="input analysis-run" aria-label={t("analysis.run")} value={run.id}
+            onChange={(e) => setParams((p) => { p.set("run", e.target.value); return p; }, { replace: true })}>
+            {runs.map((r) => <option key={r.id} value={r.id}>{r.id === r.investigation_id ? t("analysis.run_of", { when: formatDateTime(r.created_at) }) : t("analysis.follow_up_of", { when: formatDateTime(r.created_at) })}</option>)}
+          </select>
+        )}
+        <Link className="btn analysis-back" to={back}><Icon name="arrow-left" size={15} /> {t(caseId ? "analysis.back_case" : "analysis.back")}</Link>
+      </div>
+      {!run ? <div className="empty">{t("investigation.none")}</div>
+        : <CitationsProvider citations={citationsOf(runsOf(runs, run.investigation_id))}>
+          <RunAnalysis key={run.id} alarmId={id} run={run} inv={inv} source={t(`connector_types.${alarm.data.source_type}`, { defaultValue: alarm.data.connector.name })}
+            alarmRef={alarm.data.external_ref ?? ""} /></CitationsProvider>}
+    </div>
+  );
+}
+
+function RunAnalysis({ alarmId, run, inv, source, alarmRef }: {
+  alarmId: string; run: Investigation; inv: ReturnType<typeof useInvestigations>; source: string; alarmRef: string;
+}) {
+  const { t } = useTranslation();
+  const running = isBusy(run);
+  const q = useQuery({ queryKey: ["trace", alarmId, run.id], queryFn: async () => {
+    const trace = await api.get<Trace>(`/api/v1/alarms/${alarmId}/investigations/${run.id}/trace`);
+    return { trace, skew: Date.parse(trace.now) - Date.now() };
+  }, refetchInterval: running ? 1500 : false });
+  // The run ended: read once more, whole.
+  const was = useRef(running);
+  useEffect(() => { if (was.current && !running) void q.refetch(); was.current = running; }, [running]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [log, setLog] = useState(false);
+  const [chosen, setChosen] = useState<number>();
+  const names = useNames(run, source);
+  const { exchanges, start } = q.data ? timeline(q.data.trace) : { exchanges: [], start: 0 };
+  const end = Math.max(1, q.data?.trace.finished_at ? Date.parse(q.data.trace.finished_at) - start : 0, ...exchanges.map((e) => e.to ?? 0));
+  const time = useClock(running, () => Math.max(0, Date.now() + (q.data?.skew ?? 0) - start), end);
+  if (q.error) return <ErrorAlert error={q.error} />;
+  if (!q.data) return <div className="muted">{t("common.loading")}</div>;
+  if (run.status === "queued") return <div className="empty">{t("investigation.activity_queued")}</div>;
+  if (exchanges.length === 0) return <div className="empty">{t("analysis.empty")}</div>;
+
+  const at = time.at;
+  const begun = begunAt(exchanges, at);
+  const shown = begun.find((e) => e.id === chosen) ?? currentAt(exchanges, at);
+  const has = (p: Party) => exchanges.some((e) => e.party === p);
+  // Whom the agent asks: the source, Mentis and the other alarms always have their place while it runs.
+  const sides = (["source", "knowledge", "related", "integration"] as Party[]).filter((p) => has(p) || (running && p !== "integration"));
+  const lanes = (["model", ...sides, "check"] as Party[]).filter((p) => p === "model" || has(p) || running);
+  const last = activeAt(exchanges, at).at(-1);
+  const notes: Partial<Record<Party, string>> = { alarm: alarmRef, model: exchanges.find((e) => e.party === "model" || e.party === "alarm")?.model ?? run.model ?? "",
+    check: exchanges.find((e) => e.party === "check")?.model ?? t("analysis.note_check"), source: t("analysis.note_source"), knowledge: t("analysis.note_knowledge"),
+    related: t("analysis.note_related"), integration: t("analysis.note_integration") };
+  const pick = (p: Party) => setChosen([...begun].reverse().find((e) => e.party === p)?.id);
+  // A live axis leaves room ahead, so the blocks do not shrink at every tick.
+  const total = running ? Math.max(120_000, Math.ceil((at * 1.15) / 60_000) * 60_000) : end;
+  const tokens = tokensAt(exchanges, at);
+  return (
+    <>
+      <div className="analysis-bar">
+        {running ? <span className="analysis-state on"><i aria-hidden="true" />{t("analysis.live")}</span>
+          : <span className={`analysis-state${run.status === "failed" ? " danger-text" : ""}`}>{t(run.status === "failed" ? "analysis.failed" : "analysis.over")}</span>}
+        {!running && (
+          <div className="analysis-replay">
+            <button type="button" className="btn small" onClick={time.playing ? time.pause : () => { setChosen(undefined); time.play(); }}>
+              {t(time.playing ? "analysis.pause" : "analysis.replay")}</button>
+            <input type="range" min={0} max={end} step={250} value={at} aria-label={t("analysis.moment")} aria-valuetext={clock(at)}
+              onChange={(e) => { setChosen(undefined); time.seek(Number(e.target.value)); }} />
+          </div>
+        )}
+        <dl className="analysis-kpi">
+          <div><dd>{clock(at)}</dd><dt>{t("analysis.kpi_time")}</dt></div>
+          <div><dd>{begun.filter((e) => e.party === "source").length}</dd><dt>{t("analysis.kpi_queries")}</dt></div>
+          <div><dd>{tokens >= 1000 ? `${formatNumber(tokens / 1000, 0)}k` : tokens}</dd><dt>{t("analysis.kpi_tokens")}</dt></div>
+        </dl>
+        <div className="segmented">
+          <button type="button" aria-pressed={!log} onClick={() => setLog(false)}>{t("analysis.view_map")}</button>
+          <button type="button" aria-pressed={log} onClick={() => setLog(true)}>{t("analysis.view_log")}</button>
+        </div>
+      </div>
+      {log ? <section className="panel analysis-main"><Log run={run} exchanges={exchanges} t={at} names={names.party} title={names.title} selected={shown?.id} onSelect={setChosen} /></section>
+        : <>
+          <section className="panel analysis-main">
+            <LiveMap exchanges={exchanges} t={at} sides={sides} names={names.party} notes={notes} onPick={pick}
+              current={last ? names.title(last) : t(at >= end && !running ? "analysis.over" : "analysis.thinks")} />
+          </section>
+          <section className="panel"><Lanes exchanges={exchanges} t={at} total={total} parties={lanes} names={names.party} title={names.title}
+            selected={shown?.id} onSelect={setChosen} /></section>
+        </>}
+      {shown && (
+        <section className="panel analysis-detail">
+          {chosen !== undefined && begun.some((e) => e.id === chosen) && (running || time.playing) &&
+            <button type="button" className="link-btn analysis-follow" onClick={() => setChosen(undefined)}>{t("analysis.follow")}</button>}
+          <ExchangeDetail run={run} e={shown} exchanges={exchanges} t={at} inv={inv} source={source} names={names.party} title={names.title} onSelect={setChosen} />
+        </section>
+      )}
+    </>
+  );
+}
