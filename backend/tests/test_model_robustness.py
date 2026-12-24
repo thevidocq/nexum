@@ -186,3 +186,61 @@ async def test_the_room_for_the_reasoning_is_part_of_the_window(run, window):
             break
         most = size // 3 + server.sent[-1]["max_tokens"]
     assert window * 0.8 < most <= window
+
+
+# --- Whole investigations ---------------------------------------------------------------------------------------------
+
+VERDICT = {"outcome": "benign", "confidence": 0.95, "summary": "a.ferri signed in from home.", "analysis": "Nothing else.",
+           "evidence": [], "category": "identity_access", "severity": {"value": "low", "reason": "Known address."},
+           "questions": [{"question": "Did the sign-in succeed?", "status": "confirmed", "answer": "Yes.", "steps": []}],
+           "events": [], "source_update": {"comment": "a.ferri signed in from home."}}
+
+
+class Scripted(Fakes):
+    """The investigation's turns as `turn(number, body)` gives them: a tool call (name, arguments) or a response."""
+
+    def __init__(self, turn, source=None):
+        super().__init__()
+        self.turn, self.source = turn, source
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        if request.url.host != "llm.local":
+            got = await super().handle_async_request(request)
+            if self.source and request.url.path.endswith("/query"):
+                await got.aread()
+                return httpx.Response(got.status_code, text=self.source(got.text))
+            return got
+        body = json.loads(request.content)
+        if fixed := _triage(body):
+            return fixed
+        self.sent.append(body)
+        given = self.turn(len(self.sent), body)
+        if isinstance(given, httpx.Response):
+            return given
+        msg = {"role": "assistant", "content": None, "tool_calls": [{"id": f"c{len(self.sent)}", "type": "function", "function": {
+            "name": given[0], "arguments": json.dumps(given[1])}}]}
+        return httpx.Response(200, json={"choices": [{"message": msg}], "usage": {"prompt_tokens": 100, "completion_tokens": 20}})
+
+
+async def _investigate(client, model: Scripted) -> dict:
+    w, run_id = await _start(client, "off")
+    await engine.run_analysis(uuid.UUID(run_id), transport=model)
+    return (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[0]
+
+
+async def test_characters_the_database_refuses_do_not_lose_the_investigation(client, simulated):  # noqa: F811
+    """A NUL in a log line or in the model's words, half of an emoji: replaced, the rest is kept."""
+    def turn(n: int, _) -> tuple:
+        return ("query_source", {"query": "SigninLogs | take 3", "purpose": "Sign-ins \x00"}) if n == 1 else (
+            "propose_verdict", {**VERDICT, "summary": "a.ferri \x00 ran \ud83d a command."})
+    model = Scripted(turn, source=lambda text: text.replace("bancaorizzonte", "banca\\u0000orizzonte"))
+    inv = await _investigate(client, model)
+    assert inv["status"] == "succeeded", (inv["error_code"], inv["error_message"])
+    assert inv["result"]["verdict"]["summary"] == "a.ferri \ufffd ran \ufffd a command."
+    query = next(s for s in inv["steps"] if s["kind"] == "query")
+    assert query["status"] == "ok" and "banca\ufffdorizzonte" in json.dumps(query["data"]["sample"], ensure_ascii=False)
+
+
+async def test_a_refusal_with_such_characters_ends_the_run(client, simulated):  # noqa: F811
+    inv = await _investigate(client, Scripted(lambda n, _: httpx.Response(400, text="bad \x00 request")))
+    assert (inv["status"], inv["error_code"]) == ("failed", "llm_request_rejected")

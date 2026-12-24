@@ -22,6 +22,7 @@ from app.ai import adapt, mistral
 from app.ai.providers import ProviderAccess
 from app.ai.tool_args import as_schema
 from app.core import outbound
+from app.core.storable import storable
 
 TIMEOUT = httpx.Timeout(connect=10, read=120, write=30, pool=10)
 # Not among httpx's own errors: an address that is not one, a key with characters a header cannot have.
@@ -48,7 +49,7 @@ NOT_CHAT = re.compile(r"embedding|tts|whisper|dall-e|davinci|babbage|moderation|
 
 class LlmError(Exception):
     def __init__(self, code: str, message: str, status: int | None = None, body: str = ""):
-        super().__init__(message)
+        super().__init__(storable(message))
         self.code = code
         self.status = status
         self.body = body  # what the provider answered, to read which setting it refuses
@@ -159,9 +160,11 @@ async def chat(p: ProviderAccess, messages: list[dict[str, Any]], tools: list[di
     except (httpx.HTTPError, *NOT_SENDABLE) as exc:
         raise LlmError("llm_unreachable", f"{type(exc).__name__}") from exc
     reply.duration_ms = round((time.perf_counter() - start) * 1000)
+    reply.text = storable(reply.text)
     schemas = {t["name"]: t.get("parameters") or {} for t in tools}
     for call in reply.tool_calls:
-        args = as_schema(call.get("arguments") or {}, schemas.get(call["name"], {}))
+        call["name"] = storable(call["name"])
+        args = as_schema(storable(call.get("arguments") or {}), schemas.get(call["name"], {}))
         call["arguments"] = args if isinstance(args, dict) else {}  # a list, a number: no argument by name in it
     return reply
 

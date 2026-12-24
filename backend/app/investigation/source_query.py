@@ -7,7 +7,7 @@ schema does not have) is refused and never runs.
 The query text is never logged; the audit record keeps the tables, the window and the row count.
 """
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 
 import httpx
@@ -19,6 +19,7 @@ from app.connectors.factory import build_connector
 from app.connectors.http import ODD_CONTENT, ConnectorError, SourceHttp, new_client, odd_content
 from app.connectors.scope import ANY
 from app.core.logging import emit
+from app.core.storable import storable
 from app.models import Alarm, Connector, SourceSchema
 from app.services import audit
 from app.services.context import Actor
@@ -109,7 +110,7 @@ async def run_query(db: AsyncSession, actor: Actor, alarm: Alarm, text: str, sta
                                 "rows": len(result.rows), "truncated": result.truncated,
                                 "approved": bool(held and approved)},
                        log_fields={"connector_id": str(connector.id), "rows": len(result.rows)})
-    return QueryOutcome("ok", None, tables, result)
+    return QueryOutcome("ok", None, tables, replace(result, columns=storable(result.columns), rows=storable(result.rows)))
 
 
 def _refused(reason: str, tables: list[str], message: str | None = None) -> QueryOutcome:
@@ -119,7 +120,7 @@ def _refused(reason: str, tables: list[str], message: str | None = None) -> Quer
 
 def _failed(exc: ConnectorError, tables: list[str]) -> QueryOutcome:
     emit("source.query.failed", error_code=exc.code, http_status=getattr(exc, "http_status", None), tables=tables)
-    return QueryOutcome("failed", exc.code, tables, message=str(exc)[:600])
+    return QueryOutcome("failed", exc.code, tables, message=storable(str(exc)[:600]))
 
 
 __all__ = ["QueryOutcome", "check_limits", "run_query"]

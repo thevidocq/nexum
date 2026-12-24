@@ -17,6 +17,7 @@ import httpx
 
 from app.ai.llm import NOT_SENDABLE, LlmError
 from app.core import outbound
+from app.core.storable import storable
 
 TIMEOUT = httpx.Timeout(connect=10, read=60, write=30, pool=10)
 POLL_EVERY = 2.0
@@ -102,4 +103,4 @@ async def ask(url: str, key: str | None, customer_id: str | None, question: str,
     cites = [{"n": c.get("n"), "document": c.get("document") or c.get("integration"), "page": c.get("page"),
               "version": c.get("version"), "heading": c.get("heading"), "text": str(c.get("text") or "")[:PASSAGE_CHARS]}
              for c in answer.get("citations") or [] if isinstance(c, dict)]
-    return {"status": answer.get("status"), "content": answer.get("content") or "", "citations": cites}, ms
+    return storable({"status": answer.get("status"), "content": answer.get("content") or "", "citations": cites}), ms
