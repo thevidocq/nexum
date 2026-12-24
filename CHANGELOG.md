@@ -65,6 +65,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 - **A reopened alarm was *Stalled* at once,** and released from its owner within 5 minutes where the automatic release is on: the time it was closed counted. The same for an alarm that takes the owner of its case.
 - A case changed by an analyst (an alarm taken out or added, a merge) was not marked *manual*: the change was lost before it was saved.
 - **Cases missing from every view to decide:** a closed case with an alarm reopened, added or merged into it kept its closed lead, so it was in *Open* only, with no action possible. An open alarm leads it now. A case whose last alarm is closed keeps its lead, and so its verdict.
+- In Italian, a limit of whole millions of tokens was written in English (*1.000.000 tokens*).
 - The hours after which ownership is stalled or released changed without an audit record.
 - Guardrails of the platform: a default lowered by an enforced maximum was shown as changed there, with a *Restore default* that did nothing, and a tenant's value the platform's rules override was listed as different.
 - A prompt being written was shown to the next user who signed in in the same tab, also of another tenant.
