@@ -141,7 +141,7 @@ async def _propose(db: AsyncSession, tenant_id: uuid.UUID, org_id: uuid.UUID, co
     window = datetime.now(UTC) - timedelta(days=t["window_days"])
     recent = await db.scalar(select(func.count(TuningProposal.id)).where(
         TuningProposal.organization_id == org_id, TuningProposal.connector_id == connector_id,
-        TuningProposal.rule_name == rule,
+        TuningProposal.rule_name == rule[:300],  # as stored: a title can be longer
         (TuningProposal.status == "open") | (TuningProposal.decided_at >= window)))
     if recent:
         return False

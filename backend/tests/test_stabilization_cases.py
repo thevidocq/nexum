@@ -11,7 +11,7 @@ from app.ingestion.store import PageResult, existing_for, store_page
 from app.models import Alarm, Connector
 from app.services.stalled import release_stalled
 from app.tuning import service as tuning
-from tests.conftest import owner_conn, sign_in
+from tests.conftest import make_alarm, owner_conn, sign_in
 from tests.test_case_grouping import NOW, _alarm, _case, _group, _row, _set, _world
 from tests.test_cases import _detect
 
@@ -162,6 +162,14 @@ async def test_the_closing_note_reaches_the_investigation(client):
     async with session_scope("tenant", w["tid"]) as db:
         [known] = await tuning.known_false_positives(db, await db.get(Alarm, new), 90)
     assert known["closing_note"] == "Checked with the user."
+
+
+async def test_a_long_title_is_proposed_for_tuning_once(client):
+    w = _world()
+    for _ in range(5):
+        _set(make_alarm(w["tid"], w["bo"], w["k"], "T" * 400), state="closed", outcome="false_positive", closed_at=NOW)
+    assert await tuning.scan() == {"rules": 1, "created": 1, "failed": 0}
+    assert await tuning.scan() == {"rules": 1, "created": 0, "failed": 0}
 
 
 async def test_two_analysts_closing_the_same_alarms_in_opposite_order(client):
