@@ -46,7 +46,7 @@
 .g-meta { max-width: 260px; font-size: 12px; line-height: 20px; color: var(--muted); }
 /* Between a phone and a wide page the name keeps the room: no trend, narrower columns. */
 @container (max-width: 940px) {
-  .guardrails th.g-value { width: 25%; } .guardrails th.g-hits { width: 104px; } .guardrails th.g-state { width: 92px; }
+  .guardrails th.g-value { width: 25%; } .guardrails th.g-hits { width: 104px; white-space: normal; } .guardrails th.g-state { width: 92px; }
   .guardrails th.g-open { width: 40px; }
   .guardrails th { height: auto; padding-top: 7px; padding-bottom: 7px; }
   .g-trend .spark { display: none; }
