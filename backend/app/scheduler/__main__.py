@@ -26,6 +26,7 @@ from app.core.db import dispose_engine, session_scope
 from app.core.heartbeat import HEARTBEAT_EVERY, beat
 from app.core.logging import bind_context, configure_logging, emit, emit_error
 from app.core.redis import close_redis, get_redis
+from app.guardrails import events as guardrail_events
 from app.ingestion.schedule import check_stale, close_abandoned_runs, enqueue_due
 from app.investigation import schema as source_schema
 from app.models import IdempotencyKey, UserToken
@@ -54,8 +55,9 @@ async def purge_expired() -> dict:
         keys = (await db.execute(delete(IdempotencyKey).where(
             IdempotencyKey.created_at < datetime.now(UTC) - timedelta(hours=24)))).rowcount or 0
         await db.commit()
-    emit("retention.purge.completed", sessions=sessions, links=links, idempotency_keys=keys)
-    return {"sessions": sessions, "links": links, "idempotency_keys": keys}
+        interventions = await guardrail_events.purge(db)
+    emit("retention.purge.completed", sessions=sessions, links=links, idempotency_keys=keys, guardrail_events=interventions)
+    return {"sessions": sessions, "links": links, "idempotency_keys": keys, "guardrail_events": interventions}
 
 
 async def verify_audit() -> dict:

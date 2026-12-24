@@ -11,12 +11,13 @@ import { SourcesTable, sourceCounts } from "../../components/SourcesTable";
 import { formatDateTime } from "../../i18n";
 import { PageHead } from "../../layouts/Shell";
 import { OrganizationAi } from "../ai/OrganizationAi";
+import { Guardrails } from "../guardrails/Guardrails";
 import { OrganizationIntegrations } from "../integrations/OrganizationIntegrations";
 import { OrganizationForm } from "./Form";
 
-type Tab = "overview" | "sources" | "integrations" | "ai";
+type Tab = "overview" | "sources" | "integrations" | "ai" | "guardrails";
 
-/** One organization: overview, its sources, its AI analysis settings. */
+/** One organization: overview, its sources, its AI analysis settings and its guardrails. */
 export function OrganizationPage() {
   const { id = "" } = useParams();
   const { t } = useTranslation();
@@ -31,7 +32,7 @@ export function OrganizationPage() {
   const sources = (all.data ?? []).filter((c) => c.organization.id === id);
   const o = org.data;
   const tabs: Tab[] = ["overview", ...(can("connector.read") ? ["sources" as Tab, "integrations" as Tab] : []),
-    ...(can("settings.manage") ? ["ai" as Tab] : [])];
+    ...(can("settings.manage") ? ["ai" as Tab, "guardrails" as Tab] : [])];
   const [addingIntegration, setAddingIntegration] = useState(false);
 
   return (
@@ -76,6 +77,7 @@ export function OrganizationPage() {
           onAdded={() => setAddingIntegration(false)} />
       )}
       {o && tab === "ai" && <OrganizationAi organization={o} />}
+      {o && tab === "guardrails" && <Guardrails level="organization" endpoint={`/api/v1/organizations/${o.id}/guardrails`} />}
       {editing && o && <OrganizationForm organization={o} onClose={() => setEditing(false)} />}
     </>
   );

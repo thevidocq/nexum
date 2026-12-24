@@ -40,8 +40,8 @@ export function ListTrend({ title, open, waiting, arrived, settled }: {
   );
 }
 
-/** Hourly bars of the last 24 hours, oldest on the left. */
-function Spark({ values }: { values: number[] }) {
+/** Small bars over time, oldest on the left. */
+export function Spark({ values }: { values: number[] }) {
   const max = Math.max(1, ...values);
   return (
     <svg className="spark" viewBox={`0 0 ${values.length * 6} 28`} preserveAspectRatio="none" aria-hidden="true">

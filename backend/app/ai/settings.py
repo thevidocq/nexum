@@ -30,6 +30,8 @@ QUERY_BOUNDS = {"max_window_hours": (1, 24 * 90), "max_rows": (1, 50_000), "max_
 CORRELATION_BOUNDS = {"duplicate_window_hours": (1, 168), "idle_hours": (1, 168), "max_age_days": (1, 30),
                       "ip_window_hours": (1, 168), "max_alarms": (2, 200), "hub_threshold": (2, 100),
                       "max_candidates": (1, 50)}
+GUARDRAIL_BOUNDS = {"min_confidence": (1, 100), "model_rows": (5, 50), "max_turns": (10, 100), "related_days": (1, 180),
+                    "known_fp_days": (1, 365), "common_share": (30, 100)}
 GROUP_ENTITIES = ("account", "host", "ip", "mailbox")
 TABLE_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,99}")
 
@@ -79,6 +81,13 @@ DEFAULTS: dict[str, dict[str, Any]] = {
     # `provider_id`: the checker model; none: the investigation's. `correct`: in "warn" too, the verdict goes back to the
     # model once to be corrected before the analyst sees it.
     "verdict_check": {"mode": "warn", "provider_id": None, "correct": True},
+    # The guardrails with no other section (app/guardrails/catalog.py). The first three: the rules of the verdict check.
+    # `confidence_check`, `open_questions`: an analyst takes over below `min_confidence` %, or with a question left open.
+    # `close_duplicates`: at an approval, the alarms that repeat the approved one are closed also in the source, only in
+    # Nexum, or not. `case_left_out`: the case alarms the verdict assessed and left out leave the case at the approval.
+    "guardrails": {"invented_values": True, "main_alarm": True, "evidence_steps": True, "confidence_check": True,
+                   "min_confidence": 50, "open_questions": True, "close_duplicates": "source", "case_left_out": True,
+                   "model_rows": 50, "max_turns": 40, "related_days": 30, "known_fp_days": 90, "common_share": 60},
     # Platform only. max_tokens_per_day 0: no maximum. max_parallel_runs: AI investigations running at the same time
     # on the whole platform (every worker); the others wait in the queue.
     "enforced": {"no_raw_logs": False, "max_analyses_per_hour": 120,
@@ -90,12 +99,15 @@ LEVEL_SECTIONS: dict[str, tuple[str, ...]] = {
     # Mentis is the tenant's own connection (URL and key), never inherited from the platform: one tenant must never
     # reach another tenant's knowledge base. A provider shares one key across tenants on purpose; Mentis does not.
     "platform": ("provider", "automatic", "data", "limits", "queries", "approval", "investigation",
-                 "correlation", "tuning", "playbooks", "verdict_check", "enforced"),
+                 "correlation", "tuning", "playbooks", "verdict_check", "guardrails", "enforced"),
     "tenant": ("provider", "mentis", "automatic", "data", "limits", "queries", "approval", "investigation",
-               "correlation", "tuning", "playbooks", "verdict_check"),
+               "correlation", "tuning", "playbooks", "verdict_check", "guardrails"),
     "organization": ("provider", "knowledge_base", "automatic", "data", "limits", "queries", "approval",
-                     "investigation", "correlation", "tuning", "playbooks", "verdict_check"),
+                     "investigation", "correlation", "tuning", "playbooks", "verdict_check", "guardrails"),
 }
+# Fields set on the Guardrails page although the rest of their section is on the AI analysis page: saving or restoring the
+# section there leaves them as they are.
+ON_GUARDRAILS = {"correlation": ("hub_threshold", "max_alarms")}
 
 
 def token_limit(own: int, maximum: int) -> int:
@@ -174,6 +186,12 @@ def _check(section: str, value: dict[str, Any]) -> dict[str, Any]:
             raise Invalid("invalid_ai_setting", "From 2 to 100.", section=section, field="min_false_positives")
         if not 1 <= out["window_days"] <= 180:
             raise Invalid("invalid_ai_setting", "From 1 to 180 days.", section=section, field="window_days")
+    if section == "guardrails":
+        for key, (low, high) in GUARDRAIL_BOUNDS.items():
+            if not low <= out[key] <= high:
+                raise Invalid("invalid_ai_setting", f"From {low} to {high}.", section=section, field=key)
+        if out["close_duplicates"] not in ("source", "nexum", "off"):
+            raise Invalid("invalid_ai_setting", "Value not valid.", section=section, field="close_duplicates")
     if section == "automatic":
         if out["min_severity"] not in SEVERITIES:
             raise Invalid("invalid_ai_setting", "Value not valid.", section=section, field="min_severity")
@@ -206,9 +224,10 @@ def _check(section: str, value: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
-def _stored(section: str, value: dict[str, Any]) -> dict[str, Any]:
-    """A stored section as read today: known keys only, a key added after it was saved takes its default."""
-    return {key: value.get(key, default) for key, default in DEFAULTS[section].items()}
+def _stored(section: str, value: dict[str, Any], above: dict[str, Any] | None = None) -> dict[str, Any]:
+    """A stored section as read today: known keys only; a key it does not have (one guardrail changed at this level, or a
+    setting added after it was saved) follows the level above."""
+    return {key: value.get(key, inherited) for key, inherited in (above or DEFAULTS[section]).items()}
 
 
 async def _platform_row() -> AiSettings | None:
@@ -241,7 +260,7 @@ def resolve_rows(platform: AiSettings | None, tenant: AiSettings | None, org: Ai
             continue
         for section in LEVEL_SECTIONS[level]:
             if section in row.data:
-                values[section] = _stored(section, row.data[section])
+                values[section] = _stored(section, row.data[section], values[section])
                 source[section] = level
         if row.mentis_key_enc and "mentis" in row.data and "mentis" in LEVEL_SECTIONS[level]:
             keys.append((level, _stored("mentis", row.data["mentis"])["url"], row.mentis_key_enc))
@@ -289,7 +308,9 @@ async def level_view(db: AsyncSession, level: str, tenant_id: uuid.UUID | None,
         "level": level,
         "version": row.version if row else 0,
         "sections": list(LEVEL_SECTIONS[level]),
-        "own": {k: _stored(k, v) for k, v in (row.data if row else {}).items() if k in LEVEL_SECTIONS[level]},
+        "own": {k: _stored(k, v, inherited.values[k] if level != "platform" else None)
+                for k, v in (row.data if row else {}).items()
+                if k in LEVEL_SECTIONS[level] and set(v) - set(ON_GUARDRAILS.get(k, ()))},
         "effective": effective.values,
         "source": effective.source,
         "inherited": inherited.values,
@@ -317,10 +338,15 @@ async def save_level(db: AsyncSession, actor: Actor, level: str, tenant_id: uuid
     before = dict(row.data) if row else {}
     data = dict(before)
     for section, value in sections.items():
+        kept = {k: v for k, v in (before.get(section) or {}).items() if k in ON_GUARDRAILS.get(section, ())}
         if value is None:
             data.pop(section, None)
+            if kept:
+                data[section] = kept
         else:
-            data[section] = _check(section, value)
+            checked = _check(section, value)
+            data[section] = {**{k: v for k, v in checked.items() if k in value or k not in ON_GUARDRAILS.get(section, ())},
+                             **{k: v for k, v in kept.items() if k not in value}}
     if level != "platform":
         # Only what is being saved: a stored value the platform has since tightened past never blocks other
         # sections (it is clamped when resolved).
@@ -356,14 +382,44 @@ async def save_level(db: AsyncSession, actor: Actor, level: str, tenant_id: uuid
                            target_id=organization_id or tenant_id or "platform", target_label=level, changes=changes)
 
 
-async def _check_limits(data: dict[str, Any]) -> None:
-    """A tenant or organization cannot set limits above the platform's maximums."""
+async def save_fields(db: AsyncSession, level: str, tenant_id: uuid.UUID | None, organization_id: uuid.UUID | None, *,
+                      version: int, section: str, fields: dict[str, Any]) -> None:
+    """Set single values of a section at this level (None: the level above's again); the others stay as they are. The
+    caller writes the audit record."""
+    row = await _row(db, level, tenant_id, organization_id)
+    current = (await level_view(db, level, tenant_id, organization_id))["effective"][section]
+    given = {k: v for k, v in fields.items() if v is not None}
+    checked = _check(section, {**current, **given})
+    if level != "platform" and given:
+        await _check_limits({section: checked}, set(given))
+    own = {k: v for k, v in ((row.data if row else {}).get(section) or {}).items() if k not in fields}
+    own |= {k: checked[k] for k in given}
+    data = {k: v for k, v in (row.data if row else {}).items() if k != section} | ({section: own} if own else {})
+    conflict = Conflict("version_conflict", "These settings were changed by someone else. Reload and try again.")
+    if row is None:
+        if version != 0:
+            raise conflict
+        db.add(AiSettings(level=level, tenant_id=tenant_id, organization_id=organization_id, data=data, version=1))
+        await db.flush()
+        return
+    res = await db.execute(update(AiSettings).where(AiSettings.id == row.id, AiSettings.version == version)
+                           .values(data=data, version=AiSettings.version + 1)
+                           .execution_options(synchronize_session="fetch"))
+    if res.rowcount != 1:
+        raise conflict
+
+
+async def _check_limits(data: dict[str, Any], given: set[str] | None = None) -> None:
+    """A tenant or organization cannot set limits above the platform's maximums. `given`: only the values being set."""
     platform = await _platform_row()
     enforced = resolve_rows(platform, None, None).enforced
     limits = data.get("limits")
     over_tokens = bool(enforced["max_tokens_per_day"]) and (
         not limits["tokens_per_day"] or limits["tokens_per_day"] > enforced["max_tokens_per_day"]) if limits else False
-    if limits and (limits["analyses_per_hour"] > enforced["max_analyses_per_hour"] or over_tokens):
+    over_analyses = bool(limits) and limits["analyses_per_hour"] > enforced["max_analyses_per_hour"]
+    if given is not None:
+        over_tokens, over_analyses = over_tokens and "tokens_per_day" in given, over_analyses and "analyses_per_hour" in given
+    if over_analyses or over_tokens:
         raise Invalid("ai_limit_above_platform", "A limit is above the platform maximum.",
                       max_analyses_per_hour=enforced["max_analyses_per_hour"],
                       max_tokens_per_day=enforced["max_tokens_per_day"])

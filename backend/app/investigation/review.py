@@ -23,6 +23,7 @@ from app.cases import chains, duplicates
 from app.connectors import registry
 from app.core.errors import Conflict, Invalid, NotFound
 from app.domain.alarm_states import OPEN_STATES
+from app.guardrails import events as guardrail_events
 from app.investigation.source_query import run_query
 from app.models import AiRun, Alarm, Case, Connector, InvestigationStep, JournalEntry, Organization
 from app.services import audit, history
@@ -134,9 +135,14 @@ async def _queue_update(db: AsyncSession, alarm: Alarm, run_id: uuid.UUID, final
     conf = await ai_settings.resolve(db, alarm.tenant_id, alarm.organization_id)
     # The case's other alarms are touched only by the verdict of its lead (the case's investigation).
     lead = alarm.case_id is not None and await db.scalar(select(Case.lead_alarm_id).where(Case.id == alarm.case_id)) == alarm.id
-    await duplicates.close_for(db, alarm, label,
-                               with_case=bool(lead) and conf.values["correlation"]["apply_verdict_to_case"],
-                               send=policy["source_updates"] != "never")
+    closing = conf.values["guardrails"]["close_duplicates"]
+    if closing != "off":
+        closed = await duplicates.close_for(db, alarm, label,
+                                            with_case=bool(lead) and conf.values["correlation"]["apply_verdict_to_case"],
+                                            send=closing == "source" and policy["source_updates"] != "never")
+        for alarm_id in closed:
+            guardrail_events.record(db, "close_duplicates", tenant_id=alarm.tenant_id, organization_id=alarm.organization_id,
+                                    alarm_id=alarm_id, detail=alarm.external_ref)
     if policy["source_updates"] == "never" or not await source_accepts_updates(db, alarm):
         return False
     await outbox.add(db, alarm, comment=final["comment"], created_label=label, run_id=run_id)
@@ -197,7 +203,12 @@ async def auto_approve(db: AsyncSession, run_id: uuid.UUID, alarm_id: uuid.UUID,
     if await _analyst_decides(db, run_id, verdict["outcome"]):
         return False
     policy = await approval_policy(db, alarm)
-    if policy["source_updates"] != "automatic" or round(verdict["confidence"] * 100) < policy["auto_min_confidence"]:
+    if policy["source_updates"] != "automatic":
+        return False
+    percent = round(verdict["confidence"] * 100)
+    if percent < policy["auto_min_confidence"]:
+        guardrail_events.record(db, "auto_min_confidence", tenant_id=alarm.tenant_id, organization_id=alarm.organization_id,
+                                alarm_id=alarm.id, detail=f"{percent}%")
         return False
     proposed = verdict.get("source_update") or {}
     final = {"comment": (proposed.get("comment") or "").strip(), "edited": False, "automatic": True}

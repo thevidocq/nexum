@@ -38,6 +38,7 @@ from app.cases.membership import (
 )
 from app.cases.timing import EVENT_AT, event_at
 from app.domain.alarm_states import OPEN_STATES
+from app.guardrails import events as guardrail_events
 from app.models import Alarm, AlarmEntity, Case, CaseExclusion
 from app.services import audit
 from app.services.context import Actor, system_actor
@@ -151,6 +152,8 @@ async def confirm(db: AsyncSession, alarm: Alarm, verdict: dict[str, Any], label
     assessed = {str(x) for x in chain.get("assessed") or []}
     yes = {str(x) for x in chosen or []}
     no = {str(x) for x in dropped or []} - yes
+    conf = await ai_settings.resolve(db, alarm.tenant_id, alarm.organization_id)
+    drop_left_out = conf.values["guardrails"]["case_left_out"]
     confirmed: list[Alarm] = []
     for a in await members(db, case.id):
         if a.id == alarm.id or a.case_status != "to_verify":
@@ -162,7 +165,10 @@ async def confirm(db: AsyncSession, alarm: Alarm, verdict: dict[str, Any], label
             await db.execute(update(Alarm).where(Alarm.duplicate_of == a.id, Alarm.case_id == case.id)
                              .values(case_status="confirmed"))
             confirmed.append(a)
-        elif key in no or key in assessed:  # left out; one that arrived after the run stays to verify
+        elif key in no or (drop_left_out and key in assessed):  # left out; one that arrived after the run stays to verify
+            if key not in no:
+                guardrail_events.record(db, "case_left_out", tenant_id=a.tenant_id, organization_id=a.organization_id,
+                                        alarm_id=a.id, detail=case_label(case))
             await take_out(db, case, a, by=label, actor=actor, why="verdict")
     await db.execute(update(Alarm).where(Alarm.id == alarm.id).values(case_status="confirmed"))
     await db.execute(update(Alarm).where(Alarm.duplicate_of == alarm.id, Alarm.case_id == case.id)

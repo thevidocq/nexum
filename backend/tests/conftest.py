@@ -38,7 +38,7 @@ os.environ.update({
     "NEXUM_PUBLIC_URL": "https://nexum.test",
 })
 
-TABLES = ["prompt_versions",
+TABLES = ["guardrail_events", "prompt_versions",
           "tuning_proposals", "cases", "integrations", "platform_settings", "ai_requests", "ai_runs", "ai_settings",
           "llm_providers",
           "idempotency_keys", "journal_entries", "alarm_entities", "alarms", "ingest_quarantine",

@@ -14,7 +14,7 @@ import httpx
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai import settings as ai_settings
-from app.connectors.base import InvalidQuery, QueryResult
+from app.connectors.base import ForbiddenQuery, InvalidQuery, QueryResult
 from app.connectors.factory import build_connector
 from app.connectors.http import ConnectorError, SourceHttp, new_client
 from app.connectors.scope import ANY
@@ -31,6 +31,7 @@ class QueryOutcome:
     tables: list[str] = field(default_factory=list)
     result: QueryResult | None = None
     message: str | None = None
+    forbidden: bool = False  # refused because it would do more than read this source
 
 
 def check_limits(tables: list[str], start: datetime, end: datetime, used: int,
@@ -73,7 +74,9 @@ async def run_query(db: AsyncSession, actor: Actor, alarm: Alarm, text: str, sta
         try:
             tables = source.query_tables(text)
         except InvalidQuery as exc:
-            return _refused("query_invalid", [], str(exc))
+            out = _refused("query_invalid", [], str(exc))
+            out.forbidden = isinstance(exc, ForbiddenQuery)
+            return out
         schema = await db.get(SourceSchema, connector.id)
         known = {t["name"].lower() for t in schema.tables} if schema and schema.tables else None
         # A function, or "any table", is no table of the schema: only the list of allowed tables stops it.

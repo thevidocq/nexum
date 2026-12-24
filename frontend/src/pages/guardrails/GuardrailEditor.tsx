@@ -1,0 +1,123 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState, type FormEvent, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
+import { Link } from "react-router-dom";
+import { api } from "../../api/client";
+import type { AiLevel, Guardrail, GuardrailDetail, GuardrailsView, GuardrailValue } from "../../api/types";
+import { ErrorAlert, useToast } from "../../components/Feedback";
+import { formatDateTime, formatNumber } from "../../i18n";
+import { IntInput } from "../ai/IntInput";
+import { interventionText, stateText } from "./values";
+
+/** What opens under a guardrail: its setting on the left; its last interventions, or who differs, and its changes on
+ *  the right. */
+export function GuardrailEditor({ item, level, version, endpoint, onClose, onSaved }: {
+  item: Guardrail; level: AiLevel; version: number; endpoint: string; onClose: () => void; onSaved: (v: GuardrailsView) => void;
+}) {
+  const { t } = useTranslation();
+  const toast = useToast();
+  const qc = useQueryClient();
+  const [active, setActive] = useState(item.active);
+  const [value, setValue] = useState<GuardrailValue>(item.value);
+  const detailKey = ["guardrail", endpoint, item.key];
+  const detail = useQuery({ queryKey: detailKey, queryFn: () => api.get<GuardrailDetail>(`${endpoint}/${item.key}`) });
+  const save = useMutation({
+    mutationFn: (body: { active?: boolean; value?: GuardrailValue; reset?: boolean }) =>
+      api.patch<GuardrailsView>(`${endpoint}/${item.key}`, { version, ...body }),
+    onSuccess: (v) => {
+      const now = v.items.find((i) => i.key === item.key);
+      if (now) { setActive(now.active); setValue(now.value); }
+      onSaved(v);
+      void qc.invalidateQueries({ queryKey: detailKey });
+      toast.success(t("common.saved"));
+    },
+  });
+  const next = item.kind === "tables" ? (value as string[]).map((x) => x.trim()).filter(Boolean) : value;
+  const newValue = JSON.stringify(next) !== JSON.stringify(item.value);
+  const newActive = item.switchable && active !== item.active;
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    save.mutate({ ...(newActive ? { active } : {}), ...(newValue ? { value: next } : {}) });
+  };
+  const byDefault = t("guardrails.default", { value: stateText(t, item, { active: item.default_active, value: item.default_value }) });
+  return (
+    <div className="g-editor">
+      {item.kind === "fixed" ? <div><p className="g-note">{t("guardrails.fixed_hint")}</p></div> : (
+        <form onSubmit={submit}>
+          {item.switchable && (
+            <label className="g-field"><span>{t("guardrails.on")}<small>{item.locked ? t("guardrails.locked") : item.kind === "switch" ? byDefault : null}</small></span>
+              <input type="checkbox" role="switch" className="g-switch" checked={active} disabled={item.locked}
+                onChange={(e) => setActive(e.target.checked)} /></label>
+          )}
+          {item.kind !== "switch" && <Setting item={item} value={value} hint={byDefault} disabled={item.switchable && !active} onChange={setValue} />}
+          <ErrorAlert error={save.error} />
+          <div className="g-actions">
+            {item.custom && !item.locked && (
+              <button type="button" className="link-btn" disabled={save.isPending} onClick={() => save.mutate({ reset: true })}>{t("guardrails.restore")}</button>
+            )}
+            <button type="button" className="btn" onClick={onClose}>{t("common.cancel")}</button>
+            <button type="submit" className="btn primary" disabled={save.isPending || !(newValue || newActive)}>{t("common.save")}</button>
+          </div>
+        </form>
+      )}
+      <div>
+        <ErrorAlert error={detail.error} />
+        {level === "organization" ? item.hits != null && (
+          <List title={t("guardrails.recent")} empty={detail.data ? t("guardrails.no_recent") : ""}>
+            {detail.data?.recent.map((r, i) => (
+              <div key={i} className="g-line"><Link to={`/alarms/${r.alarm_id}`}>{r.ref ?? "—"}</Link><span title={r.title}>{r.title}</span>
+                <span className="g-meta" title={r.detail ?? undefined}>{[interventionText(t, item.key, r.detail), formatDateTime(r.at)].filter(Boolean).join(" · ")}</span></div>
+            ))}
+          </List>
+        ) : item.kind !== "fixed" && (
+          <List title={t("guardrails.differing")} empty={t("guardrails.no_differing")}>
+            {item.differing.map((d) => (
+              <div key={d.id} className="g-line two">
+                {level === "tenant" ? <Link to={`/organizations/${d.id}?tab=guardrails&open=${item.key}`}>{d.name}</Link> : <span>{d.name}</span>}
+                <span className="g-meta">{stateText(t, item, d)}</span></div>
+            ))}
+          </List>
+        )}
+        {item.kind !== "fixed" && (
+          <List title={t("guardrails.changes")} empty={detail.data ? t("guardrails.no_changes") : ""}>
+            {detail.data?.changes.map((c, i) => (
+              <div key={i} className="g-line two">
+                <span>{t("guardrails.changed", { by: c.by ?? "—", before: stateText(t, item, c.before), after: stateText(t, item, c.after) })}</span>
+                <span className="g-meta">{formatDateTime(c.at)}</span></div>
+            ))}
+          </List>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Setting({ item, value, hint, disabled, onChange }: {
+  item: Guardrail; value: GuardrailValue; hint: string; disabled: boolean; onChange: (v: GuardrailValue) => void;
+}) {
+  const { t } = useTranslation();
+  if (item.kind === "number") {
+    return (
+      <label className="g-field"><span>{t("guardrails.setting")}
+        <small>{hint} · {t("guardrails.range", { low: formatNumber(item.low), high: formatNumber(item.high) })}</small></span>
+        <span className="g-number"><IntInput min={item.low} max={item.high} disabled={disabled} value={value as number} onChange={onChange} />
+          {t(`guardrails.suffix.${item.unit}`)}</span></label>
+    );
+  }
+  if (item.kind === "choice") {
+    return (
+      <label className="g-field stack"><span>{t("guardrails.setting")}<small>{hint}</small></span>
+        <select className="input" value={value as string} onChange={(e) => onChange(e.target.value)}>
+          {item.options.map((o) => <option key={o} value={o}>{t(`guardrails.option.${o}`)}</option>)}
+        </select></label>
+    );
+  }
+  return (
+    <label className="g-field stack"><span>{t("guardrails.name.allowed_tables")}<small>{t("guardrails.tables_hint")}</small></span>
+      <textarea className="input mono" rows={5} value={(value as string[]).join("\n")} onChange={(e) => onChange(e.target.value.split("\n"))} /></label>
+  );
+}
+
+function List({ title, empty, children }: { title: string; empty: string; children?: ReactNode[] }) {
+  return <section className="g-list"><h3>{title}</h3>{children?.length ? children : <p className="g-note">{empty}</p>}</section>;
+}

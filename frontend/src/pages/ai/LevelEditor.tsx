@@ -3,7 +3,6 @@ import { Fragment, useEffect, useMemo, useState, type FormEvent, type ReactNode 
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router-dom";
 import { api } from "../../api/client";
-import { formatNumber } from "../../i18n";
 import type { AiLevelView, AiProvider, AiSection, AiTest, AiValues } from "../../api/types";
 import { SEVERITIES } from "../../components/AlarmBits";
 import { SecretInput } from "../../components/SecretInput";
@@ -16,16 +15,19 @@ import { settingWhere } from "./settingsLabels";
 
 type Draft = Partial<{ [K in AiSection]: AiValues[K] }>;
 
+/** Edited on the Guardrails page (pages/guardrails), one value at a time. */
+type OnGuardrails = "approval" | "queries" | "data" | "limits" | "guardrails";
+
 /** Sections by group, in the order of the page (and of its index). */
-const GROUPS: { id: string; sections: AiSection[] }[] = [
+const GROUPS: { id: string; sections: Exclude<AiSection, OnGuardrails>[] }[] = [
   { id: "model", sections: ["provider", "verdict_check"] },
   { id: "knowledge", sections: ["mentis", "knowledge_base"] },
-  { id: "automation", sections: ["automatic", "approval", "playbooks"] },
-  { id: "investigation", sections: ["investigation", "queries", "data"] },
+  { id: "automation", sections: ["automatic", "playbooks"] },
+  { id: "investigation", sections: ["investigation"] },
   { id: "prompts", sections: [] },
   { id: "correlation", sections: ["correlation"] },
   { id: "tuning", sections: ["tuning"] },
-  { id: "limits", sections: ["limits", "enforced"] },
+  { id: "limits", sections: ["enforced"] },
 ];
 
 /** One level of the AI analysis settings (platform, tenant or organization). Each section is either inherited
@@ -79,7 +81,6 @@ export function LevelEditor({ view, endpoint, onSaved, providers, testMentis, mo
   );
   const has = (s: AiSection) => view.sections.includes(s);
   const ro = (s: AiSection) => !custom(s);
-  const enforced = view.enforced;
   // A stored model that is disabled (by name) or gone is shown as such (never as "No model").
   const unavailable = (id: string | null) => {
     const stored = providers.find((p) => p.id === id);
@@ -90,7 +91,7 @@ export function LevelEditor({ view, endpoint, onSaved, providers, testMentis, mo
     <option key={p.id} value={p.id}>{p.name} · {p.model}{p.scope === "platform" && !top ? ` (${t("ai.platform_provider")})` : ""}</option>
   ));
 
-  const sections: Record<AiSection, () => ReactNode> = {
+  const sections: Record<Exclude<AiSection, OnGuardrails>, () => ReactNode> = {
     provider: () => (
       <SetSection id="provider" title={t(view.level === "organization" ? "ai.provider_title_org" : "ai.provider_title")} status={status("provider")}>
         <Row label={t("ai.provider")} hint={t("ai.provider_hint")}>
@@ -175,27 +176,6 @@ export function LevelEditor({ view, endpoint, onSaved, providers, testMentis, mo
         </Row>
       </SetSection>
     ),
-    approval: () => (
-      <SetSection id="approval" title={t("ai.approval_title")} status={status("approval")} intro={t("ai.approval_hint")}>
-        <Row label={t("ai.approval_updates")}>
-          <select className="input" disabled={ro("approval")} value={value("approval").source_updates}
-            onChange={(e) => set("approval", { source_updates: e.target.value as AiValues["approval"]["source_updates"] })}>
-            {(["approval", "automatic", "never"] as const).map((x) => <option key={x} value={x}>{t(`ai.approval_updates_${x}`)}</option>)}
-          </select>
-        </Row>
-        <Row label={t("ai.approval_threshold")}>
-          <IntInput min={50} max={100}
-            disabled={ro("approval") || value("approval").source_updates !== "automatic"} value={value("approval").auto_min_confidence} onChange={(n) => set("approval", { auto_min_confidence: n })} />
-        </Row>
-        <Row label={t("ai.approval_queries")}>
-          <select className="input" disabled={ro("approval")} value={value("approval").queries}
-            onChange={(e) => set("approval", { queries: e.target.value as AiValues["approval"]["queries"] })}>
-            {(["within_limits", "approval"] as const).map((x) => <option key={x} value={x}>{t(`ai.approval_queries_${x}`)}</option>)}
-          </select>
-        </Row>
-        <Row label={t("ai.approval_closure")}><span className="set-fixed">{t("ai.approval_closure_value")}</span></Row>
-      </SetSection>
-    ),
     playbooks: () => (
       <SetSection id="playbooks" title={t("ai.playbooks_title")} status={status("playbooks")}>
         <Row label={t("ai.playbooks_enabled")} hint={t("ai.playbooks_hint")}>
@@ -210,41 +190,6 @@ export function LevelEditor({ view, endpoint, onSaved, providers, testMentis, mo
           <textarea className="input" rows={5} maxLength={4000} disabled={ro("investigation")} value={value("investigation").instructions}
             placeholder={t("ai.investigation_placeholder")} onChange={(e) => set("investigation", { instructions: e.target.value })} />
         </Row>
-      </SetSection>
-    ),
-    queries: () => (
-      <SetSection id="queries" title={t("ai.queries_title")} status={status("queries")} intro={t("ai.queries_hint")}>
-        <Row label={t("ai.max_window_hours")}>
-          <IntInput min={1} max={2160} disabled={ro("queries")} value={value("queries").max_window_hours} onChange={(n) => set("queries", { max_window_hours: n })} />
-        </Row>
-        <Row label={t("ai.max_rows")}>
-          <IntInput min={1} max={50000} disabled={ro("queries")} value={value("queries").max_rows} onChange={(n) => set("queries", { max_rows: n })} />
-        </Row>
-        <Row label={t("ai.max_queries")} hint={t("ai.max_queries_hint")}>
-          <IntInput min={1} max={200} disabled={ro("queries")} value={value("queries").max_queries} onChange={(n) => set("queries", { max_queries: n })} />
-        </Row>
-        <Row label={t("ai.max_queries_follow_up")} hint={t("ai.max_queries_follow_up_hint")}>
-          <IntInput min={1} max={200} disabled={ro("queries")} value={value("queries").max_queries_follow_up} onChange={(n) => set("queries", { max_queries_follow_up: n })} />
-        </Row>
-        <Row label={t("ai.allowed_tables")} hint={t("ai.allowed_tables_hint")}>
-          <textarea className="input mono" rows={3} disabled={ro("queries")} value={value("queries").allowed_tables.join("\n")}
-            onChange={(e) => set("queries", { allowed_tables: e.target.value.split("\n") })} />
-        </Row>
-      </SetSection>
-    ),
-    data: () => (
-      <SetSection id="data" title={t("ai.data_title")} status={status("data")}>
-        <Row label={t("ai.raw_logs")} hint={enforced.no_raw_logs && !top ? t("ai.forbidden_by_platform") : t("ai.raw_logs_hint")}>
-          <Toggle label={t("common.enabled")} checked={value("data").raw_logs} onChange={(v) => set("data", { raw_logs: v })}
-            // Forbidden by the platform: a value stored before the rule can still be turned off.
-            disabled={ro("data") || (enforced.no_raw_logs && !top && !value("data").raw_logs)} />
-        </Row>
-        {view.level === "organization" && (
-          <Row label={t("ai.exclude_llm")} hint={t("ai.exclude_llm_hint")}>
-            <Toggle label={t("common.enabled")} disabled={ro("data")} checked={value("data").exclude_llm}
-              onChange={(v) => set("data", { exclude_llm: v })} />
-          </Row>
-        )}
       </SetSection>
     ),
     correlation: () => (
@@ -264,17 +209,6 @@ export function LevelEditor({ view, endpoint, onSaved, providers, testMentis, mo
         <Row label={t("ai.tuning_days")}>
           <IntInput min={1} max={180} disabled={ro("tuning") || !value("tuning").enabled}
             value={value("tuning").window_days} onChange={(n) => set("tuning", { window_days: n })} />
-        </Row>
-      </SetSection>
-    ),
-    limits: () => (
-      <SetSection id="limits" title={t("ai.limits_title")} status={status("limits")} intro={t("ai.audit_note")}>
-        <Row label={t("ai.analyses_per_hour")} hint={top ? undefined : t("ai.platform_max", { n: formatNumber(enforced.max_analyses_per_hour) })}>
-          <IntInput min={0} disabled={ro("limits")} value={value("limits").analyses_per_hour} onChange={(n) => set("limits", { analyses_per_hour: n })} />
-        </Row>
-        <Row label={t("ai.tokens_per_day")} hint={top || !enforced.max_tokens_per_day ? t("ai.zero_no_limit")
-          : `${t("ai.zero_no_limit")} ${t("ai.platform_max", { n: formatNumber(enforced.max_tokens_per_day) })}`}>
-          <IntInput min={0} disabled={ro("limits")} value={value("limits").tokens_per_day} onChange={(n) => set("limits", { tokens_per_day: n })} />
         </Row>
       </SetSection>
     ),

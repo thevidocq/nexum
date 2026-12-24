@@ -8,6 +8,7 @@ import uuid
 import httpx
 
 from app.ai import engine
+from app.ai.settings import GUARDRAIL_BOUNDS
 from app.investigation import check_values, verdict_check
 from tests.conftest import owner_conn, sign_in
 from tests.test_ai import _provider, world
@@ -237,8 +238,8 @@ def test_the_checker_reads_the_rows_the_agent_read_and_the_steps_the_verdict_cit
 
 
 def test_a_query_step_keeps_as_many_rows_as_the_agent_is_given():
-    from app.investigation import agent, review
-    assert review.SAMPLE_ROWS == agent.MODEL_ROWS
+    from app.investigation import review
+    assert review.SAMPLE_ROWS == GUARDRAIL_BOUNDS["model_rows"][1]  # the most the agent may be given
 
 
 async def test_warn_corrects_the_verdict_once_before_the_analyst_unless_switched_off(client, simulated, monkeypatch):  # noqa: F811

@@ -30,10 +30,11 @@ from app.ai import settings as ai_settings
 from app.cases import case_runs
 from app.cases.keys import sharing
 from app.cases.locks import lock_alarms, lock_cases
-from app.cases.membership import excluded_cases, is_open, join, members, new_case, propose_merge, refresh
+from app.cases.membership import case_label, excluded_cases, is_open, join, members, new_case, propose_merge, refresh
 from app.cases.timing import EVENT_AT, event_at
 from app.core.logging import emit, emit_error
 from app.domain.alarm_states import OPEN_STATES
+from app.guardrails import events as guardrail_events
 from app.models import Alarm, AlarmEntity, Case
 
 BATCH = 200
@@ -137,6 +138,9 @@ async def group(db: AsyncSession, alarm_id: uuid.UUID) -> dict[str, Any]:
         _, previous, state = stale[0]
         young = at - (previous.first_event_at or previous.created_at) <= max_age
         room = len(await members(db, previous.id)) < rules["max_alarms"]
+        if state == "full":
+            guardrail_events.record(db, "max_alarms", tenant_id=alarm.tenant_id, organization_id=alarm.organization_id,
+                                    alarm_id=alarm.id, detail=case_label(previous))
         await lock_cases(db, [previous.id])  # joined again, or continued (the new case refers to it)
         if not await _still_alone(db, alarm.id):
             return {}

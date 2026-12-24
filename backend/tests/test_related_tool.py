@@ -29,6 +29,7 @@ async def test_the_correlation_finds_an_account_or_a_host_in_any_of_its_forms(cl
     async with session_scope("tenant", tid) as db:
         alarm = await db.get(Alarm, this)
     runner = Runner.__new__(Runner)
+    runner.related_days = 30
 
     async def found(value: str) -> list[str]:
         return sorted(a["title"] for a in await Runner.related(runner, alarm, value))

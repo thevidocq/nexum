@@ -4,6 +4,7 @@ from app.models.audit import AuditRecord, PlatformEvent
 from app.models.base import Base
 from app.models.cases import Case, CaseExclusion, CaseMergeProposal
 from app.models.connectors import Connector, ConnectorError, ConnectorRun, ConnectorState, IngestQuarantine
+from app.models.guardrails import GuardrailEvent
 from app.models.integration import Integration, PlatformSetting
 from app.models.investigation import InvestigationStep
 from app.models.outbox import OutboxItem
@@ -14,7 +15,7 @@ from app.models.tuning import TuningProposal
 from app.models.users import AuthSession, User, UserOrganization, UserToken
 
 __all__ = [
-    "Integration",
+    "Integration", "GuardrailEvent",
     "PlatformSetting",
     "Case", "CaseExclusion", "CaseMergeProposal", "TuningProposal",
     "AiRequest", "AiRun", "AiSettings", "LlmProvider", "PromptVersion",

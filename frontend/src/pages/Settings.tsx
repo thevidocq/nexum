@@ -11,22 +11,27 @@ import type { Theme } from "../theme";
 import { LanguageOptions } from "../components/LanguageOptions";
 import { useSearchParams } from "react-router-dom";
 import { TenantAi } from "./ai/TenantAi";
+import { Guardrails } from "./guardrails/Guardrails";
+
+const TABS = ["general", "ai", "guardrails"] as const;
 
 /** Settings of the Tenant Admin's own tenant: defaults for users who have not chosen their own. */
 export function TenantSettingsPage() {
   const { t } = useTranslation();
   const [params, setParams] = useSearchParams();
-  const tab = params.get("tab") === "ai" ? "ai" : "general";
+  const tab = TABS.find((x) => x === params.get("tab")) ?? "general";
   return (
     <>
       <PageHead crumb={t("nav.administration")} title={t("settings.title")} />
       <div className="tabs" role="tablist">
-        {(["general", "ai"] as const).map((x) => (
+        {TABS.map((x) => (
           <button key={x} role="tab" type="button" aria-selected={tab === x}
             onClick={() => setParams(x === "general" ? {} : { tab: x }, { replace: true })}>{t(`settings.tab_${x}`)}</button>
         ))}
       </div>
-      {tab === "general" ? <GeneralSettings /> : <TenantAi />}
+      {tab === "general" && <GeneralSettings />}
+      {tab === "ai" && <TenantAi />}
+      {tab === "guardrails" && <Guardrails level="tenant" endpoint="/api/v1/guardrails" />}
     </>
   );
 }

@@ -2,7 +2,7 @@
 
 import re
 
-from app.connectors.base import InvalidQuery
+from app.connectors.base import ForbiddenQuery, InvalidQuery
 from app.connectors.scope import ANY, bound, word
 
 # Commands that write (indexes, lookups, KV store), send data out, run code or read other systems' configuration.
@@ -52,7 +52,7 @@ def indexes(text: str) -> list[str]:
         raise InvalidQuery("The query must start with a search of named indexes (index=…), not with a command.")
     for name in _COMMAND.findall(body):
         if name.lower() in FORBIDDEN:
-            raise InvalidQuery(f"The command '{name}' is not allowed: only reads of the organization's indexes.")
+            raise ForbiddenQuery(f"The command '{name}' is not allowed: only reads of the organization's indexes.")
     if "`" in body:
         raise InvalidQuery("Macros are not allowed: a macro can expand to any search. Write the search out.")
     if re.search(r"\[\s*search\b|\[\s*\|", body, re.I):
