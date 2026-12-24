@@ -5,6 +5,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from redis.exceptions import RedisError
 from sqlalchemy.exc import DataError, OperationalError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
@@ -99,6 +100,12 @@ def create_app() -> FastAPI:
     async def db_unavailable(request: Request, exc: OperationalError) -> JSONResponse:
         emit_error("system.dependency.unavailable", exc, dependency="database")
         return _error(request, 503, "database_unavailable", "The database is not reachable. Try again shortly.")
+
+    @app.exception_handler(RedisError)
+    async def queue_unavailable(request: Request, exc: RedisError) -> JSONResponse:
+        """What cannot be done without it (stopping an investigation, the limit on sign-ins) says so."""
+        emit_error("system.dependency.unavailable", exc, dependency="redis")
+        return _error(request, 503, "service_unavailable", "The service is temporarily unavailable. Try again shortly.")
 
     for module in (system, auth, account, admin, platform, audit, alarms, connectors, ai, investigations, integrations,
                    playbooks, prompts, cases, tuning, status, guardrails):

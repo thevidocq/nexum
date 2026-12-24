@@ -376,11 +376,14 @@ async def test_an_investigation_in_progress_is_shown_without_redis(client, simul
         c.execute("UPDATE ai_runs SET status = 'running', started_at = now() WHERE id = %s", (run_id,))
 
     class Down:
-        async def mget(self, *_):
+        async def mget(self, *_, **__):
             raise RedisConnectionError("down")
+        set = mget
     monkeypatch.setattr(run_control, "get_redis", Down)
     r = await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")
     assert r.status_code == 200 and r.json()[0]["status"] == "running" and r.json()[0]["activity"] is None
+    r = await client.post(f"/api/v1/alarms/{w['alarm']}/investigations/{run_id}/stop")
+    assert r.status_code == 503 and r.json()["error"]["code"] == "service_unavailable"  # not stopped, and it says so
 
 
 async def test_the_check_reads_a_query_an_analyst_ran(client, simulated):  # noqa: F811
