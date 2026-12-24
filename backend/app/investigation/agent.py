@@ -721,7 +721,7 @@ class InvestigationRunner(Runner):
                 messages.append({"role": "tool", "tool_call_id": call["id"], "name": call["name"],
                                  "content": json.dumps(output, ensure_ascii=False, default=str)[:TOOL_RESULT_CHARS]})
                 if closing_from is None and isinstance(output, dict) and output.get("reason") == "query_budget_spent":
-                    closing_from = i  # nothing left to query: the next turns are the verdict's
+                    closing_from = i + 1  # nothing left to query: the next turns are the verdict's
         if self.last_proposal is not None:
             # The turns ran out after a verdict was proposed (sent back incomplete, or a turn lost to a cut reply):
             # that verdict is taken as it is, never thrown away.

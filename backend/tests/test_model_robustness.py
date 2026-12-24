@@ -14,7 +14,7 @@ from app.ai.providers import ProviderAccess
 from app.core.db import session_scope
 from app.core.errors import Conflict
 from app.investigation import review
-from app.investigation.agent import _confidence
+from app.investigation.agent import VERDICT_TURNS, _confidence
 from app.services.context import Actor
 from tests.test_investigation import Fakes, _triage, simulated  # noqa: F401  (fixture)
 from tests.test_llm_stream import sse
@@ -311,6 +311,19 @@ async def test_a_rate_limit_is_waited_out(run, monkeypatch):
     with pytest.raises(engine.AnalysisFailed) as exc:  # no credit left: waiting does not help
         await run(lambda r: httpx.Response(429, text="insufficient_quota"))._chat(_p(), [{"role": "user", "content": "x"}], [])
     assert exc.value.code == "llm_no_credit" and not waits
+
+
+async def test_a_spent_budget_leaves_every_turn_of_the_verdict(client, simulated):  # noqa: F811
+    """Four turns for the verdict, whatever ended the screening; one that never gives it ends the run."""
+    w, run_id = await _start(client, "off")
+    t = (await client.get("/api/v1/ai/settings")).json()
+    await client.patch("/api/v1/ai/settings", json={"version": t["version"], "sections": {
+        "queries": {**t["effective"]["queries"], "max_queries": 1}}})
+    model = Scripted(lambda n, _: ("query_source", {"query": f"SigninLogs | take {n}", "purpose": "More"}))
+    assert await engine.run_analysis(uuid.UUID(run_id), transport=model) == "failed"
+    assert [bool(b.get("tool_choice")) for b in model.sent] == [False, False, *[True] * VERDICT_TURNS]
+    inv = (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[0]
+    assert (inv["error_code"], inv["review_state"]) == ("no_result", "needs_analyst")
 
 
 async def test_a_held_query_run_by_two_analysts_reaches_the_source_once(client, simulated):  # noqa: F811
