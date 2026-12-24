@@ -351,9 +351,10 @@ def _plain(content: Any) -> str | None:
 
 
 def _openai_joined(events: list[dict[str, Any]]) -> dict[str, Any]:
-    """Streamed chunks joined into the shape of a whole reply: content, tool calls (by index), finish reason, usage."""
+    """Streamed chunks joined into the shape of a whole reply: content, tool calls, finish reason, usage."""
     content: list[str] = []
-    calls: dict[int, dict[str, Any]] = {}
+    calls: list[dict[str, Any]] = []
+    at: dict[int | None, dict[str, Any]] = {}  # the call each index is writing now
     finish = None
     usage: dict[str, Any] = {}
     for e in events:
@@ -364,10 +365,13 @@ def _openai_joined(events: list[dict[str, Any]]) -> dict[str, Any]:
             if delta.get("content"):
                 content.append(_plain(delta["content"]) or "")
             for c in delta.get("tool_calls") or []:
-                call = calls.setdefault(c.get("index", len(calls)), {"id": None, "function": {"name": "", "arguments": ""}})
-                if c.get("id"):
-                    call["id"] = c["id"]
                 fn = c.get("function") or {}
+                call = at.get(c.get("index"))
+                # Some servers give no index, or the same one to each of several calls: another id with a name is another.
+                if call is None or (fn.get("name") and c.get("id") and call["id"] not in (None, c["id"])):
+                    call = at[c.get("index")] = {"id": None, "function": {"name": "", "arguments": ""}}
+                    calls.append(call)
+                call["id"] = c.get("id") or call["id"]
                 call["function"]["name"] += fn.get("name") or ""
                 given = fn.get("arguments") or ""
                 call["function"]["arguments"] += given if isinstance(given, str) else json.dumps(given)
@@ -377,7 +381,7 @@ def _openai_joined(events: list[dict[str, Any]]) -> dict[str, Any]:
         return {}
     msg: dict[str, Any] = {"content": "".join(content) or None}
     if calls:
-        msg["tool_calls"] = [calls[i] for i in sorted(calls)]
+        msg["tool_calls"] = calls
     return {"choices": [{"message": msg, "finish_reason": finish}], "usage": usage}
 
 

@@ -64,3 +64,17 @@ async def test_arguments_are_always_an_object(given, read, stream):
         return httpx.Response(200, json={"choices": [{"message": {"tool_calls": [call]}}], "usage": usage})
     reply = await _ask(server)
     assert reply.tool_calls[0]["arguments"] == read and (reply.input_tokens, reply.output_tokens) == (0, 0)
+
+
+@pytest.mark.parametrize("index", [{}, {"index": 0}])
+async def test_two_calls_streamed_without_their_own_index_stay_two(index):
+    def part(**function) -> dict:
+        return {**index, "function": function}
+
+    def server(request: httpx.Request) -> httpx.Response:
+        parts = [{**part(name="report", arguments=""), "id": "a"}, part(arguments='{"ok": '), part(arguments="true}"),
+                 {**part(name="report", arguments='{"ok": false}'), "id": "b"}]
+        return sse([{"choices": [{"index": 0, "delta": {"tool_calls": [p]}}]} for p in parts] + ["[DONE]"])
+    reply = await _ask(server)
+    assert [(c["id"], c["name"], c["arguments"]) for c in reply.tool_calls] == [
+        ("a", "report", {"ok": True}), ("b", "report", {"ok": False})]
