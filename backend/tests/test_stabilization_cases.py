@@ -219,3 +219,23 @@ async def test_an_import_and_an_analyst_on_the_same_alarms_never_deadlock(client
     for n in range(1, 4):
         updated, r = await asyncio.gather(update(n), client.post(f"{A}/bulk", json=body))
         assert updated == 30 and r.status_code == 200, r.text
+
+
+async def test_the_case_follows_an_alarm_that_becomes_or_stops_being_a_duplicate(client):
+    w, first, second, case_id = await _two_in_a_case(client)
+    _set(second, severity="critical")
+    third = _alarm(w, "Third", hours_ago=1, account="a.ferri")
+    await _group()
+    assert (_case(case_id, "alarm_count"), _case(case_id, "severity")) == (3, "critical")
+    r = await client.post(f"{A}/{second}/close", json={"outcome": "duplicate", "note": "Same.", "duplicate_of": str(third),
+                                                       "version": _row(second, "version")})
+    assert r.status_code == 200, r.text
+    assert (_case(case_id, "alarm_count"), _case(case_id, "severity")) == (2, "high")
+    r = await client.post(f"{A}/{second}/reopen", json={"note": "It is not.", "version": _row(second, "version")})
+    assert r.status_code == 200, r.text
+    assert (_case(case_id, "alarm_count"), _case(case_id, "severity")) == (3, "critical")
+    repeat = _alarm(w, "Third", hours_ago=1, account="a.ferri")
+    assert await _detect(w, [repeat]) == 1 and _row(repeat, "case_id") == case_id
+    r = await client.post(f"{A}/{repeat}/separate", json={"version": _row(repeat, "version")})
+    assert r.status_code == 200, r.text
+    assert _case(case_id, "alarm_count") == 4

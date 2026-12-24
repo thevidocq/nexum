@@ -14,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.cases import duplicates
 from app.cases.duplicates import alarm_label
 from app.cases.locks import cases_of, lock_cases, lock_rows
-from app.cases.membership import relead
+from app.cases.membership import refresh, relead
 from app.core.errors import AppError, Conflict, Forbidden, Invalid
 from app.core.logging import emit
 from app.core.permissions import Perm, has, is_tenant_wide
@@ -107,6 +107,7 @@ async def take(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID) -> Alarm:
 async def separate(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, version: int) -> Alarm:
     """*Not part of the series*: an occurrence becomes an alarm of its own (queue row, investigation, decisions)."""
     _require(actor, Perm.ALARM_HANDLE)
+    await lock_cases(db, [(await get_alarm(db, actor, alarm_id)).case_id])
     alarm = await get_alarm(db, actor, alarm_id)
     if alarm.duplicate_of is None:
         raise Invalid("not_a_duplicate", "The alarm is not an occurrence of another one.")
@@ -119,6 +120,7 @@ async def separate(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, version:
                   {"event": "separated", "user": actor.name or actor.label, "original": str(original)}))
     await _record(db, actor, "alarm.duplicate.separated", alarm,
                   {"duplicate_of": [str(original), None], "state": ["in_series", state]})
+    await _update_case(db, actor, alarm, counted=False)
     return alarm
 
 
@@ -230,11 +232,19 @@ async def close(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, outcome: st
     # Its occurrences follow it: closed as its duplicates (the source is updated only by an approved verdict).
     await duplicates.close_for(db, alarm, actor.name or actor.label, with_case=False, send=False,
                                why=f"{alarm_label(alarm)} was closed")
-    if alarm.case_id is not None:
-        case = await db.get(Case, alarm.case_id)
-        if case is not None and case.lead_alarm_id == alarm.id:
-            await relead(db, case, actor)  # the earliest open alarm leads the case now
+    await _update_case(db, actor, alarm, counted=outcome != "duplicate")
     return alarm
+
+
+async def _update_case(db: AsyncSession, actor: Actor, alarm: Alarm, *, counted: bool = True) -> None:
+    """The alarm's case after its change (the case is locked): an open alarm leads it; and, when the alarm became or was
+    a duplicate (`counted` False: duplicates are not counted among a case's alarms), its number, severity and name."""
+    case = await db.get(Case, alarm.case_id) if alarm.case_id is not None else None
+    if case is None:
+        return
+    await relead(db, case, actor)
+    if not counted:
+        await refresh(db, case)
 
 
 async def reopen(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, note: str, version: int) -> Alarm:
@@ -254,10 +264,7 @@ async def reopen(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, note: str,
                                                "duplicate_of": None, **owned})
     db.add(_entry(alarm, actor, "state_change", note.strip(), {"event": "reopened", "previous_outcome": outcome}))
     await _record(db, actor, "alarm.reopened", alarm, {"state": ["closed", state], "outcome": [outcome, None]})
-    if alarm.case_id is not None:
-        case = await db.get(Case, alarm.case_id)
-        if case is not None:
-            await relead(db, case, actor)  # a case is led by an open alarm
+    await _update_case(db, actor, alarm, counted=outcome != "duplicate")
     return alarm
 
 
