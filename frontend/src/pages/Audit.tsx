@@ -79,7 +79,7 @@ export function Audit() {
                   <tr onClick={() => setOpen(open === r.id ? null : r.id)} style={{ cursor: "pointer" }}>
                     <td className="mono muted">{formatDateTime(r.ts)}</td>
                     <td>{r.actor_type === "system" || !r.actor_label ? t(`audit.actor_${r.actor_type}`) : r.actor_label}</td>
-                    <td title={r.action}>{t(`audit_actions.${r.action}`, { defaultValue: r.action })}</td>
+                    <td className="nowrap" title={r.action}>{t(`audit_actions.${r.action}`, { defaultValue: r.action })}</td>
                     <td style={{ overflowWrap: "anywhere" }}>{r.target_label ?? r.target_id ?? "—"}</td>
                     <td><span className={`tag ${outcomeClass[r.outcome]}`}>{t(`audit.outcome_${r.outcome}`)}</span></td>
                     <td className="mono muted">{r.actor_ip ?? "—"}</td>
