@@ -30,9 +30,9 @@ from app.connectors.contract import (
     Operation,
     Record,
 )
-from app.connectors.http import storable
 from app.core import crypto
 from app.core.logging import emit
+from app.core.storable import storable
 from app.integrations import registry
 from app.integrations.http import SafeHttp
 from app.models import Integration, PlatformSetting

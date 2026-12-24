@@ -16,6 +16,7 @@ from typing import Any
 import httpx
 
 from app.core import outbound
+from app.core.storable import storable
 
 RETRYABLE = {"rate_limited", "timeout", "server_error", "network"}
 MAX_RETRY_AFTER = 300
@@ -187,21 +188,9 @@ def _retry_after(resp: httpx.Response) -> float | None:
     return None
 
 
-# What JSON may hold and PostgreSQL stores in no text: the null character and halves of a surrogate pair. Log content
-# is written by attackers: one such character must not stop the import, nor a query's rows from being kept.
-_UNSTORABLE = re.compile("[\x00\ud800-\udfff]")
+# A NUL or half a surrogate pair may be in the answer: log content is written by attackers, and one such character must
+# not stop the import, nor a query's rows from being kept.
 _MAYBE_UNSTORABLE = re.compile(rb"\\u0000|\\u[dD][89a-fA-F]")
-
-
-def storable(value: Any) -> Any:
-    """The same data with those characters replaced by U+FFFD, in keys and values."""
-    if isinstance(value, str):
-        return _UNSTORABLE.sub("\ufffd", value)
-    if isinstance(value, dict):
-        return {storable(k): storable(v) for k, v in value.items()}
-    if isinstance(value, list):
-        return [storable(v) for v in value]
-    return value
 
 
 def _json(resp: httpx.Response, operation: str, url: str) -> Any:
