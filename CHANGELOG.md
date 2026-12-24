@@ -65,6 +65,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 - **A reopened alarm was *Stalled* at once,** and released from its owner within 5 minutes where the automatic release is on: the time it was closed counted. The same for an alarm that takes the owner of its case.
 - A case changed by an analyst (an alarm taken out or added, a merge) was not marked *manual*: the change was lost before it was saved.
 - **Cases missing from every view to decide:** a closed case with an alarm reopened, added or merged into it kept its closed lead, so it was in *Open* only, with no action possible. An open alarm leads it now. A case whose last alarm is closed keeps its lead, and so its verdict.
+- Audit log: a change to an organization's AI analysis settings said *organization*, not which one.
 - Audit log on a narrow window: the object was cut in pieces of a few letters.
 - Guardrails on a narrow window: the header of the interventions covered the one of the state.
 - *Settings › General*: the two stalled ownership fields had no space between them.

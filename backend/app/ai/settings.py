@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core import crypto, outbound
 from app.core.db import session_scope
 from app.core.errors import Conflict, Invalid
-from app.models import AiSettings
+from app.models import AiSettings, Organization
 from app.models.connectors import SEVERITIES
 from app.services import audit
 from app.services.context import Actor
@@ -380,8 +380,9 @@ async def save_level(db: AsyncSession, actor: Actor, level: str, tenant_id: uuid
             raise Conflict("version_conflict", "These settings were changed by someone else. Reload and try again.")
     changes = {**audit.diff(before, data), **key_change}
     if changes:
+        name = await db.scalar(select(Organization.name).where(Organization.id == organization_id)) if organization_id else level
         await audit.record(db, actor, "ai.settings.updated", tenant_id=tenant_id, target_type="ai_settings",
-                           target_id=organization_id or tenant_id or "platform", target_label=level, changes=changes)
+                           target_id=organization_id or tenant_id or "platform", target_label=name, changes=changes)
 
 
 async def _insert(db: AsyncSession, row: AiSettings) -> None:

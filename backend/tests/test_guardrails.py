@@ -109,6 +109,10 @@ async def test_the_ai_page_keeps_the_values_of_the_guardrails(client):
         assert r.status_code == 200, r.text
         view = r.json()
         assert view["effective"]["correlation"]["max_alarms"] == 30
+        with owner_conn() as c:  # the audit log names the organization
+            [named] = c.execute("SELECT target_label FROM audit_log WHERE action = 'ai.settings.updated' "
+                                "ORDER BY id DESC").fetchone()
+            assert [named] == list(c.execute("SELECT name FROM organizations WHERE id = %s", (w["bo"],)).fetchone())
         hub = _item(await _set(client, "/api/v1/guardrails", "hub_threshold", value=20 if section else 25), "hub_threshold")
         mine = _item(await _get(client, url), "hub_threshold")
         assert mine["value"] == hub["value"] and not mine["custom"]  # still inherited
