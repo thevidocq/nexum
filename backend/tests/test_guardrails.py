@@ -217,3 +217,22 @@ async def test_an_event_ahead_of_the_clock(client):
                   (w["tid"], w["bo"]))
     await sign_in(client, "admin@acme.test")
     assert _item(await _get(client, f"/api/v1/organizations/{w['bo']}/guardrails"), "read_only")["trend"][-1] == 1
+
+
+async def test_the_platforms_rules_are_not_changes_of_a_level(client):
+    """A default lowered by the platform's maximum is the default, and a tenant's value brought back to it does not differ."""
+    world()
+    await sign_in(client, "admin@acme.test")
+    await _set(client, "/api/v1/guardrails", "raw_logs", active=False)
+    await _set(client, "/api/v1/guardrails", "analyses_per_hour", value=100)
+    await sign_in(client, "root@nexum.test")
+    url = "/api/v1/platform/guardrails"
+    assert len(_item(await _get(client, url), "raw_logs")["differing"]) == 1
+    ai = await _get(client, "/api/v1/platform/ai")
+    enforced = {**ai["effective"]["enforced"], "no_raw_logs": True, "max_analyses_per_hour": 20, "max_tokens_per_day": 1000}
+    r = await client.patch("/api/v1/platform/ai", json={"version": ai["version"], "sections": {"enforced": enforced}})
+    assert r.status_code == 200, r.text
+    view = await _get(client, url)
+    for key, value in (("raw_logs", None), ("analyses_per_hour", 20), ("tokens_per_day", 1000)):
+        item = _item(view, key)
+        assert (item["value"], item["default_value"], item["custom"], item["differing"]) == (value, value, False, []), key

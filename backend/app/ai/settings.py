@@ -273,14 +273,16 @@ def resolve_rows(platform: AiSettings | None, tenant: AiSettings | None, org: Ai
             mentis_key, mentis_key_source = crypto.decrypt(enc), level
             break
     enforced = values["enforced"]
-    notes: list[str] = []
+    notes = ["raw_logs_forbidden"] if enforced["no_raw_logs"] and values["data"]["raw_logs"] else []
+    return Resolved(enforce(values, enforced), source, enforced, mentis_key, mentis_key_source, notes)
+
+
+def enforce(values: dict[str, dict[str, Any]], enforced: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """The values within the platform's rules: what applies, whatever a level has stored."""
     data, limits = values["data"], values["limits"]
-    if enforced["no_raw_logs"] and data["raw_logs"]:
-        data["raw_logs"] = False
-        notes.append("raw_logs_forbidden")
-    limits["analyses_per_hour"] = min(limits["analyses_per_hour"], enforced["max_analyses_per_hour"])
-    limits["tokens_per_day"] = token_limit(limits["tokens_per_day"], enforced["max_tokens_per_day"])
-    return Resolved(values, source, enforced, mentis_key, mentis_key_source, notes)
+    return {**values, "data": {**data, "raw_logs": data["raw_logs"] and not enforced["no_raw_logs"]},
+            "limits": {"analyses_per_hour": min(limits["analyses_per_hour"], enforced["max_analyses_per_hour"]),
+                       "tokens_per_day": token_limit(limits["tokens_per_day"], enforced["max_tokens_per_day"])}}
 
 
 async def resolve(db: AsyncSession, tenant_id: uuid.UUID | None, organization_id: uuid.UUID | None = None) -> Resolved:
