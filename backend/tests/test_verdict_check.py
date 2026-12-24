@@ -57,6 +57,12 @@ def test_the_rules_read_values_as_mentis_does_and_stay_quick_on_a_whole_investig
     assert time.perf_counter() - began < 8  # minutes, when each value was compared with the words around every other
 
 
+def test_two_sentences_without_the_space_are_no_domain():
+    said = "e.russo: i log non.resultano sufficienti. OSL-WS-0012 contacted evil-login.com, dc9.corp and bad.shop"
+    found = {i["value"] for i in verdict_check.rules({"analysis": said}, ALARM, STEPS)}
+    assert found == {"evil-login.com", "dc9.corp", "bad.shop"}
+
+
 def test_the_checkers_report_becomes_issues():
     issues, minor = verdict_check.judge_issues({
         "about_main_alarm": False, "main_alarm_note": "It judges the sign-ins.", "unsupported": [
@@ -135,6 +141,34 @@ async def test_block_sends_the_verdict_back_once_then_approval_needs_an_acknowle
         changes = c.execute("SELECT changes FROM audit_log WHERE action = 'investigation.verdict.approved' "
                             "ORDER BY id DESC LIMIT 1").fetchone()[0]
     assert changes["check_issues_acknowledged"] == 2
+
+
+class Undecided(Checker):
+    """The agent finds that the data does not decide."""
+
+    async def handle_async_request(self, request):  # noqa: ANN001, ANN201
+        got = await super().handle_async_request(request)
+        if request.url.host != "llm.local":
+            return got
+        return httpx.Response(got.status_code, text=got.text.replace("true_positive_malicious", "undetermined"))
+
+
+async def test_an_undetermined_verdict_is_always_an_analysts(client, simulated, monkeypatch):  # noqa: F811
+    w, run_id = await _start(client, "warn")
+    model = Undecided()
+    assert await engine.run_analysis(uuid.UUID(run_id), transport=model) == "succeeded"
+    offered = next(t["function"]["parameters"] for b in model.sent for t in b["tools"]
+                   if t["function"]["name"] == "propose_verdict")
+    assert "undetermined" in offered["properties"]["outcome"]["enum"]
+    assert "Never choose true_positive_malicious out of caution" in offered["properties"]["outcome"]["description"]
+    url = f"/api/v1/alarms/{w['alarm']}/investigations"
+    inv = (await client.get(url)).json()[0]
+    verdict = inv["result"]["verdict"]
+    assert verdict["outcome"] is None and verdict["needs_analyst"] and inv["review_state"] == "needs_analyst"
+    checked = verdict_check.judge_messages(verdict, ALARM, [], "Italian", False)[1]["content"]
+    assert '"outcome": "undetermined"' in checked
+    assert (await client.post(f"{url}/{run_id}/approve", json={"version": inv["version"]})).status_code == 204
+    assert (await client.get(f"/api/v1/alarms/{w['alarm']}")).json()["outcome"] is None  # chosen when the alarm is closed
 
 
 async def test_a_checker_that_fails_does_not_fail_the_investigation(client, simulated, monkeypatch):  # noqa: F811

@@ -47,11 +47,11 @@ function SystemText({ e }: { e: JournalEntry }) {
     case "closed": return <>{t("journal.ev_closed", { outcome: t(`outcome.${String(d.outcome)}`) })}</>;
     case "reopened": return <>{t("journal.ev_reopened")}</>;
     case "ai_analysis": return <>{t("journal.ev_ai_analysis", {
-      outcome: d.outcome ? t(`outcome.${String(d.outcome)}`) : "—",
+      outcome: d.outcome ? t(`outcome.${String(d.outcome)}`) : t("investigation.undetermined"),
       confidence: d.confidence == null ? "—" : `${Math.round(Number(d.confidence) * 100)}%`,
       mode: t(`ai.mode_${String(d.mode)}`) })}</>;
     case "ai_investigation": return <>{t("journal.ev_ai_investigation", {
-      outcome: d.outcome ? t(`outcome.${String(d.outcome)}`) : "—",
+      outcome: d.outcome ? t(`outcome.${String(d.outcome)}`) : t("investigation.undetermined"),
       confidence: d.confidence == null ? "—" : `${Math.round(Number(d.confidence) * 100)}%` })}</>;
     case "ai_analysis_failed": return <>{t("journal.ev_ai_analysis_failed", {
       reason: t(`errors.${String(d.error_code)}`, { defaultValue: String(d.error_code) }) })}</>;
@@ -63,9 +63,9 @@ function SystemText({ e }: { e: JournalEntry }) {
       {typeof d.run_url === "string" && d.run_url.startsWith("https://") && <>{" · "}<a href={d.run_url} target="_blank" rel="noreferrer">{String(d.run_id || d.run_url)}</a></>}</>;
     case "playbook_failed": return <>{t("journal.ev_playbook_failed", { playbook: d.playbook, product: d.product })}</>;
     case "verdict_approved": return <>{t(d.automatic ? "journal.ev_verdict_approved_auto" : "journal.ev_verdict_approved",
-      { outcome: d.outcome ? t(`outcome.${String(d.outcome)}`) : "—" })}
+      { outcome: d.outcome ? t(`outcome.${String(d.outcome)}`) : t("investigation.undetermined") })}
       {d.edited ? ` · ${t("journal.comment_edited")}` : ""}{d.sent_to_source === false ? ` · ${t("journal.not_sent")}` : ""}</>;
-    case "verdict_rejected": return <>{t("journal.ev_verdict_rejected", { outcome: d.outcome ? t(`outcome.${String(d.outcome)}`) : "—" })}</>;
+    case "verdict_rejected": return <>{t("journal.ev_verdict_rejected", { outcome: d.outcome ? t(`outcome.${String(d.outcome)}`) : t("investigation.undetermined") })}</>;
     case "investigation_requested": return <>{t(d.after_rejection ? "journal.ev_investigation_after_rejection"
       : d.automatic ? (e.body ? "journal.ev_follow_up_auto" : "journal.ev_investigation_auto")
         : e.body ? "journal.ev_follow_up" : "journal.ev_investigation_requested")}</>;

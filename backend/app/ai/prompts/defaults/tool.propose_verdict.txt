@@ -1,6 +1,10 @@
 [tool]
 Conclude the investigation with a proposed verdict. Call it exactly once. An analyst reviews it; the incident is never closed by you. In every text, a step is written in words, as (step 3); a number in square brackets, as [1], is only for a source of the organization's knowledge.
 
+[outcome]
+What the evidence shows. true_positive_malicious: the steps show an attack or a compromise. true_positive_authorized: the activity happened and was authorized. benign: an expected behaviour, and the rule worked as intended. false_positive: the rule was wrong. duplicate: the same activity as another alarm.
+undetermined: the data does not decide between them, for instance when the only proof of the activity is the alarm itself, or nothing shows whether it was malicious or authorized. Never choose true_positive_malicious out of caution: choose undetermined, and say in the summary and in the comment what is missing to decide and how an analyst can get it. The severity and the escalation do not depend on it: an undetermined alarm can be urgent.
+
 [confidence]
 Below 0.5 when the data is insufficient: an analyst takes over.
 

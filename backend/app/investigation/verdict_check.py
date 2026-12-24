@@ -26,10 +26,12 @@ Stored in the verdict as `check`: {"mode", "status": "ok" | "issues", "judge": "
 """
 
 import json
+from pathlib import Path
 from typing import Any
 
 from app.ai.prompts import ORIGINAL, Prompts
 from app.investigation import check_values, verdict_text
+from app.investigation.tools import UNDETERMINED
 
 MODES = ("warn", "block", "off")
 MAX_ISSUES = 10
@@ -46,6 +48,12 @@ GIVEN = ("chain_candidates", "case", "known_false_positives")
 # are left out (written in many forms across logs and prose), and so are codes (a MITRE technique is the model's
 # reading, not a value of the data).
 CHECKED_KINDS = {"ip", "email", "hash", "url", "domain", "path", "mac"}
+
+# What a domain ends with: the top-level domains in use (tlds.txt, from the Public Suffix List) and the endings of internal
+# and reserved names. Anything else with a dot is not one: two sentences written without the space ("shown.The").
+TLDS = frozenset((Path(__file__).parent / "tlds.txt").read_text(encoding="ascii").split()) | {
+    "local", "localdomain", "lan", "corp", "internal", "intranet", "home", "private", "domain", "ad", "onion", "arpa",
+    "test", "example", "invalid", "localhost"}
 
 
 def _text(verdict: dict[str, Any]) -> str:
@@ -76,7 +84,8 @@ def _not_given(said: str, passages: list[str]) -> list[str]:
     """The values of a checked kind that no passage gives, read and compared as Mentis's check does. Its `check` also
     tells a value given for another fact, which is no issue here and takes most of its time: tens of seconds on the
     rows of a whole investigation."""
-    values = [v for v in check_values.extract(said) if v.kind in CHECKED_KINDS]
+    values = [v for v in check_values.extract(said) if v.kind in CHECKED_KINDS
+              and not (v.kind == "domain" and v.key.rsplit(".", 1)[-1] not in TLDS)]
     if not values:
         return []
     known = [k for p in passages for k in check_values.extract(p, passage=True)]
@@ -195,6 +204,7 @@ def judge_messages(verdict: dict[str, Any], alarm_context: dict[str, Any], steps
                                               "entities", *(("raw",) if raw_logs else ()))}
     shown = {k: verdict.get(k) for k in ("outcome", "category", "severity", "summary", "analysis",
                                          "events")}
+    shown["outcome"] = shown["outcome"] or UNDETERMINED
     shown["comment"] = (verdict.get("source_update") or {}).get("comment")
     given = {k: alarm_context[k] for k in GIVEN if alarm_context.get(k)}
     others = ("\n\nOTHER ALARMS (known to the investigation from the start):\n"
