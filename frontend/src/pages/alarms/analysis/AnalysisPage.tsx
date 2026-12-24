@@ -107,6 +107,8 @@ function RunAnalysis({ alarmId, run, inv, source, alarmRef }: {
     setChosen(of.at(-1)?.id);
     if (of.length > 1) setParty(p);
   };
+  // How it ended: an analyst who stopped it is no failure.
+  const ended = run.status !== "failed" ? "analysis.over" : run.error_code === "stopped" ? "investigation.out_stopped" : "analysis.failed";
   // A live axis leaves room ahead, so the blocks do not shrink at every tick.
   const total = running ? Math.max(120_000, Math.ceil((at * 1.15) / 60_000) * 60_000) : end;
   const tokens = tokensAt(exchanges, at);
@@ -114,7 +116,7 @@ function RunAnalysis({ alarmId, run, inv, source, alarmRef }: {
     <>
       <div className="analysis-bar">
         {running ? <span className="analysis-state on"><i aria-hidden="true" />{t("analysis.live")}</span>
-          : <span className={`analysis-state${run.status === "failed" ? " danger-text" : ""}`}>{t(run.status === "failed" ? "analysis.failed" : "analysis.over")}</span>}
+          : <span className={`analysis-state${run.status === "failed" ? " danger-text" : ""}`}>{t(ended)}</span>}
         <dl className="analysis-kpi">
           <div><dd>{clock(at)}</dd><dt>{t("analysis.kpi_time")}</dt></div>
           <div><dd>{begun.filter((e) => e.party === "source").length}</dd><dt>{t("analysis.kpi_queries")}</dt></div>
@@ -129,7 +131,7 @@ function RunAnalysis({ alarmId, run, inv, source, alarmRef }: {
         : <>
           <section className="panel analysis-main">
             <LiveMap exchanges={exchanges} t={at} sides={sides} names={names.party} notes={notes} onPick={pick} picked={party}
-              current={doing ?? t(running ? "analysis.thinks" : "analysis.over")} />
+              current={doing ?? t(running ? "analysis.thinks" : ended)} />
           </section>
           <section className="panel"><Lanes exchanges={exchanges} t={at} total={total} parties={lanes} names={names.party} title={names.title}
             selected={party ? undefined : shown?.id} onSelect={setChosen} /></section>
