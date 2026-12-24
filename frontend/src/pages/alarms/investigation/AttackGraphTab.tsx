@@ -24,7 +24,6 @@ export function AttackGraphTab({ runs, onStep }: { runs: Investigation[]; onStep
   const events = verdict.events;
   const timed = events.filter((e) => e.at && e.status !== "ruled_out");
   const ruledOut = events.filter((e) => e.status === "ruled_out");
-  const entities = [...new Set(timed.flatMap((e) => e.entities))];
   return (
     <section className="panel agraph">
       <div className="agraph-head">
@@ -38,10 +37,6 @@ export function AttackGraphTab({ runs, onStep }: { runs: Investigation[]; onStep
       {ruledOut.length > 0 && (
         <div className="agraph-ruled"><span className="k">{t("attack_graph.ruled_out")}</span>
           <div className="agraph-ruled-list">{ruledOut.map((e, i) => <Card key={i} e={e} onStep={onStep} />)}</div></div>
-      )}
-      {entities.length > 0 && (
-        <div className="agraph-foot"><span className="k">{t("attack_graph.entities")}</span>
-          {entities.map((w) => <span key={w} className="agraph-chip mono">{w}</span>)}</div>
       )}
     </section>
   );

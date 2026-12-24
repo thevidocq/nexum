@@ -1772,7 +1772,6 @@
     "status_suspected": "Suspected",
     "status_ruled_out": "Ruled out",
     "ruled_out": "Hypotheses ruled out",
-    "entities": "Entities involved",
     "step": "step {{n}}",
     "gap_one": "+{{count}} h",
     "gap_other": "+{{count}} h",

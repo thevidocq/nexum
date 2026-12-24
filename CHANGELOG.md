@@ -19,6 +19,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Changed
 
+- Attack graph: without the list of all entities at the bottom, which repeated those of the events. A long account name no longer runs out of its card.
 - **The verdict reports the reputation that was looked up** (VirusTotal, OpenCTI), in the summary and in the comment for the source, also when nothing is reported: with the note that this is no proof that the indicator is harmless. It was only in the answer to a question. The agent is also told to look up the external indicators the assessment depends on. Prompts *Investigation* and *Verdict*: a customized one keeps its text and is marked as changed by the release.
 - **Linked alarms:** the same technique against the same host and account, hours apart, is no longer left out only because the source address is another one (prompt *Verdict*).
 - **Show analysis: a block for each integration** the agent can ask (VirusTotal, Microsoft Defender...), with its own row in the timeline. While the investigation runs they are all there, so one that was not asked says so; once it is over, those that were asked. Before, one block *Integrations* for all, only after the first request.
