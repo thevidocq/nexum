@@ -29,7 +29,7 @@ import json
 from typing import Any
 
 from app.ai.prompts import ORIGINAL, Prompts
-from app.investigation import check_values
+from app.investigation import check_values, verdict_text
 
 MODES = ("warn", "block", "off")
 MAX_ISSUES = 10
@@ -190,7 +190,8 @@ def judge_messages(verdict: dict[str, Any], alarm_context: dict[str, Any], steps
 
 
 def judge_issues(args: dict[str, Any] | None) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    """Level 2: the checker's report as issues, the important ones and the minor ones."""
+    """Level 2: the checker's report as issues, the important ones and the minor ones. A statement that the checker,
+    having given its reason, finds shown by the data is no issue."""
     args = args or {}
     issues: list[dict[str, Any]] = []
     important: list[dict[str, Any]] = []
@@ -202,7 +203,9 @@ def judge_issues(args: dict[str, Any] | None) -> tuple[list[dict[str, Any]], lis
     for u in args.get("unsupported") or []:
         if not isinstance(u, dict) or not str(u.get("statement") or "").strip():
             continue
-        statement, reason = str(u["statement"]).strip()[:300], str(u.get("reason") or "").strip()[:300]
+        if u.get("finding") == "shown":
+            continue
+        statement, reason = verdict_text.text(u["statement"], 300), verdict_text.text(u.get("reason"), 400)
         text = f"«{statement}»: {reason}" if reason else statement
         key = " ".join(text.casefold().split())
         if key in seen:

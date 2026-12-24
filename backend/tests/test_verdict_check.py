@@ -153,6 +153,16 @@ def test_evidence_resting_only_on_steps_that_showed_nothing_is_flagged():
     assert verdict_check.rules(verdict, ALARM, STEPS) == [{"level": 1, "code": "evidence_without_step", "ns": [1]}]
 
 
+def test_a_statement_the_checker_finds_shown_is_no_issue():
+    long = "The step shows another account. " * 20
+    issues, minor = verdict_check.judge_issues({"about_main_alarm": True, "unsupported": [
+        {"statement": "No other events", "reason": "Supported by step 34.", "finding": "shown", "importance": "minor"},
+        {"statement": "Run by r.colombo", "reason": long, "finding": "contradicted", "importance": "important"},
+        {"statement": "In 10 minutes", "reason": "No step.", "finding": "not_shown", "importance": "minor"}]})
+    assert [i["text"][:18] for i in issues] == ["«Run by r.colombo»"] and issues[0]["text"].endswith("another account.")
+    assert [i["text"] for i in minor] == ["«In 10 minutes»: No step."]
+
+
 def _query(seq: int, rows: int, width: int = 1, **data) -> dict:
     return {"seq": seq, "kind": "query", "status": "ok", "data": {
         "purpose": f"Look {seq}", "columns": ["IPAddress"], "row_count": rows,
