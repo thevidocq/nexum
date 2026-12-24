@@ -11,8 +11,10 @@ from app.ai import run_control, runs
 from app.api.deps import Signed, require
 from app.api.schemas import Out
 from app.cases import case_runs
+from app.connectors.contract import SOAR
 from app.core.errors import Forbidden, NotFound
 from app.core.permissions import Perm
+from app.integrations import instances as integration_instances
 from app.investigation import review, service, trace
 from app.sync import outbox
 
@@ -86,6 +88,7 @@ class ExchangeOut(Out):
     status: str
     seq: int | None
     purpose: str | None
+    integration: str | None
     detail: str | None
     model: str | None
     input_tokens: int
@@ -93,11 +96,19 @@ class ExchangeOut(Out):
     error_code: str | None
 
 
+class ReachableOut(BaseModel):
+    """An integration the agent can ask: those in use now while it runs, then those it asked."""
+    name: str
+    product: str
+    type: str
+
+
 class TraceOut(BaseModel):
     now: datetime  # the server's clock: the page counts what is going on from it
     started_at: datetime | None
     finished_at: datetime | None
     exchanges: list[ExchangeOut]
+    integrations: list[ReachableOut]
 
 
 @router.get("/alarms/{alarm_id}/investigations/{run_id}/trace", response_model=TraceOut)
@@ -109,7 +120,15 @@ async def read_trace(alarm_id: uuid.UUID, run_id: uuid.UUID, s: Signed = Depends
     if run is None:
         raise NotFound("investigation_not_found", "Investigation not found.")
     live = await run_control.activities([run.id]) if run.status == "running" else {}
-    return TraceOut(now=datetime.now(UTC), started_at=run.started_at, finished_at=run.finished_at,
+    reachable = {x.data["integration"]: ReachableOut(name=x.data["integration"], product=x.data["product"],
+                                                              type=x.data["type"])
+                 for x in steps if x.kind == "lookup"}
+    if run.status == "running":
+        for i, c in await integration_instances.usable(s.db, run.organization_id):
+            if c.manifest.type != SOAR:  # playbooks are the analyst's
+                reachable[i.name] = ReachableOut(name=i.name, product=c.manifest.label, type=c.manifest.type)
+    integrations = sorted(reachable.values(), key=lambda x: x.name.lower())
+    return TraceOut(now=datetime.now(UTC), integrations=integrations, started_at=run.started_at, finished_at=run.finished_at,
                     exchanges=[ExchangeOut.model_validate(e) for e in await trace.of_run(s.db, run, steps, live.get(run.id))])
 
 

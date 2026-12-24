@@ -16,7 +16,7 @@ import { Lanes } from "./Lanes";
 import { LiveMap } from "./LiveMap";
 import { Log } from "./Log";
 import { PartyList } from "./PartyList";
-import { activeAt, begunAt, clock, currentAt, timeline, tokensAt, type Party, type Trace } from "./trace";
+import { activeAt, begunAt, clock, currentAt, partyOf, timeline, tokensAt, type Party, type Trace } from "./trace";
 import { useMoment } from "./useMoment";
 import { useNames } from "./useNames";
 
@@ -78,7 +78,7 @@ function RunAnalysis({ alarmId, run, inv, source, alarmRef }: {
   const [chosen, choose] = useState<number>();
   const [party, setParty] = useState<Party>(); // its exchanges are listed, instead of one in full
   const setChosen = (id?: number) => { setParty(undefined); choose(id); };
-  const names = useNames(run, source);
+  const names = useNames(run, source, q.data?.trace.integrations ?? []);
   const { exchanges, start } = q.data ? timeline(q.data.trace) : { exchanges: [], start: 0 };
   const end = Math.max(1, q.data?.trace.finished_at ? Date.parse(q.data.trace.finished_at) - start : 0, ...exchanges.map((e) => e.to ?? 0));
   const at = useMoment(running, () => Math.max(0, Date.now() + (q.data?.skew ?? 0) - start), end);
@@ -90,8 +90,9 @@ function RunAnalysis({ alarmId, run, inv, source, alarmRef }: {
   const begun = begunAt(exchanges, at);
   const shown = begun.find((e) => e.id === chosen) ?? currentAt(exchanges, at);
   const has = (p: Party) => exchanges.some((e) => e.party === p);
-  // Whom the agent asks: the source, Mentis and the other alarms always have their place while it runs.
-  const sides = (["source", "knowledge", "related", "integration"] as Party[]).filter((p) => has(p) || (running && p !== "integration"));
+  // Whom the agent asks: the source, Mentis, the other alarms and each integration in use always have their place while it runs.
+  const reachable = q.data.trace.integrations;
+  const sides = [...(["source", "knowledge", "related"] as Party[]), ...reachable.map((i) => partyOf(i.name))].filter((p) => has(p) || running);
   const lanes = (["model", ...sides, "check", "nexum"] as Party[]).filter((p) => p === "model" || has(p) || running);
   const active = activeAt(exchanges, at);
   const last = active.at(-1);
@@ -100,7 +101,8 @@ function RunAnalysis({ alarmId, run, inv, source, alarmRef }: {
   const doing = mine ? names.title(mine) : last && t("analysis.waits_for", { who: names.party[last.party] });
   const notes: Partial<Record<Party, string>> = { alarm: alarmRef, model: exchanges.find((e) => e.party === "model" || e.party === "alarm")?.model ?? run.model ?? "",
     check: exchanges.find((e) => e.party === "check")?.model ?? t("analysis.note_check"), source: t("analysis.note_source"), knowledge: t("analysis.note_knowledge"),
-    related: t("analysis.note_related"), integration: t("analysis.note_integration") };
+    related: t("analysis.note_related"), ...Object.fromEntries(reachable.map((i) => [partyOf(i.name), // two of one product: told apart by their names
+      reachable.some((x) => x !== i && x.product === i.product) ? i.name : t(`integrations.type_${i.type}`, { defaultValue: i.type })])) };
   const own = begun.filter((e) => e.party === party);
   const pick = (p: Party) => {
     const of = begun.filter((e) => e.party === p);

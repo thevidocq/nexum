@@ -1,9 +1,12 @@
 /** Who the agent talks to in an investigation (the server's app/investigation/trace.py). `alarm`: its classification;
  *  `nexum`: Nexum's own work, the time that is nobody else's. */
-export type Party = "nexum" | "alarm" | "model" | "check" | "source" | "integration" | "related" | "knowledge";
+type Fixed = "nexum" | "alarm" | "model" | "check" | "source" | "related" | "knowledge";
+/** Each integration is a party of its own, by its name. */
+export type Party = Fixed | `integration:${string}`;
 
 export interface TraceExchange {
-  party: Party;
+  party: Fixed | "integration";
+  integration: string | null;
   started_at: string;
   ended_at: string | null;
   status: string;
@@ -16,17 +19,23 @@ export interface TraceExchange {
   error_code: string | null;
 }
 
-export interface Trace { now: string; started_at: string | null; finished_at: string | null; exchanges: TraceExchange[] }
+export interface Trace { now: string; started_at: string | null; finished_at: string | null; exchanges: TraceExchange[];
+  integrations: Reachable[] }
+
+/** An integration the agent can ask. */
+export interface Reachable { name: string; product: string; type: string }
+
+export const partyOf = (name: string): Party => `integration:${name}`
 
 /** An exchange with its times in milliseconds from the start of the investigation; `id`: its place in the order. */
-export interface Exchange extends TraceExchange { id: number; from: number; to: number | null }
+export interface Exchange extends Omit<TraceExchange, "party"> { party: Party; id: number; from: number; to: number | null }
 
 export interface Timeline { exchanges: Exchange[]; start: number }
 
 export function timeline(trace: Trace): Timeline {
   const times = trace.exchanges.map((e) => Date.parse(e.started_at));
   const start = Math.min(...times, Date.parse(trace.started_at ?? trace.now));
-  const exchanges = trace.exchanges.map((e, id) => ({ ...e, id, from: Date.parse(e.started_at) - start,
+  const exchanges = trace.exchanges.map((e, id): Exchange => ({ ...e, id, party: e.party === "integration" ? partyOf(e.integration ?? "") : e.party, from: Date.parse(e.started_at) - start,
     to: e.ended_at ? Date.parse(e.ended_at) - start : null }));
   const until = Date.parse(trace.finished_at ?? trace.now) - start;
   return { start, exchanges: [...exchanges, ...ownWork(exchanges, start, until, !trace.finished_at)].sort((a, b) => a.from - b.from) };
@@ -41,7 +50,7 @@ function ownWork(exchanges: Exchange[], start: number, until: number, running: b
     if (to - from < OWN_MS) return;
     out.push({ id: exchanges.length + out.length, party: "nexum", from, to: open ? null : to, status: open ? "running" : "ok",
       started_at: new Date(start + from).toISOString(), ended_at: open ? null : new Date(start + to).toISOString(),
-      seq: null, purpose: null, detail: null, model: null, input_tokens: 0, output_tokens: 0, error_code: null });
+      seq: null, purpose: null, integration: null, detail: null, model: null, input_tokens: 0, output_tokens: 0, error_code: null });
   };
   let covered = 0;
   for (const e of [...exchanges].sort((a, b) => a.from - b.from)) {

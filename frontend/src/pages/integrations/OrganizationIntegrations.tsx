@@ -8,6 +8,7 @@ import { Modal } from "../../components/Modal";
 import { orgBase, useOrganizationIntegrations, type Integration } from "./api";
 import { IntegrationDialog } from "./IntegrationDialog";
 import { TryLookup } from "./TryLookup";
+import { testAnswer } from "./words";
 
 /** The organization's integrations (ticketing, EDR, identity), read only, used by the investigation: add, edit,
  *  test, try a lookup, turn off, delete (the Mentis integrations page, per organization). */
@@ -66,7 +67,7 @@ export function OrganizationIntegrations({ orgId, canManage, adding, onAdded }: 
                     <td>{!i.available ? <span className="warn-text">{t("integrations.type_off")}</span>
                       : i.enabled ? t("common.active_f") : t("common.inactive_f")}</td>
                     <td>{r === "running" ? <span className="muted with-spinner"><span className="spinner" aria-hidden="true" />{t("integrations.testing")}</span>
-                      : r ? <span className="sev"><span className={`dot ${r.ok ? "healthy" : "failing"}`} aria-hidden="true" />{r.detail}</span> : "—"}</td>
+                      : r ? <span className="sev"><span className={`dot ${r.ok ? "healthy" : "failing"}`} aria-hidden="true" />{testAnswer(r.detail, t)}</span> : "—"}</td>
                     {canManage && (
                       <td className="row-actions">
                         <button className="btn small" type="button" disabled={!i.available || r === "running"} onClick={() => void test(i)}>{t("integrations.test")}</button>
