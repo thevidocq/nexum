@@ -34,7 +34,6 @@ from app.core.errors import AppError
 from app.core.logging import configure_logging, emit, emit_error
 from app.core.redis import close_redis
 
-
 # What PostgreSQL says of a value it cannot hold: a null character in a text (refused by the driver, without a state) or
 # in JSON, a number out of range, half a surrogate pair in JSON.
 UNSTORABLE = (None, "22003", "22P05", "22P02")

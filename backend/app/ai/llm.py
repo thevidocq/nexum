@@ -24,6 +24,8 @@ from app.ai.tool_args import as_schema
 from app.core import outbound
 
 TIMEOUT = httpx.Timeout(connect=10, read=120, write=30, pool=10)
+# Not among httpx's own errors: an address that is not one, a key with characters a header cannot have.
+NOT_SENDABLE = (httpx.InvalidURL, UnicodeEncodeError)
 ANTHROPIC_URL = "https://api.anthropic.com/v1"
 OPENAI_URL = "https://api.openai.com/v1"
 # The endpoint a provider kind uses when none is set; the kinds without one need it.
@@ -144,7 +146,7 @@ async def chat(p: ProviderAccess, messages: list[dict[str, Any]], tools: list[di
                 reply.cached_tokens += first.cached_tokens
     except httpx.TimeoutException as exc:
         raise LlmError("llm_timeout", "The model did not answer in time.") from exc
-    except httpx.HTTPError as exc:
+    except (httpx.HTTPError, *NOT_SENDABLE) as exc:
         raise LlmError("llm_unreachable", f"{type(exc).__name__}") from exc
     reply.duration_ms = round((time.perf_counter() - start) * 1000)
     schemas = {t["name"]: t.get("parameters") or {} for t in tools}
@@ -223,7 +225,7 @@ async def list_models(kind: str, endpoint: str | None, api_key: str | None, api_
                     if kind != "openai" or not NOT_CHAT.search(i)]
     except httpx.TimeoutException as exc:
         raise LlmError("llm_timeout", "The provider did not answer in time.") from exc
-    except httpx.HTTPError as exc:
+    except (httpx.HTTPError, *NOT_SENDABLE) as exc:
         raise LlmError("llm_unreachable", f"{type(exc).__name__}") from exc
     except (ValueError, KeyError, AttributeError) as exc:
         raise LlmError("llm_bad_response", "Unexpected model list from the provider.") from exc
@@ -242,7 +244,7 @@ async def model_limits(endpoint: str | None, model: str, *,
         async with httpx.AsyncClient(timeout=10, transport=outbound.transport(transport)) as client:
             resp = await client.post(f"{base}/api/show", json={"model": model})
         data = resp.json() if resp.status_code == 200 else {}
-    except (httpx.HTTPError, ValueError):
+    except (httpx.HTTPError, httpx.InvalidURL, ValueError):
         return {}
     if not isinstance(data, dict):
         return {}

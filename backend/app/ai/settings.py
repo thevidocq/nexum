@@ -13,7 +13,7 @@ from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core import crypto
+from app.core import crypto, outbound
 from app.core.db import session_scope
 from app.core.errors import Conflict, Invalid
 from app.models import AiSettings
@@ -212,7 +212,7 @@ def _check(section: str, value: dict[str, Any]) -> dict[str, Any]:
         raise Invalid("invalid_ai_setting", "Value not valid.", section=section, field="max_consultations")
     if section == "mentis" and out["url"] is not None:
         url = str(out["url"]).strip().rstrip("/")
-        if not url.startswith(("https://", "http://")) or len(url) > 300:
+        if len(url) > 300 or not outbound.valid_address(url):
             raise Invalid("invalid_ai_setting", "Use an http(s) address.", section=section, field="url")
         out["url"] = url or None
     if section == "knowledge_base":

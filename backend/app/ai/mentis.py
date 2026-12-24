@@ -15,7 +15,7 @@ from typing import Any
 
 import httpx
 
-from app.ai.llm import LlmError
+from app.ai.llm import NOT_SENDABLE, LlmError
 from app.core import outbound
 
 TIMEOUT = httpx.Timeout(connect=10, read=60, write=30, pool=10)
@@ -51,7 +51,7 @@ async def _call(method: str, url: str, key: str | None, transport: httpx.AsyncBa
             resp = await client.request(method, url, headers=headers, **kw)
     except httpx.TimeoutException as exc:
         raise LlmError("mentis_timeout", "Mentis did not answer in time.") from exc
-    except httpx.HTTPError as exc:
+    except (httpx.HTTPError, *NOT_SENDABLE) as exc:
         raise LlmError("mentis_unreachable", type(exc).__name__) from exc
     _raise_for(resp)
     try:

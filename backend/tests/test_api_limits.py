@@ -1,4 +1,5 @@
-"""What a request can hold: values the database cannot store and tampered page cursors. Each is refused with its reason, never a server error."""
+"""What a request can hold: values the database cannot store and tampered page cursors. Each is refused
+with its reason, never a server error."""
 
 import base64
 import json

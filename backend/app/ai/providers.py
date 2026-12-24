@@ -10,7 +10,7 @@ from sqlalchemy import func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core import crypto
+from app.core import crypto, outbound
 from app.core.db import session_scope
 from app.core.errors import Conflict, Invalid, NotFound
 from app.models import LlmProvider
@@ -51,7 +51,7 @@ def _validate(kind: str, model: str, endpoint: str | None, api_key: str | None, 
     endpoint = (endpoint or "").strip().rstrip("/") or None
     if kind in NEEDS_ENDPOINT and not endpoint:
         raise Invalid("invalid_provider", "The endpoint is required for this provider.", field="endpoint")
-    if endpoint and not endpoint.startswith(("https://", "http://")):
+    if endpoint and not outbound.valid_address(endpoint):
         raise Invalid("invalid_provider", "Use an http(s) address.", field="endpoint")
     if creating and kind != "openai_compatible" and not api_key:
         raise Invalid("invalid_provider", "The API key is required.", field="api_key")
