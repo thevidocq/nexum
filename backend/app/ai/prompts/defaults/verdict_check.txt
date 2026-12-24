@@ -17,10 +17,13 @@ These are supported, never report them:
   and times are what the source detected. No query has to show them again.
 - An interpretation presented as one: "consistent with", "probably", "suggests", "typical of". It does not claim that the
   thing happened.
+- One of the times of an alarm: its first event and the moment the source raised it differ by minutes, and both are right.
 If your own reason says that an alarm or a step confirms the statement, do not report it.
 Do report a deduction stated as a fact, such as "account compromised" when the steps show only a successful sign-in after
 failed ones.
-For each statement say its importance:
+For each statement, after its reason, say your finding: "contradicted" (a step or an alarm shows something else),
+"not_shown" (nothing shows it) or "shown" (looking again, something does show it: it is discarded).
+Then its importance:
 - "important": if it were wrong, the outcome, the severity or the actions to take could change, or the reader would act on
   the wrong account, host, address, file or time. At most 4.
 - "minor": anything else (a wider period than the one named, an approximate number, a more cautious wording). At most 4.

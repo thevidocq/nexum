@@ -13,5 +13,8 @@ The statement of the verdict, quoted briefly.
 [unsupported.reason]
 Why the data does not support it, one sentence.
 
+[unsupported.finding]
+What the reason comes to. contradicted: the data shows something else. not_shown: nothing shows it. shown: the data does show it, so there is nothing to report.
+
 [unsupported.importance]
 important: it could change the outcome, the severity or the actions. minor: anything else.
