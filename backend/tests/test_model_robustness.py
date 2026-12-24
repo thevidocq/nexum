@@ -8,14 +8,16 @@ from types import SimpleNamespace
 
 import httpx
 import pytest
+from redis.exceptions import ConnectionError as RedisConnectionError
 
-from app.ai import adapt, engine, llm
+from app.ai import adapt, engine, llm, run_control
 from app.ai.providers import ProviderAccess
 from app.core.db import session_scope
 from app.core.errors import Conflict
 from app.investigation import review
 from app.investigation.agent import VERDICT_TURNS, _confidence
 from app.services.context import Actor
+from tests.conftest import owner_conn
 from tests.test_investigation import Fakes, _triage, simulated  # noqa: F401  (fixture)
 from tests.test_llm_stream import sse
 from tests.test_verdict_check import _start
@@ -364,3 +366,16 @@ async def test_a_held_query_run_by_two_analysts_reaches_the_source_once(client, 
             await db.commit()
             return step.status
     assert sorted(await asyncio.gather(approve(), approve())) == ["ok", "version_conflict"] and len(asked) == 1
+
+
+async def test_an_investigation_in_progress_is_shown_without_redis(client, simulated, monkeypatch):  # noqa: F811
+    w, run_id = await _start(client, "off")
+    with owner_conn() as c:
+        c.execute("UPDATE ai_runs SET status = 'running', started_at = now() WHERE id = %s", (run_id,))
+
+    class Down:
+        async def mget(self, *_):
+            raise RedisConnectionError("down")
+    monkeypatch.setattr(run_control, "get_redis", Down)
+    r = await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")
+    assert r.status_code == 200 and r.json()[0]["status"] == "running" and r.json()[0]["activity"] is None
