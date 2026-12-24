@@ -3,6 +3,7 @@
 the case's `version`, with its audit record and journal entries, in one transaction. A case's verdict, state and
 owner are those of its lead alarm (the one whose investigation is the case's)."""
 
+import re
 import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -16,8 +17,9 @@ from sqlalchemy.orm import aliased
 from app.cases.membership import case_label, refresh, relead, tactics, take_out
 from app.core.errors import Conflict, Invalid, NotFound
 from app.domain.alarm_states import OPEN_STATES
-from app.models import Alarm, Case, CaseExclusion, CaseMergeProposal, JournalEntry, Organization, User
+from app.models import Alarm, AlarmEntity, Case, CaseExclusion, CaseMergeProposal, JournalEntry, Organization, User
 from app.services import audit, list_order
+from app.services.alarm_queries import like_pattern
 from app.services.context import Actor
 from app.services.list_order import Key
 from app.services.timespan import position
@@ -25,6 +27,7 @@ from app.services.timespan import position
 SEVERITIES = ("critical", "high", "medium", "low")
 MAX_LISTED = 500
 TREND_HOURS = 24
+CASE_NUMBER = re.compile(r"(?:case-?|#)?\s*(\d{1,18})", re.IGNORECASE | re.ASCII)
 Lead = aliased(Alarm)  # the alarm whose investigation is the case's
 
 
@@ -91,12 +94,16 @@ def _filtered(query, *, severity: list[str] | None = None, organization_id: list
         query = query.where(select(Alarm.id).where(Alarm.case_id == Case.id, Alarm.connector_id == connector_id).exists())
     if q:
         term = q.strip()
-        like = f"%{term.lower()}%"
-        conds = [func.lower(Case.title).like(like), func.lower(func.cast(Case.subjects, Text)).like(like),
-                 func.lower(Organization.name).like(like)]
-        digits = "".join(ch for ch in term if ch.isdigit())
-        if digits:
-            conds.append(Case.number == int(digits))
+        like = like_pattern(term)
+        # Its name, its organization, or one of its alarms, by reference or by entity.
+        conds = [Case.title.ilike(like, escape="\\"), func.cast(Case.subjects, Text).ilike(like, escape="\\"),
+                 Organization.name.ilike(like, escape="\\"),
+                 select(Alarm.id).where(Alarm.case_id == Case.id, or_(
+                     Alarm.external_ref == term,
+                     select(AlarmEntity.id).where(AlarmEntity.alarm_id == Alarm.id,
+                                                  AlarmEntity.value.ilike(like, escape="\\")).exists())).exists()]
+        if number := CASE_NUMBER.fullmatch(term):  # "CASE-14", "14"; not the digits of a host, an address or a hash
+            conds.append(Case.number == int(number[1]))
         query = query.where(or_(*conds))
     # When the case happened: its event window (else its creation). Same basis as the alarm queue's time range.
     when = func.coalesce(Case.last_event_at, Case.first_event_at, Case.created_at)
