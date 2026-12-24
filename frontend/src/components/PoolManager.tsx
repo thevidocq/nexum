@@ -39,10 +39,12 @@ export function PoolManager({ edit, activeId, organizations, onClose, onSelect }
     },
     onSettled: reload,
   });
+  // The error of a save or a deletion goes with the dialog it was shown in.
+  const close = () => { save.reset(); remove.reset(); onClose(); };
   if (edit === null) return null;
   return (
     <PoolDialog pool={pool} organizations={organizations} pending={save.isPending || remove.isPending}
       error={save.error ?? remove.error} onSave={(name, ids) => save.mutate({ name, ids })}
-      onDelete={pool ? () => remove.mutate(pool) : undefined} onClose={onClose} />
+      onDelete={pool ? () => remove.mutate(pool) : undefined} onClose={close} />
   );
 }

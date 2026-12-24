@@ -22,15 +22,18 @@ export function BulkActions({ kind, selected, organizationId, toVerify = 0, onCl
   const { t } = useTranslation();
   const { can } = useAuth();
   const qc = useQueryClient();
-  const [dialog, setDialog] = useState<null | "assign" | "close">(null);
+  const [dialog, setDialogState] = useState<null | "assign" | "close">(null);
   const n = selected.length;
   const tooMany = n > 100;
 
-  const refresh = () => { for (const k of ["alarms", "alarm-counts", "alarm-severity-counts", "alarm-trend", "cases", "case-counts", "case"]) void qc.invalidateQueries({ queryKey: [k] }); };
+  const refresh = () => { for (const k of ["alarms", "alarm-counts", "alarm-severity-counts", "alarm-trend", "cases", "case-counts", "case-trend", "case"]) void qc.invalidateQueries({ queryKey: [k] }); };
   const act = useMutation({
     mutationFn: (body: Record<string, unknown>) => api.post<BulkResult>(`/api/v1/${kind}/bulk`, { [kind === "cases" ? "case_ids" : "alarm_ids"]: selected, ...body }),
-    onSuccess: () => { refresh(); setDialog(null); onClear(); },
+    onSuccess: () => { refresh(); setDialogState(null); onClear(); },
   });
+
+  // Opening or closing a dialog clears what the last action said: its error belongs to the dialog it was shown in.
+  const setDialog = (d: typeof dialog) => { act.reset(); setDialogState(d); };
 
   if (n === 0 && !act.data && !act.error) return null;
   return (
