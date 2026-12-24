@@ -10,6 +10,7 @@ import { PageHead } from "../layouts/Shell";
 import type { Theme } from "../theme";
 import { LanguageOptions } from "../components/LanguageOptions";
 import { useSearchParams } from "react-router-dom";
+import { IntInput } from "./ai/IntInput";
 import { TenantAi } from "./ai/TenantAi";
 import { Guardrails } from "./guardrails/Guardrails";
 
@@ -81,12 +82,10 @@ function GeneralSettings() {
             <div className="setting-group-head">{t("settings.stalled")}</div>
             <p className="muted" style={{ margin: "0 0 12px" }}>{t("settings.stalled_hint")}</p>
             <label className="field" style={{ maxWidth: 360 }}><span>{t("settings.stalled_warn")}</span>
-              <input className="input" type="number" min={0} max={720} value={warn}
-                onChange={(e) => setWarn(Math.max(0, Number(e.target.value) || 0))} />
+              <IntInput className="input" min={0} max={720} value={warn} onChange={setWarn} />
               <span className="hint">{t("settings.stalled_warn_hint")}</span></label>
             <label className="field" style={{ maxWidth: 360 }}><span>{t("settings.stalled_release")}</span>
-              <input className="input" type="number" min={0} max={720} value={release} disabled={warn === 0}
-                onChange={(e) => setRelease(Math.max(0, Number(e.target.value) || 0))} />
+              <IntInput className="input" min={0} max={720} value={release} disabled={warn === 0} onChange={setRelease} />
               <span className="hint">{t("settings.stalled_release_hint")}</span></label>
           </div>
           <div><button className="btn primary" type="submit" disabled={!q.data || save.isPending}>{t("common.save")}</button></div>

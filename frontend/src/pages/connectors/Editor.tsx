@@ -9,6 +9,7 @@ import { HealthLabel, newKey, SEVERITIES } from "../../components/AlarmBits";
 import { ErrorAlert, useToast } from "../../components/Feedback";
 import { formatDateTime } from "../../i18n";
 import { PageHead } from "../../layouts/Shell";
+import { IntInput } from "../ai/IntInput";
 import { health } from "./health";
 import { SecretInput } from "../../components/SecretInput";
 import { ErrorsTab, QuarantineTab, RunsTab } from "./Runs";
@@ -189,8 +190,8 @@ function ConfigForm({ organizationId, connector, readOnly }: { organizationId: s
                   {SEVERITIES.map((s) => <option key={s} value={s}>{t(`severity.${s}`)}</option>)}
                 </select></label>
               <label className="field"><span>{t("connectors.lookback")}</span>
-                <input className="input mono" type="number" min={0} max={720} value={form.initial_lookback_hours}
-                  onChange={(e) => set("initial_lookback_hours", Number(e.target.value))} />
+                <IntInput className="input mono" min={0} max={720} value={form.initial_lookback_hours}
+                  onChange={(n) => set("initial_lookback_hours", n)} />
                 <span className="hint">{t("connectors.lookback_hint")}</span></label>
               <label className="check" style={{ alignSelf: "center" }}>
                 <input type="checkbox" checked={form.import_closed} onChange={(e) => set("import_closed", e.target.checked)} /> {t("connectors.import_closed")}</label>

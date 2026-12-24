@@ -7,6 +7,7 @@ import { ErrorAlert, useToast } from "../../components/Feedback";
 import { Icon } from "../../components/Icon";
 import { Modal } from "../../components/Modal";
 import { SecretInput } from "../../components/SecretInput";
+import { IntInput } from "./IntInput";
 import { TestButton } from "./LevelEditor";
 import { ModelPicker, type ModelProbe } from "./ModelPicker";
 
@@ -157,8 +158,8 @@ function ProviderForm({ base, provider, platform, queryKey, onClose }: {
         <ModelPicker base={base} probe={probe} ready={ready} value={f.model}
           onChange={chooseModel} />
         <label className="field"><span>{t("ai.context_window")}</span>
-          <input className="input mono" type="number" min={1000} required value={f.context_window} style={{ maxWidth: 220 }}
-            onChange={(e) => { set({ context_window: Number(e.target.value) }); setCtxSource("manual"); }} />
+          <IntInput className="input mono" min={1000} max={10_000_000} value={f.context_window} style={{ maxWidth: 220 }}
+            onChange={(n) => { set({ context_window: n }); setCtxSource("manual"); }} />
           {ctxSource && ctxSource !== "ollama_max" && <span className="hint">{{ provider: t("ai.context_provider"),
             ollama: t("ai.context_ollama"), unknown: t("ai.context_unknown"), manual: t("ai.context_manual") }[ctxSource]}</span>}
         </label>
