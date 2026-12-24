@@ -1272,7 +1272,7 @@
     "review_approved": "Approvato",
     "review_rejected": "Rifiutato",
     "nothing_sent": "Nessuna modifica inviata a {{source}}",
-    "undetermined": "Incerto",
+    "undetermined": "Non determinato",
     "confidence": "Affidabilità {{n}}%",
     "evidence_n": "Evidenza {{n}}",
     "approve_note_case": "L'approvazione invia commento e tag a {{n}} incidenti {{source}}: {{refs}}. La chiusura resta all'analista.",

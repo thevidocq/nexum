@@ -53,6 +53,7 @@ from app.investigation.tools import (
     SEVERITIES,
     TACTICS,
     TOOLS,
+    UNDETERMINED,
     integration_lines,
     with_chain,
 )
@@ -393,6 +394,8 @@ class InvestigationRunner(Runner):
                                       else {"top_values": summarize_rows(d.get("columns") or [], d.get("sample") or [])})
                 out.append(item)
             elif st.kind in ("request", "verdict", "context"):
+                if st.kind == "verdict":
+                    d = {**d, "outcome": d.get("outcome") or UNDETERMINED}
                 out.append({"step": st.seq, "kind": st.kind, **{k: d.get(k) for k in ("text", "summary", "outcome", "confidence",
                                                                      "question", "answer") if d.get(k)}})
         if self.rejected is not None:
@@ -844,7 +847,8 @@ class InvestigationRunner(Runner):
             return None
         self.rejected_investigation = before.investigation_id
         verdict = (before.result or {}).get("verdict") or {}
-        return {k: verdict[k] for k in ("outcome", "confidence", "category", "summary") if verdict.get(k) is not None}
+        return {"outcome": verdict.get("outcome") or UNDETERMINED,
+                **{k: verdict[k] for k in ("confidence", "category", "summary") if verdict.get(k) is not None}} if verdict else {}
 
     def _rejection_review(self, before: dict[str, Any] | None) -> str:
         """For the new classification after a rejection: the analyst's reason first, then what it was given on."""

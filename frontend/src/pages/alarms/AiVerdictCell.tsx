@@ -6,7 +6,7 @@ import type { InvestigationSummary } from "../../api/types";
 export function AiVerdictCell({ inv }: { inv?: InvestigationSummary | null }) {
   const { t } = useTranslation();
   if (!inv) return <td className="muted">—</td>;
-  const outcome = inv.outcome ? t(`outcome.${inv.outcome}`) : null;
+  const outcome = inv.outcome ? t(`outcome.${inv.outcome}`) : inv.status === "succeeded" ? t("investigation.undetermined") : null;
   const pct = inv.confidence != null ? ` ${Math.round(inv.confidence * 100)}%` : "";
   let label: string, sub: string | null = null, cls = "";
   if (inv.status === "queued" || inv.status === "running") {
