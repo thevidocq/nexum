@@ -210,6 +210,11 @@ async def auto_approve(db: AsyncSession, run_id: uuid.UUID, alarm_id: uuid.UUID,
     if held := await guardrail_rules.for_analyst(db, alarm, verdict["outcome"]):
         for rule, on in held:
             guardrail_rules.record_on(db, rule, guardrail_rules.ANALYST, on)
+        run = await db.get(AiRun, run_id)
+        if run is not None and run.result:
+            named = {**verdict, "needs_analyst": True, "rules": list(dict.fromkeys(rule.name for rule, _ in held))}
+            await db.execute(update(AiRun).where(AiRun.id == run_id, AiRun.review_state == "awaiting").values(
+                review_state="needs_analyst", result={**run.result, "verdict": named}))
         return False
     percent = round(verdict["confidence"] * 100)
     if percent < policy["auto_min_confidence"]:

@@ -127,7 +127,11 @@ async def propose(db: AsyncSession, alarm_id: uuid.UUID, verdict: dict[str, Any]
             if other is not None:
                 await propose_merge(db, case, other, a)
             continue  # in another case: merging is the analyst's
-        if a.id in excluded or count >= cap:
+        if a.id in excluded:
+            continue
+        if count >= cap:
+            guardrail_events.record(db, "max_alarms", tenant_id=a.tenant_id, organization_id=a.organization_id,
+                                    alarm_id=a.id, detail=case_label(case))
             continue
         if await join(db, case, a, status="to_verify", reason="chain", role=roles.get(a.id)):
             count += 1

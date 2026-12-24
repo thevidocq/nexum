@@ -4,13 +4,14 @@ database and no model. Accounts and hosts compare as everywhere in Nexum (app/ca
 
 import ipaddress
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.cases.keys import full_key, short_key
+from app.cases.keys import IDENTITY, MACHINE, full_key
 from app.core.errors import Invalid
 from app.models import Alarm, AlarmEntity
 from app.models.alarms import OUTCOMES
@@ -26,55 +27,93 @@ CHOICES = {"severity": tuple(SEVERITIES), "outcome": tuple(o for o in OUTCOMES i
 MAX_CONDITIONS, MAX_VALUES, MAX_LENGTH = 10, 100, 300
 
 
+Address = ipaddress.IPv4Address | ipaddress.IPv6Address
+
+
 @dataclass
 class Facts:
     """What the conditions read of an alarm."""
-    severity: str
+    severity: str  # the source's, before any rule raised it: a rule never stops applying because of itself
     detection: str
     entities: list[tuple[str, str]] = field(default_factory=list)
     outcome: str | None = None
+    _addresses: list[Address] | None = None
+
+    def addresses(self) -> list[Address]:
+        if self._addresses is None:
+            self._addresses = [a for a in (_address(v) for t, v in self.entities if t == "ip") if a is not None]
+        return self._addresses
 
 
-def _same_name(type_: str, value: str, entity: str) -> bool:
-    mine, theirs = full_key(type_, value), full_key(type_, entity)
-    if mine == theirs:
-        return True
-    a, b = short_key(type_, value), short_key(type_, entity)
-    return a is not None and a == b and (a == mine or b == theirs)  # one of the two is the short name
-
-
-def _in_network(value: str, entity: str) -> bool:
+def _address(value: str) -> Address | None:
     try:
-        address, network = ipaddress.ip_address(entity.strip()), ipaddress.ip_network(value, strict=False)
+        found = ipaddress.ip_address(value.strip())
     except ValueError:
-        return False
-    return address.version == network.version and address in network
+        return None
+    return getattr(found, "ipv4_mapped", None) or found  # ::ffff:10.0.0.5 is 10.0.0.5
 
 
-def _text(op: str, value: str, text: str) -> bool:
-    v, t = value.lower(), text.strip().lower()
-    return t == v if op == ONE_OF else t.startswith(v) if op == STARTS else v in t
+def _short(type_: str, full: str) -> str:
+    """The name before `@` of an account, before the first dot of a host; the name itself for anything else."""
+    if type_ in IDENTITY:
+        return full.split("@", 1)[0]
+    return full.split(".", 1)[0] if type_ in MACHINE and _address(full) is None else full
 
 
-def _holds(condition: dict[str, Any], facts: Facts) -> bool:
+def _text(op: str, values: list[str], text: str) -> bool:
+    if op == ONE_OF:
+        return text in values
+    return any(text.startswith(v) if op == STARTS else v in text for v in values)
+
+
+def _names(kind: str, values: list[str]) -> Callable[[Facts], bool]:
+    fulls = {full_key(kind, v) for v in values}
+    shorts = {_short(kind, f) for f in fulls}
+    written_short = {f for f in fulls if _short(kind, f) == f}
+
+    def same(type_: str, value: str) -> bool:
+        full = full_key(type_, value)
+        short = _short(type_, full)
+        # The same name, or the same short name when one of the two is written short.
+        return full in fulls or short in written_short or (short == full and type_ in (*IDENTITY, *MACHINE) and full in shorts)
+
+    return lambda facts: any(same(t, v) for t, v in facts.entities if t in ENTITY_TYPES[kind])
+
+
+def _networks(values: list[str]) -> Callable[[Facts], bool]:
+    networks = [ipaddress.ip_network(v, strict=False) for v in values]
+    single = {n.network_address for n in networks if n.num_addresses == 1}
+    wide = [n for n in networks if n.num_addresses > 1]
+    return lambda facts: any(a in single or any(a.version == n.version and a in n for n in wide) for a in facts.addresses())
+
+
+def _condition(condition: dict[str, Any]) -> Callable[[Facts], bool]:
     name, op, values = condition["field"], condition["op"], condition["values"]
     if name == "severity":
-        return facts.severity in values
+        return lambda facts: facts.severity in values
     if name == "outcome":
-        return facts.outcome in values
-    if name == "detection":
-        return any(_text(op, v, facts.detection) for v in values)
-    found = [(t, v) for t, v in facts.entities if t in ENTITY_TYPES[name]]
+        return lambda facts: facts.outcome in values
     if name == "ip":
-        return any(_in_network(v, e) for v in values for _, e in found)
-    if op == ONE_OF:
-        return any(_same_name(t, v, e) for v in values for t, e in found)
+        return _networks(values)
+    if name != "detection" and op == ONE_OF:
+        return _names(name, values)
+    lowered = [v.lower() for v in values]
+    if name == "detection":
+        return lambda facts: _text(op, lowered, facts.detection.strip().lower())
     # As written, and without the domain in front of an account (`CORP\\adm-rossi` starts with `adm-`).
-    return any(_text(op, v, e) or _text(op, v, full_key(t, e)) for v in values for t, e in found)
+    return lambda facts: any(_text(op, lowered, v.strip().lower()) or _text(op, lowered, full_key(t, v))
+                             for t, v in facts.entities if t in ENTITY_TYPES[name])
 
 
-def matches(conditions: list[dict[str, Any]], facts: Facts) -> bool:
-    return bool(conditions) and all(_holds(c, facts) for c in conditions)
+class Matcher:
+    """The conditions of a rule, prepared once to be read on many alarms. All must hold."""
+
+    def __init__(self, conditions: list[dict[str, Any]]):
+        # The cheap ones first.
+        self._holds = [_condition(c) for c in sorted(conditions, key=lambda c: c["field"] not in ("severity", "outcome"))]
+
+    def __call__(self, facts: Facts) -> bool:
+        return bool(self._holds) and all(holds(facts) for holds in self._holds)
 
 
 def clean(conditions: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -99,7 +138,7 @@ def clean(conditions: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 try:
                     ipaddress.ip_network(v, strict=False)
                 except ValueError as exc:
-                    raise wrong(name, f"'{v}' is not an IP address or a network.") from exc
+                    raise Invalid("guardrail_rule_ip", f"'{v}' is not an IP address or a network.", value=v) from exc
         out.append({"field": name, "op": op, "values": values})
     return out
 
@@ -107,7 +146,7 @@ def clean(conditions: list[dict[str, Any]]) -> list[dict[str, Any]]:
 async def facts_of(db: AsyncSession, alarms: list[Alarm], outcomes: dict[uuid.UUID, str | None] | None = None
                    ) -> dict[uuid.UUID, Facts]:
     """The facts of stored alarms. `outcomes`: by alarm, for the conditions on the verdict."""
-    out = {a.id: Facts(a.severity, a.rule_name or a.title, outcome=(outcomes or {}).get(a.id)) for a in alarms}
+    out = {a.id: Facts(a.base_severity or a.severity, a.rule_name or a.title, outcome=(outcomes or {}).get(a.id)) for a in alarms}
     if out:
         types = [t for group in ENTITY_TYPES.values() for t in group]
         for alarm_id, type_, value in (await db.execute(

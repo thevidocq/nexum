@@ -2,9 +2,9 @@
 .g-summary { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .g-summary .trend-value span { font-size: 13px; font-weight: 400; color: var(--muted); }
 .g-summary .g-when { font-size: 15px; font-weight: 500; line-height: 1.6; }
-.g-sub { margin-top: 2px; font-size: 12px; line-height: 1.4; color: var(--muted); }
+.g-sub { overflow-wrap: anywhere; margin-top: 2px; font-size: 12px; line-height: 1.4; color: var(--muted); }
 
-.guardrails { overflow: hidden; }
+.guardrails { overflow: hidden; container-type: inline-size; }
 .guardrails table { table-layout: fixed; }
 .guardrails th.g-value { width: 27%; } .guardrails th.g-hits { width: 190px; } .guardrails th.g-state { width: 120px; }
 .guardrails th.g-open { width: 48px; }
@@ -12,7 +12,7 @@
 .guardrails .g-row td { padding-top: 9px; padding-bottom: 9px; white-space: normal; }
 .guardrails .g-row.open { background: var(--selected); }
 .guardrails .g-row.open td { background: none; }
-.g-title { display: block; padding: 0; border: 0; background: none; font: inherit; font-size: 13px; font-weight: 600; text-align: left;
+.g-title { display: block; padding: 0; border: 0; background: none; font: inherit; font-size: 13px; font-weight: 600; text-align: left; overflow-wrap: anywhere;
   color: var(--text-strong); cursor: pointer; }
 .g-value.inactive > div { color: var(--muted); }
 .g-trend { display: flex; align-items: center; gap: 12px; font-variant-numeric: tabular-nums; }
@@ -53,6 +53,14 @@
 .g-line.two > :first-child { white-space: normal; }
 .g-line a { color: var(--accent-text); }
 .g-meta { max-width: 260px; font-size: 12px; line-height: 20px; color: var(--muted); }
+/* Between a phone and a wide page the name keeps the room: no trend, narrower columns. */
+@container (max-width: 940px) {
+  .guardrails th.g-value { width: 25%; } .guardrails th.g-hits { width: 104px; } .guardrails th.g-state { width: 92px; }
+  .guardrails th.g-open { width: 40px; }
+  .guardrails th { height: auto; padding-top: 7px; padding-bottom: 7px; }
+  .g-trend .spark { display: none; }
+  .g-trend > span { min-width: 0; }
+}
 
 /* A rule: name, when | then, the foot with the alarms it would have touched. */
 .g-rule-name { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; padding: 16px 20px 0; }
@@ -69,6 +77,8 @@
 .g-rule-action { display: flex; gap: 8px; align-items: center; }
 .g-rule-action .input + .input { flex: 0 0 110px; width: auto; }
 .g-rule .alert { margin: 0 20px 14px; }
+.g-rule-foot .waiting { opacity: .5; }
+.g-stale .link-btn { margin: 0 !important; }
 .g-rule-found { max-height: 240px; overflow: auto; padding: 10px 20px; border-top: 1px solid var(--divider); }
 .g-rule-foot { display: flex; align-items: center; gap: 10px; padding: 12px 20px; border-top: 1px solid var(--divider); }
 .g-rule-foot .g-note { margin-right: auto; }

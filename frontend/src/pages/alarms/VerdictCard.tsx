@@ -76,8 +76,9 @@ export function VerdictCard({ run, inv, source, canDecide, scope, notice, failur
   // Block mode: a flagged verdict is approved only once the analyst confirms the issues were reviewed.
   const needsAck = v.check?.status === "issues" && v.check.mode === "block";
   const doApprove = (c: string | undefined, acknowledge = false) => inv.approve.mutate({ run, comment: c, acknowledge,
+    // Only what the analyst changed: the others follow the verdict and the organization's guardrail.
     caseAlarms: pending.length ? [...chosen] : undefined,
-    caseAlarmsOut: pending.length ? pending.filter((p) => !chosen.has(p.id) && (p.assessed || overrides.has(p.id))).map((p) => p.id) : undefined },
+    caseAlarmsOut: pending.length ? pending.filter((p) => overrides.get(p.id) === false).map((p) => p.id) : undefined },
     { onSuccess: () => { setMode("view"); setAcking(null); } });
   const approveOrAsk = (c?: string) => (needsAck ? setAcking({ comment: c }) : doApprove(c));
   const submitEdit = () => approveOrAsk(comment);
@@ -139,7 +140,7 @@ export function VerdictCard({ run, inv, source, canDecide, scope, notice, failur
           <p className="vband-summary"><CitedText text={v.summary} /></p>
           <ModelLine runs={[run]} />
           <CheckNotice check={v.check} />
-          {kase && pending.length > 0 && <CaseComposition pending={pending} chosen={chosen} readOnly={!canDecide}
+          {kase && pending.length > 0 && <CaseComposition pending={pending} chosen={chosen} readOnly={!canDecide} dropsLeftOut={kase.drops_left_out}
             onToggle={(id, on) => setOverrides((m) => new Map(m).set(id, on))} />}
           {mode === "view" && (
             <div className="vband-update">

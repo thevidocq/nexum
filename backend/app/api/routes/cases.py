@@ -183,6 +183,7 @@ async def _detail(s: Signed, case: Case) -> dict[str, Any]:
             "merge_proposals": await service.merge_proposals(s.db, case),
             # What approving the lead's verdict does: the update goes to every alarm it confirms, or to the lead's only.
             "applies_verdict": conf.values["correlation"]["apply_verdict_to_case"],
+            "drops_left_out": conf.values["guardrails"]["case_left_out"],
             "one_source": len({a.connector_id for a in alarms}) <= 1,
             "alarms": [_alarm(a, found.get(a.id), refs) for a in sorted(
                 alarms, key=lambda x: x.first_event_at or x.created_at)]}

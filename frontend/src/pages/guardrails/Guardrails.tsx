@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Fragment, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router-dom";
 import { api } from "../../api/client";
@@ -34,6 +34,13 @@ export function Guardrails({ level, endpoint, adding = false, onAdded }: {
     if (key) n.set("open", key); else n.delete("open");
     return n;
   }, { replace: true });
+  // A link to a guardrail shows it, wherever it is in the list.
+  const shown = useRef(false);
+  useEffect(() => {
+    if (!q.data || shown.current) return;
+    shown.current = true;
+    if (open) document.querySelector(".g-row.open")?.scrollIntoView({ block: "center" });
+  }, [q.data, open]);
   const items = q.data?.items ?? [];
   const rules = q.data?.rules ?? [];
   const saved = (v: GuardrailsView) => qc.setQueryData(queryKey, v);
@@ -67,7 +74,7 @@ export function Guardrails({ level, endpoint, adding = false, onAdded }: {
                       <Row key={r.id} name={r.name} hint={conditionsText(t, r.conditions)} value={actionsText(t, r.actions)} active={r.enabled}
                         count={<Hits hits={r.hits} trend={r.trend} />} state={<State active={r.enabled} />} open={open === r.id}
                         onToggle={() => show(open === r.id ? null : r.id)}>
-                        <RuleEditor key={r.version} rule={r} endpoint={endpoint} onClose={() => show(null)}
+                        <RuleEditor rule={r} endpoint={endpoint} onClose={() => show(null)}
                           onSaved={saved} onDeleted={(v) => { saved(v); show(null); }} />
                       </Row>
                     ))}

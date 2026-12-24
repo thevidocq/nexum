@@ -1,10 +1,11 @@
 """Requesting AI analyses (by an analyst or automatically) and reading their results."""
 
 import uuid
+from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
 
 from redis.exceptions import RedisError
-from sqlalchemy import exists, or_, select
+from sqlalchemy import exists, or_, select, tuple_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -23,6 +24,7 @@ from app.services.context import Actor, system_actor
 
 AUTO_WINDOW = timedelta(hours=1)
 AUTO_BATCH = 50
+AUTO_PAGE = 200
 REQUEUE_AFTER = timedelta(minutes=2)
 
 
@@ -72,6 +74,29 @@ async def request(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, question:
     return run
 
 
+async def _candidates(db: AsyncSession, since: datetime, holding: dict) -> AsyncIterator[tuple]:
+    """The new alarms never investigated, oldest first, page after page: those left out (automatic analysis off, a rule)
+    never keep the others from their turn."""
+    after: tuple | None = None
+    while True:
+        rows = (await db.execute(
+            select(Alarm.id, Alarm.tenant_id, Alarm.organization_id, Alarm.severity, Alarm.external_ref, Alarm.title,
+                   Alarm.case_id, Alarm.created_at)
+            .where(Alarm.created_at >= since, Alarm.state == "new", Alarm.duplicate_of.is_(None),  # duplicates follow
+                   # Grouped first (app.cases.grouping); in a case, only its lead is investigated (the case's run).
+                   Alarm.grouping_checked_at.is_not(None),
+                   or_(Alarm.case_id.is_(None), exists().where(Case.id == Alarm.case_id, Case.lead_alarm_id == Alarm.id)),
+                   ~exists().where(AiRun.alarm_id == Alarm.id),
+                   guardrail_rules.not_held(holding),
+                   *([tuple_(Alarm.created_at, Alarm.id) > after] if after else []))
+            .order_by(Alarm.created_at, Alarm.id).limit(AUTO_PAGE))).all()
+        for row in rows:
+            yield tuple(row)[:-1]
+        if len(rows) < AUTO_PAGE:
+            return
+        after = (rows[-1].created_at, rows[-1].id)
+
+
 async def queue_automatic(db: AsyncSession) -> dict:
     """Scheduler (platform scope): new alarms whose organization has automatic analysis on get a run; runs left
     queued (Redis was down, worker restarted) are handed to the workers again."""
@@ -80,17 +105,8 @@ async def queue_automatic(db: AsyncSession) -> dict:
     by_owner: dict[tuple, AiSettings] = {(r.level, r.tenant_id, r.organization_id): r for r in rows}
     platform = by_owner.get(("platform", None, None))
     holding = await guardrail_rules.active_by_organization(db, guardrail_rules.NO_AUTOMATIC)
-    candidates = (await db.execute(
-        select(Alarm.id, Alarm.tenant_id, Alarm.organization_id, Alarm.severity, Alarm.external_ref, Alarm.title, Alarm.case_id)
-        .where(Alarm.created_at >= since, Alarm.state == "new", Alarm.duplicate_of.is_(None),  # duplicates follow
-               # Grouped first (app.cases.grouping); in a case, only its lead is investigated (the case's run).
-               Alarm.grouping_checked_at.is_not(None),
-               or_(Alarm.case_id.is_(None), exists().where(Case.id == Alarm.case_id, Case.lead_alarm_id == Alarm.id)),
-               ~exists().where(AiRun.alarm_id == Alarm.id),
-               guardrail_rules.not_held(holding))
-        .order_by(Alarm.created_at).limit(AUTO_BATCH * 4))).all()
     created: list[uuid.UUID] = []
-    for alarm_id, tenant_id, org_id, severity, ref, title, case_id in candidates:
+    async for alarm_id, tenant_id, org_id, severity, ref, title, case_id in _candidates(db, since, holding):
         conf = ai_settings.resolve_rows(platform, by_owner.get(("tenant", tenant_id, None)),
                                         by_owner.get(("organization", tenant_id, org_id)))
         auto = conf.values["automatic"]

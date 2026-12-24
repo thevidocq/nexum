@@ -12,6 +12,9 @@ export const CHOICES: Partial<Record<RuleField, string[]>> = {
   outcome: ["true_positive_malicious", "true_positive_authorized", "benign", "false_positive"],
 };
 
+/** The values of a condition named in the list; the others are counted. */
+const SHOWN = 4;
+
 /** A detection's name may hold a comma. */
 const separator = (field: RuleField) => (field === "detection" ? ";" : ",");
 export const splitValues = (field: RuleField, text: string) => text.split(separator(field)).map((v) => v.trim()).filter(Boolean);
@@ -19,7 +22,8 @@ export const joinValues = (field: RuleField, values: string[]) => values.join(`$
 
 export function conditionsText(t: TFunction, conditions: RuleCondition[]): string {
   return conditions.map((c) => {
-    const values = c.values.map((v) => (c.field === "severity" || c.field === "outcome" ? t(`${c.field}.${v}`) : v)).join(", ");
+    const names = c.values.map((v) => (c.field === "severity" || c.field === "outcome" ? t(`${c.field}.${v}`) : v));
+    const values = names.slice(0, SHOWN).join(", ") + (names.length > SHOWN ? ` +${names.length - SHOWN}` : "");
     return `${t(`guardrails.rule.field.${c.field}`)} ${t(`guardrails.rule.op.${c.op}`)} ${values}`;
   }).join(` ${t("guardrails.rule.and_")} `);
 }

@@ -426,7 +426,8 @@
     "guardrail_rule_condition": "A condition is empty or not valid.",
     "guardrail_rule_action": "Choose what the rule does, each action once.",
     "guardrail_rule_outcome": "A condition on the verdict's outcome only goes with \"An analyst always decides\".",
-    "guardrail_rule_limit": "At most {{max}} rules for an organization."
+    "guardrail_rule_limit": "At most {{max}} rules for an organization.",
+    "guardrail_rule_ip": "\"{{value}}\" is not an IP address or a network."
   },
   "severity": {
     "critical": "Critical",
@@ -1631,7 +1632,8 @@
     "bulk_close_lead_one": "The outcome and the note apply to all the open alarms of the case.",
     "bulk_close_lead_other": "The outcome and the note apply to all the open alarms of the {{count}} cases.",
     "bulk_close_to_verify_one": "{{count}} alarm is still to verify and is closed too.",
-    "bulk_close_to_verify_other": "{{count}} alarms are still to verify and are closed too."
+    "bulk_close_to_verify_other": "{{count}} alarms are still to verify and are closed too.",
+    "composition_note_kept": "The approval confirms the selected alarms and sends them the verdict; the others stay in the case, to verify. Only those you unselect leave it."
   },
   "attack_graph": {
     "title": "Attack graph",
@@ -1936,15 +1938,24 @@
       "questions_other": "{{n}} open questions"
     },
     "suffix": {
-      "percent": "%",
-      "hours": "hours",
-      "days": "days",
-      "queries": "queries",
-      "rows": "rows",
-      "alarms": "alarms",
-      "turns": "turns",
-      "analyses": "analyses",
-      "tokens": "tokens"
+      "percent_one": "%",
+      "percent_other": "%",
+      "hours_one": "hour",
+      "hours_other": "hours",
+      "days_one": "day",
+      "days_other": "days",
+      "queries_one": "query",
+      "queries_other": "queries",
+      "rows_one": "row",
+      "rows_other": "rows",
+      "alarms_one": "alarm",
+      "alarms_other": "alarms",
+      "turns_one": "turn",
+      "turns_other": "turns",
+      "analyses_one": "analysis",
+      "analyses_other": "analyses",
+      "tokens_one": "token",
+      "tokens_other": "tokens"
     },
     "name": {
       "invented_values": "Invented values",
@@ -2022,7 +2033,7 @@
       "private_addresses": "A private address does not join alarms of different sources",
       "case_merge": "Two existing cases merge only when an analyst confirms",
       "analyses_per_hour": "Beyond the limit the investigation does not start",
-      "tokens_per_day": "Beyond the limit the investigation does not start. 0: no limit"
+      "tokens_per_day": "Beyond the limit the investigation does not start"
     },
     "effect": {
       "invented_values": "Flagged in the verdict",
@@ -2097,12 +2108,16 @@
       "preview_none": "In the last 30 days it would have touched no alarm",
       "preview_more": "The {{n}} most recent are shown",
       "outcome_only": "With a condition on the verdict's outcome there is one action: an analyst always decides.",
-      "applies": "It applies to alarms and investigations from now on.",
       "change": {
         "created": "{{by}}: rule created",
         "updated": "{{by}}: rule changed",
         "deleted": "{{by}}: rule deleted"
       }
-    }
+    },
+    "stale": "Someone else changed this meanwhile.",
+    "reload": "Load the current value",
+    "added": "added {{names}}",
+    "removed": "removed {{names}}",
+    "zero": "0: no limit"
   }
 }

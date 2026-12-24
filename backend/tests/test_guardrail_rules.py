@@ -1,13 +1,15 @@
 """The rules an organization adds to its guardrails: matching, what each action does, and managing them."""
 
+import json
 import uuid
 
 import pytest
 
 from app.ai import runs
+from app.cases import case_runs
 from app.core.db import session_scope
-from app.guardrails.matching import Facts, clean, matches
-from tests.conftest import make_alarm, make_connector, make_organization, make_tenant, owner_conn, sign_in
+from app.guardrails.matching import Facts, Matcher, clean
+from tests.conftest import make_alarm, make_connector, make_organization, make_tenant, make_user, owner_conn, sign_in
 from tests.sentinel_fake import FakeAzure, incident
 from tests.test_ai import world
 from tests.test_ingestion import run as ingest
@@ -46,15 +48,18 @@ def _sql(q: str, *args):
     (_when("account", "one_of", "adm-rossi"), True),
     (_when("ip", "one_of", "10.20.0.0/24"), True),
     (_when("ip", "one_of", "10.20.1.15"), False),
+    (_when("ip", "one_of", "192.0.2.0/24"), True),                    # written as IPv6
+    (_when("host", "one_of", "dc"), True),                            # short names of any length
     (_when("detection", "contains", "replication"), True),
     (_when("severity", "one_of", "low", "medium"), True),
     (_when("outcome", "one_of", "benign"), False),                    # no verdict yet
 ])
 def test_a_condition_reads_names_as_nexum_does(condition, expected):
     facts = Facts("medium", "Suspicious replication request", [
-        ("host", "OSL-DC01.corp.local"), ("account", "CORP\\adm-rossi"), ("ip", "10.20.0.15"), ("ip", "not-an-ip")])
-    assert matches(clean([condition]), facts) is expected
-    assert matches(clean([condition, _when("severity", "one_of", "critical")]), facts) is False  # all must hold
+        ("host", "OSL-DC01.corp.local"), ("account", "CORP\\adm-rossi"), ("ip", "10.20.0.15"), ("ip", "not-an-ip"),
+        ("ip", "::ffff:192.0.2.9"), ("host", "dc.corp.local")])
+    assert Matcher(clean([condition]))(facts) is expected
+    assert Matcher(clean([condition, _when("severity", "one_of", "critical")]))(facts) is False  # all must hold
 
 
 async def test_rules_are_managed_with_their_checks(client):
@@ -68,7 +73,7 @@ async def test_rules_are_managed_with_their_checks(client):
             (_rule("domain CONTROLLERS", [host], ANALYST), "guardrail_rule_name_taken"),
             (_rule(" ", [host], ANALYST), "guardrail_rule_name"),
             (_rule("x", [], ANALYST), "guardrail_rule_condition"),
-            (_rule("x", [_when("ip", "one_of", "10.0.0.999")], ANALYST), "guardrail_rule_condition"),
+            (_rule("x", [_when("ip", "one_of", "10.0.0.999")], ANALYST), "guardrail_rule_ip"),
             (_rule("x", [_when("ip", "contains", "10")], ANALYST), "guardrail_rule_condition"),
             (_rule("x", [host]), "guardrail_rule_action"),
             (_rule("x", [host], ANALYST, ANALYST), "guardrail_rule_action"),
@@ -115,7 +120,6 @@ async def test_severity_is_raised_at_the_import_and_stays_raised(client):
     tid = make_tenant("Ingest SOC")
     org = make_organization(tid, "Banca Orizzonte")
     cid = make_connector(tid, org, min_severity="high")  # medium alarms are not imported, unless a rule raises them
-    from tests.conftest import make_user
     make_user("admin@acme.test", "tenant_admin", tid)
     await sign_in(client, "admin@acme.test")
     rule = await _create(client, org, _rule("Travel", [_when("detection", "contains", "travel")],
@@ -134,13 +138,23 @@ async def test_an_alarm_kept_out_of_series(client):
     tid = make_tenant("Ingest SOC")
     org = make_organization(tid, "Banca Orizzonte")
     cid = make_connector(tid, org)
-    from tests.conftest import make_user
     make_user("admin@acme.test", "tenant_admin", tid)
     await sign_in(client, "admin@acme.test")
     await _create(client, org, _rule("Alone", [_when("severity", "one_of", "high")], NO_DUP))
     await ingest(cid, FakeAzure([incident("a1", 1, modified_ago=30), incident("a2", 2, modified_ago=20)]))
     assert _sql("SELECT count(*) FROM alarms WHERE duplicate_of IS NOT NULL")[0][0] == 0
     assert _sql("SELECT count(*) FROM guardrail_events WHERE detail = 'no_duplicate'")[0][0] == 1  # the one that repeated
+
+
+def _case(w, other) -> uuid.UUID:
+    """A case of the world's alarm, its lead, and another."""
+    case = uuid.uuid4()
+    with owner_conn() as c:
+        c.execute("INSERT INTO cases (id, tenant_id, organization_id, number, title, reason, lead_alarm_id, severity, version, "
+                  "alarm_count, status) VALUES (%s,%s,%s,1,'c','grouping',%s,'high',1,2,'to_verify')",
+                  (case, w["tid"], w["bo"], w["alarm"]))
+        c.execute("UPDATE alarms SET case_id = %s, case_status = 'to_verify' WHERE id IN (%s, %s)", (case, w["alarm"], other))
+    return case
 
 
 async def _automatic(client, w) -> int:
@@ -174,12 +188,7 @@ async def test_no_automatic_investigation_counted_once(client):
 async def test_a_held_alarm_never_hides_its_case(client):
     w = world()
     other = make_alarm(w["tid"], w["bo"], w["k"], "Credential dumping")
-    case = uuid.uuid4()
-    with owner_conn() as c:
-        c.execute("INSERT INTO cases (id, tenant_id, organization_id, number, title, reason, lead_alarm_id, severity, version, "
-                  "alarm_count, status) VALUES (%s,%s,%s,1,'c','grouping',%s,'high',1,2,'to_verify')",
-                  (case, w["tid"], w["bo"], w["alarm"]))
-        c.execute("UPDATE alarms SET case_id = %s, case_status = 'to_verify' WHERE id IN (%s, %s)", (case, w["alarm"], other))
+    _case(w, other)
     await sign_in(client, "admin@acme.test")
     await _turn_on(client)
     await _create(client, w["bo"], _rule("Scanner", [_when("ip", "one_of", "10.10.4.7")], NO_AUTO))
@@ -205,3 +214,76 @@ async def test_a_rule_on_a_repeated_alarm_holds_the_approval(client, simulated):
     inv = await _investigate(client, w, _verdict_model("benign", 0.95))
     assert inv["review_state"] == "needs_analyst"
     assert _sql("SELECT alarm_id FROM guardrail_events WHERE detail = 'analyst'") == [(dup,)]
+
+
+async def test_a_rule_does_not_stop_applying_because_it_raised_the_severity(client):
+    tid = make_tenant("Ingest SOC")
+    org = make_organization(tid, "Banca Orizzonte")
+    cid = make_connector(tid, org)
+    make_user("admin@acme.test", "tenant_admin", tid)
+    await sign_in(client, "admin@acme.test")
+    medium = [_when("severity", "one_of", "medium")]
+    await _create(client, org, _rule("Medium", medium, {"type": "min_severity", "value": "critical"}, NO_DUP))
+    await ingest(cid, FakeAzure([incident("a1", 1, modified_ago=30, severity="Medium"),
+                                 incident("a2", 2, modified_ago=20, severity="Medium")]))
+    assert _sql("SELECT severity, base_severity, duplicate_of FROM alarms") == [("critical", "medium", None)] * 2
+    r = await client.post(f"/api/v1/organizations/{org}/guardrail-rules/preview", json={"conditions": medium})
+    assert r.json()["count"] == 2
+
+
+async def test_a_changed_rule_releases_what_it_no_longer_matches(client):
+    w = world()
+    await sign_in(client, "admin@acme.test")
+    await _turn_on(client)
+    rule = await _create(client, w["bo"], _rule("Scanner", [_when("ip", "one_of", "10.10.4.0/24")], NO_AUTO))
+    assert await _automatic(client, w) == 0
+    r = await client.patch(f"/api/v1/organizations/{w['bo']}/guardrail-rules/{rule['id']}", json={
+        "name": "Scanner", "conditions": [_when("ip", "one_of", "10.99.0.1")], "actions": rule["actions"], "enabled": True,
+        "version": 1})
+    assert r.status_code == 200 and await _automatic(client, w) == 1
+
+
+async def test_alarms_left_out_never_keep_the_others_waiting(client, monkeypatch):
+    w = world()
+    other = make_organization(w["tid"], "Off")
+    for n in range(5):
+        make_alarm(w["tid"], other, w["k"], f"Older {n}", minutes_ago=10)
+    await sign_in(client, "admin@acme.test")
+    view = (await client.get(f"/api/v1/organizations/{w['bo']}/ai")).json()
+    r = await client.patch(f"/api/v1/organizations/{w['bo']}/ai", json={"version": view["version"], "sections": {
+        "automatic": {"enabled": True, "min_severity": "low"}}})
+    assert r.status_code == 200, r.text
+    monkeypatch.setattr(runs, "AUTO_PAGE", 2)
+    assert await _automatic(client, w) == 1
+
+
+async def test_input_the_database_cannot_hold_is_refused(client):
+    w = world()
+    await sign_in(client, "admin@acme.test")
+    url = f"/api/v1/organizations/{w['bo']}/guardrail-rules"
+    for name, value in (("a\x00b", "x"), ("a", "\x00")):
+        r = await client.post(url, json=_rule(name, [_when("host", "one_of", value)], ANALYST))
+        assert r.status_code == 422, r.text
+    r = await client.post(url, content=b'{"name":"a","conditions":[{"field":"host","op":"one_of","values":["\\ud800"]}],'
+                                       b'"actions":[{"type":"analyst"}]}', headers={"Content-Type": "application/json"})
+    assert r.status_code == 422
+    assert (await client.delete(f"{url}/{uuid.uuid4()}", params={"version": 10**30})).status_code == 422
+
+
+@pytest.mark.parametrize(("state", "again"), [("approved", False), ("rejected", True)])
+async def test_an_approved_verdict_is_not_asked_again_about_the_same_alarms(client, state, again):
+    """The alarms the verdict left out stay in the case (guardrail off): the approval starts no new investigation."""
+    w = world()
+    other = make_alarm(w["tid"], w["bo"], w["k"], "Credential dumping")
+    _case(w, other)
+    await sign_in(client, "admin@acme.test")
+    await _turn_on(client)
+    run = uuid.uuid4()
+    with owner_conn() as c:
+        c.execute("INSERT INTO ai_runs (id, tenant_id, organization_id, alarm_id, mode, trigger, status, kind, investigation_id, "
+                  "requested_label, review_state, result, version, input_tokens, output_tokens) VALUES (%s,%s,%s,%s,'llm',"
+                  "'automatic','succeeded','investigation',%s,'automatic',%s,%s,1,0,0)",
+                  (run, w["tid"], w["bo"], w["alarm"], run, state,
+                   json.dumps({"verdict": {"chain": {"alarms": [], "assessed": [], "offered": [str(other)]}}})))
+    async with session_scope("tenant", w["tid"]) as db:
+        assert (await case_runs.after_decision(db, w["alarm"]) is not None) is again

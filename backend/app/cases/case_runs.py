@@ -48,11 +48,15 @@ async def request_assessment(db: AsyncSession, case: Case) -> uuid.UUID | None:
     if busy:
         return None  # it ends with after_run
     # Only the lead's latest investigation can be decided: an older one left open never blocks the case.
-    latest_state = await db.scalar(select(AiRun.review_state).where(
+    latest = await db.scalar(select(AiRun).where(
         AiRun.alarm_id == lead.id, AiRun.kind == "investigation", standing.counts()).order_by(AiRun.created_at.desc()).limit(1))
-    if latest_state in ("awaiting", "needs_analyst"):
+    if latest is not None and latest.review_state in ("awaiting", "needs_analyst"):
         return None  # the analyst decides first; after_decision assesses what arrived
-    pending = [a for a in await members(db, case.id) if a.id != lead.id and a.case_status == "to_verify"]
+    # Those the approved verdict was given are decided, linked or not: assessed again, they would start a run at every
+    # approval. After a rejection they are open again.
+    seen = _seen(latest) if latest is not None and latest.review_state == "approved" else set()
+    pending = [a for a in await members(db, case.id)
+               if a.id != lead.id and a.case_status == "to_verify" and str(a.id) not in seen]
     current = await db.scalar(select(AiRun.investigation_id).where(
         AiRun.alarm_id == lead.id, AiRun.kind == "investigation").order_by(AiRun.created_at.desc()).limit(1))
     if current is not None and not pending:
@@ -82,6 +86,12 @@ async def request_assessment(db: AsyncSession, case: Case) -> uuid.UUID | None:
     return run_id
 
 
+def _seen(run: AiRun) -> set[str]:
+    """The alarms the run was given to assess, even when the model said nothing of them."""
+    chain = ((run.result or {}).get("verdict") or {}).get("chain") or {}
+    return {str(x) for x in (chain.get("assessed") or []) + (chain.get("offered") or [])}
+
+
 async def after_run(db: AsyncSession, run: AiRun) -> uuid.UUID | None:
     """When a run of a case's lead ends: the alarms that joined meanwhile, and were not assessed, are assessed now."""
     alarm = await db.get(Alarm, run.alarm_id)
@@ -94,7 +104,7 @@ async def after_run(db: AsyncSession, run: AiRun) -> uuid.UUID | None:
     if not chain:
         return None  # the run was given no candidates (grouping off since): no automatic follow-up
     # The candidates the run was given count as seen, even when the model gave no chain: never a loop of follow-ups.
-    assessed = {str(x) for x in (chain.get("assessed") or []) + (chain.get("offered") or [])}
+    assessed = _seen(run)
     conf = await ai_settings.resolve(db, case.tenant_id, case.organization_id)
     if len(assessed) >= conf.values["correlation"]["max_candidates"]:
         return None  # the run was full: the rest is the analyst's to request, never a loop of follow-ups

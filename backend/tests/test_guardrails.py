@@ -1,6 +1,7 @@
 """The guardrails page: one value at a time inherited, changed and restored, who differs, what intervened, and a
 catalogue that never falls behind the settings or the UI's texts (docs/DESIGN.md, *Guardrails*)."""
 
+import asyncio
 import json
 from pathlib import Path
 
@@ -181,3 +182,35 @@ async def test_old_interventions_are_purged(client):
 def test_an_uncounted_guardrail_cannot_be_recorded():
     with pytest.raises(ValueError):
         guardrail_events.record(None, "max_rows", tenant_id=None, organization_id=None, alarm_id=None)  # type: ignore[arg-type]
+
+
+async def test_a_platform_change_is_audited_with_its_values(client):
+    world()
+    await sign_in(client, "root@nexum.test")
+    url = "/api/v1/platform/guardrails"
+    await _set(client, url, "min_confidence", value=70)
+    [change] = (await _get(client, f"{url}/min_confidence"))["changes"]
+    assert (change["before"]["value"], change["after"]["value"]) == (50, 70)
+    # Above the platform's own maximum: refused, not quietly lowered.
+    view = await _get(client, url)
+    r = await client.patch(f"{url}/analyses_per_hour", json={"version": view["version"], "value": 100_000})
+    assert r.status_code == 422, r.text
+
+
+async def test_two_first_changes_at_once(client):
+    w = world()
+    await sign_in(client, "admin@acme.test")
+    url = f"/api/v1/organizations/{w['bo']}/guardrails/max_turns"
+    answers = await asyncio.gather(*(client.patch(url, json={"version": 0, "value": 20}) for _ in range(4)))
+    codes = [r.status_code for r in answers]
+    assert sorted(codes) == [200, 409, 409, 409]
+
+
+async def test_an_event_ahead_of_the_clock(client):
+    w = world()
+    with owner_conn() as c:
+        c.execute("INSERT INTO guardrail_events (id, tenant_id, organization_id, alarm_id, guardrail, created_at) "
+                  "SELECT gen_random_uuid(), %s, %s, id, 'read_only', now() + interval '5 seconds' FROM alarms LIMIT 1",
+                  (w["tid"], w["bo"]))
+    await sign_in(client, "admin@acme.test")
+    assert _item(await _get(client, f"/api/v1/organizations/{w['bo']}/guardrails"), "read_only")["trend"][-1] == 1

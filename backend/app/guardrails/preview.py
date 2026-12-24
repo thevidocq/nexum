@@ -1,5 +1,6 @@
 """Which alarms of the last 30 days the conditions of a rule would have touched, before the rule exists."""
 
+import asyncio
 import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -25,8 +26,13 @@ async def _outcomes(db: AsyncSession, ids: list[uuid.UUID]) -> dict[uuid.UUID, s
     return {a: o for a, o in rows.all()}
 
 
+def _matching(matcher: matching.Matcher, facts: dict[uuid.UUID, matching.Facts]) -> set[uuid.UUID]:
+    return {i for i, f in facts.items() if matcher(f)}
+
+
 async def preview(db: AsyncSession, organization_id: uuid.UUID, conditions: list[dict[str, Any]]) -> dict[str, Any]:
     checked = matching.clean(conditions)
+    matcher = matching.Matcher(checked)
     since = datetime.now(UTC) - timedelta(days=DAYS)
     ids = list((await db.scalars(select(Alarm.id).where(Alarm.organization_id == organization_id, Alarm.created_at >= since)
                                  .order_by(Alarm.created_at.desc(), Alarm.id).limit(MAX_READ))).all())
@@ -34,12 +40,14 @@ async def preview(db: AsyncSession, organization_id: uuid.UUID, conditions: list
     on_outcome = any(c["field"] == "outcome" for c in checked)
     for i in range(0, len(ids), BATCH):
         part = ids[i:i + BATCH]
-        alarms = (await db.execute(select(Alarm.id, Alarm.severity, Alarm.rule_name, Alarm.title, Alarm.external_ref,
-                                          Alarm.created_at).where(Alarm.id.in_(part))
+        alarms = (await db.execute(select(Alarm.id, Alarm.severity, Alarm.base_severity, Alarm.rule_name, Alarm.title,
+                                          Alarm.external_ref, Alarm.created_at).where(Alarm.id.in_(part))
                                    .order_by(Alarm.created_at.desc(), Alarm.id))).all()
-        facts = await matching.facts_of(db, list(alarms), await _outcomes(db, part) if on_outcome else None)
+        outcomes = await _outcomes(db, part) if on_outcome else None
+        facts = await matching.facts_of(db, list(alarms), outcomes)
+        found = await asyncio.to_thread(_matching, matcher, facts)  # many values on many alarms take time
         for a in alarms:
-            if matching.matches(checked, facts[a.id]):
+            if a.id in found:
                 count += 1
                 if len(shown) < SHOWN:
                     shown.append({"alarm_id": str(a.id), "ref": a.external_ref, "title": a.title, "detail": None,

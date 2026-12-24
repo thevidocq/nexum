@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from sqlalchemy import select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import crypto
@@ -293,7 +294,7 @@ async def resolve(db: AsyncSession, tenant_id: uuid.UUID | None, organization_id
 async def level_view(db: AsyncSession, level: str, tenant_id: uuid.UUID | None,
                      organization_id: uuid.UUID | None) -> dict[str, Any]:
     """What a settings page shows: the level's own sections, the effective values and where each comes from."""
-    row = await (_platform_row() if level == "platform" else _row(db, level, tenant_id, organization_id))
+    row = await _row(db, level, tenant_id, organization_id)  # the platform's too: with what this transaction changed
     # `inherited`: what each section would be without this level's own value (shown when a section is restored
     # before saving).
     if level == "platform":
@@ -365,8 +366,7 @@ async def save_level(db: AsyncSession, actor: Actor, level: str, tenant_id: uuid
         if mentis_key:
             row.mentis_key_enc = crypto.encrypt(mentis_key)
             key_change = {"mentis_key": ["", "set"]}
-        db.add(row)
-        await db.flush()
+        await _insert(db, row)
     else:
         values: dict[str, Any] = {"data": data, "version": AiSettings.version + 1}
         if mentis_key is not None:
@@ -382,6 +382,16 @@ async def save_level(db: AsyncSession, actor: Actor, level: str, tenant_id: uuid
                            target_id=organization_id or tenant_id or "platform", target_label=level, changes=changes)
 
 
+async def _insert(db: AsyncSession, row: AiSettings) -> None:
+    """The first settings of a level; someone else's saved meanwhile is a conflict, as for a change."""
+    try:
+        async with db.begin_nested():
+            db.add(row)
+            await db.flush()
+    except IntegrityError as exc:
+        raise Conflict("version_conflict", "These settings were changed by someone else. Reload and try again.") from exc
+
+
 async def save_fields(db: AsyncSession, level: str, tenant_id: uuid.UUID | None, organization_id: uuid.UUID | None, *,
                       version: int, section: str, fields: dict[str, Any]) -> None:
     """Set single values of a section at this level (None: the level above's again); the others stay as they are. The
@@ -390,7 +400,7 @@ async def save_fields(db: AsyncSession, level: str, tenant_id: uuid.UUID | None,
     current = (await level_view(db, level, tenant_id, organization_id))["effective"][section]
     given = {k: v for k, v in fields.items() if v is not None}
     checked = _check(section, {**current, **given})
-    if level != "platform" and given:
+    if given:
         await _check_limits({section: checked}, set(given))
     own = {k: v for k, v in ((row.data if row else {}).get(section) or {}).items() if k not in fields}
     own |= {k: checked[k] for k in given}
@@ -399,8 +409,7 @@ async def save_fields(db: AsyncSession, level: str, tenant_id: uuid.UUID | None,
     if row is None:
         if version != 0:
             raise conflict
-        db.add(AiSettings(level=level, tenant_id=tenant_id, organization_id=organization_id, data=data, version=1))
-        await db.flush()
+        await _insert(db, AiSettings(level=level, tenant_id=tenant_id, organization_id=organization_id, data=data, version=1))
         return
     res = await db.execute(update(AiSettings).where(AiSettings.id == row.id, AiSettings.version == version)
                            .values(data=data, version=AiSettings.version + 1)

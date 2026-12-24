@@ -20,7 +20,7 @@ from app.core.errors import Conflict, Invalid, NotFound
 from app.domain.alarm_states import OPEN_STATES
 from app.guardrails import events, matching
 from app.guardrails.matching import Facts
-from app.models import Alarm, GuardrailEvent, GuardrailRule
+from app.models import Alarm, GuardrailEvent, GuardrailRule, Organization
 from app.models.connectors import SEVERITIES
 from app.services import audit
 from app.services.context import Actor
@@ -33,20 +33,33 @@ CREATED, UPDATED, DELETED = "guardrail.rule.created", "guardrail.rule.updated", 
 
 # --- What the rules decide ----------------------------------------------------------------------------------
 
+def applies(rule: GuardrailRule, facts: Facts) -> bool:
+    """Its conditions are prepared once for as long as the rule is held in memory."""
+    matcher = rule.__dict__.get("_matcher")
+    if matcher is None:
+        matcher = rule.__dict__["_matcher"] = matching.Matcher(rule.conditions)
+    return matcher(facts)
+
+
+def _in_force(*where: Any):  # noqa: ANN202
+    """The rules turned on, kept from being deleted until the caller's transaction records what they did."""
+    return select(GuardrailRule).where(GuardrailRule.enabled.is_(True), *where).order_by(GuardrailRule.created_at) \
+        .with_for_update(read=True, key_share=True)
+
+
 def _does(rule: GuardrailRule, action: str) -> dict[str, Any] | None:
     return next((a for a in rule.actions if a["type"] == action), None)
 
 
 async def active(db: AsyncSession, organization_id: uuid.UUID, action: str) -> list[GuardrailRule]:
-    rows = await db.scalars(select(GuardrailRule).where(GuardrailRule.organization_id == organization_id,
-                                                        GuardrailRule.enabled.is_(True)).order_by(GuardrailRule.created_at))
+    rows = await db.scalars(_in_force(GuardrailRule.organization_id == organization_id))
     return [r for r in rows if _does(r, action)]
 
 
 async def active_by_organization(db: AsyncSession, action: str) -> dict[uuid.UUID, list[GuardrailRule]]:
     """Scheduler (platform scope): every organization's."""
     out: dict[uuid.UUID, list[GuardrailRule]] = {}
-    for r in await db.scalars(select(GuardrailRule).where(GuardrailRule.enabled.is_(True)).order_by(GuardrailRule.created_at)):
+    for r in await db.scalars(_in_force()):
         if _does(r, action):
             out.setdefault(r.organization_id, []).append(r)
     return out
@@ -57,7 +70,7 @@ def raised(rules: list[GuardrailRule], facts: Facts) -> tuple[str, GuardrailRule
     severity, by = facts.severity, None
     for rule in rules:
         floor = (_does(rule, MIN_SEVERITY) or {})["value"]
-        if SEVERITIES.index(floor) < SEVERITIES.index(severity) and matching.matches(rule.conditions, facts):
+        if SEVERITIES.index(floor) < SEVERITIES.index(severity) and applies(rule, facts):
             severity, by = floor, rule
     return severity, by
 
@@ -66,7 +79,7 @@ async def first_match(db: AsyncSession, rules: list[GuardrailRule], alarm: Alarm
     if not rules:
         return None
     facts = (await matching.facts_of(db, [alarm]))[alarm.id]
-    return next((r for r in rules if matching.matches(r.conditions, facts)), None)
+    return next((r for r in rules if applies(r, facts)), None)
 
 
 async def for_analyst(db: AsyncSession, alarm: Alarm, outcome: str | None) -> list[tuple[GuardrailRule, Alarm]]:
@@ -84,7 +97,7 @@ async def for_analyst(db: AsyncSession, alarm: Alarm, outcome: str | None) -> li
     facts = await matching.facts_of(db, alarms, {a.id: outcome for a in alarms})
     found = []
     for rule in rules:
-        on = next((a for a in alarms if matching.matches(rule.conditions, facts[a.id])), None)
+        on = next((a for a in alarms if applies(rule, facts[a.id])), None)
         if on is not None:
             found.append((rule, on))
     return found
@@ -97,7 +110,13 @@ def not_held(rules: dict[uuid.UUID, list[GuardrailRule]]):  # noqa: ANN201
     if not ids:
         return true()
     return not_(and_(Alarm.case_id.is_(None), exists().where(
-        GuardrailEvent.alarm_id == Alarm.id, GuardrailEvent.rule_id.in_(ids), GuardrailEvent.detail == NO_AUTOMATIC)))
+        GuardrailEvent.alarm_id == Alarm.id, GuardrailEvent.rule_id.in_(ids), _held_by_it())))
+
+
+def _held_by_it():  # noqa: ANN202
+    """An alarm held by a rule as the rule is now: what it held before a change is looked at again."""
+    return and_(GuardrailEvent.detail == NO_AUTOMATIC, GuardrailRule.id == GuardrailEvent.rule_id,
+                GuardrailEvent.created_at >= GuardrailRule.updated_at)
 
 
 async def hold_automatic(db: AsyncSession, rules: list[GuardrailRule], alarm_id: uuid.UUID, case_id: uuid.UUID | None) -> bool:
@@ -108,13 +127,13 @@ async def hold_automatic(db: AsyncSession, rules: list[GuardrailRule], alarm_id:
         Alarm.case_id == case_id, Alarm.state.in_(OPEN_STATES), Alarm.duplicate_of.is_(None))
     alarms = list((await db.scalars(select(Alarm).where(which))).all())
     facts = await matching.facts_of(db, alarms)
-    held = {a.id: next((r for r in rules if matching.matches(r.conditions, facts[a.id])), None) for a in alarms}
+    held = {a.id: next((r for r in rules if applies(r, facts[a.id])), None) for a in alarms}
     if not held or not all(held.values()):
         return False
     rule = held.get(alarm_id)
     alarm = next((a for a in alarms if a.id == alarm_id), None)
     if rule is not None and alarm is not None and not await db.scalar(select(exists().where(
-            GuardrailEvent.alarm_id == alarm_id, GuardrailEvent.rule_id == rule.id, GuardrailEvent.detail == NO_AUTOMATIC))):
+            GuardrailEvent.alarm_id == alarm_id, GuardrailEvent.rule_id == rule.id, _held_by_it()))):
         record_on(db, rule, NO_AUTOMATIC, alarm)
     return True
 
@@ -184,6 +203,8 @@ TAKEN = Conflict("guardrail_rule_name_taken", "This organization already has a r
 
 async def create(db: AsyncSession, actor: Actor, tenant_id: uuid.UUID, organization_id: uuid.UUID, *, name: str,
                  conditions: list[dict[str, Any]], actions: list[dict[str, Any]]) -> GuardrailRule:
+    # One creation at a time in an organization: the count holds.
+    await db.execute(select(Organization.id).where(Organization.id == organization_id).with_for_update(key_share=True))
     if (await db.scalar(select(func.count(GuardrailRule.id)).where(
             GuardrailRule.organization_id == organization_id)) or 0) >= MAX_RULES:
         raise Invalid("guardrail_rule_limit", f"At most {MAX_RULES} rules for an organization.", max=MAX_RULES)

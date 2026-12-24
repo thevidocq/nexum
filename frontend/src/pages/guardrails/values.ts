@@ -30,3 +30,18 @@ export function interventionText(t: TFunction, key: string, detail: string | nul
   if (key === "analyses_per_hour") return quantity(t, "analyses", Number(detail));
   return detail;
 }
+
+/** Who changed a guardrail, from what to what; for the tables, which were added and removed. */
+export function changeText(t: TFunction, g: Guardrail, c: { by: string | null; before: GuardrailState; after: GuardrailState }): string {
+  const by = c.by ?? "—";
+  if (g.kind === "tables") {
+    const [before, after] = [c.before.value as string[], c.after.value as string[]];
+    const added = after.filter((x) => !before.includes(x));
+    const removed = before.filter((x) => !after.includes(x));
+    if (before.length && after.length) {
+      return `${by}: ${[added.length && t("guardrails.added", { names: added.join(", ") }),
+        removed.length && t("guardrails.removed", { names: removed.join(", ") })].filter(Boolean).join("; ")}`;
+    }
+  }
+  return t("guardrails.changed", { by, before: stateText(t, g, c.before), after: stateText(t, g, c.after) });
+}

@@ -42,10 +42,15 @@ def upgrade() -> None:
     op.add_column('guardrail_events', sa.Column('rule_id', sa.UUID(), nullable=True))
     op.create_foreign_key(op.f('fk_guardrail_events_rule_id_guardrail_rules'), 'guardrail_events', 'guardrail_rules',
                           ['rule_id'], ['id'], ondelete='CASCADE')
+    op.add_column('alarms', sa.Column('base_severity', sa.String(length=16), nullable=True))
+    op.create_index('ix_audit_log_guardrails', 'audit_log', ['tenant_id', sa.text('id DESC')],
+                    postgresql_where=sa.text("action LIKE 'guardrail.%'"))
     op.create_index(op.f('ix_guardrail_events_rule_id'), 'guardrail_events', ['rule_id'])
 
 
 def downgrade() -> None:
+    op.drop_index('ix_audit_log_guardrails', 'audit_log')
+    op.drop_column('alarms', 'base_severity')
     op.execute("DELETE FROM guardrail_events WHERE rule_id IS NOT NULL")
     op.drop_column('guardrail_events', 'rule_id')
     op.drop_table('guardrail_rules')

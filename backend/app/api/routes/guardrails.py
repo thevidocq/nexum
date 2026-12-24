@@ -2,10 +2,10 @@
 
 import uuid
 from datetime import datetime
-from typing import Any
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel, Field
+from pydantic import AfterValidator, BaseModel, Field
 
 from app.api.deps import Signed, require, tenant_of
 from app.api.schemas import Out
@@ -53,15 +53,30 @@ class ChangeOut(Out):
     by: str | None
 
 
+def _plain(value: str) -> str:
+    """Text the database can hold."""
+    if "\x00" in value:
+        raise ValueError("a null character is not allowed")
+    try:
+        value.encode()
+    except UnicodeEncodeError as exc:
+        raise ValueError("not valid text") from exc
+    return value
+
+
+Text = Annotated[str, AfterValidator(_plain)]
+Version = Annotated[int, Field(ge=0, le=2**31 - 1)]
+
+
 class ConditionIO(BaseModel):
-    field: str = Field(max_length=40)
-    op: str = Field(max_length=40)
-    values: list[str] = Field(max_length=200)
+    field: Text = Field(max_length=40)
+    op: Text = Field(max_length=40)
+    values: list[Text] = Field(max_length=200)
 
 
 class ActionIO(BaseModel):
-    type: str = Field(max_length=40)
-    value: str | None = Field(default=None, max_length=40)
+    type: Text = Field(max_length=40)
+    value: Text | None = Field(default=None, max_length=40)
 
 
 class RuleOut(Out):
@@ -122,7 +137,7 @@ class PreviewOut(Out):
 
 
 class RuleIn(PreviewIn):
-    name: str = Field(max_length=300)
+    name: Text = Field(max_length=300)
     actions: list[ActionIO] = Field(max_length=20)
 
     def content(self) -> dict[str, Any]:
@@ -131,14 +146,14 @@ class RuleIn(PreviewIn):
 
 
 class RuleChangeIn(RuleIn):
-    version: int
+    version: Version
     enabled: bool
 
 
 class ChangeIn(BaseModel):
-    version: int
+    version: Version
     active: bool | None = None
-    value: int | str | list[str] | None = None
+    value: int | Text | list[Text] | None = None
     reset: bool = False
 
 
@@ -235,7 +250,7 @@ async def change_rule(organization_id: uuid.UUID, rule_id: uuid.UUID, body: Rule
 
 
 @router.delete(RULES + "/{rule_id}", response_model=GuardrailsOut)
-async def delete_rule(organization_id: uuid.UUID, rule_id: uuid.UUID, version: int, s: Signed = Depends(TENANT)) -> dict:
+async def delete_rule(organization_id: uuid.UUID, rule_id: uuid.UUID, version: Version, s: Signed = Depends(TENANT)) -> dict:
     tid = await _organization(s, organization_id)
     await rules.remove(s.db, s.actor, await rules.get(s.db, tid, organization_id, rule_id), version)
     await s.db.commit()

@@ -117,6 +117,7 @@ async def store_page(db: AsyncSession, connector: Connector, default_map: dict[s
             tenant_id=connector.tenant_id, organization_id=connector.organization_id, connector_id=connector.id,
             source_type=connector.type, external_id=a.external_id, external_ref=a.external_ref,
             external_url=a.external_url, title=a.title, description=a.description, severity=severity,
+            base_severity=mapped if raised_by is not None else None,
             source_severity=a.source_severity, source_status=a.source_status, rule_name=a.rule_name,
             mitre_tactics=a.mitre_tactics, mitre_techniques=a.mitre_techniques, products=a.products,
             first_event_at=a.first_event_at, last_event_at=a.last_event_at, source_created_at=a.source_created_at,
@@ -125,7 +126,7 @@ async def store_page(db: AsyncSession, connector: Connector, default_map: dict[s
         )
         stmt = insert(Alarm).values(**values)
         ex = stmt.excluded
-        source_fields = ("external_ref", "external_url", "title", "description", "severity", "source_severity",
+        source_fields = ("external_ref", "external_url", "title", "description", "severity", "base_severity", "source_severity",
                          "source_status", "rule_name", "mitre_tactics", "mitre_techniques", "products",
                          "first_event_at", "last_event_at", "source_created_at", "source_updated_at", "content_hash",
                          "raw")

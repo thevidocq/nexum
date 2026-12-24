@@ -1,9 +1,9 @@
-import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { api } from "../../api/client";
+import { api, ApiError } from "../../api/client";
 import type { GuardrailRule, GuardrailsView, RuleAction, RuleCondition, RuleField, RuleOperator, RulePreview } from "../../api/types";
-import { ErrorAlert, useToast } from "../../components/Feedback";
+import { ErrorAlert, useErrorText, useToast } from "../../components/Feedback";
 import { Icon } from "../../components/Icon";
 import { formatNumber } from "../../i18n";
 import { AlarmLine } from "./lists";
@@ -18,10 +18,13 @@ const conditionOf = (d: Draft): RuleCondition => ({ field: d.field, op: d.op,
   values: CHOICES[d.field] ? d.chosen : splitValues(d.field, d.text) });
 
 /** A rule of the organization, new or being changed: name, when, then, and how many alarms it would have touched. */
-export function RuleForm({ rule, endpoint, onClose, onSaved, more }: {
+export function RuleForm({ rule, endpoint, onClose, onSaved, more, stale }: {
   rule?: GuardrailRule; endpoint: string; onClose: () => void; onSaved: (v: GuardrailsView) => void; more?: ReactNode;
+  /** Said in place of the error when the rule was changed by someone else: nothing is saved until it is read again. */
+  stale?: ReactNode;
 }) {
   const { t } = useTranslation();
+  const qc = useQueryClient();
   const toast = useToast();
   const base = endpoint.replace(/\/guardrails$/, "/guardrail-rules");
   const [name, setName] = useState(rule?.name ?? "");
@@ -34,6 +37,7 @@ export function RuleForm({ rule, endpoint, onClose, onSaved, more }: {
   const onOutcome = conditions.some((c) => c.field === "outcome");
   const then: RuleAction[] = onOutcome ? [{ type: "analyst" }] : actions;
 
+  const sending = useRef(false);  // a double click sends once
   const save = useMutation({
     mutationFn: () => {
       const body = { name, conditions, actions: then };
@@ -41,13 +45,21 @@ export function RuleForm({ rule, endpoint, onClose, onSaved, more }: {
         : api.post<GuardrailsView>(base, body);
     },
     onSuccess: (v) => { onSaved(v); toast.success(t("common.saved")); },
+    onError: (e) => { if (e instanceof ApiError && e.code === "version_conflict") void qc.invalidateQueries({ queryKey: ["guardrails", endpoint] }); },
+    onSettled: () => { sending.current = false; },
   });
+  useEffect(() => { if (save.isError) save.reset(); }, [name, JSON.stringify(conditions), JSON.stringify(actions)]);  // eslint-disable-line react-hooks/exhaustive-deps
   const set = (id: number, patch: Partial<Draft>) => setDrafts((all) => all.map((d) => (d.id === id ? { ...d, ...patch } : d)));
   const setAction = (i: number, a: RuleAction) => setActions((all) => all.map((x, n) => (n === i ? a : x)));
   const free = ACTIONS.filter((a) => !then.some((x) => x.type === a));
 
   return (
-    <form className="g-rule" onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate(); }}>
+    <form className="g-rule" onSubmit={(e: FormEvent) => {
+      e.preventDefault();
+      if (sending.current) return;
+      sending.current = true;
+      save.mutate();
+    }}>
       <div className="g-rule-name">
         <label className="field"><span>{t("guardrails.rule.name")}</span>
           <input className="input" value={name} maxLength={120} placeholder={t("guardrails.rule.name_example")} autoFocus={!rule}
@@ -87,11 +99,11 @@ export function RuleForm({ rule, endpoint, onClose, onSaved, more }: {
           )}
         </fieldset>
       </div>
-      <ErrorAlert error={save.error} />
+      {stale || <ErrorAlert error={save.error} />}
       <Preview endpoint={`${base}/preview`} conditions={conditions} complete={complete}>
         {more}
         <button type="button" className="btn" onClick={onClose}>{t("common.cancel")}</button>
-        <button type="submit" className="btn primary" disabled={save.isPending || !complete || !name.trim()}>
+        <button type="submit" className="btn primary" disabled={save.isPending || !!stale || !complete || !name.trim()}>
           {t(rule ? "common.save" : "guardrails.rule.create")}</button>
       </Preview>
     </form>
@@ -143,9 +155,12 @@ function Preview({ endpoint, conditions, complete, children }: {
   const typed = JSON.stringify(conditions);
   const [asked, setAsked] = useState(typed);
   useEffect(() => { const id = setTimeout(() => setAsked(typed), 400); return () => clearTimeout(id); }, [typed]);
-  const q = useQuery({ queryKey: ["guardrail-rule-preview", endpoint, asked], enabled: complete, retry: false, placeholderData: keepPreviousData,
+  const q = useQuery({ queryKey: ["guardrail-rule-preview", endpoint, asked], enabled: complete && asked === typed, retry: false, placeholderData: keepPreviousData,
     queryFn: () => api.post<RulePreview>(endpoint, { conditions: JSON.parse(asked) }) });
-  const found = complete && !q.error ? q.data : undefined;
+  const errorText = useErrorText();
+  const waiting = asked !== typed || q.isFetching;
+  const error = complete && !waiting ? q.error : null;
+  const found = complete && !error ? q.data : undefined;
   return (
     <>
       {open && !!found?.count && (
@@ -155,7 +170,8 @@ function Preview({ endpoint, conditions, complete, children }: {
         </div>
       )}
       <div className="g-rule-foot">
-        <span className="g-note" aria-live="polite">
+        <span className={waiting ? "g-note waiting" : "g-note"} aria-live="polite">
+          {error && <span className="warn-text">{errorText(error)}</span>}
           {found && (found.count ? <>{t("guardrails.rule.preview")}{" "}
             <button type="button" className="link-btn" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
               {t("guardrails.rule.preview_n", { count: found.count, n: formatNumber(found.count) })}</button></>

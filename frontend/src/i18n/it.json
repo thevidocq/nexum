@@ -426,7 +426,8 @@
     "guardrail_rule_condition": "Una condizione non è valida o è vuota.",
     "guardrail_rule_action": "Scegli cosa fa la regola, una volta per azione.",
     "guardrail_rule_outcome": "Una condizione sull'esito del verdetto va solo con \"Decide sempre l'analista\".",
-    "guardrail_rule_limit": "Massimo {{max}} regole per organizzazione."
+    "guardrail_rule_limit": "Massimo {{max}} regole per organizzazione.",
+    "guardrail_rule_ip": "«{{value}}» non è un indirizzo IP né una rete."
   },
   "severity": {
     "critical": "Critica",
@@ -1631,7 +1632,8 @@
     "bulk_close_lead_one": "Esito e nota vengono applicati a tutti gli allarmi aperti del caso.",
     "bulk_close_lead_other": "Esito e nota vengono applicati a tutti gli allarmi aperti dei {{count}} casi.",
     "bulk_close_to_verify_one": "{{count}} allarme è ancora da verificare e viene chiuso anche lui.",
-    "bulk_close_to_verify_other": "{{count}} allarmi sono ancora da verificare e vengono chiusi anche loro."
+    "bulk_close_to_verify_other": "{{count}} allarmi sono ancora da verificare e vengono chiusi anche loro.",
+    "composition_note_kept": "L'approvazione conferma gli allarmi selezionati e invia loro il verdetto; gli altri restano nel caso, da verificare. Esce dal caso solo chi viene deselezionato."
   },
   "attack_graph": {
     "title": "Attack graph",
@@ -1936,15 +1938,24 @@
       "questions_other": "{{n}} domande aperte"
     },
     "suffix": {
-      "percent": "%",
-      "hours": "ore",
-      "days": "giorni",
-      "queries": "query",
-      "rows": "righe",
-      "alarms": "allarmi",
-      "turns": "turni",
-      "analyses": "analisi",
-      "tokens": "token"
+      "percent_one": "%",
+      "percent_other": "%",
+      "hours_one": "ora",
+      "hours_other": "ore",
+      "days_one": "giorno",
+      "days_other": "giorni",
+      "queries_one": "query",
+      "queries_other": "query",
+      "rows_one": "riga",
+      "rows_other": "righe",
+      "alarms_one": "allarme",
+      "alarms_other": "allarmi",
+      "turns_one": "turno",
+      "turns_other": "turni",
+      "analyses_one": "analisi",
+      "analyses_other": "analisi",
+      "tokens_one": "token",
+      "tokens_other": "token"
     },
     "name": {
       "invented_values": "Valori inventati",
@@ -2022,7 +2033,7 @@
       "private_addresses": "Un indirizzo privato non unisce allarmi di sorgenti diverse",
       "case_merge": "Due casi esistenti si uniscono solo su conferma dell'analista",
       "analyses_per_hour": "Oltre il limite l'indagine non parte",
-      "tokens_per_day": "Oltre il limite l'indagine non parte. 0: nessun limite"
+      "tokens_per_day": "Oltre il limite l'indagine non parte"
     },
     "effect": {
       "invented_values": "Segnala nel verdetto",
@@ -2097,12 +2108,16 @@
       "preview_none": "Negli ultimi 30 giorni non avrebbe toccato nessun allarme",
       "preview_more": "Mostrati i {{n}} più recenti",
       "outcome_only": "Con una condizione sull'esito del verdetto l'azione è una sola: decide sempre l'analista.",
-      "applies": "Vale per gli allarmi e le indagini da adesso in poi.",
       "change": {
         "created": "{{by}}: regola creata",
         "updated": "{{by}}: regola modificata",
         "deleted": "{{by}}: regola eliminata"
       }
-    }
+    },
+    "stale": "Nel frattempo un'altra persona ha modificato questa voce.",
+    "reload": "Carica il valore attuale",
+    "added": "aggiunte {{names}}",
+    "removed": "tolte {{names}}",
+    "zero": "0: nessun limite"
   }
 }

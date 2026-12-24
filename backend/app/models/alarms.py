@@ -69,6 +69,8 @@ class Alarm(Base):
     title: Mapped[str] = mapped_column(String(500), nullable=False)
     description: Mapped[str | None] = mapped_column(Text)
     severity: Mapped[str] = mapped_column(String(16), nullable=False)
+    # The severity mapped from the source, when a rule of the organization raised it.
+    base_severity: Mapped[str | None] = mapped_column(String(16))
     severity_rank: Mapped[int] = mapped_column(SmallInteger, Computed(
         "CASE severity WHEN 'critical' THEN 4 WHEN 'high' THEN 3 WHEN 'medium' THEN 2 ELSE 1 END", persisted=True))
     source_severity: Mapped[str | None] = mapped_column(String(40))

@@ -27,6 +27,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Fixed
 
+- **Allowed tables could still be got around** in KQL (nested parentheses, `partition … { }`, `make-graph … with`, quoted names with spaces, `arg("")`), SPL (`tstats append=t`, `union datamodel`, `startdaysago=`) and UDM (backtick strings). KQL sources are now read with their parentheses matched, SPL commands come from a list of allowed ones; what cannot be named is held.
+- **Investigations that never ended:** with automatic approval and a case alarm the verdict did not link, each approval started another investigation. The alarms an approved verdict was given are no longer asked about again.
+- The verdict's page told Nexum to take out of the case also the alarms the analyst had not touched, so the guardrail *Alarms the verdict left out* had no effect when off.
+- Automatic investigations: many alarms left out (automatic analysis off, a rule) no longer keep those of other organizations waiting.
+- A number field cleared and confirmed kept its last digit.
+- Guardrails: two people changing the same one no longer overwrite each other in silence; platform changes are audited with their real values; a value above the platform's own maximum is refused.
 - The journal of a duplicate said "within 24 hours" whatever the duplicate window set.
 - **The list of allowed tables could be got around** by a second KQL statement, `in (Table)`, a quoted table name, a UDM search without an event type or with `OR`, an SPL search with `index=a OR ...` or a command in brackets; and a time written in an SPL search replaced the period checked against the limit. These forms are now refused, or held for an analyst when a list is set. Without a list, UDM and SPL searches run as before.
 - **Two sentences written without the space ("...shown.The...") were reported as an invented domain** by the verdict check: a domain is one only with a real top-level domain (`app/investigation/tlds.txt`) or an internal ending.

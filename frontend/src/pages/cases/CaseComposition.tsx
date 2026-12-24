@@ -15,9 +15,9 @@ export function pendingOf(kase: CaseDetail, verdict: Verdict): Pending[] {
 
 /** What the approval does to the case: one line per alarm to verify, checked as the investigation proposes (linked
  *  to the chain). Approving confirms the checked ones; the assessed ones left unchecked leave the case and never rejoin
- *  it automatically; the ones that arrived after the investigation stay to verify unless checked. */
-export function CaseComposition({ pending, chosen, onToggle, readOnly }: {
-  pending: Pending[]; chosen: Set<string>; onToggle: (id: string, on: boolean) => void; readOnly: boolean;
+ *  it automatically (`dropsLeftOut`; else only those the analyst unchecks); the ones that arrived after the investigation stay to verify unless checked. */
+export function CaseComposition({ pending, chosen, onToggle, readOnly, dropsLeftOut }: {
+  pending: Pending[]; chosen: Set<string>; onToggle: (id: string, on: boolean) => void; readOnly: boolean; dropsLeftOut: boolean;
 }) {
   const { t } = useTranslation();
   const flip = (id: string) => onToggle(id, !chosen.has(id));
@@ -39,7 +39,7 @@ export function CaseComposition({ pending, chosen, onToggle, readOnly }: {
           ))}
         </tbody>
       </table>
-      <div className="muted case-composition-note">{t("cases.composition_note")}</div>
+      <div className="muted case-composition-note">{t(dropsLeftOut ? "cases.composition_note" : "cases.composition_note_kept")}</div>
     </div>
   );
 }

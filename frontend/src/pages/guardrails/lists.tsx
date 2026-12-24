@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import type { AlarmRef } from "../../api/types";
 import { formatDateTime } from "../../i18n";
@@ -13,4 +14,11 @@ export function AlarmLine({ alarm, detail }: { alarm: AlarmRef; detail?: string 
     <div className="g-line"><Link to={`/alarms/${alarm.alarm_id}`}>{alarm.ref ?? "—"}</Link><span title={alarm.title}>{alarm.title}</span>
       <span className="g-meta" title={detail || undefined}>{[detail, formatDateTime(alarm.at)].filter(Boolean).join(" · ")}</span></div>
   );
+}
+
+/** What is being edited was changed by someone else meanwhile. */
+export function Stale({ onReload }: { onReload: () => void }) {
+  const { t } = useTranslation();
+  return <div className="alert info g-stale" role="alert"><div>{t("guardrails.stale")}{" "}
+    <button type="button" className="link-btn" onClick={onReload}>{t("guardrails.reload")}</button></div></div>;
 }
