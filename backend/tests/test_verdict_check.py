@@ -2,12 +2,13 @@
 needs an acknowledgement), and a checker that fails without failing the investigation."""
 
 import json
+import time
 import uuid
 
 import httpx
 
 from app.ai import engine
-from app.investigation import verdict_check
+from app.investigation import check_values, verdict_check
 from tests.conftest import owner_conn, sign_in
 from tests.test_ai import _provider, world
 from tests.test_investigation import Fakes, simulated  # noqa: F401  (fixture)
@@ -36,6 +37,24 @@ def test_rules_find_invented_values_and_a_verdict_about_another_alarm():
     assert verdict_check.rules(about, ALARM, STEPS) == []
     short = {"summary": "The account e.russo ran the updater."}  # an account by its short form
     assert verdict_check.rules(short, ALARM, STEPS) == []
+
+
+def test_the_rules_read_values_as_mentis_does_and_stay_quick_on_a_whole_investigation():
+    given = ["91.51.205.251 on port 443", "10.0.0.5", "https://evil.example.com/a", "D41D8CD98F00B204E9800998ECF8427E",
+             "2001:0db8:0000::17"]
+    said = ("91.51.205.251:443 91.51.205.251:8443 10.0.0.6 evil.example.com other.example.net "
+            "d41d8cd98f00b204e9800998ecf8427e 2001:db8::17 00:11:22:aa:bb:cc")
+    found = [i["text"] for i in check_values.check(said, {}, given)
+             if i["value_kind"] in verdict_check.CHECKED_KINDS and not i.get("elsewhere")]
+    assert verdict_check._not_given(said, given) == found
+    assert {"91.51.205.251:8443", "10.0.0.6", "other.example.net", "00:11:22:aa:bb:cc"} == set(found)
+    row = ["2026-12-23T20:58:43.1234567Z", "OSL-WS-0087.osl.local", "OSL\\r.colombo", "193.229.128.226",
+           "Logon type 3, status 0xc000006d"]
+    steps = [{"seq": n, "kind": "query", "status": "ok", "data": {"sample": [row] * 50}} for n in range(20)]
+    verdict = {"analysis": "From 193.229.128.226 there were 461 failed sign-ins to OSL-WS-0087 at 21:58 on 23/12/2026. " * 6}
+    began = time.perf_counter()
+    verdict_check.rules(verdict, ALARM, steps)
+    assert time.perf_counter() - began < 8  # minutes, when each value was compared with the words around every other
 
 
 def test_the_checkers_report_becomes_issues():

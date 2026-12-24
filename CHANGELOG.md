@@ -9,6 +9,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ### Added
 
 - **Show analysis:** an investigation from the inside, live while it runs and whole once it is over, past ones included: a map of whom the agent talks to (source, Mentis, related alarms, integrations, verdict check), a timeline of where the time went, a log with durations and tokens, and each exchange in full. Opened by a link in the *Investigation* tab, and in the band while it runs, on the alarm and on the case (`GET /api/v1/alarms/{id}/investigations/{run}/trace`, `app/investigation/trace.py`; page `pages/alarms/analysis/`). The log of the requests to the models says what each was for (classification, verdict, check). No migration.
+- Show analysis: a click on a party of the map lists all its exchanges, with those that failed or were refused counted, each opened in place (it opened only the last one); a spinner and the seconds on who is at work; refused queries are red on the timeline. The time between two requests has its row, *Nexum*.
 - **Mistral** among the language model providers (La Plateforme, `https://api.mistral.ai/v1`), for the investigations and the verdict check, with its own rules (`app/ai/mistral.py`). Migration **0040**.
 - The *Reasoning* field of a provider is shown for Anthropic too: it applied, but could not be set.
 - **Any model for the investigations and the verdict check,** those that refuse a temperature or a forced tool included (Claude Sonnet 5.6, Opus 5.6, OpenAI reasoning models): Nexum learns from each model what it accepts (`app/ai/adapt.py`, event `ai.model.adapted`). The *Reasoning* of a provider applies to Anthropic too.
@@ -23,6 +24,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Fixed
 
+- **Tens of seconds lost before the verdict check:** its fixed rules also made a comparison whose result is not used, on every row of the investigation (33 s to 0.4 s on 27 steps), and kept the worker from its other runs meanwhile. Same results.
 - **The verdict check reported statements that its own reason confirmed:** the checker now closes each with a finding, and Nexum discards those the data shows. The two times of an alarm (first event, when it was raised) are not an error, and a long reason is no longer cut in the middle of a word.
 - **A model missing from the provider's list can be used:** *Another model…* takes its name (Mistral 5 Nano and Flash, in preview), the connection test asks the model instead of the list, and Mistral's list no longer hides models it does not mark as calling tools.
 - **Verdicts without the comment for the source,** and so without the correction after the check: a comment given as plain text, with line breaks or outside `source_update` was thrown away and asked for again until the verdict's turns ran out. It is read in any of these forms, and a verdict sent back (a missing part, the issues of the check) keeps what it already had.

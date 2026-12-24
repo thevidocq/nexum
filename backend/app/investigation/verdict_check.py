@@ -72,6 +72,23 @@ def _flat(data: Any) -> str:
     return "\n".join(out)
 
 
+def _not_given(said: str, passages: list[str]) -> list[str]:
+    """The values of a checked kind that no passage gives, read and compared as Mentis's check does. Its `check` also
+    tells a value given for another fact, which is no issue here and takes most of its time: tens of seconds on the
+    rows of a whole investigation."""
+    values = [v for v in check_values.extract(said) if v.kind in CHECKED_KINDS]
+    if not values:
+        return []
+    known = [k for p in passages for k in check_values.extract(p, passage=True)]
+    hosts = {k.key for k in known if k.kind == "domain"} | {h for k in known if (h := check_values._host(k))}
+    left = [v for v in values if not any(check_values._same(v, k) for k in known)
+            and not (v.kind == "domain" and v.key in hosts)]
+    # "10.0.0.5:443" for a passage that says "10.0.0.5 on port 443".
+    pieces = [(s, set(), check_values.extract(s, passage=True)) for p in passages for s in check_values.segments(p)] \
+        if any(v.kind == "ip" and ":" in v.key for v in left) else []
+    return [v.text for v in left if not check_values._ip_port(v, pieces)]
+
+
 def rules(verdict: dict[str, Any], alarm_context: dict[str, Any], steps: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Level 1: exact checks, no model."""
     said = _text(verdict)
@@ -79,9 +96,8 @@ def rules(verdict: dict[str, Any], alarm_context: dict[str, Any], steps: list[di
     corpus = "\n".join(passages).lower()
     issues: list[dict[str, Any]] = []
     seen: set[str] = set()
-    for found in check_values.check(said, {}, passages):
-        value = str(found.get("text") or "")
-        if found.get("value_kind") not in CHECKED_KINDS or found.get("elsewhere") or value.lower() in seen:
+    for value in _not_given(said, passages):
+        if value.lower() in seen:
             continue
         # Written as in the data (an account's short form read as a domain, "e.russo"): not invented.
         if value.lower() in corpus:

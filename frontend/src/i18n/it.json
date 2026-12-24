@@ -1866,6 +1866,12 @@
     "col_result": "Risultato",
     "col_duration": "Durata",
     "col_tokens": "Token letti + scritti",
-    "note_check": "Controllo del verdetto"
+    "note_check": "Controllo del verdetto",
+    "lost_one": "{{count}} non riuscita",
+    "lost_other": "{{count}} non riuscite",
+    "waits_for": "Attende {{who}}",
+    "reading": "Lettura in corso",
+    "prepares": "Prepara i dati",
+    "prepares_what": "Tempo tra una richiesta e l'altra: Nexum elabora i dati ricevuti e prepara quelli per il passo successivo."
   }
 }

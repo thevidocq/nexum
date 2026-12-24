@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { formatDuration } from "../../../i18n";
 import { usePhone } from "../../../components/usePhone";
-import { begunAt, clock, isOver, ticks, type Exchange, type Party } from "./trace";
+import { begunAt, clock, isLost, isOver, ticks, type Exchange, type Party } from "./trace";
 
 /** One row for each party and a block for each exchange, as long as it took: where the time went. */
 export function Lanes({ exchanges, t: at, total, parties, names, title, selected, onSelect }: {
@@ -24,7 +24,7 @@ export function Lanes({ exchanges, t: at, total, parties, names, title, selected
               const end = over ? e.to! : at;
               const label = `${title(e)} · ${formatDuration(Math.round(end - e.from))}`;
               return <button key={e.id} type="button" title={label} aria-label={label} aria-pressed={e.id === selected}
-                className={`block${over ? "" : " on"}${over && e.status === "failed" ? " failed" : ""}`}
+                className={`block${over ? "" : " on"}${over && isLost(e) ? " failed" : ""}`}
                 style={{ left: pc(e.from), width: pc(end - e.from) }} onClick={() => onSelect(e.id)} />;
             })}
           </div>
