@@ -7,6 +7,7 @@ from app.core.db import session_scope
 from app.services.stalled import release_stalled
 from tests.conftest import owner_conn, sign_in
 from tests.test_case_grouping import NOW, _alarm, _case, _group, _row, _set, _world
+from tests.test_cases import _detect
 
 A = "/api/v1/alarms"
 C = "/api/v1/cases"
@@ -117,6 +118,15 @@ async def test_an_alarm_that_takes_the_case_owner_is_not_stalled_at_once(client)
     assert _row(late, "owner_id") == _row(first, "owner_id")
     async with session_scope("platform") as db:
         assert await release_stalled(db) == {"released": 0}
+
+
+async def test_a_long_series_stays_one_series(client):
+    w = _world()
+    first = _alarm(w, "Brute force", account="svc.scan")
+    ids = [_alarm(w, "Brute force", account="svc.scan") for _ in range(25)]
+    for i, a in enumerate([first, *ids]):
+        _set(a, created_at=NOW + dt.timedelta(seconds=i))
+    assert await _detect(w, ids) == 25
 
 
 async def test_an_alarm_closed_during_its_investigation_leads_no_case(client):
