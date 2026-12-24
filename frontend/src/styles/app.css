@@ -1207,6 +1207,7 @@ pre.query { margin: 8px 0 0; padding: 10px 12px; border-radius: 6px; background:
 .bulk-bar .btn.ghost { background: none; }
 .dialog-lead { margin: 0 0 4px; font-size: 13px; color: var(--muted); }
 .setting-group { border-top: 1px solid var(--divider); padding-top: 16px; margin-top: 4px; }
+.setting-group .field + .field { margin-top: 16px; }
 .setting-group-head { font-weight: 600; color: var(--text-strong); margin-bottom: 4px; }
 /* Organization filter: search on top, the list scrolls, "New pool" stays at the bottom. */
 .filter-list:has(> .org-menu) { min-width: 280px; padding: 0; overflow: hidden; }
