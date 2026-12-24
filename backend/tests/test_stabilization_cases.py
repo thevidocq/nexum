@@ -1,10 +1,12 @@
 """Regressions of the stabilization round: alarms, series, cases, stalled release."""
 
+import datetime as dt
 
 from app.cases import chains
 from app.core.db import session_scope
-from tests.conftest import sign_in
-from tests.test_case_grouping import _alarm, _case, _group, _row, _world
+from app.services.stalled import release_stalled
+from tests.conftest import owner_conn, sign_in
+from tests.test_case_grouping import NOW, _alarm, _case, _group, _row, _set, _world
 
 A = "/api/v1/alarms"
 C = "/api/v1/cases"
@@ -83,6 +85,38 @@ async def test_taking_an_alarm_out_makes_the_case_manual(client):
     r = await client.post(f"{C}/{case_id}/alarms/{second}/detach", json={"version": _case(case_id, "version")})
     assert r.status_code == 200, r.text
     assert r.json()["reason"] == "manual" and _case(case_id, "reason") == "manual"
+
+
+async def test_a_reopened_alarm_is_not_stalled_at_once(client):
+    w = _world()
+    await sign_in(client, "admin@acme.test")
+    r = await client.post(f"{A}/{w['alarm']}/take")
+    assert r.status_code == 200, r.text
+    await _close(client, w["alarm"])
+    long_ago = NOW - dt.timedelta(days=5)
+    _set(w["alarm"], owner_active_at=long_ago, acknowledged_at=long_ago, closed_at=long_ago)
+    r = await client.post(f"{A}/{w['alarm']}/reopen", json={"note": "Again.", "version": _row(w["alarm"], "version")})
+    assert r.status_code == 200, r.text
+    with owner_conn() as c:
+        c.execute("UPDATE tenants SET stalled_release_hours = 24")
+    async with session_scope("platform") as db:
+        assert await release_stalled(db) == {"released": 0}
+    assert _row(w["alarm"], "state") == "acknowledged"
+
+
+async def test_an_alarm_that_takes_the_case_owner_is_not_stalled_at_once(client):
+    w, first, second, case_id = await _two_in_a_case(client)
+    assert (await client.post(f"{A}/{first}/take")).status_code == 200
+    late = _alarm(w, "Later", hours_ago=0.2, account="a.ferri")
+    with owner_conn() as c:
+        other = c.execute("SELECT id FROM users WHERE email = 'lead@acme.test'").fetchone()[0]
+        c.execute("UPDATE tenants SET stalled_release_hours = 24")
+    long_ago = NOW - dt.timedelta(days=3)
+    _set(late, state="acknowledged", owner_id=other, owner_active_at=long_ago, acknowledged_at=long_ago)
+    await _group()
+    assert _row(late, "owner_id") == _row(first, "owner_id")
+    async with session_scope("platform") as db:
+        assert await release_stalled(db) == {"released": 0}
 
 
 async def test_an_alarm_closed_during_its_investigation_leads_no_case(client):

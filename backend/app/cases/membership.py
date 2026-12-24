@@ -94,6 +94,7 @@ async def join(db: AsyncSession, case: Case, alarm: Alarm, *, status: str, reaso
     values: dict = {"case_id": case.id, "case_status": status, "case_role": role, "version": Alarm.version + 1}
     if owner is not None and owner != previous:
         values["owner_id"] = owner
+        values["owner_active_at"] = func.now()  # the new owner's time starts now, not at the previous owner's last action
         if alarm.state == "new":  # owned: acknowledged, as when an analyst takes it
             values["state"] = state_after_take(alarm.state)
             values["acknowledged_at"] = func.now()

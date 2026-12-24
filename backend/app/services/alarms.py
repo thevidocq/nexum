@@ -248,8 +248,10 @@ async def reopen(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, note: str,
         raise Invalid("note_required", "Explain why the alarm is reopened.")
     outcome = alarm.outcome
     state = alarm_states.state_after_reopen(alarm.owner_id)
+    # In charge again from now: not stalled for the time it was closed.
+    owned = {"acknowledged_at": alarm.acknowledged_at or now(), "owner_active_at": now()} if alarm.owner_id else {}
     await _guarded_update(db, alarm, version, {"state": state, "outcome": None, "closed_at": None,
-                                               "duplicate_of": None})
+                                               "duplicate_of": None, **owned})
     db.add(_entry(alarm, actor, "state_change", note.strip(), {"event": "reopened", "previous_outcome": outcome}))
     await _record(db, actor, "alarm.reopened", alarm, {"state": ["closed", state], "outcome": [outcome, None]})
     if alarm.case_id is not None:
