@@ -448,3 +448,12 @@ async def test_a_double_click_gets_the_first_answer(client):
                                                  headers={"Idempotency-Key": "k-double-click-0001"}) for _ in range(5)))
     assert [r.status_code for r in answers] == [201] * 5 and len({r.json()["id"] for r in answers}) == 1
     assert len((await client.get(url)).json()) == 1
+
+
+async def test_a_long_reference_and_title_do_not_stop_the_work(client):
+    """The audit record names the alarm in at most the characters its column holds."""
+    w = world()
+    with owner_conn() as c:
+        c.execute("UPDATE alarms SET external_ref = %s, title = %s WHERE id = %s", ("R" * 100, "T" * 500, w["a1"]))
+    await sign_in(client, "ana@acme.test")
+    assert (await client.post(f"/api/v1/alarms/{w['a1']}/take")).status_code == 200
