@@ -212,7 +212,7 @@ PLUGIN = ConnectorType(
     fields=(
         FieldSpec("base_url", max_length=300, binds_secrets=True),
         FieldSpec("token", "secret", max_length=2000),
-        FieldSpec("web_url", required=False, max_length=300),
+        FieldSpec("web_url", required=False, max_length=300, pattern=r"https?://[^\s\"'<>]+"),
     ),
     source_severities=notables.URGENCIES,
     endpoints=("api",),

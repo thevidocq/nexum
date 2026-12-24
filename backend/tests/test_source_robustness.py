@@ -168,3 +168,17 @@ async def test_a_credential_no_header_can_hold_and_an_odd_schema_are_reported(cl
         c.execute("UPDATE connectors SET config = %s WHERE id = %s", (json.dumps(AZURE), cid))
     assert await schema.refresh(cid, transport=odd) == "failed"
     assert q("SELECT error_code FROM source_schemas WHERE connector_id = %s", cid)[0][0] == "invalid_response"
+
+
+@pytest.mark.parametrize("plugin,field", [(SPLUNK, "web_url"), (SECOPS, "console_url")])
+def test_the_address_of_a_console_is_an_address(plugin, field):
+    """It becomes the link *Open in source* of every alarm."""
+    from app.core.errors import Invalid
+    from app.services.connectors import validate_settings
+    values = {f.name: "a" for f in plugin.fields if f.required} | {"region": "eu"} if plugin is SECOPS else {
+        "base_url": "https://s.example.com:8089", "token": "t"}
+    config, _ = validate_settings(plugin, {**values, field: "https://console.example.com/x"}, creating=True, secrets_set=set())
+    assert config[field] == "https://console.example.com/x"
+    for wrong in ("javascript:alert(1)", "splunk.example.com"):
+        with pytest.raises(Invalid):
+            validate_settings(plugin, {**values, field: wrong}, creating=True, secrets_set=set())

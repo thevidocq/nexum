@@ -215,7 +215,7 @@ PLUGIN = ConnectorType(
         FieldSpec("project_id", max_length=64),
         FieldSpec("customer_id", max_length=64),
         FieldSpec("service_account_json", "secret", max_length=8000),
-        FieldSpec("console_url", required=False, max_length=300),
+        FieldSpec("console_url", required=False, max_length=300, pattern=r"https?://[^\s\"'<>]+"),
     ),
     source_severities=cases.PRIORITIES,
     endpoints=("oauth", "api"),
