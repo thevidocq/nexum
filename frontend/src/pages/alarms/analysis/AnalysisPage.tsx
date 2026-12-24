@@ -16,11 +16,11 @@ import { Lanes } from "./Lanes";
 import { LiveMap } from "./LiveMap";
 import { Log } from "./Log";
 import { activeAt, begunAt, clock, currentAt, timeline, tokensAt, type Party, type Trace } from "./trace";
-import { useClock } from "./useClock";
+import { useMoment } from "./useMoment";
 import { useNames } from "./useNames";
 
 /** An investigation from the inside: who the agent talks to, what each says, where the time and the tokens go. Live while
- *  it runs, a replay once it is over. Opened from the alarm or the case, where it goes back to. */
+ *  it runs, whole once it is over. Opened from the alarm or the case, where it goes back to. */
 export function AnalysisPage() {
   const { t } = useTranslation();
   const { id = "" } = useParams();
@@ -34,7 +34,8 @@ export function AnalysisPage() {
   const error = alarm.error ?? inv.list.error;
   if (error) return <ErrorAlert error={error} />;
   if (!alarm.data || !inv.list.data) return <div className="muted">{t("common.loading")}</div>;
-  const back = caseId ? `/cases/${caseId}` : `/alarms/${id}`;
+  // Back to where the link is: the band while the investigation runs, else the Investigation tab.
+  const back = `${caseId ? `/cases/${caseId}` : `/alarms/${id}`}${run && !isBusy(run) ? "?tab=investigation" : ""}`;
   const ref = caseId ? kase.data?.ref ?? "" : alarm.data.external_ref ?? alarm.data.title;
   return (
     <div className="analysis">
@@ -77,13 +78,12 @@ function RunAnalysis({ alarmId, run, inv, source, alarmRef }: {
   const names = useNames(run, source);
   const { exchanges, start } = q.data ? timeline(q.data.trace) : { exchanges: [], start: 0 };
   const end = Math.max(1, q.data?.trace.finished_at ? Date.parse(q.data.trace.finished_at) - start : 0, ...exchanges.map((e) => e.to ?? 0));
-  const time = useClock(running, () => Math.max(0, Date.now() + (q.data?.skew ?? 0) - start), end);
+  const at = useMoment(running, () => Math.max(0, Date.now() + (q.data?.skew ?? 0) - start), end);
   if (q.error) return <ErrorAlert error={q.error} />;
   if (!q.data) return <div className="muted">{t("common.loading")}</div>;
   if (run.status === "queued") return <div className="empty">{t("investigation.activity_queued")}</div>;
   if (exchanges.length === 0) return <div className="empty">{t("analysis.empty")}</div>;
 
-  const at = time.at;
   const begun = begunAt(exchanges, at);
   const shown = begun.find((e) => e.id === chosen) ?? currentAt(exchanges, at);
   const has = (p: Party) => exchanges.some((e) => e.party === p);
@@ -103,14 +103,6 @@ function RunAnalysis({ alarmId, run, inv, source, alarmRef }: {
       <div className="analysis-bar">
         {running ? <span className="analysis-state on"><i aria-hidden="true" />{t("analysis.live")}</span>
           : <span className={`analysis-state${run.status === "failed" ? " danger-text" : ""}`}>{t(run.status === "failed" ? "analysis.failed" : "analysis.over")}</span>}
-        {!running && (
-          <div className="analysis-replay">
-            <button type="button" className="btn small" onClick={time.playing ? time.pause : () => { setChosen(undefined); time.play(); }}>
-              {t(time.playing ? "analysis.pause" : "analysis.replay")}</button>
-            <input type="range" min={0} max={end} step={250} value={at} aria-label={t("analysis.moment")} aria-valuetext={clock(at)}
-              onChange={(e) => { setChosen(undefined); time.seek(Number(e.target.value)); }} />
-          </div>
-        )}
         <dl className="analysis-kpi">
           <div><dd>{clock(at)}</dd><dt>{t("analysis.kpi_time")}</dt></div>
           <div><dd>{begun.filter((e) => e.party === "source").length}</dd><dt>{t("analysis.kpi_queries")}</dt></div>
@@ -125,14 +117,14 @@ function RunAnalysis({ alarmId, run, inv, source, alarmRef }: {
         : <>
           <section className="panel analysis-main">
             <LiveMap exchanges={exchanges} t={at} sides={sides} names={names.party} notes={notes} onPick={pick}
-              current={last ? names.title(last) : t(at >= end && !running ? "analysis.over" : "analysis.thinks")} />
+              current={last ? names.title(last) : t(running ? "analysis.thinks" : "analysis.over")} />
           </section>
           <section className="panel"><Lanes exchanges={exchanges} t={at} total={total} parties={lanes} names={names.party} title={names.title}
             selected={shown?.id} onSelect={setChosen} /></section>
         </>}
       {shown && (
         <section className="panel analysis-detail">
-          {chosen !== undefined && begun.some((e) => e.id === chosen) && (running || time.playing) &&
+          {chosen !== undefined && begun.some((e) => e.id === chosen) && running &&
             <button type="button" className="link-btn analysis-follow" onClick={() => setChosen(undefined)}>{t("analysis.follow")}</button>}
           <ExchangeDetail run={run} e={shown} exchanges={exchanges} t={at} inv={inv} source={source} names={names.party} title={names.title} onSelect={setChosen} />
         </section>

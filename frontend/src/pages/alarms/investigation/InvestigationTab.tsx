@@ -9,6 +9,7 @@ import { ModelLine } from "./ModelLine";
 import { MentisFailure } from "./StepDetail";
 import { CitationsProvider, CitedText, citationsOf } from "../../../components/Citations";
 import { Markdown } from "../../../components/Markdown";
+import { AnalysisLink } from "../analysis/AnalysisLink";
 import type { CaseDetail } from "../../cases/api";
 import type { InvestigationApi } from "../useInvestigation";
 import { FollowUp } from "./FollowUp";
@@ -18,7 +19,8 @@ import { classificationContext, investigationsOf, isBusy, runsOf, screeningParts
 /** How the AI reached its verdict, one run at a time (the latest by default, earlier ones from the selector), in
  *  the order of the work: 1 classification, 2 screening, then on a case page the chain of its alarms, and the
  *  analyst's follow-up request. The verdict itself is in the band above the tabs, never repeated here. */
-export function InvestigationTab({ runs, inv, source, canAct, focus, kase }: {
+export function InvestigationTab({ alarmId, runs, inv, source, canAct, focus, kase }: {
+  alarmId: string;
   runs: Investigation[]; // newest first
   inv: InvestigationApi; source: string; canAct: boolean; focus?: { seq: number; at: number }; kase?: CaseDetail;
 }) {
@@ -59,6 +61,8 @@ export function InvestigationTab({ runs, inv, source, canAct, focus, kase }: {
                 ))}
               </select>
             )}
+            {(isBusy(last) || group.some((r) => r.steps.length > 0)) &&
+              <AnalysisLink alarmId={alarmId} runId={(isBusy(last) || last.steps.length > 0 ? last : settled ?? last).id} caseId={kase?.id} fromTab />}
           </span>
         </div>
         {/* A run that ended before its first step (no credit, provider down): the reason is in the band; no

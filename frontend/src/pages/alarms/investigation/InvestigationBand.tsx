@@ -87,11 +87,12 @@ export function InvestigationBand({ alarmId, runs, inv, source, canDecide, canSt
               {latest.finished_at && <><span className="sep">·</span>{formatDateTime(latest.finished_at)}</>}</div>
             <div>{failureText(latest, t)}</div>
           </div>
-          <div className="vband-actions">
-            {latest.steps.length > 0 && <AnalysisLink alarmId={alarmId} runId={latest.id} caseId={kase?.id} />}
-            {canStart && <button className="btn" type="button" disabled={inv.start.isPending} onClick={() => inv.start.mutate(rejection)}>
-              {t("investigation.start_again")}</button>}
-          </div>
+          {canStart && (
+            <div className="vband-actions">
+              <button className="btn" type="button" disabled={inv.start.isPending} onClick={() => inv.start.mutate(rejection)}>
+                {t("investigation.start_again")}</button>
+            </div>
+          )}
         </div>
         <ErrorAlert error={inv.start.error} />
       </section>

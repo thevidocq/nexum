@@ -17,8 +17,6 @@
 .analysis-state.on { color: var(--accent-text); }
 .analysis-state i { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); animation: analysis-live 1.6s ease-in-out infinite; }
 @keyframes analysis-live { 50% { opacity: .25; } }
-.analysis-replay { display: flex; align-items: center; gap: 10px; flex: 1 1 240px; }
-.analysis-replay input { flex: 1; min-width: 0; accent-color: var(--accent-strong); }
 .analysis-kpi { display: flex; gap: 18px; margin: 0 0 0 auto; }
 .analysis-kpi dt { font-size: 12px; color: var(--muted); }
 .analysis-kpi dd { margin: 0; font: 500 14px var(--mono); color: var(--text-strong); }

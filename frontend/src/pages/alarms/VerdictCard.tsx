@@ -8,7 +8,6 @@ import { CheckAckDialog, CheckNotice } from "./investigation/VerdictCheck";
 import { ContextNotice } from "./investigation/ContextNotice";
 import { CitedText } from "../../components/Citations";
 import { Markdown } from "../../components/Markdown";
-import { AnalysisLink } from "./analysis/AnalysisLink";
 import { Modal } from "../../components/Modal";
 import { formatDateTime, formatDuration } from "../../i18n";
 import type { InvestigationApi } from "./useInvestigation";
@@ -109,7 +108,6 @@ export function VerdictCard({ run, inv, source, canDecide, scope, notice, failur
           {run.finished_at && (
             <div className="vband-time">{t("investigation.completed_at")} <time dateTime={run.finished_at}>{formatDateTime(run.finished_at)}</time>
               {run.started_at && <span>{t("investigation.duration", { time: formatDuration(Date.parse(run.finished_at) - Date.parse(run.started_at)) })}</span>}
-              {alarmId && <><span className="sep">·</span><AnalysisLink alarmId={alarmId} runId={run.id} caseId={kase?.id} /></>}
             </div>
           )}
         </div>
