@@ -27,6 +27,13 @@ export function Shell() {
   useEffect(() => setMenuOpen(false), [pathname]);
   // Desktop: the sidebar folds into a rail of icons; the choice is kept in this browser.
   const [rail, setRail] = useState(() => readRail());
+  // The analysis of an investigation needs the width: the sidebar folds while it is open, then goes back to the choice.
+  const analysis = /^\/alarms\/[^/]+\/analysis$/.test(pathname);
+  useEffect(() => {
+    if (!analysis) return;
+    setRail(true);
+    return () => setRail(readRail());
+  }, [analysis]);
   const toggleRail = () => setRail((r) => { writeRail(!r); return !r; });
   const cases = useQuery({
     queryKey: ["case-counts"],

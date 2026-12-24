@@ -20,6 +20,7 @@ const PATHS: Record<string, string> = {
   external: "M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6",
   bell: "M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0",
   chevron: "m6 9 6 6 6-6",
+  "arrow-left": "M19 12H5M11 6l-6 6 6 6",
   "arrow-up": "M12 19V5M6 11l6-6 6 6",
   sliders: "M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1M15 4v4M9 10v4M17 16v4",
   menu: "M4 6h16M4 12h16M4 18h16",
@@ -38,6 +39,9 @@ const PATHS: Record<string, string> = {
   "alert-triangle": "M12 3l9 16H3zM12 10v4M12 17h.01",
   "alert-circle": "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M12 8v5M12 16v.5",
 };
+
+/** An icon's path, for a drawing of its own (24 px grid). */
+export const iconPath = (name: string): string => PATHS[name] ?? "";
 
 export function Icon({ name, size = 16 }: { name: keyof typeof PATHS | string; size?: number }) {
   return (

@@ -108,6 +108,14 @@ Rejecting a verdict with *Start a new investigation with this reason* starts a *
 
 A request (*Ask the agent*) goes on from the screening with its own queries. A request or a rejection whose queries were all refused or failed ends as `no_new_data` after the model was told once to correct them: a request leaves the verdict before it standing, a rejection waits for an analyst. When its queries all wait for an analyst's approval, the verdict carries the issue `queries_waiting`.
 
+### Show analysis (0.4)
+
+An investigation from the inside, for the analyst who wants to know what happens behind the verdict. A page of its own (`/alarms/{id}/analysis`, permission `ai.use`), opened by a text link beside the times of the investigation: in the band while it runs or when it failed, on the verdict's times when it is over; from a case it goes back to the case. The sidebar folds to icons while it is open.
+
+- **Trace** (`app/investigation/trace.py`, `GET /api/v1/alarms/{id}/investigations/{run}/trace`): the exchanges of one run in order, each with the other party (`alarm` for the classification, `model`, `check`, `source`, `integration`, `related`, `knowledge`), start, end, status, tokens and step number. It is built from what every run already stores (`ai_requests`, the steps, what the run is doing now), so past investigations have it. It carries no content: the page takes it from the steps, which it can already read. A query, a lookup or a correlation starts when the reply that asked for it ends, or the step before it does. `ai_requests.purpose` says what a request to a model was for (`classification`, `model`, `verdict`, `check`; `analysis` in earlier rows).
+- **Page** (`frontend/src/pages/alarms/analysis/`): *Map* (the agent at the centre; a line is lit while the two talk, more than one at a time since Mentis answers while the model goes on) with the timeline (a row for each party, a block for each exchange), or *Log* (every exchange with result, duration and tokens). Below, the exchange shown: the one going on, or the one selected. While it runs the page follows the present on the server's clock; once over it can be moved to any moment and played again, in at most 45 seconds.
+- The model's reasoning is not stored, so it is not shown: only what it read, asked for and concluded.
+
 ### Verdict check (0.7)
 
 As Mentis's answer check, a proposed verdict is checked before an analyst reads it (`app/investigation/verdict_check.py`):

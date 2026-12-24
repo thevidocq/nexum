@@ -591,7 +591,8 @@ class InvestigationRunner(Runner):
             final_turn = closing and i == closing_from + VERDICT_TURNS - 1
             try:
                 reply = await self._chat(provider, messages, [self.verdict_tool] if closing else tools,
-                                         force="propose_verdict" if closing else None, max_tokens=REPLY_TOKENS)
+                                         force="propose_verdict" if closing else None, max_tokens=REPLY_TOKENS,
+                                         purpose="verdict" if closing else None)
             except AnalysisFailed as exc:
                 if self.checked is None:
                     raise
@@ -807,7 +808,7 @@ class InvestigationRunner(Runner):
         ]
         args: dict[str, Any] | None = None
         for _ in range(2):
-            reply = await self._chat(provider, messages, [tool], force="classify_alarm")
+            reply = await self._chat(provider, messages, [tool], force="classify_alarm", purpose="classification")
             call = next((c for c in reply.tool_calls if c["name"] == "classify_alarm"), None)
             if call:
                 args = call["arguments"] or {}

@@ -7,6 +7,7 @@ The result is a proposal; state and outcome never change without an analyst (or 
 import asyncio
 import contextlib
 import json
+import time
 import uuid
 from collections.abc import Coroutine
 from datetime import UTC, datetime, timedelta
@@ -217,16 +218,20 @@ class Runner:
         return reply
 
     async def _chat(self, provider: ProviderAccess, messages, tools, force: str | None = None,
-                    max_tokens: int = 2000, activity: str = "model") -> llm.Reply:
+                    max_tokens: int = 2000, activity: str = "model", purpose: str | None = None) -> llm.Reply:
+        """One turn of a model. `purpose`: what the request is for, in the log (else the activity)."""
+        purpose = purpose or activity
         max_tokens = await self._fit(provider, messages, tools, max_tokens)
         await run_control.set_activity(self.run.id, activity, provider.name)
         for attempt in range(2):
+            began = time.monotonic()
             try:
                 reply = await llm.chat(provider, messages, tools, force=force, max_tokens=max_tokens,
                                        transport=self.transport)
                 break
             except llm.LlmError as exc:
-                await self.log("llm", "analysis", provider=provider, outcome="failed", error_code=exc.code)
+                await self.log("llm", purpose, provider=provider, ms=int((time.monotonic() - began) * 1000), outcome="failed",
+                               error_code=exc.code)
                 # A server or proxy error, or a dropped connection, is often momentary: the same turn is asked
                 # once more before the investigation fails (its work so far is kept).
                 if attempt == 0 and exc.code in RETRYABLE:
@@ -244,7 +249,7 @@ class Runner:
         self.input_tokens += reply.input_tokens
         self.output_tokens += reply.output_tokens
         self.cached_tokens += reply.cached_tokens
-        await self.log("llm", "analysis", provider=provider, tokens=(reply.input_tokens, reply.output_tokens),
+        await self.log("llm", purpose, provider=provider, tokens=(reply.input_tokens, reply.output_tokens),
                        ms=reply.duration_ms)
         return reply
 

@@ -164,7 +164,8 @@ function sourceOf(s: InvestigationStep, source: string, t: T): string {
   return "";
 }
 
-function objective(s: InvestigationStep, t: T): string {
+/** What a step was for, in one line. */
+export function objective(s: InvestigationStep, t: T): string {
   const d = s.data;
   if (s.kind === "context") return d.final ? t("investigation.mentis_final")
     : d.request ? t("investigation.mentis_request") : d.about_step ? t("investigation.mentis_about", { n: d.about_step }) : d.question ?? "";
@@ -172,7 +173,8 @@ function objective(s: InvestigationStep, t: T): string {
   return d.purpose ?? firstLine(d.query ?? d.text ?? "");
 }
 
-function result(s: InvestigationStep, t: T) {
+/** What a step found, in a few words. */
+export function result(s: InvestigationStep, t: T) {
   const d = s.data;
   if (s.status === "running") return <span className="muted">{t("investigation.out_running")}</span>;
   if (s.status === "held") return <span className="warn-text">{t("investigation.out_held")}</span>;

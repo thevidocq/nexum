@@ -1,0 +1,34 @@
+import { describe, expect, it } from "vitest";
+import { activeAt, askedBy, clock, currentAt, doneBy, ticks, timeline, tokensAt, type Party, type Trace } from "./trace";
+
+const at = (s: number) => new Date(Date.UTC(2026, 11, 24, 9) + s * 1000).toISOString();
+const ex = (party: Party, from: number, to: number | null, tokens = 0) => ({ party, started_at: at(from), ended_at: to === null ? null : at(to),
+  status: "ok", seq: null, purpose: null, detail: null, model: null, input_tokens: tokens, output_tokens: 0, error_code: null });
+const trace: Trace = { now: at(60), started_at: at(0), finished_at: null, exchanges: [
+  ex("alarm", 0, 5, 100), ex("model", 5, 12, 200), ex("source", 12, 20), ex("knowledge", 20, null), ex("model", 20, 30, 300)] };
+
+describe("the timeline of an investigation", () => {
+  const { exchanges: all } = timeline(trace);
+
+  it("knows what is going on at a moment, more things at once included", () => {
+    expect(activeAt(all, 25_000).map((e) => e.party)).toEqual(["knowledge", "model"]);
+    expect(currentAt(all, 25_000)?.party).toBe("knowledge"); // someone the agent waits for, rather than its own work
+    expect(currentAt(all, 15_000)?.party).toBe("source");
+    expect(activeAt(all, 59_000).map((e) => e.party)).toEqual(["knowledge"]);
+  });
+
+  it("counts only what is over", () => {
+    expect(doneBy(all, "model", 25_000)).toEqual({ count: 1, ms: 7000 });
+    expect(tokensAt(all, 25_000)).toBe(300);
+  });
+
+  it("links a reply of the model to what it asked for", () => {
+    expect(askedBy(all, all[1], 60_000).map((e) => e.party)).toEqual(["source"]);
+  });
+
+  it("has round marks", () => {
+    expect(ticks(274_000, 10)).toEqual([0, 30_000, 60_000, 90_000, 120_000, 150_000, 180_000, 210_000, 240_000, 270_000]);
+    expect(ticks(4_000, 10)).toEqual([0]);
+    expect(clock(514_900)).toBe("08:34");
+  });
+});

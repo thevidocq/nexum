@@ -1,7 +1,7 @@
 """Investigations of an alarm by the agent, the analyst's review of them, and the review queue."""
 
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 
 from fastapi import APIRouter, Depends, Query, Response
@@ -11,9 +11,9 @@ from app.ai import run_control, runs
 from app.api.deps import Signed, require
 from app.api.schemas import Out
 from app.cases import case_runs
-from app.core.errors import Forbidden
+from app.core.errors import Forbidden, NotFound
 from app.core.permissions import Perm
-from app.investigation import review, service
+from app.investigation import review, service, trace
 from app.sync import outbox
 
 router = APIRouter(prefix="/api/v1", tags=["investigations"])
@@ -77,6 +77,40 @@ async def list_investigations(alarm_id: uuid.UUID, s: Signed = Depends(require(P
         "source_update_policy": found.policy, "source_accepts_updates": found.source_accepts_updates,
         "activity": live.get(run.id)})
         for run, steps in found.runs]
+
+
+class ExchangeOut(Out):
+    party: str  # alarm | model | check | source | integration | related | knowledge
+    started_at: datetime
+    ended_at: datetime | None
+    status: str
+    seq: int | None
+    purpose: str | None
+    detail: str | None
+    model: str | None
+    input_tokens: int
+    output_tokens: int
+    error_code: str | None
+
+
+class TraceOut(BaseModel):
+    now: datetime  # the server's clock: the page counts what is going on from it
+    started_at: datetime | None
+    finished_at: datetime | None
+    exchanges: list[ExchangeOut]
+
+
+@router.get("/alarms/{alarm_id}/investigations/{run_id}/trace", response_model=TraceOut)
+async def read_trace(alarm_id: uuid.UUID, run_id: uuid.UUID, s: Signed = Depends(require(Perm.ALARM_READ))) -> TraceOut:
+    """Who the agent talked to in this run, when and at what cost; the content is in the run's steps."""
+    _ai(s)
+    found = await service.list_with_steps(s.db, s.actor, alarm_id)
+    run, steps = next(((r, x) for r, x in found.runs if r.id == run_id), (None, []))
+    if run is None:
+        raise NotFound("investigation_not_found", "Investigation not found.")
+    live = await run_control.activities([run.id]) if run.status == "running" else {}
+    return TraceOut(now=datetime.now(UTC), started_at=run.started_at, finished_at=run.finished_at,
+                    exchanges=[ExchangeOut.model_validate(e) for e in await trace.of_run(s.db, run, steps, live.get(run.id))])
 
 
 class StartIn(BaseModel):
