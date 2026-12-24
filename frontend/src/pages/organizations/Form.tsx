@@ -86,7 +86,7 @@ export function OrganizationForm({ organization, onClose }: { organization: Orga
         </label>
         {organization && (
           <label className="check">
-            <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} /> {t("common.active")}
+            <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} /> {t("common.active_f")}
           </label>
         )}
         {confirmDelete && <div className="alert error">{t("organizations.delete_warning")}</div>}

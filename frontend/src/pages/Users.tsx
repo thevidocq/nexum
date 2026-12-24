@@ -84,7 +84,7 @@ export function Users() {
 
 function UserForm({ user, organizations, onClose }: { user: User | null; organizations: Organization[]; onClose: () => void }) {
   const { t } = useTranslation();
-  const { me } = useAuth();
+  const { me, refresh } = useAuth();
   const qc = useQueryClient();
   const toast = useToast();
   const self = user?.id === me?.id;
@@ -99,6 +99,7 @@ function UserForm({ user, organizations, onClose }: { user: User | null; organiz
 
   const done = (msg: string) => {
     void qc.invalidateQueries({ queryKey: ["users"] });
+    if (self) void refresh();  // the own name, in the sidebar
     toast.success(msg);
   };
 
