@@ -14,6 +14,8 @@ export function parseRel(v: string): { n: number; unit: Unit } | null {
 export function parseAbs(v: string): { from: string; to: string } | null {
   if (!v.startsWith("abs:")) return null;
   const [from = "", to = ""] = v.slice(4).split("|");
+  // A date field takes a year of five or six digits, which is no date: ignored, or the page could not be shown.
+  if ([from, to].some((x) => x && Number.isNaN(Date.parse(x)))) return null;
   return { from, to };
 }
 
