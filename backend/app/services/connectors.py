@@ -23,7 +23,7 @@ from app.core.errors import Conflict, Invalid, NotFound
 from app.models import Alarm, Connector, ConnectorRun, ConnectorState, Organization
 from app.models import ConnectorError as ConnectorErrorRow
 from app.models.connectors import SEVERITIES
-from app.services import audit
+from app.services import audit, platform_events
 from app.services.context import Actor
 
 NAME_MAX = 60
@@ -190,6 +190,8 @@ async def update_connector(db: AsyncSession, actor: Actor, tenant_id: uuid.UUID,
     if "enabled" in diff:
         await db.execute(update(ConnectorState).where(ConnectorState.connector_id == c.id).values(
             health="unknown" if c.enabled else "disabled", consecutive_failures=0, circuit_open_until=None))
+        if not c.enabled:
+            await _end_problems(db, c)
         await audit.record(db, actor, "connector.enabled" if c.enabled else "connector.disabled", tenant_id=tenant_id,
                            target_type="connector", target_id=c.id, target_label=c.name)
     rest = {k: v for k, v in diff.items() if k != "enabled"}
@@ -199,12 +201,19 @@ async def update_connector(db: AsyncSession, actor: Actor, tenant_id: uuid.UUID,
     return c
 
 
+async def _end_problems(db: AsyncSession, c: Connector) -> None:
+    """A connector turned off or deleted is no longer a problem to look at."""
+    for event in ("connector.state.changed", "source.update.failed"):
+        await platform_events.resolve(db, f"connector:{c.id}", event)
+
+
 async def delete_connector(db: AsyncSession, actor: Actor, tenant_id: uuid.UUID, connector_id: uuid.UUID) -> None:
     c = await get_connector(db, tenant_id, connector_id)
     if await db.scalar(select(exists().where(Alarm.connector_id == c.id))):
         raise Conflict("connector_has_alarms", "The connector has alarms: disable it instead of deleting it.")
     await audit.record(db, actor, "connector.deleted", tenant_id=tenant_id, target_type="connector", target_id=c.id,
                        target_label=c.name, changes=_snapshot(c))
+    await _end_problems(db, c)
     await db.delete(c)
 
 

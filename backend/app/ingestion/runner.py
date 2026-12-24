@@ -215,6 +215,6 @@ async def _finish(connector: Connector, run_id: uuid.UUID, status: str, duration
                 db, component, "connector.state.changed",
                 f"Connector {connector.name} is failing: {values.get('last_error_code')}",
                 tenant_id=connector.tenant_id, details={"error_code": values.get("last_error_code")})
-        elif after in ("healthy", "degraded") and before == "failing":
+        elif after in ("healthy", "degraded"):  # whatever its state before: turned off and on again it is "unknown"
             await platform_events.resolve(db, component, "connector.state.changed")
         await db.commit()

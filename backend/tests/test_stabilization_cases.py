@@ -253,8 +253,9 @@ async def test_the_band_counts_the_cases_to_verify_as_the_list(client):
 
 
 def test_the_stored_keys_of_an_entity_are_those_of_python():
-    values = [("account", "ACME\\A.Ferri"), ("user", " a.ferri@Acme.it "), ("account", "x\\y\\z@k"), ("host", "BO-WS-1.corp.local"),
-              ("device", "10.1.2.3"), ("host", "fe80::1"), ("mailbox", "Info@Acme.it"), ("ip", "8.8.8.8"), ("file", "C:\\Tmp\\A.exe")]
+    values = [("account", "ACME\\A.Ferri"), ("user", " a.ferri@Acme.it "), ("account", "x\\y\\z@k"),
+              ("host", "BO-WS-1.corp.local"), ("device", "10.1.2.3"), ("host", "fe80::1"), ("mailbox", "Info@Acme.it"), ("ip", "8.8.8.8"),
+              ("file", "C:\\Tmp\\A.exe")]
     w = _world()
     a = make_alarm(w["tid"], w["bo"], w["k"], "Keys")
     for typ, value in values:
@@ -274,3 +275,34 @@ async def test_a_long_grouping_leaves_the_scheduler_to_its_other_jobs(client, mo
     assert (await _group())["checked"] == 0
     monkeypatch.setattr(grouping, "MAX_SECONDS", 15.0)
     assert (await _group())["checked"] == 2
+
+
+async def test_the_problem_of_a_connector_ends_when_it_works_again_or_is_turned_off(client):
+    from app.ingestion.schedule import check_stale
+    from tests.sentinel_fake import FakeAzure
+    from tests.test_ingestion import run
+
+    w = _world()
+
+    def still_open():
+        with owner_conn() as c:
+            return c.execute("SELECT count(*) FROM platform_events WHERE component = %s AND resolved_at IS NULL",
+                             (f"connector:{w['k']}",)).fetchone()[0]
+
+    async def switch(enabled):
+        version = (await client.get(f"/api/v1/connectors/{w['k']}")).json()["version"]
+        r = await client.patch(f"/api/v1/connectors/{w['k']}", json={"version": version, "enabled": enabled})
+        assert r.status_code == 200, r.text
+
+    with owner_conn() as c:
+        c.execute("UPDATE connectors SET updated_at = now() - interval '2 hours'")
+    assert (await check_stale())["stale"] == 1 and still_open() == 1
+    await sign_in(client, "admin@acme.test")
+    await switch(False)
+    assert still_open() == 0
+    await switch(True)
+    with owner_conn() as c:  # one left open before this fix
+        c.execute("INSERT INTO platform_events (id, tenant_id, component, severity, event, message) VALUES "
+                  "(gen_random_uuid(), %s, %s, 'warning', 'connector.state.changed', 'x')", (w["tid"], f"connector:{w['k']}"))
+    out = await run(w["k"], FakeAzure([]))
+    assert out.status == "succeeded" and still_open() == 0
