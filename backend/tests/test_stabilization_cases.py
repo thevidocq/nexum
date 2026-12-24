@@ -239,3 +239,13 @@ async def test_the_case_follows_an_alarm_that_becomes_or_stops_being_a_duplicate
     r = await client.post(f"{A}/{repeat}/separate", json={"version": _row(repeat, "version")})
     assert r.status_code == 200, r.text
     assert _case(case_id, "alarm_count") == 4
+
+
+async def test_the_band_counts_the_cases_to_verify_as_the_list(client):
+    w, first, second, case_id = await _two_in_a_case(client)
+    with owner_conn() as c:
+        c.execute("UPDATE cases SET status = 'confirmed' WHERE id = %s", (case_id,))
+    _set(second, case_status="to_verify")  # joined after the approval
+    counts, listed = await _open_views(client, case_id)
+    assert counts["to_verify"] == len(listed["to_verify"]) == 1
+    assert (await client.get(f"{C}/trend")).json()["to_verify"] == 1

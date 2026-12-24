@@ -52,6 +52,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 - **Selecting one alarm** said "Close 1 alarms"; entity types of the sources without a label (DNS domain, registry key, e-mail...) showed their internal name.
 - **Account on a phone:** labels and fields overlapped and the page ran past the screen. **Case list** in a narrow window: the name keeps a readable width. **Case tree** in English: the time overlapped *Take out*; narrow windows leave room for the titles.
 - **Search of the case list:** an address, a host with its domain, a hash or an alarm's reference found nothing, the digits of a host name matched the case with that number (`DC01` listed CASE-1), `_` and `%` were wildcards, and a hash made of many digits gave an internal error.
+- The band above the cases counted fewer cases *to verify* than the list: those confirmed that new alarms joined were missing.
 - The severity, the number of alarms and the name of a case did not change when one of its alarms was closed as a duplicate, reopened from it or separated from its series.
 - Detection tuning: a detection with a title over 300 characters failed at every hourly scan, after asking the model for its proposal each time.
 - The agent never got the analysts' closing notes of the known false positives of a rule: they were read from the wrong place.

@@ -354,10 +354,13 @@ async def trend(db: AsyncSession, actor: Actor, organization_id: list[uuid.UUID]
     hour = func.date_trunc("hour", Case.created_at)
     open_case = (select(func.count(Alarm.id)).where(Alarm.case_id == Case.id, Alarm.state.in_(OPEN_STATES))
                  .scalar_subquery() > 0)
+    # As the view *To verify*: also a confirmed case that alarms joined since.
+    pending = (select(Alarm.id).where(Alarm.case_id == Case.id, Alarm.case_status == "to_verify", Alarm.duplicate_of.is_(None),
+                                      Alarm.id.is_distinct_from(Case.lead_alarm_id)).exists())
     by_sev = dict((await db.execute(base(Case.severity, func.count(Case.id))
                                     .where(open_case).group_by(Case.severity))).all())
     to_verify = await db.scalar(base(func.count(Case.id))
-                                .where(open_case, Case.status == "to_verify"))
+                                .where(open_case, or_(Case.status == "to_verify", pending)))
     opened = {k.astimezone(UTC): int(v) for k, v in (await db.execute(
         base(hour, func.count(Case.id)).where(Case.created_at >= start).group_by(hour))).all()}
     by_hour = [opened.get(start + timedelta(hours=i), 0) for i in range(TREND_HOURS)]
