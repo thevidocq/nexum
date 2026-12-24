@@ -78,3 +78,17 @@ async def test_two_calls_streamed_without_their_own_index_stay_two(index):
     reply = await _ask(server)
     assert [(c["id"], c["name"], c["arguments"]) for c in reply.tool_calls] == [
         ("a", "report", {"ok": True}), ("b", "report", {"ok": False})]
+
+
+@pytest.mark.parametrize(("message", "code"), [
+    ("This model's maximum context length is 128000 tokens. However, your messages resulted in 130000.", "context_exceeded"),
+    ("prompt is too long: 210000 tokens > 200000 maximum", "context_exceeded"),
+    ("max_tokens is too large: 24000. This model supports at most 16384 completion tokens.", "llm_request_rejected"),
+    ("The model `gpt-9` does not exist or you do not have access to it.", "llm_model_not_found"),
+    ("Invalid model: mistral-huge", "llm_model_not_found"),
+    ("invalid model ID", "llm_model_not_found")])
+async def test_a_refusal_says_what_it_is_about(message, code):
+    """Every refusal names the model: only one that says it does not exist sends the administrator to change it."""
+    with pytest.raises(llm.LlmError) as exc:
+        await _ask(lambda r: httpx.Response(400, json={"error": {"message": message}}))
+    assert exc.value.code == code

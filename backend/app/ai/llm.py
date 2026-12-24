@@ -32,7 +32,13 @@ OPENAI_URL = "https://api.openai.com/v1"
 DEFAULT_ENDPOINTS: dict[str, str | None] = {"anthropic": ANTHROPIC_URL, "openai": OPENAI_URL,
                                             "mistral": mistral.URL,
                                             "azure_openai": None, "openai_compatible": None}
-MODEL_ERROR = re.compile(r"\bmodel\b|deployment", re.IGNORECASE)
+MODEL = re.compile(r"\bmodel\b|deployment", re.IGNORECASE)
+# The model (Azure: the deployment) does not exist for this key. A refusal of something else names the model too ("this
+# model's maximum context length is…", "not supported with this model").
+MODEL_ERROR = re.compile(r"(?:\bmodel\b|deployment).{0,200}(?:not found|not exist|not a valid|not available|no access|invalid)"
+                         r"|(?:invalid|unknown|no such|not found).{0,30}(?:\bmodel\b|deployment)|model_not_found",
+                         re.IGNORECASE | re.DOTALL)
+CONTEXT_ERROR = re.compile(r"context.{0,3}length|context window|prompt is too long|prompt contains \d+ tokens", re.IGNORECASE)
 # The account has no credit or quota left (Anthropic "credit balance", OpenAI "insufficient_quota").
 BILLING_ERROR = re.compile(r"credit balance|insufficient_quota|billing", re.IGNORECASE)
 # OpenAI lists every model of the account: keep the ones that answer chat completions.
@@ -123,7 +129,9 @@ def _error(resp: httpx.Response) -> LlmError:
         detail = _page_title(resp.text) or resp.text[:300]
     if BILLING_ERROR.search(detail):
         code = "llm_no_credit"
-    elif resp.status_code in (400, 404) and MODEL_ERROR.search(detail):
+    elif resp.status_code in (400, 413, 422) and CONTEXT_ERROR.search(detail):
+        code = "context_exceeded"
+    elif (resp.status_code == 404 and MODEL.search(detail)) or (resp.status_code == 400 and MODEL_ERROR.search(detail)):
         code = "llm_model_not_found"
     return LlmError(code, f"HTTP {resp.status_code}: {detail}", resp.status_code, resp.text[:4000])
 
