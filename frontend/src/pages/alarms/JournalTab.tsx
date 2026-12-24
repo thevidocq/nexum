@@ -78,6 +78,7 @@ function SystemText({ e }: { e: JournalEntry }) {
     case "source_update_failed": return <>{t("journal.ev_update_failed", { connector: d.connector ?? t("journal.the_source"),
       reason: t(`errors.${String(d.error_code)}`, { defaultValue: String(d.error_code) }) })}</>;
     case "duplicate_detected": return <>{t("journal.ev_duplicate", { of: d.of })}</>;
+    case "rule_severity": return <>{t("journal.ev_rule_severity", { rule: d.rule, from: t(`severity.${String(d.from)}`), to: t(`severity.${String(d.to)}`) })}</>;
     case "separated": return <>{t("journal.ev_separated")}</>;
     case "owner_from_case": return <>{t("journal.ev_owner_from_case", { case: d.case })}</>;
     case "stalled_released": return <>{t("journal.ev_stalled", { hours: d.idle_hours })}</>;

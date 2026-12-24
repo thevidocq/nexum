@@ -6,13 +6,14 @@ from collections import Counter
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import and_, extract, func, literal_column, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai import settings as ai_settings
 from app.core.errors import Invalid, NotFound
+from app.guardrails import rules
 from app.guardrails.catalog import BY_KEY, FIXED, NUMBER, SWITCH, Guardrail, at_level
-from app.models import AiSettings, Alarm, AuditRecord, GuardrailEvent, Organization, Tenant
+from app.models import AiSettings, Alarm, AuditRecord, GuardrailEvent, GuardrailRule, Organization, Tenant
 from app.services import audit
 from app.services.context import Actor
 
@@ -20,6 +21,8 @@ DAYS = 30
 BARS = 15  # of the trend, two days each
 CHANGED = "guardrail.changed"
 RECENT = 5
+# As the index of these records says it (ix_audit_log_guardrails), so that the whole audit log is never read.
+GUARDRAILS = literal_column("audit_log.action LIKE 'guardrail.%'")
 
 
 def _state(g: Guardrail, values: dict[str, dict[str, Any]]) -> dict[str, Any]:
@@ -65,16 +68,19 @@ async def view(db: AsyncSession, level: str, tenant_id: uuid.UUID | None, organi
     levels = await ai_settings.level_view(db, level, tenant_id, organization_id)
     values, above = levels["effective"], levels["inherited"] if level != "platform" else ai_settings.DEFAULTS
     hits: Counter[str] = Counter()
-    trend: dict[str, list[int]] = {}
+    trend: dict[str, list[int]] = {}  # by key, or by the id of a rule
     if organization_id is not None:
         now = datetime.now(UTC)
-        rows = (await db.execute(select(GuardrailEvent.guardrail, GuardrailEvent.created_at).where(
+        ago = func.floor(extract("epoch", now - GuardrailEvent.created_at) * BARS / (DAYS * 86_400))
+        bar = (BARS - 1 - func.least(BARS - 1, func.greatest(0, ago))).label("bar")
+        rows = (await db.execute(select(GuardrailEvent.guardrail, GuardrailEvent.rule_id, bar, func.count()).where(
             GuardrailEvent.organization_id == organization_id,
-            GuardrailEvent.created_at >= now - timedelta(days=DAYS)))).all()
-        for key, at in rows:
-            hits[key] += 1
-            bar = BARS - 1 - min(BARS - 1, (now - at).days * BARS // DAYS)
-            trend.setdefault(key, [0] * BARS)[bar] += 1
+            GuardrailEvent.created_at >= now - timedelta(days=DAYS)).group_by(
+            GuardrailEvent.guardrail, GuardrailEvent.rule_id, "bar"))).all()
+        for guardrail, rule_id, at, n in rows:
+            key = str(rule_id) if rule_id else guardrail
+            hits[key] += n
+            trend.setdefault(key, [0] * BARS)[int(at)] += n
     below = await _below(db, level, tenant_id)
     items = []
     for g in at_level(level):
@@ -86,25 +92,35 @@ async def view(db: AsyncSession, level: str, tenant_id: uuid.UUID | None, organi
             "custom": g.kind != FIXED and any(values[g.section][f] != above[g.section][f] for f in _fields(g)),
             "switchable": g.kind == SWITCH or bool(g.switch),
             "locked": g.key == "raw_logs" and level != "platform" and levels["enforced"]["no_raw_logs"],
-            "low": g.low, "high": _high(g, levels["enforced"], level), "unit": g.unit, "options": list(g.options),
+            # 0 is "no limit", which a maximum of the platform rules out.
+            "low": 1 if g.key == "tokens_per_day" and levels["enforced"]["max_tokens_per_day"] else g.low,
+            "high": _high(g, levels["enforced"]), "unit": g.unit, "options": list(g.options),
             "hits": hits[g.key] if organization_id is not None and g.counted else None,
             "trend": trend.get(g.key, [0] * BARS) if organization_id is not None and g.counted else None,
             "differing": _differing(g, values, below)})
-    last = await db.scalar(_changes(tenant_id, _target(tenant_id, organization_id)).limit(1))
-    return {"level": level, "version": levels["version"], "items": items,
+    own = [{"id": str(r.id), "name": r.name, "enabled": r.enabled, "conditions": r.conditions, "actions": r.actions,
+            "version": r.version, "hits": hits[str(r.id)], "trend": trend.get(str(r.id), [0] * BARS)}
+           for r in await rules.all_of(db, organization_id)] if organization_id is not None else []
+    last = await db.scalar(_changes(tenant_id, _target(tenant_id, organization_id), rules_of=organization_id).limit(1))
+    return {"level": level, "version": levels["version"], "items": items, "rules": own,
             "last_change": {"at": last.ts, "by": last.actor_label} if last else None}
 
 
-def _high(g: Guardrail, enforced: dict[str, Any], level: str) -> int:
+def _high(g: Guardrail, enforced: dict[str, Any]) -> int:
     """The highest value the level may set: the platform has a maximum for the usage."""
     cap = {"analyses_per_hour": enforced["max_analyses_per_hour"], "tokens_per_day": enforced["max_tokens_per_day"]}.get(g.key)
-    return min(g.high, cap) if cap and level != "platform" else g.high
+    return min(g.high, cap) if cap else g.high
 
 
-def _changes(tenant_id: uuid.UUID | None, target: str):  # noqa: ANN202
+def _changes(tenant_id: uuid.UUID | None, target: str, rules_of: uuid.UUID | None = None):  # noqa: ANN202
+    """`rules_of`: with the changes to this organization's rules."""
+    which = and_(AuditRecord.action == CHANGED, AuditRecord.target_id == target)
+    if rules_of is not None:
+        which = or_(which, and_(AuditRecord.action.in_((rules.CREATED, rules.UPDATED, rules.DELETED)),
+                                AuditRecord.changes["organization_id"].astext == str(rules_of)))
     return select(AuditRecord).where(
         AuditRecord.tenant_id.is_(None) if tenant_id is None else AuditRecord.tenant_id == tenant_id,
-        AuditRecord.action == CHANGED, AuditRecord.target_id == target).order_by(AuditRecord.id.desc())
+        which, GUARDRAILS).order_by(AuditRecord.id.desc())
 
 
 def _get(key: str, level: str) -> Guardrail:
@@ -120,15 +136,28 @@ async def detail(db: AsyncSession, level: str, tenant_id: uuid.UUID | None, orga
     g = _get(key, level)
     recent = []
     if organization_id is not None and g.counted:
-        recent = [{"alarm_id": str(a), "ref": ref, "title": title, "detail": what, "at": at} for a, ref, title, what, at in (
-            await db.execute(select(Alarm.id, Alarm.external_ref, Alarm.title, GuardrailEvent.detail, GuardrailEvent.created_at)
-                             .join(Alarm, Alarm.id == GuardrailEvent.alarm_id)
-                             .where(GuardrailEvent.organization_id == organization_id, GuardrailEvent.guardrail == key)
-                             .order_by(GuardrailEvent.created_at.desc()).limit(RECENT))).all()]
+        recent = await _recent(db, GuardrailEvent.organization_id == organization_id, GuardrailEvent.guardrail == key)
     q = _changes(tenant_id, _target(tenant_id, organization_id)).where(AuditRecord.changes["guardrail"].astext == key)
     changes = [{"at": r.ts, "by": r.actor_label, "before": r.changes["before"], "after": r.changes["after"]}
                for r in await db.scalars(q.limit(RECENT))]
     return {"recent": recent, "changes": changes}
+
+
+async def _recent(db: AsyncSession, *where: Any) -> list[dict[str, Any]]:
+    rows = await db.execute(select(Alarm.id, Alarm.external_ref, Alarm.title, GuardrailEvent.detail, GuardrailEvent.created_at)
+                            .join(Alarm, Alarm.id == GuardrailEvent.alarm_id).where(*where)
+                            .order_by(GuardrailEvent.created_at.desc()).limit(RECENT))
+    return [{"alarm_id": str(a), "ref": ref, "title": title, "detail": what, "at": at} for a, ref, title, what, at in rows.all()]
+
+
+async def rule_detail(db: AsyncSession, rule: GuardrailRule) -> dict[str, Any]:
+    """The last interventions of a rule and who changed it."""
+    changes = await db.scalars(select(AuditRecord).where(
+        AuditRecord.tenant_id == rule.tenant_id, GUARDRAILS, AuditRecord.target_type == "guardrail_rule",
+        AuditRecord.target_id == str(rule.id)).order_by(AuditRecord.id.desc()).limit(RECENT))
+    return {"recent": await _recent(db, GuardrailEvent.rule_id == rule.id),
+            "changes": [{"at": r.ts, "by": r.actor_label, "action": r.action.rsplit(".", 1)[-1],
+                         "before": r.changes["before"], "after": r.changes["after"]} for r in changes]}
 
 
 async def change(db: AsyncSession, actor: Actor, level: str, tenant_id: uuid.UUID | None,

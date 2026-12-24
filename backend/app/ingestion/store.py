@@ -21,6 +21,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.connectors.base import NormalizedAlarm
 from app.core.logging import emit
+from app.guardrails import rules
+from app.guardrails.matching import Facts
 from app.models import Alarm, AlarmEntity, Connector, ConnectorState, IngestQuarantine, JournalEntry
 
 SEVERITY_RANK = {"critical": 4, "high": 3, "medium": 2, "low": 1}
@@ -32,6 +34,7 @@ class Existing:
     id: uuid.UUID
     source_updated_at: datetime
     source_status: str | None
+    severity: str
 
 
 @dataclass
@@ -66,10 +69,10 @@ async def existing_for(db: AsyncSession, connector_id: uuid.UUID, external_ids: 
     if not external_ids:
         return {}
     rows = (await db.execute(
-        select(Alarm.external_id, Alarm.id, Alarm.source_updated_at, Alarm.source_status)
+        select(Alarm.external_id, Alarm.id, Alarm.source_updated_at, Alarm.source_status, Alarm.severity)
         .where(Alarm.connector_id == connector_id, Alarm.external_id.in_(external_ids))
     )).all()
-    return {r.external_id: Existing(r.id, r.source_updated_at, r.source_status) for r in rows}
+    return {r.external_id: Existing(r.id, r.source_updated_at, r.source_status, r.severity) for r in rows}
 
 
 def _record_key(external_id: str | None, payload: dict[str, Any] | None) -> str:
@@ -100,8 +103,12 @@ async def store_page(db: AsyncSession, connector: Connector, default_map: dict[s
     """Upsert the page's alarms and advance the cursor. The caller commits."""
     now = datetime.now(UTC)
     min_rank = SEVERITY_RANK[connector.min_severity]
+    floors = await rules.active(db, connector.organization_id, rules.MIN_SEVERITY)
     for a in alarms:
-        severity = map_severity(connector, a.source_severity, default_map)
+        mapped = map_severity(connector, a.source_severity, default_map)
+        # Raised before the import filter: an alarm a rule makes severe is never left out for its severity.
+        severity, raised_by = rules.raised(floors, Facts(mapped, a.rule_name or a.title,
+                                                         [(e.type, e.value) for e in a.entities]))
         known = existing.get(a.external_id)
         if known is None and (SEVERITY_RANK[severity] < min_rank or (a.source_closed and not connector.import_closed)):
             result.filtered += 1
@@ -110,6 +117,7 @@ async def store_page(db: AsyncSession, connector: Connector, default_map: dict[s
             tenant_id=connector.tenant_id, organization_id=connector.organization_id, connector_id=connector.id,
             source_type=connector.type, external_id=a.external_id, external_ref=a.external_ref,
             external_url=a.external_url, title=a.title, description=a.description, severity=severity,
+            base_severity=mapped if raised_by is not None else None,
             source_severity=a.source_severity, source_status=a.source_status, rule_name=a.rule_name,
             mitre_tactics=a.mitre_tactics, mitre_techniques=a.mitre_techniques, products=a.products,
             first_event_at=a.first_event_at, last_event_at=a.last_event_at, source_created_at=a.source_created_at,
@@ -118,7 +126,7 @@ async def store_page(db: AsyncSession, connector: Connector, default_map: dict[s
         )
         stmt = insert(Alarm).values(**values)
         ex = stmt.excluded
-        source_fields = ("external_ref", "external_url", "title", "description", "severity", "source_severity",
+        source_fields = ("external_ref", "external_url", "title", "description", "severity", "base_severity", "source_severity",
                          "source_status", "rule_name", "mitre_tactics", "mitre_techniques", "products",
                          "first_event_at", "last_event_at", "source_created_at", "source_updated_at", "content_hash",
                          "raw")
@@ -137,6 +145,12 @@ async def store_page(db: AsyncSession, connector: Connector, default_map: dict[s
         for e in a.entities:
             db.add(AlarmEntity(tenant_id=connector.tenant_id, alarm_id=alarm_id, type=e.type, value=e.value,
                                details=e.details))
+        if raised_by is not None and (inserted or known is None or SEVERITY_RANK[known.severity] < SEVERITY_RANK[severity]):
+            rules.record(db, raised_by, rules.MIN_SEVERITY, tenant_id=connector.tenant_id,
+                         organization_id=connector.organization_id, alarm_id=alarm_id)
+            db.add(_system_entry(connector, alarm_id, "ingestion",
+                                 f"Severity raised from {mapped} to {severity} by the rule {raised_by.name}",
+                                 {"event": "rule_severity", "rule": raised_by.name, "from": mapped, "to": severity}))
         if inserted:
             result.created += 1
             result.created_ids.append(alarm_id)

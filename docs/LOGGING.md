@@ -289,6 +289,9 @@ The catalogue lives in `backend/app/core/events.py`; `backend/tests/test_event_c
 | `ai.context.truncated` | warning | no | The model read its whole context window: its server likely cut the conversation |
 | `ai.settings.updated` | info | yes | AI analysis settings changed (platform, tenant or organization) |
 | `guardrail.changed` | info | yes | A guardrail was changed or restored (platform, tenant or organization) |
+| `guardrail.rule.created` | info | yes | A rule was added to an organization's guardrails |
+| `guardrail.rule.updated` | info | yes | A rule of an organization was changed, turned on or off |
+| `guardrail.rule.deleted` | info | yes | A rule of an organization was deleted |
 | `guardrail.intervened` | info | no | A guardrail stopped or flagged something on an alarm |
 | `ai.prompt.saved` | info | yes | A new version of a prompt was saved and is in use (platform or tenant) |
 | `ai.prompt.activated` | info | yes | An earlier version of a prompt, or the inherited text, was put back in use |

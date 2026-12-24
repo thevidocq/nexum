@@ -17,7 +17,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai import settings as ai_settings
 from app.ai import standing
+from app.cases import assessed
 from app.cases.membership import alarm_label, members, relead
+from app.guardrails import rules as guardrail_rules
 from app.models import AiRun, Alarm, Case
 from app.models.connectors import SEVERITIES
 from app.services import audit, history
@@ -40,6 +42,8 @@ async def request_assessment(db: AsyncSession, case: Case) -> uuid.UUID | None:
         if lead is None or lead.state == "closed":
             return None
     conf = await ai_settings.resolve(db, case.tenant_id, case.organization_id)
+    if not conf.values["correlation"]["enabled"] or not conf.values["correlation"]["grouping"] or lead.duplicate_of is not None:
+        return None  # a run is given no alarms to assess (app.cases.chains.candidates)
     auto = conf.values["automatic"]
     if not auto["enabled"] or SEVERITIES.index(case.severity) > SEVERITIES.index(auto["min_severity"]):
         return None
@@ -47,14 +51,21 @@ async def request_assessment(db: AsyncSession, case: Case) -> uuid.UUID | None:
     if busy:
         return None  # it ends with after_run
     # Only the lead's latest investigation can be decided: an older one left open never blocks the case.
-    latest_state = await db.scalar(select(AiRun.review_state).where(
+    latest = await db.scalar(select(AiRun).where(
         AiRun.alarm_id == lead.id, AiRun.kind == "investigation", standing.counts()).order_by(AiRun.created_at.desc()).limit(1))
-    if latest_state in ("awaiting", "needs_analyst"):
+    if latest is not None and latest.review_state in ("awaiting", "needs_analyst"):
         return None  # the analyst decides first; after_decision assesses what arrived
-    pending = [a for a in await members(db, case.id) if a.id != lead.id and a.case_status == "to_verify"]
+    # Those the investigation was given are decided, linked or not: assessed again, they would start a run at every
+    # approval.
+    done = await assessed.seen(db, lead)
+    pending = [a for a in await members(db, case.id)
+               if a.id != lead.id and a.case_status == "to_verify" and str(a.id) not in done]
     current = await db.scalar(select(AiRun.investigation_id).where(
         AiRun.alarm_id == lead.id, AiRun.kind == "investigation").order_by(AiRun.created_at.desc()).limit(1))
     if current is not None and not pending:
+        return None
+    holding = await guardrail_rules.active(db, case.organization_id, guardrail_rules.NO_AUTOMATIC)
+    if await guardrail_rules.hold_automatic(db, holding, lead.id, case.id):
         return None
     question = None
     if current is not None:
@@ -90,12 +101,12 @@ async def after_run(db: AsyncSession, run: AiRun) -> uuid.UUID | None:
     if not chain:
         return None  # the run was given no candidates (grouping off since): no automatic follow-up
     # The candidates the run was given count as seen, even when the model gave no chain: never a loop of follow-ups.
-    assessed = {str(x) for x in (chain.get("assessed") or []) + (chain.get("offered") or [])}
+    given = assessed.in_chain(chain)
     conf = await ai_settings.resolve(db, case.tenant_id, case.organization_id)
-    if len(assessed) >= conf.values["correlation"]["max_candidates"]:
+    if len(given) >= conf.values["correlation"]["max_candidates"]:
         return None  # the run was full: the rest is the analyst's to request, never a loop of follow-ups
     waiting = [a for a in await members(db, case.id)
-               if a.id != alarm.id and a.case_status == "to_verify" and str(a.id) not in assessed]
+               if a.id != alarm.id and a.case_status == "to_verify" and str(a.id) not in given]
     if not waiting:
         return None
     return await request_assessment(db, case)

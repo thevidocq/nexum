@@ -105,7 +105,7 @@ The worker container must reach the REST port (8089) over HTTPS. Splunk ES notab
 
 The worker container must reach `oauth2.googleapis.com` and `<region>-chronicle.googleapis.com` over HTTPS. Nexum reads cases (with the involved entities of their alerts), queries events with UDM search, writes the approved comment and, for a duplicate, closes the case (reason *Not malicious*); tags are not written.
 
-Query limits and approval policy per organization: *Settings › AI analysis › Source queries* and *Approval policy* (tenant), or the organization's *AI analysis* tab.
+Query limits and approval policy per organization: *Settings › Guardrails* (tenant), or the organization's *Guardrails* tab.
 
 ## Integrations (ticketing, EDR, identity, threat intelligence, SOAR)
 
@@ -124,7 +124,7 @@ The worker and the API must reach each system's address over HTTPS.
 2. In Nexum, as Tenant Admin, *Settings › AI analysis*:
    - **Models › Add model:** Anthropic, OpenAI, Azure OpenAI (endpoint, deployment, API version) or an OpenAI-compatible endpoint you host (vLLM, Ollama). The endpoint is filled in with the provider's default; enter the API key and choose the model from the list Nexum reads from the provider. Then **Test connection**. **Context window** is filled in from the provider when you choose the model; check it against the model's context as its server runs it: for Ollama, the value of `OLLAMA_CONTEXT_LENGTH` (Ollama's own default is much smaller than the model's maximum, and it silently drops the start of a longer conversation). Nexum keeps each investigation turn within this value. For a model that reasons before answering (Qwen3.5 and other thinking models on Ollama), set **Reasoning** to **Off**: each step is much faster.
    - **Default model:** the model just added. **Mentis:** its address (e.g. `https://mentis.example.com`) and the key; **Test connection**. **Wait for an answer** (default 10 minutes, up to 15): Mentis on a small server can take several minutes on a long triage question.
-   - **Analysis mode:** *Hybrid* (recommended). **Automatic analysis** and **Data protection** as needed.
+   - **Analysis mode:** *Hybrid* (recommended). **Automatic analysis** as needed; data protection is in *Settings › Guardrails*.
 3. For each organization: *Organizations → the organization → AI analysis → Mentis knowledge base*: its Mentis customer.
 4. Open an alarm, tab **Verdict**, **Start investigation** (or select several in the queue). Verdicts to approve are in *Alarms › View › To approve* and *Cases › View › To approve*.
 

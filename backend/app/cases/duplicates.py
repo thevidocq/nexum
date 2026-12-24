@@ -22,6 +22,7 @@ from app.cases.keys import MAX_FANOUT, joinable, sharing
 from app.cases.timing import EVENT_AT, event_at
 from app.core.logging import emit
 from app.domain.alarm_states import OPEN_STATES
+from app.guardrails import rules as guardrail_rules
 from app.models import Alarm, AlarmEntity, Connector, JournalEntry
 from app.services import audit
 from app.services.context import system_actor
@@ -45,6 +46,7 @@ async def detect(db: AsyncSession, connector: Connector, alarm_ids: list[uuid.UU
     rules = conf.values["correlation"]
     if not rules["enabled"]:
         return 0
+    alone = await guardrail_rules.active(db, connector.organization_id, guardrail_rules.NO_DUPLICATE)
     found = 0
     for alarm_id in alarm_ids:
         alarm = await db.get(Alarm, alarm_id)
@@ -52,6 +54,9 @@ async def detect(db: AsyncSession, connector: Connector, alarm_ids: list[uuid.UU
             continue
         original = await _original(db, alarm, timedelta(hours=rules["duplicate_window_hours"]), rules["hub_threshold"])
         if original is None:
+            continue
+        if held := await guardrail_rules.first_match(db, alone, alarm):  # handled on its own, never closed with another
+            guardrail_rules.record_on(db, held, guardrail_rules.NO_DUPLICATE, alarm)
             continue
         # The series' first is locked and read again: closed meanwhile (its close_for could not see this alarm),
         # it starts no series; while locked, a close waits and then closes this alarm with it.

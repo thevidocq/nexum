@@ -86,6 +86,8 @@ export interface CaseDetail extends CaseItem {
   merge_proposals: MergeProposal[];
   /** Approving the lead's verdict sends the update to every alarm it confirms (else to the lead's only). */
   applies_verdict: boolean;
+  /** The alarms the verdict assessed and left out leave the case at the approval (a guardrail). */
+  drops_left_out: boolean;
   /** All its alarms come from the same connector. */
   one_source: boolean;
 }

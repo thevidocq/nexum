@@ -410,14 +410,36 @@ export interface Guardrail extends GuardrailState {
   trend: number[] | null;
   differing: ({ id: string; name: string } & GuardrailState)[];
 }
+/** A rule of an organization: when every condition holds on an alarm, the actions apply. */
+export type RuleField = "host" | "account" | "ip" | "detection" | "severity" | "outcome";
+export type RuleOperator = "one_of" | "starts_with" | "contains";
+export type RuleActionType = "analyst" | "min_severity" | "no_automatic" | "no_duplicate";
+export interface RuleCondition { field: RuleField; op: RuleOperator; values: string[] }
+export interface RuleAction { type: RuleActionType; value?: string | null }
+export interface RuleContent { name: string; conditions: RuleCondition[]; actions: RuleAction[] }
+export interface GuardrailRule extends RuleContent {
+  id: string;
+  enabled: boolean;
+  version: number;
+  hits: number;
+  trend: number[];
+}
+export interface AlarmRef { alarm_id: string; ref: string | null; title: string; detail: string | null; at: string }
+export interface RuleDetail {
+  recent: AlarmRef[];
+  changes: { at: string; by: string | null; action: "created" | "updated" | "deleted" }[];
+}
+export interface RulePreview { count: number; alarms: AlarmRef[] }
 export interface GuardrailsView {
   level: AiLevel;
   version: number;
   items: Guardrail[];
+  /** Of an organization. */
+  rules: GuardrailRule[];
   last_change: { at: string; by: string | null } | null;
 }
 export interface GuardrailDetail {
-  recent: { alarm_id: string; ref: string | null; title: string; detail: string | null; at: string }[];
+  recent: AlarmRef[];
   changes: { at: string; by: string | null; before: GuardrailState; after: GuardrailState }[];
 }
 
@@ -504,6 +526,8 @@ export interface Verdict {
   sources?: string[];
   source_update: { comment: string };
   needs_analyst: boolean;
+  /** The organization's rules that leave this verdict to an analyst. */
+  rules?: string[];
   questions?: { question: string; source?: "classification" | "analyst"; by?: string | null; status: "confirmed" | "ruled_out" | "inconclusive" | "unverified"; answer: string | null; steps: number[] }[];
   category?: string | null;
   /** The severity the verdict gives the alarm (0.7), against the alarm's own; shown only. */

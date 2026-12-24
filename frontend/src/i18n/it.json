@@ -420,7 +420,14 @@
     "prompt_version_not_found": "Versione non trovata.",
     "guardrail_not_found": "Guardrail non trovato.",
     "guardrail_fixed": "Questo guardrail è sempre attivo.",
-    "guardrail_value": "Valore non valido: da {{low}} a {{high}}."
+    "guardrail_value": "Valore non valido: da {{low}} a {{high}}.",
+    "guardrail_rule_name": "Dai un nome alla regola, massimo 120 caratteri.",
+    "guardrail_rule_name_taken": "Questa organizzazione ha già una regola con questo nome.",
+    "guardrail_rule_condition": "Una condizione non è valida o è vuota.",
+    "guardrail_rule_action": "Scegli cosa fa la regola, una volta per azione.",
+    "guardrail_rule_outcome": "Una condizione sull'esito del verdetto va solo con \"Decide sempre l'analista\".",
+    "guardrail_rule_limit": "Massimo {{max}} regole per organizzazione.",
+    "guardrail_rule_ip": "«{{value}}» non è un indirizzo IP né una rete."
   },
   "severity": {
     "critical": "Critica",
@@ -665,7 +672,8 @@
     "ev_duplicate": "Ripetizione di {{of}}: stessa rilevazione, gestita insieme",
     "ev_separated": "Separato dalla serie",
     "ev_owner_from_case": "Assegnato al responsabile del caso {{case}}",
-    "ev_stalled": "Tornato in coda: nessuna attività per {{hours}} ore"
+    "ev_stalled": "Tornato in coda: nessuna attività per {{hours}} ore",
+    "ev_rule_severity": "Severità alzata da {{from}} a {{to}} dalla regola {{rule}}"
   },
   "connectors": {
     "title": "Connettori",
@@ -1197,7 +1205,10 @@
     "source.update.resent": "Aggiornamento inviato di nuovo",
     "alarm.ownership.released_stalled": "Allarme fermo rilasciato",
     "ai.prompt.saved": "Prompt modificato",
-    "ai.prompt.activated": "Prompt ripristinato"
+    "ai.prompt.activated": "Prompt ripristinato",
+    "guardrail.rule.created": "Regola guardrail creata",
+    "guardrail.rule.updated": "Regola guardrail modificata",
+    "guardrail.rule.deleted": "Regola guardrail eliminata"
   },
   "entity_fields": {
     "friendly_name": "Nome",
@@ -1444,7 +1455,9 @@
     "follow_up_text": "Richiesta: {{text}}",
     "follow_up_again": "Riprova",
     "check_minor_one": "{{count}} imprecisione minore",
-    "check_minor_other": "{{count}} imprecisioni minori"
+    "check_minor_other": "{{count}} imprecisioni minori",
+    "why_rules_one": "Decide l'analista per la regola",
+    "why_rules_other": "Decide l'analista per le regole"
   },
   "schema": {
     "title": "Schema della sorgente",
@@ -1619,7 +1632,8 @@
     "bulk_close_lead_one": "Esito e nota vengono applicati a tutti gli allarmi aperti del caso.",
     "bulk_close_lead_other": "Esito e nota vengono applicati a tutti gli allarmi aperti dei {{count}} casi.",
     "bulk_close_to_verify_one": "{{count}} allarme è ancora da verificare e viene chiuso anche lui.",
-    "bulk_close_to_verify_other": "{{count}} allarmi sono ancora da verificare e vengono chiusi anche loro."
+    "bulk_close_to_verify_other": "{{count}} allarmi sono ancora da verificare e vengono chiusi anche loro.",
+    "composition_note_kept": "L'approvazione conferma gli allarmi selezionati e invia loro il verdetto; gli altri restano nel caso, da verificare. Esce dal caso solo chi viene deselezionato."
   },
   "attack_graph": {
     "title": "Attack graph",
@@ -1849,7 +1863,6 @@
     "intro_organization": "Controlli applicati all'agente e alle azioni automatiche per questa organizzazione.",
     "intro_tenant": "Valori predefiniti per tutte le organizzazioni. Ogni organizzazione può modificarli nella propria scheda Guardrail.",
     "intro_platform": "Valori predefiniti per tutti i tenant.",
-    "all": "Tutti",
     "group": {
       "verdict": "Verdetto",
       "queries": "Query e dati",
@@ -1925,15 +1938,24 @@
       "questions_other": "{{n}} domande aperte"
     },
     "suffix": {
-      "percent": "%",
-      "hours": "ore",
-      "days": "giorni",
-      "queries": "query",
-      "rows": "righe",
-      "alarms": "allarmi",
-      "turns": "turni",
-      "analyses": "analisi",
-      "tokens": "token"
+      "percent_one": "%",
+      "percent_other": "%",
+      "hours_one": "ora",
+      "hours_other": "ore",
+      "days_one": "giorno",
+      "days_other": "giorni",
+      "queries_one": "query",
+      "queries_other": "query",
+      "rows_one": "riga",
+      "rows_other": "righe",
+      "alarms_one": "allarme",
+      "alarms_other": "allarmi",
+      "turns_one": "turno",
+      "turns_other": "turni",
+      "analyses_one": "analisi",
+      "analyses_other": "analisi",
+      "tokens_one": "token",
+      "tokens_other": "token"
     },
     "name": {
       "invented_values": "Valori inventati",
@@ -2011,7 +2033,7 @@
       "private_addresses": "Un indirizzo privato non unisce allarmi di sorgenti diverse",
       "case_merge": "Due casi esistenti si uniscono solo su conferma dell'analista",
       "analyses_per_hour": "Oltre il limite l'indagine non parte",
-      "tokens_per_day": "Oltre il limite l'indagine non parte. 0: nessun limite"
+      "tokens_per_day": "Oltre il limite l'indagine non parte"
     },
     "effect": {
       "invented_values": "Segnala nel verdetto",
@@ -2034,6 +2056,69 @@
       "private_addresses": "Non raggruppa",
       "case_merge": "Solo proposta"
     },
-    "col_open": "Dettaglio"
+    "col_open": "Dettaglio",
+    "rule": {
+      "group": "Regole di questa organizzazione",
+      "new": "Nuova regola",
+      "create": "Crea regola",
+      "name": "Nome",
+      "name_example": "Domain Controller coinvolto",
+      "when": "Quando",
+      "then": "Allora",
+      "and_": "e",
+      "add_condition": "Aggiungi condizione",
+      "add_action": "Aggiungi azione",
+      "remove": "Rimuovi",
+      "field": {
+        "host": "Host",
+        "account": "Account",
+        "ip": "Indirizzo IP",
+        "detection": "Regola di rilevazione",
+        "severity": "Severità",
+        "outcome": "Esito del verdetto"
+      },
+      "op": {
+        "one_of": "è uno di",
+        "starts_with": "inizia con",
+        "contains": "contiene"
+      },
+      "values": {
+        "host": "Nomi separati da virgola",
+        "account": "Account separati da virgola",
+        "ip": "Indirizzi o reti separati da virgola",
+        "detection": "Nomi separati da punto e virgola"
+      },
+      "action": {
+        "analyst": "Decide sempre l'analista",
+        "min_severity": "Severità almeno…",
+        "no_automatic": "Non avviare l'indagine in automatico",
+        "no_duplicate": "Non trattare come duplicato"
+      },
+      "done": {
+        "analyst": "Lasciato all'analista",
+        "min_severity": "Severità alzata",
+        "no_automatic": "Indagine non avviata",
+        "no_duplicate": "Non trattato come duplicato"
+      },
+      "min_severity": "Severità almeno {{severity}}",
+      "severity": "Severità",
+      "preview": "Negli ultimi 30 giorni avrebbe toccato",
+      "preview_n_one": "{{n}} allarme",
+      "preview_n_other": "{{n}} allarmi",
+      "preview_none": "Negli ultimi 30 giorni non avrebbe toccato nessun allarme",
+      "preview_more": "Mostrati i {{n}} più recenti",
+      "outcome_only": "Con una condizione sull'esito del verdetto l'azione è una sola: decide sempre l'analista.",
+      "change": {
+        "created": "{{by}}: regola creata",
+        "updated": "{{by}}: regola modificata",
+        "deleted": "{{by}}: regola eliminata"
+      }
+    },
+    "stale": "Nel frattempo un'altra persona ha modificato questa voce.",
+    "reload": "Carica il valore attuale",
+    "added": "aggiunte {{names}}",
+    "removed": "tolte {{names}}",
+    "zero": "0: nessun limite",
+    "retry": "Nel frattempo è stata modificata un'altra impostazione. Salva di nuovo."
   }
 }
