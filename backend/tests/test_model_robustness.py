@@ -1,5 +1,6 @@
 """What a model's API may answer, or refuse, without the investigation being lost."""
 
+import asyncio
 import json
 import uuid
 from datetime import UTC, datetime, timedelta
@@ -10,7 +11,11 @@ import pytest
 
 from app.ai import adapt, engine, llm
 from app.ai.providers import ProviderAccess
+from app.core.db import session_scope
+from app.core.errors import Conflict
+from app.investigation import review
 from app.investigation.agent import _confidence
+from app.services.context import Actor
 from tests.test_investigation import Fakes, _triage, simulated  # noqa: F401  (fixture)
 from tests.test_llm_stream import sse
 from tests.test_verdict_check import _start
@@ -306,3 +311,29 @@ async def test_a_rate_limit_is_waited_out(run, monkeypatch):
     with pytest.raises(engine.AnalysisFailed) as exc:  # no credit left: waiting does not help
         await run(lambda r: httpx.Response(429, text="insufficient_quota"))._chat(_p(), [{"role": "user", "content": "x"}], [])
     assert exc.value.code == "llm_no_credit" and not waits
+
+
+async def test_a_held_query_run_by_two_analysts_reaches_the_source_once(client, simulated):  # noqa: F811
+    w, run_id = await _start(client, "off")
+    model = Scripted(lambda n, _: ("query_source", {"query": "SigninLogs | take 2", "purpose": "Long", "start": "2020-01-01"})
+                     if n == 1 else ("propose_verdict", VERDICT))
+    assert await engine.run_analysis(uuid.UUID(run_id), transport=model) == "succeeded"
+    asked = []
+
+    class Slow(Fakes):
+        async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+            if request.url.path.endswith("/query"):
+                asked.append(1)
+                await asyncio.sleep(0.3)
+            return await super().handle_async_request(request)
+
+    async def approve() -> str:
+        async with session_scope("tenant", w["tid"]) as db:
+            actor = Actor(user_id=None, tenant_id=w["tid"], role="tenant_admin", label="a", all_organizations=True)
+            try:
+                step = await review.run_held(db, actor, w["alarm"], uuid.UUID(run_id), 2, 1, None, transport=Slow())
+            except Conflict as exc:
+                return exc.code
+            await db.commit()
+            return step.status
+    assert sorted(await asyncio.gather(approve(), approve())) == ["ok", "version_conflict"] and len(asked) == 1

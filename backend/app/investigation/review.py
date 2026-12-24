@@ -265,11 +265,13 @@ async def reject(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, run_id: uu
 
 
 async def _held_step(db: AsyncSession, run: AiRun, seq: int, version: int) -> InvestigationStep:
-    step = await db.scalar(select(InvestigationStep).where(InvestigationStep.run_id == run.id,
-                                                           InvestigationStep.seq == seq))
+    """The held query, kept for this transaction: two analysts at once never send it to the source twice."""
+    wanted = select(InvestigationStep).where(InvestigationStep.run_id == run.id, InvestigationStep.seq == seq)
+    step = await db.scalar(wanted)
     if step is None or step.kind != "query":
         raise NotFound("investigation_step_not_found", "Step not found.")
-    if step.status != "held" or step.version != version:
+    step = await db.scalar(wanted.with_for_update(skip_locked=True).execution_options(populate_existing=True))
+    if step is None or step.status != "held" or step.version != version:
         raise Conflict("version_conflict", "This query was handled by someone else. Reload and try again.")
     return step
 
