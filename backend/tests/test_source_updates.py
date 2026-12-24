@@ -199,3 +199,7 @@ async def test_after_a_request_or_a_changed_outcome_the_analyst_approves(client,
     await _investigate(client, w, _verdict_model("true_positive_malicious", 0.95))
     inv = await _investigate(client, w, _verdict_model("benign", 0.99))
     assert inv["review_state"] == "awaiting" and inv["source_update"] is None
+    # Nor one that settles what was undetermined.
+    assert (await _investigate(client, w, _verdict_model("undetermined", 0.99)))["review_state"] == "needs_analyst"
+    inv = await _investigate(client, w, _verdict_model("benign", 0.99))
+    assert inv["review_state"] == "awaiting" and inv["source_update"] is None

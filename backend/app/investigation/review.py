@@ -26,6 +26,7 @@ from app.domain.alarm_states import OPEN_STATES
 from app.guardrails import events as guardrail_events
 from app.guardrails import rules as guardrail_rules
 from app.investigation.source_query import run_query
+from app.investigation.tools import UNDETERMINED
 from app.models import AiRun, Alarm, Case, Connector, InvestigationStep, JournalEntry, Organization
 from app.services import audit, history
 from app.services.alarm_queries import get_alarm, scoped
@@ -180,14 +181,14 @@ async def _propagate_to_case(db: AsyncSession, alarm: Alarm, final: dict[str, An
 
 async def _analyst_decides(db: AsyncSession, run_id: uuid.UUID, proposed: str) -> bool:
     """A verdict the policy never approves on its own: the answer to an analyst's request (a follow-up, a rejection),
-    and one that changes the outcome of the verdict the alarm had before."""
+    and one that changes the outcome of the verdict the alarm had before, undetermined included."""
     run = await db.get(AiRun, run_id)
     if run is None or (run.question and run.trigger == "manual"):
         return True
-    outcome = AiRun.result["verdict"]["outcome"].astext
+    outcome = func.coalesce(AiRun.result["verdict"]["outcome"].astext, UNDETERMINED)
     before = await db.scalar(select(outcome).where(
-        AiRun.alarm_id == run.alarm_id, AiRun.id != run.id, AiRun.status == "succeeded", AiRun.created_at <= run.created_at,
-        outcome.is_not(None)).order_by(AiRun.created_at.desc()).limit(1))
+        AiRun.alarm_id == run.alarm_id, AiRun.id != run.id, AiRun.kind == "investigation",
+        AiRun.status == "succeeded", AiRun.created_at <= run.created_at).order_by(AiRun.created_at.desc()).limit(1))
     return before is not None and before != proposed
 
 
