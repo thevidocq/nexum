@@ -4,7 +4,7 @@ import asyncio
 import datetime as dt
 import uuid
 
-from app.cases import chains
+from app.cases import chains, grouping
 from app.cases.keys import full_key, short_key
 from app.connectors.base import Entity, NormalizedAlarm
 from app.core.db import session_scope
@@ -265,3 +265,12 @@ def test_the_stored_keys_of_an_entity_are_those_of_python():
     for typ, value, full, short in rows:
         assert full == full_key(typ, value)
         assert (short if short and len(short) >= 3 else None) == short_key(typ, value)
+
+
+async def test_a_long_grouping_leaves_the_scheduler_to_its_other_jobs(client, monkeypatch):
+    w = _world()
+    _alarm(w, "Inbox rule", hours_ago=1, account="a.ferri")
+    monkeypatch.setattr(grouping, "MAX_SECONDS", -1.0)
+    assert (await _group())["checked"] == 0
+    monkeypatch.setattr(grouping, "MAX_SECONDS", 15.0)
+    assert (await _group())["checked"] == 2
