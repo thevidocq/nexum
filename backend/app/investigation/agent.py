@@ -976,10 +976,7 @@ class InvestigationRunner(Runner):
                 "approval_policy": "query_approval", "relative_time": "alarm_time"}.get(outcome.reason or "")
 
     def _verdict(self, r: dict[str, Any]) -> dict[str, Any]:
-        try:
-            confidence = round(max(0.0, min(1.0, float(r.get("confidence")))), 2)
-        except (TypeError, ValueError):
-            confidence = 0.0
+        confidence = _confidence(r.get("confidence"))
         evidence = []
         for n, e in enumerate(_items(r.get("evidence"))[:20], 1):
             if not isinstance(e, dict) or not e.get("finding"):
@@ -1163,6 +1160,17 @@ class InvestigationRunner(Runner):
                         "answer": str(a.get("answer") or "")[:1000] if a and status else None,
                         "steps": self._shown(a.get("steps")) if a and status else []})
         return out
+
+
+def _confidence(given: Any) -> float:
+    """From 0 to 1. A model that gives a percentage (40) means 0.4, never certainty: the approval policy reads it."""
+    try:
+        value = float(given)
+    except (TypeError, ValueError):
+        return 0.0
+    if 1 < value <= 100:
+        value /= 100
+    return round(value, 2) if 0 <= value <= 1 else 0.0
 
 
 def _open_questions(questions: list[dict[str, Any]]) -> int:

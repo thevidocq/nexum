@@ -9,6 +9,7 @@ import pytest
 
 from app.ai import adapt, engine, llm
 from app.ai.providers import ProviderAccess
+from app.investigation.agent import _confidence
 from tests.test_investigation import Fakes, _triage, simulated  # noqa: F401  (fixture)
 from tests.test_llm_stream import sse
 from tests.test_verdict_check import _start
@@ -244,3 +245,9 @@ async def test_characters_the_database_refuses_do_not_lose_the_investigation(cli
 async def test_a_refusal_with_such_characters_ends_the_run(client, simulated):  # noqa: F811
     inv = await _investigate(client, Scripted(lambda n, _: httpx.Response(400, text="bad \x00 request")))
     assert (inv["status"], inv["error_code"]) == ("failed", "llm_request_rejected")
+
+
+@pytest.mark.parametrize(("given", "read"), [(0.85, 0.85), (1, 1.0), (40, 0.4), ("92", 0.92), (100, 1.0), (250, 0.0), (-1, 0.0),
+                                             (float("nan"), 0.0), ("high", 0.0), (None, 0.0)])
+def test_a_confidence_given_as_a_percentage_is_never_certainty(given, read):
+    assert _confidence(given) == read
