@@ -29,6 +29,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 - **A case closed from a selection keeps its lead:** the alarms were closed in any order and the last one led the closed case, which then showed that alarm's verdict (often none) and not its investigation's.
 - Closing cases from a selection, or an alarm with its series, while another analyst acts on one of those alarms no longer fails with *The database is not reachable* (a deadlock between the alarms and the audit chain).
+- The error text for an automatic release without a warning was in the translations twice, worded differently; one copy, and a test that finds doubles.
 - **One odd record stopped a source's import for good:** a null character in a title or a command line, or a field of the wrong type, failed the run and every run after it. Such characters are replaced, such records go to quarantine.
 - **A comment could be written twice in Splunk and Google SecOps** when the answer to the first request was lost (timeout, 5xx).
 - **Only the first ten playbooks of a SOAR could be chosen;** up to 100 now.

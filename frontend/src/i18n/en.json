@@ -258,7 +258,6 @@
     "password_too_long": "The password must be at most 256 characters long.",
     "password_needs_mixed_case": "The password must mix upper and lower case letters.",
     "password_needs_digit": "The password must contain at least one digit.",
-    "stalled_warn_required": "Set a warning time before an automatic release.",
     "version_conflict": "Someone else changed this in the meantime. Reload and try again.",
     "email_taken": "A user with this e-mail already exists.",
     "organization_exists": "An organization with this name or code already exists.",

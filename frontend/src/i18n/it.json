@@ -258,7 +258,6 @@
     "password_too_long": "La password può avere al massimo 256 caratteri.",
     "password_needs_mixed_case": "La password deve contenere lettere maiuscole e minuscole.",
     "password_needs_digit": "La password deve contenere almeno una cifra.",
-    "stalled_warn_required": "Imposta le ore di segnalazione prima del rilascio automatico.",
     "version_conflict": "Qualcun altro ha modificato questo elemento nel frattempo. Ricarica e riprova.",
     "email_taken": "Esiste già un utente con questa e-mail.",
     "organization_exists": "Esiste già un'organizzazione con questo nome o codice.",
