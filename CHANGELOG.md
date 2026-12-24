@@ -54,6 +54,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 - **The verdict check reported what an alarm itself says** (hosts, ports, source address) because no query repeated it, and interpretations worded as such: its prompt now counts both as supported.
 - **The verdict check did not see what the agent had read,** and reported true values as absent: a query keeps 50 rows (were 20) and the checker gets them all, the steps the verdict cites always come first, and a step is no longer cut in the middle. Without raw logs, it gets the frequent values the agent was given (it had nothing).
 - Changing when an untouched alarm is stalled or goes back to the queue (*Settings*) left no audit record.
+- **Server errors on values that cannot be stored:** a null character in a pasted log, a number out of range, a tampered page cursor or a provider that is not an id answered 500; each is now refused with its reason.
 
 ### Fixed
 

@@ -262,8 +262,15 @@ async def test_tenant_mentis(body: MentisTestIn, s: Signed = Depends(TENANT)) ->
 PROVIDER_CHOICES = ("provider", "verdict_check")  # sections that name a model provider
 
 
-def _chosen_providers(sections: dict[str, dict[str, Any] | None]) -> list[str]:
-    return [c for c in ((sections.get(name) or {}).get("provider_id") for name in PROVIDER_CHOICES) if c]
+def _chosen_providers(sections: dict[str, dict[str, Any] | None]) -> list[uuid.UUID]:
+    out = []
+    for name in PROVIDER_CHOICES:
+        if chosen := (sections.get(name) or {}).get("provider_id"):
+            try:
+                out.append(uuid.UUID(str(chosen)))
+            except ValueError as exc:
+                raise Invalid("invalid_ai_setting", "Value not valid.", section=name, field="provider_id") from exc
+    return out
 
 
 async def _check_provider_choice(s: Signed, tenant_id: uuid.UUID, sections: dict[str, dict[str, Any] | None]) -> None:
@@ -327,7 +334,7 @@ async def platform_settings(s: Signed = Depends(PLATFORM)) -> dict:
 @router.patch("/platform/ai")
 async def save_platform_settings(body: SettingsIn, s: Signed = Depends(PLATFORM)) -> dict:
     for chosen in _chosen_providers(body.sections):
-        await providers.get_own(s.db, None, uuid.UUID(str(chosen)))
+        await providers.get_own(s.db, None, chosen)
     await ai_settings.save_level(s.db, s.actor, "platform", None, None, version=body.version, sections=body.sections,
                                  mentis_key=body.mentis_key)
     await s.db.commit()

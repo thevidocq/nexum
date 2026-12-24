@@ -86,9 +86,9 @@ def ordering(keys: list[Key]) -> list:
     return [k.expression.desc() if k.desc else k.expression.asc() for k in keys]
 
 
-def after(keys: list[Key], cursor: list) -> Any:
+def after(keys: list[Key], cursor: Any) -> Any:
     """The rows that follow the cursor's in this order."""
-    if len(cursor) != len(keys):
+    if not isinstance(cursor, list) or len(cursor) != len(keys):
         raise Invalid("invalid_cursor", "The page cursor is not valid.")
     try:
         at = [_read(k.kind, v) for k, v in zip(keys, cursor, strict=True)]
@@ -101,13 +101,9 @@ def after(keys: list[Key], cursor: list) -> Any:
 
 
 def _read(kind: type, value: Any) -> Any:
-    if kind is datetime:
-        return datetime.fromisoformat(value)
-    if kind is uuid.UUID:
-        return uuid.UUID(value)
-    if not isinstance(value, kind):
+    if type(value) is not (kind if kind is int else str):  # not isinstance: true is an int
         raise ValueError(value)
-    return value
+    return datetime.fromisoformat(value) if kind is datetime else uuid.UUID(value) if kind is uuid.UUID else value
 
 
 def written(value: Any) -> Any:

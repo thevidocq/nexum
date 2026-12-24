@@ -238,6 +238,7 @@
     "service_unavailable": "The service is temporarily unavailable.",
     "rate_limited": "The source is limiting requests; Nexum retries automatically.",
     "validation_error": "Some fields are not valid.",
+    "invalid_value": "A value cannot be stored: remove unusual characters or numbers that are too large.",
     "csrf_header_missing": "The request was refused. Reload the page.",
     "not_found": "Not found.",
     "method_not_allowed": "This action is not available.",

@@ -238,6 +238,7 @@
     "service_unavailable": "Il servizio non è temporaneamente disponibile.",
     "rate_limited": "La sorgente sta limitando le richieste; Nexum riprova da solo.",
     "validation_error": "Alcuni campi non sono validi.",
+    "invalid_value": "Un valore non può essere salvato: togli i caratteri non validi o i numeri troppo grandi.",
     "csrf_header_missing": "La richiesta è stata rifiutata. Ricarica la pagina.",
     "not_found": "Non trovato.",
     "method_not_allowed": "Questa azione non è disponibile.",

@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import DataError, OperationalError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.api.middleware import RequestContextMiddleware
@@ -33,6 +33,11 @@ from app.core.db import dispose_engine
 from app.core.errors import AppError
 from app.core.logging import configure_logging, emit, emit_error
 from app.core.redis import close_redis
+
+
+# What PostgreSQL says of a value it cannot hold: a null character in a text (refused by the driver, without a state) or
+# in JSON, a number out of range, half a surrogate pair in JSON.
+UNSTORABLE = (None, "22003", "22P05", "22P02")
 
 
 def _rid(request: Request) -> str | None:
@@ -76,6 +81,20 @@ def create_app() -> FastAPI:
     async def http_error(request: Request, exc: StarletteHTTPException) -> JSONResponse:
         code = {404: "not_found", 405: "method_not_allowed"}.get(exc.status_code, "http_error")
         return _error(request, exc.status_code, code, str(exc.detail))
+
+    @app.exception_handler(DataError)
+    async def value_refused(request: Request, exc: DataError) -> JSONResponse:
+        """A value of the request the database cannot hold, wherever it is in it: a null character, a number out of
+        range. Anything else is a fault of Nexum's own, logged as such."""
+        if getattr(exc.orig, "sqlstate", None) not in UNSTORABLE:
+            raise exc
+        return _error(request, 422, "invalid_value", "A value of the request cannot be stored.")
+
+    @app.exception_handler(UnicodeEncodeError)
+    async def text_refused(request: Request, exc: UnicodeEncodeError) -> JSONResponse:
+        if exc.reason != "surrogates not allowed":
+            raise exc
+        return _error(request, 422, "invalid_value", "A value of the request cannot be stored.")
 
     @app.exception_handler(OperationalError)
     async def db_unavailable(request: Request, exc: OperationalError) -> JSONResponse:
