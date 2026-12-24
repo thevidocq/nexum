@@ -46,12 +46,15 @@ export function CloseDialog({ alarm, pending, error, onSubmit, onClose }: Common
   const [ref, setRef] = useState("");
   const [lookup, setLookup] = useState("");
   const dup = useQuery({
-    queryKey: ["dup-lookup", lookup],
-    queryFn: () => api.get<AlarmPage>(`/api/v1/alarms?view=all&limit=5&q=${encodeURIComponent(lookup)}`),
+    queryKey: ["dup-lookup", alarm.organization.id, lookup],
+    // In the alarm's organization only: each source counts its own incidents, so the same number exists in several.
+    queryFn: () => api.get<AlarmPage>(`/api/v1/alarms?view=all&limit=50&organization_id=${alarm.organization.id}&q=${encodeURIComponent(lookup)}`),
     enabled: outcome === "duplicate" && lookup.length > 0,
   });
   // The match belongs to the reference looked up: once the field is edited it is no longer valid.
-  const match = ref.trim() === lookup ? dup.data?.items.find((x) => x.id !== alarm.id) ?? null : null;
+  const others = dup.data?.items.filter((x) => x.id !== alarm.id) ?? [];
+  // The alarm with that reference; else what the search found (the series of an occurrence, a title, an entity).
+  const match = ref.trim() === lookup ? others.find((x) => x.external_ref === lookup) ?? others[0] ?? null : null;
   const ready = outcome && note.trim() && (outcome !== "duplicate" || match);
 
   const submit = (e: FormEvent) => {
