@@ -92,11 +92,11 @@ function RunAnalysis({ alarmId, run, inv, source, alarmRef }: {
   const has = (p: Party) => exchanges.some((e) => e.party === p);
   // Whom the agent asks: the source, Mentis and the other alarms always have their place while it runs.
   const sides = (["source", "knowledge", "related", "integration"] as Party[]).filter((p) => has(p) || (running && p !== "integration"));
-  const lanes = (["model", ...sides, "check"] as Party[]).filter((p) => p === "model" || has(p) || running);
+  const lanes = (["model", ...sides, "check", "nexum"] as Party[]).filter((p) => p === "model" || has(p) || running);
   const active = activeAt(exchanges, at);
   const last = active.at(-1);
   // What the agent does: its own work, or whom it waits for.
-  const mine = active.filter((e) => e.party === "model" || e.party === "alarm").at(-1);
+  const mine = active.filter((e) => ["model", "alarm", "nexum"].includes(e.party)).at(-1);
   const doing = mine ? names.title(mine) : last && t("analysis.waits_for", { who: names.party[last.party] });
   const notes: Partial<Record<Party, string>> = { alarm: alarmRef, model: exchanges.find((e) => e.party === "model" || e.party === "alarm")?.model ?? run.model ?? "",
     check: exchanges.find((e) => e.party === "check")?.model ?? t("analysis.note_check"), source: t("analysis.note_source"), knowledge: t("analysis.note_knowledge"),

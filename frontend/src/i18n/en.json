@@ -1870,6 +1870,8 @@
     "lost_one": "{{count}} failed",
     "lost_other": "{{count}} failed",
     "waits_for": "Awaiting {{who}}",
-    "reading": "Being read"
+    "reading": "Being read",
+    "prepares": "Prepares the data",
+    "prepares_what": "Time between two requests: Nexum works on the data received and prepares what the next step needs."
   }
 }

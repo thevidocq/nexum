@@ -30,6 +30,14 @@ describe("the timeline of an investigation", () => {
     expect(["ok", "failed", "refused", "held", "running"].map((status) => isLost({ ...all[0], status }))).toEqual([false, true, true, false, false]);
   });
 
+  it("gives Nexum the time that is nobody else's", () => {
+    const own = (t: Trace) => timeline(t).exchanges.filter((e) => e.party === "nexum").map((e) => [e.from, e.to]);
+    expect(own(trace)).toEqual([]); // Mentis is still answering
+    const exchanges = [ex("alarm", 2, 5), ex("model", 5.5, 12), ex("check", 40, 45)];
+    expect(own({ ...trace, exchanges })).toEqual([[0, 2000], [12_000, 40_000], [45_000, null]]);
+    expect(own({ ...trace, exchanges, finished_at: at(45.4) })).toEqual([[0, 2000], [12_000, 40_000]]);
+  });
+
   it("has round marks", () => {
     expect(ticks(274_000, 10)).toEqual([0, 30_000, 60_000, 90_000, 120_000, 150_000, 180_000, 210_000, 240_000, 270_000]);
     expect(ticks(4_000, 10)).toEqual([0]);

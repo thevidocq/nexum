@@ -37,7 +37,7 @@ export function ExchangeDetail({ run, e, exchanges, t: at, inv, source, names, t
     const question = step?.kind === "context" ? step.data.question as string : null;
     return <>
       {question && <div className="step-reason"><span className="step-label">{t("investigation.mentis_question")}</span>{question}</div>}
-      <p className="muted">{e.party === "model" || e.party === "alarm" ? t("analysis.model_waiting") : t("analysis.answer_waiting", { who: names[e.party] })}</p>
+      <p className="muted">{e.party === "nexum" ? t("analysis.prepares_what") : e.party === "model" || e.party === "alarm" ? t("analysis.model_waiting") : t("analysis.answer_waiting", { who: names[e.party] })}</p>
     </>;
   }
 
@@ -51,6 +51,7 @@ export function ExchangeDetail({ run, e, exchanges, t: at, inv, source, names, t
       const last = !exchanges.some((x) => x.party === "check" && x.id > e.id);
       return last ? <CheckNotice check={run.result?.verdict?.check} /> : <p>{t("analysis.sent_back")}</p>;
     }
+    if (e.party === "nexum") return <p className="muted">{t("analysis.prepares_what")}</p>;
     if (e.party !== "model" || e.status === "failed") return null;
     const asked = askedBy(exchanges, e, at);
     if (asked.length === 0) return <p>{t(run.result?.verdict ? "analysis.wrote_verdict" : "analysis.no_request")}</p>;

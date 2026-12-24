@@ -4,7 +4,7 @@ import { formatDuration } from "../../../i18n";
 import { usePhone } from "../../../components/usePhone";
 import { activeAt, begunAt, doneBy, type Exchange, type Party } from "./trace";
 
-const ICON: Record<Party, string> = { alarm: "bell", model: "spark", check: "review", source: "search", integration: "plug",
+const ICON: Record<Party, string> = { nexum: "spark", alarm: "bell", model: "spark", check: "review", source: "search", integration: "plug",
   related: "layers", knowledge: "file" };
 const W = 220, H = 68;
 type Place = Record<string, { x: number; y: number }>;
@@ -24,8 +24,8 @@ export function LiveMap({ exchanges, t: at, sides, names, notes, current, onPick
   const used = new Set(begunAt(exchanges, at).map((e) => e.party));
   const { place, width, height } = phone ? narrow(sides) : wide(sides);
   const others: Party[] = ["alarm", ...sides, "check"];
-  // Who is at work: the classification is the agent's, reading the alarm.
-  const works = (p: Party) => (p === "model" ? active.has("model") || active.has("alarm") : p !== "alarm" && active.has(p));
+  // Who is at work: the classification is the agent's, reading the alarm; Nexum's own work is shown on the agent too.
+  const works = (p: Party) => (p === "model" ? active.has("model") || active.has("alarm") || active.has("nexum") : p !== "alarm" && active.has(p));
   const since = (p: Party) => Math.floor((at - Math.min(...activeAt(exchanges, at).filter((e) => e.party === p).map((e) => e.from))) / 1000) * 1000;
   const state = (p: Party): string => {
     if (p === "model") return current;

@@ -1053,7 +1053,8 @@ class InvestigationRunner(Runner):
     async def _check_verdict(self, verdict: dict[str, Any]) -> dict[str, Any]:
         """Level 1 (rules), then level 2 (the checker model) unless off. The checker failing never fails the run."""
         steps = await self._investigation_steps()
-        issues = verdict_check.rules(verdict, self.alarm_context, steps)
+        # Out of the event loop: on many rows it takes a moment, and the worker has other runs to serve.
+        issues = await asyncio.to_thread(verdict_check.rules, verdict, self.alarm_context, steps)
         if self.run.question and self.queries_held and not self.queries_ok:
             issues.insert(0, {"level": 1, "code": "queries_waiting"})
         minor: list[dict[str, Any]] = []
