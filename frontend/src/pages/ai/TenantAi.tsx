@@ -20,7 +20,7 @@ export function TenantAi() {
       {view.data && providers.data && (
         <LevelEditor view={view.data} endpoint="/api/v1/ai/settings" providers={all} testMentis="/api/v1/ai/mentis/test" prompts="/api/v1/ai/prompts"
           models={<ProvidersPanel base="/api/v1/ai/providers" own={providers.data.own} shared={providers.data.shared} queryKey={["ai-providers"]} />}
-          onSaved={(v) => { qc.setQueryData(["tenant-ai"], v); void qc.invalidateQueries({ queryKey: ["mentis-customers"] }); }} />
+          onConflict={() => void view.refetch()} onSaved={(v) => { qc.setQueryData(["tenant-ai"], v); void qc.invalidateQueries({ queryKey: ["mentis-customers"] }); }} />
       )}
     </>
   );
