@@ -68,7 +68,6 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 - Audit log on a narrow window: the object was cut in pieces of a few letters.
 - Guardrails on a narrow window: the header of the interventions covered the one of the state.
 - *Settings › General*: the two stalled ownership fields had no space between them.
-- **Account page on a phone:** labels and fields overlapped and ran off the screen.
 - *Settings › General*: turning the stalled warning off with an automatic release set was refused, on a field that could not be changed, and the error was in English.
 - A user's own name changed in *Users* stayed the old one in the sidebar; the state of an organization is worded the same in its form.
 - Clearing a number field of *Settings › General* (stalled ownership) or of a source (*First import*) saved 0, which turned the control off or read nothing back; the context window of a model showed 0. A cleared field shows its value again, as in the other settings.
@@ -99,7 +98,6 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 - **Empty rows in the timeline:** update sent or not sent to the source, repetition, separation from the series, owner taken from the case and return to the queue had no text.
 - **The verdict check reported what an alarm itself says** (hosts, ports, source address) because no query repeated it, and interpretations worded as such: its prompt now counts both as supported.
 - **The verdict check did not see what the agent had read,** and reported true values as absent: a query keeps 50 rows (were 20) and the checker gets them all, the steps the verdict cites always come first, and a step is no longer cut in the middle. Without raw logs, it gets the frequent values the agent was given (it had nothing).
-- Changing when an untouched alarm is stalled or goes back to the queue (*Settings*) left no audit record.
 - **Server errors on values that cannot be stored:** a null character in a pasted log, a number out of range, a tampered page cursor or a provider that is not an id answered 500; each is now refused with its reason.
 - **A model, Mentis or source address with a mistake in the port, or a key with a character that cannot be sent,** gave a server error in the connection test and ended the investigations with an internal error; the address is now checked when it is saved and the test says what is wrong.
 - A double click on *Add note* or *Create source* could answer with a server error, though nothing was written twice: the second request now waits and gets the first one's answer.

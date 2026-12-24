@@ -395,7 +395,8 @@ async def test_tenant_settings_expose_and_validate_stalled(client):
     r = await client.patch("/api/v1/settings", json={"version": s["version"], "stalled_warn_hours": 6})
     assert r.status_code == 200 and r.json()["stalled_warn_hours"] == 6
     with owner_conn() as c:  # who changed it is in the audit log
-        assert c.execute("SELECT changes FROM audit_log WHERE action = 'tenant.updated'").fetchone()[0] == {"stalled_warn_hours": [4, 6]}
+        changes = c.execute("SELECT changes FROM audit_log WHERE action = 'tenant.updated'").fetchone()[0]
+    assert changes == {"stalled_warn_hours": [4, 6]}
     # release without a warning time is rejected
     s = (await client.get("/api/v1/settings")).json()
     bad = await client.patch("/api/v1/settings", json={"version": s["version"], "stalled_warn_hours": 0,

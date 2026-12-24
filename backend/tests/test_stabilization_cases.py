@@ -254,8 +254,8 @@ async def test_the_band_counts_the_cases_to_verify_as_the_list(client):
 
 def test_the_stored_keys_of_an_entity_are_those_of_python():
     values = [("account", "ACME\\A.Ferri"), ("user", " a.ferri@Acme.it "), ("account", "x\\y\\z@k"),
-              ("host", "BO-WS-1.corp.local"), ("device", "10.1.2.3"), ("host", "fe80::1"), ("mailbox", "Info@Acme.it"), ("ip", "8.8.8.8"),
-              ("file", "C:\\Tmp\\A.exe")]
+              ("host", "BO-WS-1.corp.local"), ("device", "10.1.2.3"), ("host", "fe80::1"), ("mailbox", "Info@Acme.it"),
+              ("ip", "8.8.8.8"), ("file", "C:\\Tmp\\A.exe")]
     w = _world()
     a = make_alarm(w["tid"], w["bo"], w["k"], "Keys")
     for typ, value in values:
