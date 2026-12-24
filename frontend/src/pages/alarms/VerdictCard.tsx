@@ -90,7 +90,7 @@ export function VerdictCard({ run, inv, source, canDecide, scope, notice, failur
       onSubmit={(reason, again) => inv.reject.mutate({ run, reason, again }, { onSuccess: () => setRejecting(false) })} />}
     <section className="vband verdict" aria-label={t("investigation.verdict_title")}>
       <div className="vband-top">
-        <div className="vband-main">
+        <div className="vband-main vband-head">
           <div className="vband-label">
             {scope ? t("investigation.verdict_of_case", { scope }) : t("investigation.verdict_title")}
             <span className="sep">·</span>{t(`investigation.review_${run.review_state}`)}
@@ -110,6 +110,8 @@ export function VerdictCard({ run, inv, source, canDecide, scope, notice, failur
               {run.started_at && <span>{t("investigation.duration", { time: formatDuration(Date.parse(run.finished_at) - Date.parse(run.started_at)) })}</span>}
             </div>
           )}
+        </div>
+        <div className="vband-main vband-body">
           {(v.category || v.severity || inCase) && (
             <div className="kv-pair vband-facts">
               {v.category && <div><span className="k">{t("investigation.kv_category")}</span><span className="v">
