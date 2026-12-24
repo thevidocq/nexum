@@ -18,8 +18,10 @@ export function useInvestigations(alarmId: string, enabled = true, onStarted?: (
     refetchInterval: (q) => (q.state.data?.some((r) => r.status === "queued" || r.status === "running"
       || r.source_update?.status === "pending" || r.source_update?.status === "sending") ? 2500 : 15_000),
   });
+  /** After an action. The promise is the runs read again: an action stays pending until then, or a second click would
+   *  send it once more on the version it has just changed. */
   const done = () => {
-    void qc.invalidateQueries({ queryKey: key });
+    const runs = qc.invalidateQueries({ queryKey: key });
     // The queue (AI verdict column, Awaiting/Running views) and the sidebar counts.
     void qc.invalidateQueries({ queryKey: ["alarms"] });
     void qc.invalidateQueries({ queryKey: ["alarm-counts"] });
@@ -30,20 +32,21 @@ export function useInvestigations(alarmId: string, enabled = true, onStarted?: (
     void qc.invalidateQueries({ queryKey: ["cases"] });
     void qc.invalidateQueries({ queryKey: ["case-counts"] });
     void qc.invalidateQueries({ queryKey: ["alarm", alarmId] });
+    return runs;
   };
   // A run that ends while the page is open: the case and the alarm are read again (its chain changed the case).
   const active = list.data?.some((r) => r.status === "queued" || r.status === "running") ?? false;
   const wasActive = useRef(active);
   useEffect(() => {
-    if (wasActive.current && !active) done();
+    if (wasActive.current && !active) void done();
     wasActive.current = active;
   }, [active]); // eslint-disable-line react-hooks/exhaustive-deps
   // Changed by someone else (409): the run is read again, so a retry uses its new version.
-  const stale = (e: Error) => { if (e instanceof ApiError && e.status === 409) done(); };
+  const stale = (e: Error) => { if (e instanceof ApiError && e.status === 409) void done(); };
   const base = `/api/v1/alarms/${alarmId}/investigations`;
   const start = useMutation({
     mutationFn: (request?: string) => api.post<Investigation>(base, request ? { request } : {}),
-    onSuccess: () => { done(); onStarted?.(); },
+    onSuccess: () => { onStarted?.(); return done(); },
   });
   const approve = useMutation({
     mutationFn: (v: { run: Investigation; comment?: string; acknowledge?: boolean; caseAlarms?: string[];

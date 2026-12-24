@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useIsMutating, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Fragment } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router-dom";
@@ -77,12 +77,16 @@ function AlarmNode({ kase, alarm: a, canWrite, grouped }: { kase: CaseDetail; al
   const toast = useToast();
   const navigate = useNavigate();
   const listAddress = useListAddress();
+  // One change of the case at a time: the next one needs the version this one gives it.
+  const changing = ["case-change", kase.id];
+  const busy = useIsMutating({ mutationKey: changing }) > 0;
   const detach = useMutation({
-    mutationFn: () => api.post<{ dissolved?: boolean }>(`/api/v1/cases/${kase.id}/alarms/${a.id}/detach`, { version: kase.version }),
+    mutationKey: changing,
+    mutationFn: () => api.post<CaseDetail & { dissolved?: boolean }>(`/api/v1/cases/${kase.id}/alarms/${a.id}/detach`, { version: kase.version }),
     onSuccess: (r) => {
       void qc.invalidateQueries({ queryKey: ["cases"] });
       void qc.invalidateQueries({ queryKey: ["case-counts"] });
-      if (r.dissolved) navigate(listAddress("/cases")); else void qc.invalidateQueries({ queryKey: ["case", kase.id] });
+      if (r.dissolved) navigate(listAddress("/cases")); else qc.setQueryData(["case", kase.id], r);
     },
     onError: (e) => { toast.error(e); staleCase(qc, e, kase.id); },
   });
@@ -91,7 +95,7 @@ function AlarmNode({ kase, alarm: a, canWrite, grouped }: { kase: CaseDetail; al
   const inCase = a.id === kase.lead_alarm_id ? t("cases.lead") : t(`cases.member_${a.case_status ?? "confirmed"}`);
   const time = formatShort(a.first_event_at);
   const takeOut = canWrite && a.state !== "closed" && (
-    <button type="button" className="link-btn" disabled={detach.isPending} onClick={() => detach.mutate()}>{t("cases.detach")}</button>
+    <button type="button" className="link-btn" disabled={busy} onClick={() => detach.mutate()}>{t("cases.detach")}</button>
   );
   return (
     <TreeNode name={`${a.ref ?? ""} ${a.title}`.trim()} row={<>

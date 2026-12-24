@@ -20,15 +20,26 @@ from typing import Any
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.connectors.contract import ACTION_CONTEXT, Action, Connector, ConnectorError, Context, Operation, Record
+from app.connectors.contract import (
+    ACTION_CONTEXT,
+    PLAYBOOK,
+    Action,
+    Connector,
+    ConnectorError,
+    Context,
+    Operation,
+    Record,
+)
 from app.core import crypto
 from app.core.logging import emit
+from app.core.storable import storable
 from app.integrations import registry
 from app.integrations.http import SafeHttp
 from app.models import Integration, PlatformSetting
 
 KEY = "integrations"          # platform setting: {"enabled": ["servicenow", ...], "allow_private": false}
 MAX_RECORDS = 10              # per operation
+MAX_PLAYBOOKS = 100           # the list an analyst chooses from (never given to a model)
 MAX_TEXT = 3000               # characters of long text per record
 MAX_FIELDS = 30
 
@@ -177,21 +188,21 @@ def _web(url: Any) -> bool:
             and not any(ch in url for ch in " \t\r\n<>()[]\"'`\\"))
 
 
-def _clean(records: list[Record]) -> list[Record]:
+def _clean(records: list[Record], limit: int = MAX_RECORDS) -> list[Record]:
     out = []
     records = list(records or [])
-    for r in records[:MAX_RECORDS]:
+    for r in records[:limit]:
         if not isinstance(r, Record):
             continue
-        fields = {str(k)[:60]: str(v)[:500] + ("…" if len(str(v)) > 500 else "")
+        fields = {str(k)[:60]: storable(str(v)[:500]) + ("…" if len(str(v)) > 500 else "")
                   for k, v in list((r.fields or {}).items())[:MAX_FIELDS] if v not in (None, "")}
-        text = (r.text or "").replace("\x00", "")
+        text = storable(r.text or "")
         links = {str(k)[:80]: v for k, v in list((r.links or {}).items())[:5] if _web(v)}
-        out.append(Record(kind=r.kind, id=str(r.id)[:200], title=str(r.title or "")[:300], fields=fields,
+        out.append(Record(kind=r.kind, id=storable(str(r.id)[:200]), title=storable(str(r.title or "")[:300]), fields=fields,
                           text=text[:MAX_TEXT] + ("…" if len(text) > MAX_TEXT else "") if text else None,
                           url=r.url if _web(r.url) else None, links=links,
                           updated=str(r.updated)[:40] if r.updated else None))
-    more = len(records) > MAX_RECORDS or any(getattr(r, "more", False) for r in records[:MAX_RECORDS])
+    more = len(records) > limit or any(getattr(r, "more", False) for r in records[:limit])
     if more and out:  # the model must not count a cut list as complete, nor the analyst
         last = out[-1]
         last.more = True
@@ -220,7 +231,9 @@ def _run_sync(inst: Integration, c: Connector, operation: str, clean: dict, secr
     http = None
     try:
         ctx, http = _context(inst, c, secrets, timeout, private)  # an address the plugin cannot read raises too
-        return _clean(c.run(ctx, operation, clean)), http.requests
+        op = c.operation(operation)
+        limit = MAX_PLAYBOOKS if op is not None and op.returns == PLAYBOOK else MAX_RECORDS
+        return _clean(c.run(ctx, operation, clean), limit), http.requests
     finally:
         _slots.release()
 

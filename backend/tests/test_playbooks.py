@@ -121,3 +121,12 @@ async def test_turned_off_by_the_organization_setting(client, soar):
     r = await client.post(f"/api/v1/alarms/{w['alarm']}/playbook-runs",
                           json={"integration_id": w["integration"], "playbook_id": "block-user"})
     assert r.status_code == 403 and r.json()["error"]["code"] == "playbooks_disabled"
+
+
+async def test_every_playbook_can_be_chosen(client, soar, monkeypatch):
+    """The cap of ten records is for what a model reads: an organization with more playbooks saw the first ten only."""
+    w = await _setup(client)
+    monkeypatch.setattr(FakeSoar, "run", lambda self, ctx, op, args: [
+        Record(kind="playbook", id=f"p{i}", title=f"Play\x00book {i}") for i in range(130)])
+    listed = (await client.get(f"/api/v1/alarms/{w['alarm']}/playbooks")).json()[0]["playbooks"]
+    assert len(listed) == 100 and listed[0]["name"] == "Play\ufffdbook 0"

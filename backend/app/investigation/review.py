@@ -26,6 +26,7 @@ from app.domain.alarm_states import OPEN_STATES
 from app.guardrails import events as guardrail_events
 from app.guardrails import rules as guardrail_rules
 from app.investigation.source_query import run_query
+from app.investigation.tools import UNDETERMINED
 from app.models import AiRun, Alarm, Case, Connector, InvestigationStep, JournalEntry, Organization
 from app.services import audit, history
 from app.services.alarm_queries import get_alarm, scoped
@@ -180,14 +181,14 @@ async def _propagate_to_case(db: AsyncSession, alarm: Alarm, final: dict[str, An
 
 async def _analyst_decides(db: AsyncSession, run_id: uuid.UUID, proposed: str) -> bool:
     """A verdict the policy never approves on its own: the answer to an analyst's request (a follow-up, a rejection),
-    and one that changes the outcome of the verdict the alarm had before."""
+    and one that changes the outcome of the verdict the alarm had before, undetermined included."""
     run = await db.get(AiRun, run_id)
     if run is None or (run.question and run.trigger == "manual"):
         return True
-    outcome = AiRun.result["verdict"]["outcome"].astext
+    outcome = func.coalesce(AiRun.result["verdict"]["outcome"].astext, UNDETERMINED)
     before = await db.scalar(select(outcome).where(
-        AiRun.alarm_id == run.alarm_id, AiRun.id != run.id, AiRun.status == "succeeded", AiRun.created_at <= run.created_at,
-        outcome.is_not(None)).order_by(AiRun.created_at.desc()).limit(1))
+        AiRun.alarm_id == run.alarm_id, AiRun.id != run.id, AiRun.kind == "investigation",
+        AiRun.status == "succeeded", AiRun.created_at <= run.created_at).order_by(AiRun.created_at.desc()).limit(1))
     return before is not None and before != proposed
 
 
@@ -265,11 +266,13 @@ async def reject(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, run_id: uu
 
 
 async def _held_step(db: AsyncSession, run: AiRun, seq: int, version: int) -> InvestigationStep:
-    step = await db.scalar(select(InvestigationStep).where(InvestigationStep.run_id == run.id,
-                                                           InvestigationStep.seq == seq))
+    """The held query, kept for this transaction: two analysts at once never send it to the source twice."""
+    wanted = select(InvestigationStep).where(InvestigationStep.run_id == run.id, InvestigationStep.seq == seq)
+    step = await db.scalar(wanted)
     if step is None or step.kind != "query":
         raise NotFound("investigation_step_not_found", "Step not found.")
-    if step.status != "held" or step.version != version:
+    step = await db.scalar(wanted.with_for_update(skip_locked=True).execution_options(populate_existing=True))
+    if step is None or step.status != "held" or step.version != version:
         raise Conflict("version_conflict", "This query was handled by someone else. Reload and try again.")
     return step
 
@@ -301,6 +304,11 @@ async def run_held(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, run_id: 
     if outcome.status == "held":  # cannot happen with approved=True; kept as a guard
         raise Conflict("investigation_query_held", "The query is still held.")
     await _update_step(db, step, version, outcome.status, data)
+    if outcome.status != "ok":  # one that ran has its record (source_query.py); the analyst's decision has one anyway
+        await audit.record(db, actor, "source.query.run", tenant_id=alarm.tenant_id, outcome="failed", target_type="alarm",
+                           target_id=alarm.id, target_label=_label(alarm),
+                           changes={"tables": outcome.tables, "start": start.isoformat(), "end": end.isoformat(),
+                                    "approved": True, "error": outcome.reason})
     history.record(db, alarm.tenant_id, alarm.id, "query_approved", str(step.data.get("purpose") or "")[:2000], actor=actor,
                    run_id=str(run.id), step=seq)
     await db.refresh(step)

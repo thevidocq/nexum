@@ -33,6 +33,7 @@ from app.cases.membership import (
     new_case,
     propose_merge,
     refresh,
+    relead,
     subjects_of,
     tactics,
     take_out,
@@ -139,6 +140,7 @@ async def propose(db: AsyncSession, alarm_id: uuid.UUID, verdict: dict[str, Any]
             continue
         if await join(db, case, a, status="to_verify", reason="chain", role=roles.get(a.id)):
             count += 1
+    await relead(db, case)  # the investigated alarm was closed meanwhile: an open one leads
     await refresh(db, case)
     return case
 

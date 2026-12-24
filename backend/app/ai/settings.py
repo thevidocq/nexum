@@ -13,10 +13,10 @@ from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core import crypto
+from app.core import crypto, outbound
 from app.core.db import session_scope
 from app.core.errors import Conflict, Invalid
-from app.models import AiSettings
+from app.models import AiSettings, Organization
 from app.models.connectors import SEVERITIES
 from app.services import audit
 from app.services.context import Actor
@@ -212,7 +212,7 @@ def _check(section: str, value: dict[str, Any]) -> dict[str, Any]:
         raise Invalid("invalid_ai_setting", "Value not valid.", section=section, field="max_consultations")
     if section == "mentis" and out["url"] is not None:
         url = str(out["url"]).strip().rstrip("/")
-        if not url.startswith(("https://", "http://")) or len(url) > 300:
+        if len(url) > 300 or not outbound.valid_address(url):
             raise Invalid("invalid_ai_setting", "Use an http(s) address.", section=section, field="url")
         out["url"] = url or None
     if section == "knowledge_base":
@@ -273,14 +273,16 @@ def resolve_rows(platform: AiSettings | None, tenant: AiSettings | None, org: Ai
             mentis_key, mentis_key_source = crypto.decrypt(enc), level
             break
     enforced = values["enforced"]
-    notes: list[str] = []
+    notes = ["raw_logs_forbidden"] if enforced["no_raw_logs"] and values["data"]["raw_logs"] else []
+    return Resolved(enforce(values, enforced), source, enforced, mentis_key, mentis_key_source, notes)
+
+
+def enforce(values: dict[str, dict[str, Any]], enforced: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """The values within the platform's rules: what applies, whatever a level has stored."""
     data, limits = values["data"], values["limits"]
-    if enforced["no_raw_logs"] and data["raw_logs"]:
-        data["raw_logs"] = False
-        notes.append("raw_logs_forbidden")
-    limits["analyses_per_hour"] = min(limits["analyses_per_hour"], enforced["max_analyses_per_hour"])
-    limits["tokens_per_day"] = token_limit(limits["tokens_per_day"], enforced["max_tokens_per_day"])
-    return Resolved(values, source, enforced, mentis_key, mentis_key_source, notes)
+    return {**values, "data": {**data, "raw_logs": data["raw_logs"] and not enforced["no_raw_logs"]},
+            "limits": {"analyses_per_hour": min(limits["analyses_per_hour"], enforced["max_analyses_per_hour"]),
+                       "tokens_per_day": token_limit(limits["tokens_per_day"], enforced["max_tokens_per_day"])}}
 
 
 async def resolve(db: AsyncSession, tenant_id: uuid.UUID | None, organization_id: uuid.UUID | None = None) -> Resolved:
@@ -346,8 +348,8 @@ async def save_level(db: AsyncSession, actor: Actor, level: str, tenant_id: uuid
                 data[section] = kept
         else:
             checked = _check(section, value)
-            data[section] = {**{k: v for k, v in checked.items() if k in value or k not in ON_GUARDRAILS.get(section, ())},
-                             **{k: v for k, v in kept.items() if k not in value}}
+            # The page sends the whole section: the values it shows elsewhere would be fixed here instead of inherited.
+            data[section] = {k: v for k, v in checked.items() if k not in ON_GUARDRAILS.get(section, ())} | kept
     if level != "platform":
         # Only what is being saved: a stored value the platform has since tightened past never blocks other
         # sections (it is clamped when resolved).
@@ -378,8 +380,9 @@ async def save_level(db: AsyncSession, actor: Actor, level: str, tenant_id: uuid
             raise Conflict("version_conflict", "These settings were changed by someone else. Reload and try again.")
     changes = {**audit.diff(before, data), **key_change}
     if changes:
+        name = await db.scalar(select(Organization.name).where(Organization.id == organization_id)) if organization_id else level
         await audit.record(db, actor, "ai.settings.updated", tenant_id=tenant_id, target_type="ai_settings",
-                           target_id=organization_id or tenant_id or "platform", target_label=level, changes=changes)
+                           target_id=organization_id or tenant_id or "platform", target_label=name, changes=changes)
 
 
 async def _insert(db: AsyncSession, row: AiSettings) -> None:

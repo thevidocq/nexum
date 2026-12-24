@@ -49,6 +49,15 @@ class GuardedTransport(httpx.AsyncBaseTransport):
         await self._inner.aclose()
 
 
+def valid_address(url: str) -> bool:
+    """An http(s) address a request can be sent to: a host, a port that is a number, no character a URL cannot have."""
+    try:
+        parsed = httpx.URL(url)
+    except (httpx.InvalidURL, UnicodeError):
+        return False
+    return parsed.scheme in ("https", "http") and bool(parsed.host)
+
+
 def transport(given: httpx.AsyncBaseTransport | None) -> httpx.AsyncBaseTransport:
     """The transport for an outbound client: tests pass their own (mock) transport, production gets the guard."""
     return given if given is not None else GuardedTransport()

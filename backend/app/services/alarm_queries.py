@@ -5,7 +5,7 @@ import json
 import uuid
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
-from typing import Literal
+from typing import Any, Literal
 
 from sqlalchemy import Select, and_, case, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -85,7 +85,7 @@ def in_organizations(q: Select, organization_id: list[uuid.UUID] | None) -> Sele
     return q.where(Alarm.organization_id.in_(organization_id)) if organization_id else q
 
 
-def _like(value: str) -> str:
+def like_pattern(value: str) -> str:
     return "%" + value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
 
 
@@ -143,13 +143,13 @@ def apply_filters(q: Select, f: Filters, actor: Actor, stalled_cutoff: datetime 
     if f.q:
         term = f.q.strip()
         q = q.where(or_(
-            Alarm.title.ilike(_like(term), escape="\\"),
+            Alarm.title.ilike(like_pattern(term), escape="\\"),
             Alarm.external_ref == term,
             Alarm.external_id == term,
             # A reference of one of its occurrences finds the series.
             exists().where(and_(Occurrence.duplicate_of == Alarm.id,
                                 or_(Occurrence.external_ref == term, Occurrence.external_id == term))),
-            exists().where(and_(AlarmEntity.alarm_id == Alarm.id, AlarmEntity.value.ilike(_like(term), escape="\\"))),
+            exists().where(and_(AlarmEntity.alarm_id == Alarm.id, AlarmEntity.value.ilike(like_pattern(term), escape="\\"))),
         ))
     if f.related_to:
         q = q.where(related_condition(f.related_to))
@@ -199,10 +199,10 @@ def encode_cursor(values: list) -> str:
     return base64.urlsafe_b64encode(json.dumps(values, default=str).encode()).decode().rstrip("=")
 
 
-def decode_cursor(cursor: str) -> list:
+def decode_cursor(cursor: str) -> Any:
     try:
         return json.loads(base64.urlsafe_b64decode(cursor + "=" * (-len(cursor) % 4)))
-    except (ValueError, json.JSONDecodeError) as exc:
+    except (ValueError, RecursionError) as exc:
         raise Invalid("invalid_cursor", "The page cursor is not valid.") from exc
 
 

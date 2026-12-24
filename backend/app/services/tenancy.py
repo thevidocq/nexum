@@ -55,7 +55,8 @@ async def get_tenant(db: AsyncSession, tenant_id: uuid.UUID) -> Tenant:
 
 def _tenant_snapshot(t: Tenant) -> dict:
     return {"name": t.name, "default_language": t.default_language, "default_theme": t.default_theme,
-            "status": t.status}
+            "status": t.status, "stalled_warn_hours": t.stalled_warn_hours,
+            "stalled_release_hours": t.stalled_release_hours}
 
 
 async def update_tenant(db: AsyncSession, actor: Actor, tenant_id: uuid.UUID, *, version: int,

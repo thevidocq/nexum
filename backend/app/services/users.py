@@ -123,18 +123,18 @@ async def update_user(db: AsyncSession, actor: Actor, tenant_id: uuid.UUID, user
         if changes.get(key) is not None:
             values[key] = changes[key]
     if changes.get("status") is not None:
-        # Active needs a password: a user disabled before accepting the invitation is invited again instead.
-        if changes["status"] not in ("active", "disabled") or (changes["status"] == "active" and (
-                user.status == "invited" or user.password_hash is None)):
+        if changes["status"] not in ("active", "disabled") or (changes["status"] == "active" and user.status == "invited"):
             raise Invalid("invalid_status", "Status can be set to active or disabled (invited users accept their invitation).")
-        values["status"] = changes["status"]
+        # Active needs a password: a user whose invitation was withdrawn is invited again instead (with a new link).
+        values["status"] = "invited" if changes["status"] == "active" and user.password_hash is None else changes["status"]
 
     res = await db.execute(update(User).where(User.id == user.id, User.version == version)
                            .values(**values, version=User.version + 1))
     if res.rowcount != 1:
         raise Conflict("version_conflict", "This user was changed by someone else. Reload and try again.")
     if values.get("status") == "disabled":
-        await tokens.withdraw(db, user.id, "reset")  # never usable again after a re-enable
+        for purpose in tokens.PATHS:
+            await tokens.withdraw(db, user.id, purpose)  # never usable again after a re-enable
     if new_ids != before_ids:
         await _set_organizations(db, user, new_ids)
     await db.refresh(user)

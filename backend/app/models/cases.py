@@ -61,7 +61,7 @@ class CaseExclusion(Base):
     that case automatically; an analyst may add it back by hand."""
 
     __tablename__ = "case_exclusions"
-    __table_args__ = (UniqueConstraint("case_id", "alarm_id"),)
+    __table_args__ = (UniqueConstraint("case_id", "alarm_id", name="uq_case_exclusions_case_id"),)
 
     id: Mapped[uuid.UUID] = uuid_pk()
     tenant_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("tenants.id", ondelete="CASCADE"),

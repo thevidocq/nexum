@@ -13,8 +13,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.cases import duplicates
 from app.cases.duplicates import alarm_label
-from app.cases.locks import lock_cases
-from app.cases.membership import relead
+from app.cases.locks import cases_of, lock_cases, lock_series
+from app.cases.membership import refresh, relead
 from app.core.errors import AppError, Conflict, Forbidden, Invalid
 from app.core.logging import emit
 from app.core.permissions import Perm, has, is_tenant_wide
@@ -107,6 +107,7 @@ async def take(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID) -> Alarm:
 async def separate(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, version: int) -> Alarm:
     """*Not part of the series*: an occurrence becomes an alarm of its own (queue row, investigation, decisions)."""
     _require(actor, Perm.ALARM_HANDLE)
+    await lock_cases(db, [(await get_alarm(db, actor, alarm_id)).case_id])
     alarm = await get_alarm(db, actor, alarm_id)
     if alarm.duplicate_of is None:
         raise Invalid("not_a_duplicate", "The alarm is not an occurrence of another one.")
@@ -119,6 +120,7 @@ async def separate(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, version:
                   {"event": "separated", "user": actor.name or actor.label, "original": str(original)}))
     await _record(db, actor, "alarm.duplicate.separated", alarm,
                   {"duplicate_of": [str(original), None], "state": ["in_series", state]})
+    await _update_case(db, actor, alarm, counted=False)
     return alarm
 
 
@@ -192,6 +194,7 @@ async def close(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, outcome: st
     # Its case first (the lock order of app/cases/locks.py): closing a case's lead hands the case to another alarm.
     case_id = (await get_alarm(db, actor, alarm_id)).case_id
     await lock_cases(db, [case_id])
+    await lock_series(db, [alarm_id])  # with its occurrences, closed with it
     # Locked: an import marking a new occurrence of this alarm waits, so close_for sees it (or the import sees the
     # alarm closed and starts a new series), and no occurrence attaches while it is closed as a duplicate.
     alarm = await get_alarm(db, actor, alarm_id, for_update=True)
@@ -230,26 +233,39 @@ async def close(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, outcome: st
     # Its occurrences follow it: closed as its duplicates (the source is updated only by an approved verdict).
     await duplicates.close_for(db, alarm, actor.name or actor.label, with_case=False, send=False,
                                why=f"{alarm_label(alarm)} was closed")
-    if alarm.case_id is not None:
-        case = await db.get(Case, alarm.case_id)
-        if case is not None and case.lead_alarm_id == alarm.id:
-            await relead(db, case, actor)  # the earliest open alarm leads the case now
+    await _update_case(db, actor, alarm, counted=outcome != "duplicate")
     return alarm
+
+
+async def _update_case(db: AsyncSession, actor: Actor, alarm: Alarm, *, counted: bool = True) -> None:
+    """The alarm's case after its change (the case is locked): an open alarm leads it; and, when the alarm became or was
+    a duplicate (`counted` False: duplicates are not counted among a case's alarms), its number, severity and name."""
+    case = await db.get(Case, alarm.case_id) if alarm.case_id is not None else None
+    if case is None:
+        return
+    await relead(db, case, actor)
+    if not counted:
+        await refresh(db, case)
 
 
 async def reopen(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, note: str, version: int) -> Alarm:
     _require(actor, Perm.ALARM_REOPEN)
-    alarm = await get_alarm(db, actor, alarm_id)
+    # Its case first (the lock order of app/cases/locks.py): the alarm may lead it again.
+    await lock_cases(db, [(await get_alarm(db, actor, alarm_id)).case_id])
+    alarm = await get_alarm(db, actor, alarm_id, for_update=True)
     if alarm.state != "closed":
         raise Invalid("alarm_not_closed", "The alarm is not closed.")
     if not note.strip():
         raise Invalid("note_required", "Explain why the alarm is reopened.")
     outcome = alarm.outcome
     state = alarm_states.state_after_reopen(alarm.owner_id)
+    # In charge again from now: not stalled for the time it was closed.
+    owned = {"acknowledged_at": alarm.acknowledged_at or now(), "owner_active_at": now()} if alarm.owner_id else {}
     await _guarded_update(db, alarm, version, {"state": state, "outcome": None, "closed_at": None,
-                                               "duplicate_of": None})
+                                               "duplicate_of": None, **owned})
     db.add(_entry(alarm, actor, "state_change", note.strip(), {"event": "reopened", "previous_outcome": outcome}))
     await _record(db, actor, "alarm.reopened", alarm, {"state": ["closed", state], "outcome": [outcome, None]})
+    await _update_case(db, actor, alarm, counted=outcome != "duplicate")
     return alarm
 
 
@@ -336,7 +352,13 @@ async def bulk_act(db: AsyncSession, actor: Actor, action: str, alarm_ids: list[
     commits. Returns (how many done, {alarm id: error code} for the skipped)."""
     done = 0
     skipped: dict[str, str] = {}
-    for alarm_id in dict.fromkeys(alarm_ids):  # de-duplicated, order kept
+    # All of them first, in the one lock order (app/cases/locks.py): two selections with alarms in common wait on each
+    # other, whatever their order, never a deadlock.
+    await lock_cases(db, await cases_of(db, alarm_ids))
+    await lock_series(db, alarm_ids)
+    # The leads of cases last: the last alarm closed leads a closed case, which keeps its investigation's verdict.
+    leads = set((await db.scalars(select(Case.lead_alarm_id).where(Case.lead_alarm_id.in_(alarm_ids)))).all())
+    for alarm_id in sorted(dict.fromkeys(alarm_ids), key=lambda i: i in leads):  # de-duplicated, order kept
         try:
             async with db.begin_nested():  # a failure rolls back only this alarm, never the whole batch
                 await act(db, actor, action, alarm_id, user_id=user_id, outcome=outcome, note=note)

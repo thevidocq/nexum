@@ -1,3 +1,4 @@
+import type { MouseEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { formatDateTime } from "../i18n";
 
@@ -31,4 +32,10 @@ export function ListFooter({ shown, total, onMore, loading }: { shown: number; t
         {t("common.load_more")}</button>}
     </div>
   );
+}
+
+/** A click on a row's title: the row opens the page. With Ctrl, Cmd or Shift the link does it, in a new tab or window. */
+export function titleClick(e: MouseEvent) {
+  if (e.ctrlKey || e.metaKey || e.shiftKey) e.stopPropagation();
+  else e.preventDefault();
 }

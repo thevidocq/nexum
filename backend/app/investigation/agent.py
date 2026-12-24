@@ -392,7 +392,8 @@ class InvestigationRunner(Runner):
                 item = {"step": st.seq, "query": d.get("query"), "status": st.status, "row_count": d.get("row_count"),
                         "approved_by": d.get("approved_by")}
                 if st.status == "ok":
-                    item["result"] = ({"columns": d.get("columns"), "rows": (d.get("sample") or [])[:10]} if raw_logs
+                    rows = (d.get("sample") or [])[:min(10, self.rules["model_rows"])]
+                    item["result"] = ({"columns": d.get("columns"), "rows": rows} if raw_logs
                                       else {"top_values": summarize_rows(d.get("columns") or [], d.get("sample") or [])})
                 out.append(item)
             elif st.kind in ("request", "verdict", "context"):
@@ -624,7 +625,15 @@ class InvestigationRunner(Runner):
                 await self.add_step("plan", {"text": reply.text.strip()[:4000]})
             messages.append(reply.message())
             retire_drafts(messages)
+            proposed = False
             for call in reply.tool_calls:
+                if call["name"] == "propose_verdict" and proposed:
+                    # Written before the answer to the one beside it (what is missing, the issues, Mentis's knowledge).
+                    messages.append({"role": "tool", "tool_call_id": call["id"], "name": call["name"],
+                                     "content": json.dumps({"status": "not_read", "note": "One verdict at a time: read the "
+                                                            "answer to the first."})})
+                    continue
+                proposed = proposed or call["name"] == "propose_verdict"
                 if closing and call["name"] != "propose_verdict":
                     # Closing turns offer only the verdict. Some servers (Ollama) do not enforce the forced tool, and a
                     # model may still call a tool it saw earlier: it is not run (no query outside the budget, no turn
@@ -721,7 +730,7 @@ class InvestigationRunner(Runner):
                 messages.append({"role": "tool", "tool_call_id": call["id"], "name": call["name"],
                                  "content": json.dumps(output, ensure_ascii=False, default=str)[:TOOL_RESULT_CHARS]})
                 if closing_from is None and isinstance(output, dict) and output.get("reason") == "query_budget_spent":
-                    closing_from = i  # nothing left to query: the next turns are the verdict's
+                    closing_from = i + 1  # nothing left to query: the next turns are the verdict's
         if self.last_proposal is not None:
             # The turns ran out after a verdict was proposed (sent back incomplete, or a turn lost to a cut reply):
             # that verdict is taken as it is, never thrown away.
@@ -976,10 +985,7 @@ class InvestigationRunner(Runner):
                 "approval_policy": "query_approval", "relative_time": "alarm_time"}.get(outcome.reason or "")
 
     def _verdict(self, r: dict[str, Any]) -> dict[str, Any]:
-        try:
-            confidence = round(max(0.0, min(1.0, float(r.get("confidence")))), 2)
-        except (TypeError, ValueError):
-            confidence = 0.0
+        confidence = _confidence(r.get("confidence"))
         evidence = []
         for n, e in enumerate(_items(r.get("evidence"))[:20], 1):
             if not isinstance(e, dict) or not e.get("finding"):
@@ -1089,7 +1095,14 @@ class InvestigationRunner(Runner):
                                      .join(AiRun, AiRun.id == InvestigationStep.run_id).where(
                 self._in_investigation(), InvestigationStep.kind.notin_(("verdict", "plan")))
                 .order_by(InvestigationStep.seq))).all()
-        return [{"seq": seq, "kind": kind, "status": status, "data": data or {}} for seq, kind, status, data in rows]
+        out = []
+        for seq, kind, status, data in rows:
+            data = data or {}
+            if not self.raw_logs and data.get("sample") and not data.get("top_values"):
+                # A held query an analyst ran: the checker reads of it what the agent does (`_so_far`).
+                data = {**data, "top_values": summarize_rows(data.get("columns") or [], data["sample"])}
+            out.append({"seq": seq, "kind": kind, "status": status, "data": data})
+        return out
 
     async def _check_verdict(self, verdict: dict[str, Any]) -> dict[str, Any]:
         """Level 1 (rules), then level 2 (the checker model) unless off. The checker failing never fails the run."""
@@ -1106,7 +1119,7 @@ class InvestigationRunner(Runner):
             try:
                 reply = await self._chat(self.checker, verdict_check.judge_messages(
                     verdict, self.alarm_context, steps, self.check_language, self.raw_logs, self.prompts,
-                    self.checker.context_window),
+                    self.checker.context_window, self.rules["model_rows"]),
                     [self.prompts.tool(TOOLS["report_check"])],
                     force="report_check", max_tokens=1500, activity="check")
                 call = next((c for c in reply.tool_calls if c["name"] == "report_check"), None)
@@ -1163,6 +1176,17 @@ class InvestigationRunner(Runner):
                         "answer": str(a.get("answer") or "")[:1000] if a and status else None,
                         "steps": self._shown(a.get("steps")) if a and status else []})
         return out
+
+
+def _confidence(given: Any) -> float:
+    """From 0 to 1. A model that gives a percentage (40) means 0.4, never certainty: the approval policy reads it."""
+    try:
+        value = float(given)
+    except (TypeError, ValueError):
+        return 0.0
+    if 1 < value <= 100:
+        value /= 100
+    return round(value, 2) if 0 <= value <= 1 else 0.0
 
 
 def _open_questions(questions: list[dict[str, Any]]) -> int:

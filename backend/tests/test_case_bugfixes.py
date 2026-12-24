@@ -12,6 +12,7 @@ from app.cases import case_runs, chains
 from app.core.db import session_scope
 from app.models import AiRun
 from tests.conftest import make_alarm, make_user, owner_conn, sign_in
+from tests.test_ai import world
 from tests.test_case_grouping import NOW, H, _alarm, _case, _group, _row, _set, _settings, _world
 
 
@@ -138,3 +139,33 @@ async def test_saved_queue_state_drops_what_the_user_cannot_see(client):
     state = {"view": "open", "connector_id": str(uuid.uuid4())}
     assert (await client.put("/api/v1/account/alarm-queue", json=state, headers=H)).status_code == 204
     assert (await client.get("/api/v1/auth/me")).json()["alarm_queue_state"]["connector_id"] is None
+
+
+async def test_case_search_by_entity_reference_and_number(client):
+    """An entity or a reference of its alarms finds the case; the digits of a host or of a hash are no case number."""
+    w = world()
+    first = make_alarm(w["tid"], w["bo"], w["k"], "Beaconing")
+    second = make_alarm(w["tid"], w["bo"], w["k"], "Beaconing again")
+    digest = "9" * 64
+    with owner_conn() as c:
+        number = c.execute(
+            "INSERT INTO cases (id, tenant_id, organization_id, title, reason, severity, alarm_count, version, lead_alarm_id) "
+            "VALUES (gen_random_uuid(), %s, %s, 'Alarms correlated on a.ferri', 'grouping', 'high', 2, 1, %s) RETURNING number",
+            (w["tid"], w["bo"], first)).fetchone()[0]
+        c.execute("UPDATE alarms SET case_id = (SELECT id FROM cases WHERE number = %s), external_ref = '#88001' WHERE id = %s",
+                  (number, first))
+        c.execute("UPDATE alarms SET case_id = (SELECT id FROM cases WHERE number = %s) WHERE id = %s", (number, second))
+        for type_, value in (("ip", "185.42.230.168"), ("file_hash", digest)):
+            c.execute("INSERT INTO alarm_entities (tenant_id, alarm_id, type, value) VALUES (%s,%s,%s,%s)",
+                      (w["tid"], second, type_, value))
+    await sign_in(client, "admin@acme.test")
+
+    async def found(q: str) -> int:
+        r = await client.get("/api/v1/cases", params={"view": "all", "q": q})
+        assert r.status_code == 200, r.text
+        return len(r.json())
+
+    for q in ("185.42.230.168", digest, "#88001", f"CASE-{number}", f"case {number}", str(number), "ferri", "Orizzonte"):
+        assert await found(q) == 1, q
+    for q in (f"WS-X{number}", "8" * 64, "a_ferri", "%"):  # another host, an unknown hash, no wildcards
+        assert await found(q) == 0, q

@@ -97,7 +97,7 @@ _DEFS: list[tuple[str, str, bool, str]] = [
     ("ai.verdict.check_unavailable", "warning", False, "The checker model could not check a verdict (the rules still did)"),
     ("ai.mentis.failed", "warning", False, "Mentis gave no answer to an investigation's question (code, reason, duration)"),
     ("ai.model.adapted", "info", False, "A model refuses a request setting: the request is sent without it from now on"),
-    ("ai.model.retried", "warning", False, "A model turn failed with a server or connection error and is asked again"),
+    ("ai.model.retried", "warning", False, "A model turn failed (server or connection error, rate limit) and is asked again"),
     ("ai.context.shortened", "warning", False, "Oldest tool results shortened to fit the model's context window"),
     ("ai.context.exceeded", "warning", False, "AI run stopped: the conversation exceeds the model's context window"),
     ("ai.context.cut_by_server", "warning", False, "Run stopped: the model's server cuts the conversation (smaller context)"),

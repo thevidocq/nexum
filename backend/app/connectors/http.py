@@ -8,6 +8,7 @@ operation).
 
 import asyncio
 import random
+import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any
@@ -15,9 +16,14 @@ from typing import Any
 import httpx
 
 from app.core import outbound
+from app.core.storable import storable
 
 RETRYABLE = {"rate_limited", "timeout", "server_error", "network"}
 MAX_RETRY_AFTER = 300
+
+
+# What a plugin's code raises on content of a shape it does not know (a number where a text is expected).
+ODD_CONTENT = (ArithmeticError, AttributeError, LookupError, TypeError, ValueError)
 
 
 class ConnectorError(Exception):
@@ -52,6 +58,10 @@ class ErrorReport:
     attempt: int
     will_retry: bool
     message: str
+
+
+def odd_content(exc: Exception) -> ConnectorError:
+    return ConnectorError("invalid_response", f"the source answered with unexpected content ({type(exc).__name__})")
 
 
 def classify(status: int) -> str:
@@ -116,7 +126,9 @@ class SourceHttp:
     stats: HttpStats = field(default_factory=HttpStats)
     sleep: Callable[[float], Awaitable[None]] = asyncio.sleep
 
-    async def request(self, method: str, url: str, *, operation: str, **kwargs: Any) -> httpx.Response:
+    async def request(self, method: str, url: str, *, operation: str, once: bool = False, **kwargs: Any) -> httpx.Response:
+        """`once`: a write that adds something each time it arrives (a comment). After a timeout or a server error the
+        source may have done it: it is not sent again here, but by the outbox, which first looks for what is there."""
         attempt = 0
         while True:
             attempt += 1
@@ -129,6 +141,11 @@ class SourceHttp:
                 cause: Exception = exc
             except httpx.TransportError as exc:
                 err = ConnectorError("network", f"{operation}: {type(exc).__name__}", endpoint=_endpoint(url))
+                cause = exc
+            except (UnicodeError, OverflowError, httpx.InvalidURL) as exc:
+                # A character no header or host name can hold (a token pasted with "…"), a port that does not exist.
+                err = ConnectorError("configuration", f"{operation}: the address or the credentials hold a character or "
+                                     "a port that cannot be used: enter them again")
                 cause = exc
             else:
                 if resp.status_code < 400:
@@ -143,7 +160,7 @@ class SourceHttp:
                 if code == "rate_limited":
                     self.stats.rate_limited += 1
                     wait = _retry_after(resp)
-            will_retry = err.retryable and attempt < self.max_attempts
+            will_retry = err.retryable and attempt < self.max_attempts and (not once or err.code == "rate_limited")
             if self.on_error is not None:
                 await self.on_error(ErrorReport(operation, err.endpoint, err.http_status, err.vendor_code, err.code,
                                                 attempt, will_retry, err.message))
@@ -171,9 +188,15 @@ def _retry_after(resp: httpx.Response) -> float | None:
     return None
 
 
+# A NUL or half a surrogate pair may be in the answer: log content is written by attackers, and one such character must
+# not stop the import, nor a query's rows from being kept.
+_MAYBE_UNSTORABLE = re.compile(rb"\\u0000|\\u[dD][89a-fA-F]")
+
+
 def _json(resp: httpx.Response, operation: str, url: str) -> Any:
     try:
-        return resp.json()
+        body = resp.json()
+        return storable(body) if _MAYBE_UNSTORABLE.search(resp.content) else body
     except ValueError as exc:
         raise ConnectorError("invalid_response", f"{operation}: response is not JSON", http_status=resp.status_code,
                              endpoint=_endpoint(url)) from exc

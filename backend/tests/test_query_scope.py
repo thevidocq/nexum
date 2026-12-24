@@ -30,6 +30,18 @@ def _held(tables: list[str], **limits) -> str | None:
     (kql.tables, "union kind=outer SigninLogs, (SigninLogs | take 5), materialize(SigninLogs | take 1)"),
     (kql.tables, "SigninLogs | partition by a (top 3 by TimeGenerated desc | project b)"),
     (spl.indexes, 'index=main | eval starttime=1, a="x|y" | where match(b, "c\\"d") | table starttime'),
+    (kql.tables, "(SigninLogs | where a == 1) | union (SigninLogs | take 5) | take 9"),
+    (kql.tables, "(union SigninLogs, (SigninLogs | take 5)) | count"),
+    (kql.tables, "SigninLogs | extend o = dynamic({'since': datetime(2026-01-01)})"),
+    (kql.tables, "SigninLogs | mv-apply d = Details on (filter d.x == 1 | take 1)"),
+    (kql.tables, "SigninLogs | where a in (extract('x(.*)', 1, b)) or c in (todatetime('2026-01-01'))"),
+    (kql.tables, "SigninLogs | where d has_any (todynamic(e))"),
+    (kql.tables, "SigninLogs | where t between (datetime(2026-12-16 10:00) .. 2h) // it's (a note"),
+    (kql.tables, "SigninLogs | where u > datetime('2026-12-16')"),
+    (kql.tables, "SigninLogs | partition hint.strategy=native by ['a b'] (top 1 by c desc | project c)"),
+    (spl.indexes, "index=main\n| foreach\n    a b\n    [ eval t = t + '<<FIELD>>' ]\n| table t"),
+    (spl.indexes, "index=main | selfjoin user | table user"),
+    (udm.event_types, 'metadata.event_type = "user_login" nocase AND principal.ip = "10.0.0.1"'),
     (udm.event_types, 'metadata.event_type = "USER_LOGIN" AND (principal.ip = "10.0.0.1" OR principal.hostname = /b(c|d) or/)'),
     (udm.event_types, 'metadata.event_type = "USER_LOGIN" and net.ip_in_range_cidr(principal.ip, "10.0.0.0/8")'),
     (spl.indexes, 'search index = "main" (user=a OR user="b c") NOT host=x | stats count, earliest(_time) by user'),
@@ -54,6 +66,15 @@ def test_a_plain_read_of_an_allowed_table_runs(read, text):
     (kql.tables, "SigninLogs | where x in (union SigninLogs, ((SecurityEvent)))"),
     (kql.tables, "SigninLogs | lookup kind=leftouter SecurityEvent on x"),
     (kql.tables, "SigninLogs | partition by x (SecurityEvent | take 1)"),
+    (kql.tables, "SigninLogs // a note\r| union SecurityEvent"),
+    (kql.tables, "SigninLogs // a note\u2028| union SecurityEvent"),
+    (kql.tables, "SigninLogs |\u200bunion SecurityEvent"),
+    (kql.tables, "SigninLogs | extend a = toscalar\u200b(SecurityEvent)"),
+    (kql.tables, "SigninLogs | extend a = toscalar kind=nooptimization (SecurityEvent)"),
+    (kql.tables, "SigninLogs | extend a = totable(SecurityEvent)"),
+    (kql.tables, "(SecurityEvent) | take 1"),
+    (kql.tables, "(SigninLogs | take 1) | union SecurityEvent"),
+    (udm.event_types, 'metadata.event_type = "USER_LOGIN" nocase OR principal.ip = "10.0.0.1"'),
     (udm.event_types, 'principal.ip = "10.0.0.1"'),
     (udm.event_types, 'metadata.event_type = "USER_LOGIN" OR principal.ip = "10.0.0.1"'),
     (udm.event_types, 'metadata.event_type = "USER_LOGIN" AND principal.ip = "a" OR principal.ip = "b"'),
@@ -83,6 +104,13 @@ def test_a_read_beyond_the_allowed_tables_waits_for_an_analyst(read, text):
     (kql.tables, "SigninLogs | where x in" + " " * 60 + "(SecurityEvent)"),
     (kql.tables, "SigninLogs | where x == " + "(" * 3000 + "1" + ")" * 3000),
     (kql.tables, "let t = SecurityEvent; t"),
+    (kql.tables, "SigninLogs | extend a = ['toscalar'](SecurityEvent)"),
+    (kql.tables, "SigninLogs | where a in (['_GetWatchlist']('vip'))"),
+    (kql.tables, "SigninLogs | where a == long(\") | union SecurityEvent | where b == long(\")"),
+    (kql.tables, "SigninLogs | where t > datetime(2026-01-01//) | union SecurityEvent\n)"),
+    (kql.tables, "SigninLogs | search in (SecurityEvent, AuditLogs) 'x'"),
+    (kql.tables, "(SigninLogs) SecurityEvent"),
+    (spl.indexes, "index=main | foreach\nx [ search index=b ]"),
     (spl.indexes, 'index=main | "tstats" count'),
     (spl.indexes, "index=main |3tstats"),
     (udm.event_types, 'metadata.event_type = "USER_LOGIN" AND a.b = \'"\' OR c.d != \'"\''),
@@ -102,3 +130,8 @@ def test_a_read_beyond_the_allowed_tables_waits_for_an_analyst(read, text):
 def test_the_forms_that_hide_what_is_read_are_refused(read, text):
     with pytest.raises(InvalidQuery):
         read(text)
+
+
+def test_a_let_is_answered_with_what_to_do():
+    with pytest.raises(InvalidQuery, match="without let"):
+        kql.tables("let u = 'a@b.it'; SigninLogs | where UserPrincipalName == u")

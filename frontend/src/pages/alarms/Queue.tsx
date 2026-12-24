@@ -7,7 +7,7 @@ import type { AlarmPage, AlarmView, Connector, Organization, Severity } from "..
 import { useAuth } from "../../auth/AuthContext";
 import { SEVERITIES, SeverityLabel, StateTag } from "../../components/AlarmBits";
 import { ErrorAlert } from "../../components/Feedback";
-import { FiltersApplied, ListFooter, ListUpdated } from "../../components/ListParts";
+import { FiltersApplied, ListFooter, ListUpdated, titleClick } from "../../components/ListParts";
 import { MultiFilter, SelectFilter } from "../../components/FilterMenu";
 import { DEFAULT_SORT, SortHeader } from "../../components/SortHeader";
 import { OrganizationFilter } from "../../components/OrganizationFilter";
@@ -158,7 +158,7 @@ export function AlarmQueue() {
         {/* The search on its own row, as wide as the queue: titles, references and entities are long. */}
         <div className="toolbar-search">
           <form onSubmit={(e) => { e.preventDefault(); update({ q: search.trim() || null }); }}>
-            <input className="input" type="search" value={search} onChange={(e) => setSearch(e.target.value)}
+            <input className="input" type="search" value={search} onChange={(e) => { setSearch(e.target.value); if (!e.target.value && q) update({ q: null }); /* emptied, with its cross too */ }}
               placeholder={t("alarms.search")} aria-label={t("alarms.search")} />
           </form>
           <TimeRangePicker value={time} onChange={(v) => update({ time: v || null })} />
@@ -197,7 +197,7 @@ export function AlarmQueue() {
                   <td className="sev-cell"><SeverityLabel severity={a.severity} /></td>
                   <td className="mono">{a.external_ref ?? "—"}</td>
                   <td className="alarm-cell">
-                    <a className="alarm-title" href={`/alarms/${a.id}`} onClick={(e) => e.preventDefault()}>{a.title}</a>
+                    <a className="alarm-title" href={`/alarms/${a.id}`} onClick={titleClick}>{a.title}</a>
                     <div className="alarm-sub">
                       {a.organization.name}<span className="sep">·</span>{a.connector.name}
                       <SeriesMark alarm={a} />

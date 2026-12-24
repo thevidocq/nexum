@@ -9,6 +9,7 @@ An assistant message can also carry `blocks`: the reply as Anthropic gave it, wi
 unchanged (Reply.message). What a model does not accept is learned from its refusals (app/ai/adapt.py).
 """
 
+import contextlib
 import copy
 import json
 import re
@@ -22,15 +23,24 @@ from app.ai import adapt, mistral
 from app.ai.providers import ProviderAccess
 from app.ai.tool_args import as_schema
 from app.core import outbound
+from app.core.storable import storable
 
 TIMEOUT = httpx.Timeout(connect=10, read=120, write=30, pool=10)
+# Not among httpx's own errors: an address that is not one, a key with characters a header cannot have.
+NOT_SENDABLE = (httpx.InvalidURL, UnicodeEncodeError)
 ANTHROPIC_URL = "https://api.anthropic.com/v1"
 OPENAI_URL = "https://api.openai.com/v1"
 # The endpoint a provider kind uses when none is set; the kinds without one need it.
 DEFAULT_ENDPOINTS: dict[str, str | None] = {"anthropic": ANTHROPIC_URL, "openai": OPENAI_URL,
                                             "mistral": mistral.URL,
                                             "azure_openai": None, "openai_compatible": None}
-MODEL_ERROR = re.compile(r"\bmodel\b|deployment", re.IGNORECASE)
+MODEL = re.compile(r"\bmodel\b|deployment", re.IGNORECASE)
+# The model (Azure: the deployment) does not exist for this key. A refusal of something else names the model too ("this
+# model's maximum context length is…", "not supported with this model").
+MODEL_ERROR = re.compile(r"(?:\bmodel\b|deployment).{0,200}(?:not found|not exist|not a valid|not available|no access|invalid)"
+                         r"|(?:invalid|unknown|no such|not found).{0,30}(?:\bmodel\b|deployment)|model_not_found",
+                         re.IGNORECASE | re.DOTALL)
+CONTEXT_ERROR = re.compile(r"context.{0,3}length|context window|prompt is too long|prompt contains \d+ tokens", re.IGNORECASE)
 # The account has no credit or quota left (Anthropic "credit balance", OpenAI "insufficient_quota").
 BILLING_ERROR = re.compile(r"credit balance|insufficient_quota|billing", re.IGNORECASE)
 # OpenAI lists every model of the account: keep the ones that answer chat completions.
@@ -40,10 +50,11 @@ NOT_CHAT = re.compile(r"embedding|tts|whisper|dall-e|davinci|babbage|moderation|
 
 class LlmError(Exception):
     def __init__(self, code: str, message: str, status: int | None = None, body: str = ""):
-        super().__init__(message)
+        super().__init__(storable(message))
         self.code = code
         self.status = status
         self.body = body  # what the provider answered, to read which setting it refuses
+        self.retry_after: float | None = None  # seconds the provider asks to wait
 
 
 @dataclass
@@ -53,6 +64,7 @@ class Reply:
     input_tokens: int = 0  # every input token, cached ones included
     output_tokens: int = 0
     duration_ms: int = 0
+    asked_before: int = 0  # of input_tokens, those of the turn's first request, when it was asked twice
     cached_tokens: int = 0  # input read from the provider's prompt cache (billed at a fraction)
     truncated: bool = False  # the reply stopped at max_tokens: a tool call in it may be cut
     blocks: list[dict[str, Any]] | None = None  # the reply as given, when it holds the model's reasoning (Anthropic)
@@ -121,9 +133,14 @@ def _error(resp: httpx.Response) -> LlmError:
         detail = _page_title(resp.text) or resp.text[:300]
     if BILLING_ERROR.search(detail):
         code = "llm_no_credit"
-    elif resp.status_code in (400, 404) and MODEL_ERROR.search(detail):
+    elif resp.status_code in (400, 413, 422) and CONTEXT_ERROR.search(detail):
+        code = "context_exceeded"
+    elif (resp.status_code == 404 and MODEL.search(detail)) or (resp.status_code == 400 and MODEL_ERROR.search(detail)):
         code = "llm_model_not_found"
-    return LlmError(code, f"HTTP {resp.status_code}: {detail}", resp.status_code, resp.text[:4000])
+    error = LlmError(code, f"HTTP {resp.status_code}: {detail}", resp.status_code, resp.text[:4000])
+    with contextlib.suppress(ValueError):  # a date is not read
+        error.retry_after = float(resp.headers.get("retry-after", ""))
+    return error
 
 
 async def chat(p: ProviderAccess, messages: list[dict[str, Any]], tools: list[dict[str, Any]],
@@ -140,16 +157,20 @@ async def chat(p: ProviderAccess, messages: list[dict[str, Any]], tools: list[di
                 reply = await _adapted(client, p, [*messages, first.message(), {"role": "user", "content":
                                        f"Call {force} now, with your answer in it."}], tools, max_tokens, force)
                 reply.input_tokens += first.input_tokens
+                reply.asked_before = first.input_tokens
                 reply.output_tokens += first.output_tokens
                 reply.cached_tokens += first.cached_tokens
     except httpx.TimeoutException as exc:
         raise LlmError("llm_timeout", "The model did not answer in time.") from exc
-    except httpx.HTTPError as exc:
+    except (httpx.HTTPError, *NOT_SENDABLE) as exc:
         raise LlmError("llm_unreachable", f"{type(exc).__name__}") from exc
     reply.duration_ms = round((time.perf_counter() - start) * 1000)
+    reply.text = storable(reply.text)
     schemas = {t["name"]: t.get("parameters") or {} for t in tools}
     for call in reply.tool_calls:
-        call["arguments"] = as_schema(call.get("arguments") or {}, schemas.get(call["name"], {}))
+        call["name"] = storable(call["name"])
+        args = as_schema(storable(call.get("arguments") or {}), schemas.get(call["name"], {}))
+        call["arguments"] = args if isinstance(args, dict) else {}  # a list, a number: no argument by name in it
     return reply
 
 
@@ -223,7 +244,7 @@ async def list_models(kind: str, endpoint: str | None, api_key: str | None, api_
                     if kind != "openai" or not NOT_CHAT.search(i)]
     except httpx.TimeoutException as exc:
         raise LlmError("llm_timeout", "The provider did not answer in time.") from exc
-    except httpx.HTTPError as exc:
+    except (httpx.HTTPError, *NOT_SENDABLE) as exc:
         raise LlmError("llm_unreachable", f"{type(exc).__name__}") from exc
     except (ValueError, KeyError, AttributeError) as exc:
         raise LlmError("llm_bad_response", "Unexpected model list from the provider.") from exc
@@ -242,7 +263,7 @@ async def model_limits(endpoint: str | None, model: str, *,
         async with httpx.AsyncClient(timeout=10, transport=outbound.transport(transport)) as client:
             resp = await client.post(f"{base}/api/show", json={"model": model})
         data = resp.json() if resp.status_code == 200 else {}
-    except (httpx.HTTPError, ValueError):
+    except (httpx.HTTPError, httpx.InvalidURL, ValueError):
         return {}
     if not isinstance(data, dict):
         return {}
@@ -327,14 +348,16 @@ async def _openai(client: httpx.AsyncClient, p: ProviderAccess, messages, tools,
         raise LlmError("llm_bad_response", "Unexpected response from the model.") from exc
     calls = []
     for c in msg.get("tool_calls") or []:
-        try:
-            args = json.loads(c["function"].get("arguments") or "{}")
-        except ValueError:
-            args = {}
+        args = c["function"].get("arguments") or "{}"
+        if isinstance(args, str):  # some servers give the object itself (Mistral's API allows both)
+            try:
+                args = json.loads(args)
+            except ValueError:
+                args = {}
         calls.append({"id": c.get("id") or c["function"]["name"], "name": c["function"]["name"], "arguments": args})
     usage = data.get("usage") or {}
     cached = (usage.get("prompt_tokens_details") or {}).get("cached_tokens", 0)  # automatic on OpenAI
-    return Reply(_plain(msg.get("content")), calls, usage.get("prompt_tokens", 0), usage.get("completion_tokens", 0),
+    return Reply(_plain(msg.get("content")), calls, usage.get("prompt_tokens") or 0, usage.get("completion_tokens") or 0,
                  cached_tokens=cached or 0, truncated=choice.get("finish_reason") in ("length", "model_length"))
 
 
@@ -346,9 +369,10 @@ def _plain(content: Any) -> str | None:
 
 
 def _openai_joined(events: list[dict[str, Any]]) -> dict[str, Any]:
-    """Streamed chunks joined into the shape of a whole reply: content, tool calls (by index), finish reason, usage."""
+    """Streamed chunks joined into the shape of a whole reply: content, tool calls, finish reason, usage."""
     content: list[str] = []
-    calls: dict[int, dict[str, Any]] = {}
+    calls: list[dict[str, Any]] = []
+    at: dict[int | None, dict[str, Any]] = {}  # the call each index is writing now
     finish = None
     usage: dict[str, Any] = {}
     for e in events:
@@ -359,19 +383,23 @@ def _openai_joined(events: list[dict[str, Any]]) -> dict[str, Any]:
             if delta.get("content"):
                 content.append(_plain(delta["content"]) or "")
             for c in delta.get("tool_calls") or []:
-                call = calls.setdefault(c.get("index", len(calls)), {"id": None, "function": {"name": "", "arguments": ""}})
-                if c.get("id"):
-                    call["id"] = c["id"]
                 fn = c.get("function") or {}
+                call = at.get(c.get("index"))
+                # Some servers give no index, or the same one to each of several calls: another id with a name is another.
+                if call is None or (fn.get("name") and c.get("id") and call["id"] not in (None, c["id"])):
+                    call = at[c.get("index")] = {"id": None, "function": {"name": "", "arguments": ""}}
+                    calls.append(call)
+                call["id"] = c.get("id") or call["id"]
                 call["function"]["name"] += fn.get("name") or ""
-                call["function"]["arguments"] += fn.get("arguments") or ""
+                given = fn.get("arguments") or ""
+                call["function"]["arguments"] += given if isinstance(given, str) else json.dumps(given)
             if ch.get("finish_reason"):
                 finish = ch["finish_reason"]
     if not events:
         return {}
     msg: dict[str, Any] = {"content": "".join(content) or None}
     if calls:
-        msg["tool_calls"] = [calls[i] for i in sorted(calls)]
+        msg["tool_calls"] = calls
     return {"choices": [{"message": msg, "finish_reason": finish}], "usage": usage}
 
 
@@ -388,11 +416,12 @@ def _anthropic_messages(messages: list[dict[str, Any]]) -> tuple[str, list[dict[
                 out.append({"role": "assistant", "content": list(m["blocks"])})
                 continue
             blocks: list[dict[str, Any]] = []
-            if m.get("content"):
+            if (m.get("content") or "").strip():
                 blocks.append({"type": "text", "text": m["content"]})
             blocks += [{"type": "tool_use", "id": c["id"], "name": c["name"], "input": c["arguments"]}
                        for c in m.get("tool_calls") or []]
-            out.append({"role": "assistant", "content": blocks})
+            if blocks:  # a reply without a text or a call (cut before it wrote any) is refused as an empty message
+                out.append({"role": "assistant", "content": blocks})
         elif m["role"] == "tool":
             block = {"type": "tool_result", "tool_use_id": m["tool_call_id"], "content": m["content"]}
             if out and out[-1]["role"] == "user" and isinstance(out[-1]["content"], list):
@@ -446,8 +475,8 @@ async def _anthropic(client: httpx.AsyncClient, p: ProviderAccess, messages, too
     usage = data.get("usage") or {}
     cached = usage.get("cache_read_input_tokens", 0) or 0
     total_in = (usage.get("input_tokens", 0) or 0) + (usage.get("cache_creation_input_tokens", 0) or 0) + cached
-    return Reply("\n".join(text_parts) or None, calls, total_in, usage.get("output_tokens", 0), cached_tokens=cached,
-                 truncated=data.get("stop_reason") == "max_tokens",
+    return Reply("\n".join(text_parts) or None, calls, total_in, usage.get("output_tokens") or 0, cached_tokens=cached,
+                 truncated=data.get("stop_reason") in ("max_tokens", "model_context_window_exceeded"),
                  blocks=copy.deepcopy(data["content"]) if any(b.get("type") in ("thinking", "redacted_thinking")
                                                               for b in data.get("content", [])) else None)
 

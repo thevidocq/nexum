@@ -13,6 +13,7 @@ from app.api.schemas import (
     LoginOut,
     MeOut,
     MfaIn,
+    TokenIn,
     TokenPasswordIn,
 )
 from app.core import ratelimit
@@ -93,10 +94,11 @@ async def me(s: Signed = Depends(signed_in)) -> MeOut:
     )
 
 
-@router.get("/invitations/{token}", response_model=InvitationInfoOut)
-async def invitation_info(token: str, request: Request, db: AsyncSession = Depends(platform_db)) -> InvitationInfoOut:
+@router.post("/invitations/info", response_model=InvitationInfoOut)
+async def invitation_info(body: TokenIn, request: Request, db: AsyncSession = Depends(platform_db)) -> InvitationInfoOut:
+    """Who is invited. The token comes in the body: in the address, the web server would write it in its access log."""
     await ratelimit.auth_limit(client_ip(request) or "unknown")
-    user = await tokens.peek(db, token, "invite")
+    user = await tokens.peek(db, body.token, "invite")
     if user is None or user.status != "invited":
         from app.core.errors import AppError
 

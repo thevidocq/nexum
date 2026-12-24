@@ -75,7 +75,7 @@ class SecOpsConnector(Connector):
             token = body.get("access_token") if isinstance(body, dict) else None
             if not token:
                 raise ConnectorError("invalid_response", "token: no access_token in the response")
-            self._token = (token, time.time() + int(body.get("expires_in", 3600)))
+            self._token = (token, time.time() + int(body.get("expires_in") or 3600))
         return {"Authorization": f"Bearer {self._token[0]}"}
 
     async def test(self) -> None:
@@ -143,7 +143,7 @@ class SecOpsConnector(Connector):
         case = f"{self._api}/cases/{quote(external_id)}"
         marker = f"[nexum:{comment_id}]"
         if comment and not await self._has_comment(case, marker):
-            await self.http.post_json(f"{case}/caseComments", operation="add_comment",
+            await self.http.post_json(f"{case}/caseComments", operation="add_comment", once=True,
                                       json={"comment": f"{plain_text(comment)[:9000]}\n\n{marker}"}, headers=await self._auth())
         if close:
             current = await self.http.get_json(case, operation="get_case", headers=await self._auth())
@@ -153,7 +153,7 @@ class SecOpsConnector(Connector):
                 number = int(external_id)
             except ValueError as exc:
                 raise ConnectorError("invalid_response", f"case id {external_id!r} is not a number") from exc
-            await self.http.post_json(f"{self._api}/cases:executeBulkClose", operation="close_case",
+            await self.http.post_json(f"{self._api}/cases:executeBulkClose", operation="close_case", once=True,
                                       json={"casesIds": [number], "closeReason": "NOT_MALICIOUS",
                                             "rootCause": close[:500], "closeComment": f"{close[:9000]}\n\n{marker}"},
                                       headers=await self._auth())
@@ -215,7 +215,7 @@ PLUGIN = ConnectorType(
         FieldSpec("project_id", max_length=64),
         FieldSpec("customer_id", max_length=64),
         FieldSpec("service_account_json", "secret", max_length=8000),
-        FieldSpec("console_url", required=False, max_length=300),
+        FieldSpec("console_url", required=False, max_length=300, pattern=r"https?://[^\s\"'<>]+"),
     ),
     source_severities=cases.PRIORITIES,
     endpoints=("oauth", "api"),

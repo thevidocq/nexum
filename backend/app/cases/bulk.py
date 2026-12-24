@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.cases import service
-from app.cases.locks import lock_cases
+from app.cases.locks import lock_cases, lock_series
 from app.core.errors import AppError, Invalid
 from app.domain.alarm_states import OPEN_STATES
 from app.investigation import service as investigations
@@ -23,14 +23,17 @@ async def act(db: AsyncSession, actor: Actor, action: str, case_ids: list[uuid.U
     """Assign or close the cases. Each one whole or not at all: if one of its alarms cannot be acted on, the case is
     skipped with the reason and the others go ahead. The caller commits."""
     done, skipped = 0, {}
-    await lock_cases(db, case_ids)  # all of them first, in one order (app/cases/locks.py)
+    await lock_cases(db, case_ids)  # all of them first, in one order (app/cases/locks.py), then their alarms
+    await lock_series(db, (await db.scalars(select(Alarm.id).where(Alarm.case_id.in_(case_ids)))).all())
     for case_id in dict.fromkeys(case_ids):
         try:
             async with db.begin_nested():
                 case = await service.get_case(db, actor, case_id)
                 open_alarms = (await db.scalars(
                     select(Alarm.id).where(Alarm.case_id == case.id, Alarm.state.in_(OPEN_STATES),
-                                           Alarm.duplicate_of.is_(None)).order_by(Alarm.id))).all()
+                                           Alarm.duplicate_of.is_(None))
+                    # The lead last: the last alarm closed leads a closed case, which keeps its investigation's verdict.
+                    .order_by(Alarm.id == case.lead_alarm_id, Alarm.id))).all()
                 if not open_alarms:
                     raise Invalid("case_closed", "The case has no open alarms.")
                 for alarm_id in open_alarms:

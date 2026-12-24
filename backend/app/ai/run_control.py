@@ -88,7 +88,11 @@ async def activities(run_ids: list[uuid.UUID]) -> dict[uuid.UUID, dict[str, Any]
     """What each of these runs is doing now: {kind, detail, since (epoch s)}."""
     if not run_ids:
         return {}
-    values = await get_redis().mget([_activity_key(r) for r in run_ids])
+    try:
+        values = await get_redis().mget([_activity_key(r) for r in run_ids])
+    except RedisError as exc:  # the investigation is shown without it
+        emit_error("system.dependency.unavailable", exc, dependency="redis")
+        return {}
     out: dict[uuid.UUID, dict[str, Any]] = {}
     for run_id, raw in zip(run_ids, values, strict=True):
         if raw:

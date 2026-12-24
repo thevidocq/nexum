@@ -81,6 +81,10 @@ class SplunkConnector(Connector):
                                          headers=self._headers)
         if not isinstance(body, dict) or not isinstance(body.get("results"), list):
             raise ConnectorError("invalid_response", f"{operation}: no results in the response")
+        # A search that stopped half way answers 200, without results: a failure, never "nothing found".
+        fatal = [str(m.get("text")) for m in body.get("messages") or [] if isinstance(m, dict) and m.get("type") == "FATAL"]
+        if fatal:
+            raise ConnectorError("invalid_response", f"{operation}: {' '.join(fatal)[:500]}")
         return body
 
     async def test(self) -> None:
@@ -139,7 +143,7 @@ class SplunkConnector(Connector):
             data["status"] = CLOSED_STATUS
         if len(data) == 1:
             return
-        body = await self.http.post_json(f"{self._base}/services/notable_update", operation="notable_update",
+        body = await self.http.post_json(f"{self._base}/services/notable_update", operation="notable_update", once=True,
                                          data={**data, "output_mode": "json"}, headers=self._headers)
         if isinstance(body, dict) and body.get("success") is False:
             raise ConnectorError("invalid_response", f"notable_update: {str(body.get('message'))[:300]}")
@@ -208,7 +212,7 @@ PLUGIN = ConnectorType(
     fields=(
         FieldSpec("base_url", max_length=300, binds_secrets=True),
         FieldSpec("token", "secret", max_length=2000),
-        FieldSpec("web_url", required=False, max_length=300),
+        FieldSpec("web_url", required=False, max_length=300, pattern=r"https?://[^\s\"'<>]+"),
     ),
     source_severities=notables.URGENCIES,
     endpoints=("api",),

@@ -19,7 +19,7 @@ from sqlalchemy import select, update
 from app.cases import duplicates
 from app.connectors.base import InvalidRecord
 from app.connectors.factory import build_connector
-from app.connectors.http import ConnectorError, ErrorReport, SourceHttp, new_client
+from app.connectors.http import ODD_CONTENT, ConnectorError, ErrorReport, SourceHttp, new_client
 from app.core.db import session_scope
 from app.core.logging import bind_context, emit, emit_error
 from app.ingestion.store import PageResult, existing_for, quarantine, store_page
@@ -110,6 +110,8 @@ async def run_fetch(connector_id: uuid.UUID, job_id: str | None = None,
                         ids.append((rec, ident.external_id, ident.updated_at))
                     except InvalidRecord as exc:
                         result.quarantined += await quarantine(db, connector, run_id, None, str(exc), rec)
+                    except ODD_CONTENT as exc:
+                        result.quarantined += await quarantine(db, connector, run_id, None, _odd(exc), rec)
                 existing = await existing_for(db, connector.id, [x[1] for x in ids if x[1]])
                 normalized = []
                 for rec, ext_id, updated_at in ids:
@@ -121,6 +123,8 @@ async def run_fetch(connector_id: uuid.UUID, job_id: str | None = None,
                         normalized.append(source.normalize(await source.enrich(rec)))
                     except InvalidRecord as exc:
                         result.quarantined += await quarantine(db, connector, run_id, ext_id, str(exc), rec)
+                    except ODD_CONTENT as exc:  # one odd record never stops the import of the others
+                        result.quarantined += await quarantine(db, connector, run_id, ext_id, _odd(exc), rec)
                 created_before = len(result.created_ids)
                 await store_page(db, connector, plugin.default_severity_map, normalized, existing, page.cursor, result)
                 await _duplicates(db, connector, result.created_ids[created_before:])
@@ -156,6 +160,10 @@ async def run_fetch(connector_id: uuid.UUID, job_id: str | None = None,
                  vendor_code=failure.vendor_code, message=failure.message[:300])
     bind_context(connector_id=None, run_id=None)
     return RunOutcome(run_id, status, result)
+
+
+def _odd(exc: Exception) -> str:
+    return f"unexpected content: {type(exc).__name__}: {str(exc)[:300]}"
 
 
 async def _duplicates(db, connector: Connector, alarm_ids: list[uuid.UUID]) -> None:
@@ -207,6 +215,6 @@ async def _finish(connector: Connector, run_id: uuid.UUID, status: str, duration
                 db, component, "connector.state.changed",
                 f"Connector {connector.name} is failing: {values.get('last_error_code')}",
                 tenant_id=connector.tenant_id, details={"error_code": values.get("last_error_code")})
-        elif after in ("healthy", "degraded") and before == "failing":
+        elif after in ("healthy", "degraded"):  # whatever its state before: turned off and on again it is "unknown"
             await platform_events.resolve(db, component, "connector.state.changed")
         await db.commit()

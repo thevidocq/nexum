@@ -1,13 +1,14 @@
 """The alarm's timeline: every decision on an investigation is in it, those made before included, and the page has a
 text for every event the backend writes."""
 
+import json
 import os
 import re
 import uuid
 from pathlib import Path
 
 from app.ai import engine
-from tests.conftest import owner_conn
+from tests.conftest import make_alarm, make_connector, make_organization, make_tenant, make_user, owner_conn, sign_in
 from tests.test_investigation import simulated  # noqa: F401  (fixture)
 from tests.test_verdict_check import Checker, _start
 
@@ -75,3 +76,26 @@ def test_the_page_has_a_text_for_every_event():
     page = (ROOT / "frontend/src/pages/alarms/JournalTab.tsx").read_text()
     assert {"verdict_rejected", "source_update_sent"} <= written
     assert written - set(re.findall(r'case "([a-z_]+)"', page)) == set()
+
+
+async def test_a_held_query_authorized_by_an_analyst_is_audited_when_it_fails_too(client):
+    tid = make_tenant("Acme")
+    org = make_organization(tid, "Alpha")
+    make_user("ana@acme.test", "soc_lead", tid, mfa_required=False)
+    alarm, run = make_alarm(tid, org, make_connector(tid, org), "Alarm"), uuid.uuid4()
+    with owner_conn() as c:
+        c.execute("INSERT INTO ai_runs (id, tenant_id, organization_id, alarm_id, kind, mode, trigger, status, review_state, "
+                  "requested_label, investigation_id, version, input_tokens, output_tokens) VALUES "
+                  "(%s,%s,%s,%s,'investigation','llm','manual','succeeded','awaiting','x',%s,1,0,0)", (run, tid, org, alarm, run))
+        c.execute("INSERT INTO investigation_steps (id, tenant_id, run_id, alarm_id, seq, kind, status, data, version) VALUES "
+                  "(gen_random_uuid(),%s,%s,%s,1,'query','held',%s,1)", (tid, run, alarm, json.dumps(
+                      {"query": "SigninLogs | take 1", "start": "2026-12-01T00:00:00+00:00", "end": "2026-12-02T00:00:00+00:00",
+                       "tables": ["SigninLogs"], "purpose": "Sign-ins", "reason": "window_too_long"})))
+    await sign_in(client, "ana@acme.test")
+    r = await client.post(f"/api/v1/alarms/{alarm}/investigations/{run}/steps/1/run",  # not a query: refused, never sent
+                          json={"version": 1, "query": "SELECT 1"})
+    assert r.status_code == 200 and r.json()["status"] == "refused"
+    with owner_conn() as c:
+        rows = c.execute("SELECT actor_label, outcome, changes FROM audit_log WHERE action = 'source.query.run'").fetchall()
+    reason = r.json()["data"]["reason"]
+    assert [(a, o, d["approved"], d["error"]) for a, o, d in rows] == [("ana@acme.test", "failed", True, reason)]

@@ -19,6 +19,7 @@ from app.core.logging import emit
 from app.models import AuditRecord
 from app.services.context import Actor
 
+LABEL_MAX = 254  # characters of audit_log.target_label
 SECRET_FIELDS = frozenset({"password", "password_hash", "totp_secret_enc", "token", "token_hash", "secret"})
 
 
@@ -87,7 +88,8 @@ async def record(
         ts=datetime.now(UTC), tenant_id=tenant_id, actor_type=actor.actor_type, actor_id=actor.user_id,
         actor_label=actor.label, actor_ip=actor.ip, user_agent=(actor.user_agent or None) and actor.user_agent[:300],
         session_ref=actor.session_ref, action=action, target_type=target_type,
-        target_id=str(target_id) if target_id is not None else None, target_label=target_label, outcome=outcome,
+        target_id=str(target_id) if target_id is not None else None,
+        target_label=target_label[:LABEL_MAX] if target_label else target_label, outcome=outcome,
         changes=json.loads(json.dumps(changes, default=str)) if changes else None,
         request_id=actor.request_id, prev_hash=prev,
     )

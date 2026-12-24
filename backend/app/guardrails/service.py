@@ -52,13 +52,15 @@ async def _below(db: AsyncSession, level: str, tenant_id: uuid.UUID | None) -> l
     return [(str(i), name, data) for i, name, data in (await db.execute(q)).all()]
 
 
-def _differing(g: Guardrail, values: dict[str, dict[str, Any]], below: list[tuple[str, str, dict[str, Any]]]) -> list[dict]:
+def _differing(g: Guardrail, values: dict[str, dict[str, Any]], below: list[tuple[str, str, dict[str, Any]]],
+               enforced: dict[str, Any]) -> list[dict]:
+    """Who has another value in force: one the platform's rules bring back to this one does not differ."""
     if g.kind == FIXED:
         return []
     out = []
     for id_, name, data in below:
         own = {k: v for k, v in (data.get(g.section) or {}).items() if k in values[g.section]}
-        theirs = {**values, g.section: {**values[g.section], **own}}
+        theirs = ai_settings.enforce({**values, g.section: {**values[g.section], **own}}, enforced)
         if any(theirs[g.section][f] != values[g.section][f] for f in _fields(g)):
             out.append({"id": id_, "name": name, **_state(g, theirs)})
     return out
@@ -66,7 +68,8 @@ def _differing(g: Guardrail, values: dict[str, dict[str, Any]], below: list[tupl
 
 async def view(db: AsyncSession, level: str, tenant_id: uuid.UUID | None, organization_id: uuid.UUID | None) -> dict[str, Any]:
     levels = await ai_settings.level_view(db, level, tenant_id, organization_id)
-    values, above = levels["effective"], levels["inherited"] if level != "platform" else ai_settings.DEFAULTS
+    values = levels["effective"]
+    above = levels["inherited"] if level != "platform" else ai_settings.enforce(ai_settings.DEFAULTS, levels["enforced"])
     hits: Counter[str] = Counter()
     trend: dict[str, list[int]] = {}  # by key, or by the id of a rule
     if organization_id is not None:
@@ -97,7 +100,7 @@ async def view(db: AsyncSession, level: str, tenant_id: uuid.UUID | None, organi
             "high": _high(g, levels["enforced"]), "unit": g.unit, "options": list(g.options),
             "hits": hits[g.key] if organization_id is not None and g.counted else None,
             "trend": trend.get(g.key, [0] * BARS) if organization_id is not None and g.counted else None,
-            "differing": _differing(g, values, below)})
+            "differing": _differing(g, values, below, levels["enforced"])})
     own = [{"id": str(r.id), "name": r.name, "enabled": r.enabled, "conditions": r.conditions, "actions": r.actions,
             "version": r.version, "hits": hits[str(r.id)], "trend": trend.get(str(r.id), [0] * BARS)}
            for r in await rules.all_of(db, organization_id)] if organization_id is not None else []

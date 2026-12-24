@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router-dom";
 import { ApiError, api } from "../../../api/client";
+import { useAuth } from "../../../auth/AuthContext";
 import { ConfirmButton } from "../../../components/ConfirmButton";
 import { ErrorAlert, useToast } from "../../../components/Feedback";
 import { Modal } from "../../../components/Modal";
@@ -10,7 +11,8 @@ import { SetSection } from "../SettingsLayout";
 import { PromptVersions } from "./PromptVersions";
 import { promptName, type PromptDetail } from "./types";
 
-// Texts being written, by endpoint and prompt: kept while the user looks at another page of the app.
+// Texts being written, by user, endpoint and prompt: kept while the user looks at another page of the app, never shown
+// to who signs in after them in the same tab.
 const drafts = new Map<string, string>();
 
 /** One prompt: its text (editable, with the variables and the fixed security rules) and its versions. */
@@ -19,6 +21,7 @@ export function PromptPage({ endpoint, name, onBack }: { endpoint: string; name:
   const toast = useToast();
   const qc = useQueryClient();
   const url = `${endpoint}/${name}`;
+  const mine = `${useAuth().me?.id}:${url}`;
   const key = ["prompts", endpoint, name];
   const [params, setParams] = useSearchParams();
   const tab = params.has("versions") ? "versions" : "text";
@@ -29,8 +32,8 @@ export function PromptPage({ endpoint, name, onBack }: { endpoint: string; name:
   }, { replace: true });
   const q = useQuery({ queryKey: key, queryFn: () => api.get<PromptDetail>(url) });
   const p = q.data;
-  const [draft, setDraftState] = useState<string | null>(() => drafts.get(url) ?? null);
-  const setDraft = (x: string | null) => { if (x === null) drafts.delete(url); else drafts.set(url, x); setDraftState(x); };
+  const [draft, setDraftState] = useState<string | null>(() => drafts.get(mine) ?? null);
+  const setDraft = (x: string | null) => { if (x === null) drafts.delete(mine); else drafts.set(mine, x); setDraftState(x); };
   const [note, setNote] = useState("");
   const [preview, setPreview] = useState<string | null>(null);
 

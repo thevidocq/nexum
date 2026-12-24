@@ -18,6 +18,7 @@ A grouping starts the case's investigation (app.cases.case_runs). A failure leav
 `case.grouping.failed`, and never stops the job.
 """
 
+import time
 import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -38,6 +39,7 @@ from app.guardrails import events as guardrail_events
 from app.models import Alarm, AlarmEntity, Case
 
 BATCH = 200
+MAX_SECONDS = 15.0  # then the other jobs of the scheduler have their turn (and its lock, 30 s, is renewed)
 # Which entity types each grouping entity covers.
 TYPES = {"account": ("account", "user"), "host": ("host", "device"), "ip": ("ip",), "mailbox": ("mailbox",)}
 
@@ -52,8 +54,12 @@ async def run(db: AsyncSession) -> dict[str, int]:
     ids = list((await db.scalars(select(Alarm.id).where(Alarm.grouping_checked_at.is_(None))
                                  .order_by(Alarm.created_at, Alarm.id).limit(BATCH))).all())
     await db.commit()
-    grouped, started = 0, 0
+    checked, grouped, started = 0, 0, 0
+    began = time.monotonic()
     for alarm_id in ids:
+        if time.monotonic() - began > MAX_SECONDS:
+            break  # the rest at the next pass
+        checked += 1
         run_id = None
         try:
             async with db.begin_nested():
@@ -67,7 +73,7 @@ async def run(db: AsyncSession) -> dict[str, int]:
         if run_id:
             started += 1
             await ai_runs.enqueue(run_id)
-    return {"checked": len(ids), "grouped": grouped, "investigations": started}
+    return {"checked": checked, "grouped": grouped, "investigations": started}
 
 
 async def group(db: AsyncSession, alarm_id: uuid.UUID) -> dict[str, Any]:

@@ -3,6 +3,7 @@
 the case's `version`, with its audit record and journal entries, in one transaction. A case's verdict, state and
 owner are those of its lead alarm (the one whose investigation is the case's)."""
 
+import re
 import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -16,8 +17,9 @@ from sqlalchemy.orm import aliased
 from app.cases.membership import case_label, refresh, relead, tactics, take_out
 from app.core.errors import Conflict, Invalid, NotFound
 from app.domain.alarm_states import OPEN_STATES
-from app.models import Alarm, Case, CaseExclusion, CaseMergeProposal, JournalEntry, Organization, User
+from app.models import Alarm, AlarmEntity, Case, CaseExclusion, CaseMergeProposal, JournalEntry, Organization, User
 from app.services import audit, list_order
+from app.services.alarm_queries import like_pattern
 from app.services.context import Actor
 from app.services.list_order import Key
 from app.services.timespan import position
@@ -25,6 +27,7 @@ from app.services.timespan import position
 SEVERITIES = ("critical", "high", "medium", "low")
 MAX_LISTED = 500
 TREND_HOURS = 24
+CASE_NUMBER = re.compile(r"(?:case-?|#)?\s*(\d{1,18})", re.IGNORECASE | re.ASCII)
 Lead = aliased(Alarm)  # the alarm whose investigation is the case's
 
 
@@ -91,12 +94,16 @@ def _filtered(query, *, severity: list[str] | None = None, organization_id: list
         query = query.where(select(Alarm.id).where(Alarm.case_id == Case.id, Alarm.connector_id == connector_id).exists())
     if q:
         term = q.strip()
-        like = f"%{term.lower()}%"
-        conds = [func.lower(Case.title).like(like), func.lower(func.cast(Case.subjects, Text)).like(like),
-                 func.lower(Organization.name).like(like)]
-        digits = "".join(ch for ch in term if ch.isdigit())
-        if digits:
-            conds.append(Case.number == int(digits))
+        like = like_pattern(term)
+        # Its name, its organization, or one of its alarms, by reference or by entity.
+        conds = [Case.title.ilike(like, escape="\\"), func.cast(Case.subjects, Text).ilike(like, escape="\\"),
+                 Organization.name.ilike(like, escape="\\"),
+                 select(Alarm.id).where(Alarm.case_id == Case.id, or_(
+                     Alarm.external_ref == term,
+                     select(AlarmEntity.id).where(AlarmEntity.alarm_id == Alarm.id,
+                                                  AlarmEntity.value.ilike(like, escape="\\")).exists())).exists()]
+        if number := CASE_NUMBER.fullmatch(term):  # "CASE-14", "14"; not the digits of a host, an address or a hash
+            conds.append(Case.number == int(number[1]))
         query = query.where(or_(*conds))
     # When the case happened: its event window (else its creation). Same basis as the alarm queue's time range.
     when = func.coalesce(Case.last_event_at, Case.first_event_at, Case.created_at)
@@ -145,6 +152,11 @@ async def _bump(db: AsyncSession, case: Case, version: int) -> None:
     await db.refresh(case)
 
 
+async def _manual(db: AsyncSession, case: Case) -> None:
+    """An analyst changed the case. Written at once: `refresh` reads the case again, and would drop a pending change."""
+    await db.execute(update(Case).where(Case.id == case.id).values(reason="manual"))
+
+
 def _entry(alarm: Alarm, actor: Actor, body: str, details: dict) -> JournalEntry:
     return JournalEntry(tenant_id=alarm.tenant_id, alarm_id=alarm.id, author_id=actor.user_id,
                         author_label=actor.name or actor.label or "", type="enrichment", body=body, details=details)
@@ -162,7 +174,7 @@ async def detach(db: AsyncSession, actor: Actor, case_id: uuid.UUID, alarm_id: u
     if sum(a.duplicate_of is None for a in rest) <= 1:
         await dissolve(db, actor, case, rest)
         return None
-    case.reason = "manual"
+    await _manual(db, case)
     if alarm.id == case.lead_alarm_id:  # the lead left: the case's investigation continues on its earliest alarm
         await relead(db, case, actor)
     await refresh(db, case)
@@ -207,7 +219,8 @@ async def merge(db: AsyncSession, actor: Actor, case_id: uuid.UUID, other_id: uu
         .values(status="merged", decided_label=actor.name or actor.label, updated_at=func.now()))
     await _carry_over(db, actor, case, other)
     await db.delete(other)
-    case.reason = "manual"
+    await relead(db, case, actor)  # this case was closed: an open alarm of the other one leads
+    await _manual(db, case)
     await refresh(db, case)
     return case
 
@@ -262,7 +275,8 @@ async def add_alarm(db: AsyncSession, actor: Actor, case_id: uuid.UUID, alarm_id
                                                                      "case_id": str(case.id), "reason": "manual"}))
     await audit.record(db, actor, "case.alarm.added", tenant_id=case.tenant_id, target_type="case", target_id=case.id,
                        target_label=case_label(case), changes={"alarm_id": str(alarm.id), "reason": "manual"})
-    case.reason = "manual"
+    await relead(db, case, actor)  # added to a closed case: it leads
+    await _manual(db, case)
     await refresh(db, case)
     return case
 
@@ -340,10 +354,13 @@ async def trend(db: AsyncSession, actor: Actor, organization_id: list[uuid.UUID]
     hour = func.date_trunc("hour", Case.created_at)
     open_case = (select(func.count(Alarm.id)).where(Alarm.case_id == Case.id, Alarm.state.in_(OPEN_STATES))
                  .scalar_subquery() > 0)
+    # As the view *To verify*: also a confirmed case that alarms joined since.
+    pending = (select(Alarm.id).where(Alarm.case_id == Case.id, Alarm.case_status == "to_verify", Alarm.duplicate_of.is_(None),
+                                      Alarm.id.is_distinct_from(Case.lead_alarm_id)).exists())
     by_sev = dict((await db.execute(base(Case.severity, func.count(Case.id))
                                     .where(open_case).group_by(Case.severity))).all())
     to_verify = await db.scalar(base(func.count(Case.id))
-                                .where(open_case, Case.status == "to_verify"))
+                                .where(open_case, or_(Case.status == "to_verify", pending)))
     opened = {k.astimezone(UTC): int(v) for k, v in (await db.execute(
         base(hour, func.count(Case.id)).where(Case.created_at >= start).group_by(hour))).all()}
     by_hour = [opened.get(start + timedelta(hours=i), 0) for i in range(TREND_HOURS)]

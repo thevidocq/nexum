@@ -48,7 +48,7 @@ async def test_tenant_onboarding_and_administration(client):
     token = invite_url.split("token=")[1]
     await client.post("/api/v1/auth/logout")
 
-    info = await client.get(f"/api/v1/auth/invitations/{token}")
+    info = await client.post("/api/v1/auth/invitations/info", json={"token": token})
     assert info.json()["email"] == "lead@acme.test"
     r = await client.post("/api/v1/auth/invitations/accept", json={"token": token, "password": "weak"})
     assert r.status_code == 422 and r.json()["error"]["code"] == "password_too_short"
@@ -144,3 +144,17 @@ async def test_audit_chain_detects_tampering(client):
     async with session_scope("platform") as db:
         ok, _, broken = await audit.verify_chain(db, None)
     assert not ok and broken == target
+
+
+async def test_every_tenant_setting_changed_is_audited(client):
+    """The hours after which an untouched alarm is stalled, and released, too: they take alarms from their owners."""
+    tid = make_tenant("Stalled SOC")
+    make_user("admin@stalled.test", "tenant_admin", tid)
+    await sign_in(client, "admin@stalled.test")
+    before = (await client.get("/api/v1/settings")).json()
+    r = await client.patch("/api/v1/settings", json={"version": before["version"], "stalled_warn_hours": 6,
+                                                      "stalled_release_hours": 48})
+    assert r.status_code == 200
+    changed = [i["changes"] for i in (await client.get("/api/v1/audit?action=tenant.updated")).json()["items"]]
+    assert changed == [{"stalled_warn_hours": [before["stalled_warn_hours"], 6],
+                        "stalled_release_hours": [before["stalled_release_hours"], 48]}]

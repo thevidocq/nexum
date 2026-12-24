@@ -27,6 +27,64 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Fixed
 
+- **A case closed from a selection keeps its lead:** the alarms were closed in any order and the last one led the closed case, which then showed that alarm's verdict (often none) and not its investigation's.
+- Closing cases from a selection, or an alarm with its series, while another analyst acts on one of those alarms no longer fails with *The database is not reachable* (a deadlock between the alarms and the audit chain).
+- The error text for an automatic release without a warning was in the translations twice, worded differently; one copy, and a test that finds doubles.
+- **One odd record stopped a source's import for good:** a null character in a title or a command line, or a field of the wrong type, failed the run and every run after it. Such characters are replaced, such records go to quarantine.
+- **A comment could be written twice in Splunk and Google SecOps** when the answer to the first request was lost (timeout, 5xx).
+- **Only the first ten playbooks of a SOAR could be chosen;** up to 100 now.
+- **Allowed tables, KQL:** a comment ended by a carriage return, zero-width spaces, `['toscalar'](T)`, `toscalar kind=nooptimization (T)`, `totable(T)` and a quote inside `long(…)` hid a table from the check.
+- **Queries refused for no reason:** KQL whose first source is in parentheses, `dynamic({…})` with a date, `filter` in a subquery; SPL `foreach` on more lines, `selfjoin`; UDM event types with `nocase`. `let` is answered again with what to do.
+- KQL that ends with `;` or `render` passed the check, then the source refused it.
+- A Splunk search that ends with a fatal error was read as *no results*, a partial answer of Log Analytics as all the rows.
+- Connector test: a credential with a character no header can hold (a token pasted with "…") answered with an internal error.
+- The console address of Splunk and Google SecOps must be an `http(s)` address: it becomes a link on every alarm.
+- **Investigations that ended without a reason of their own:** a reply of Claude cut before its first word (an empty message, refused); tool arguments given as an object, a list or a number; a NUL or half an emoji in a log line or in a reply; a rate limit of the provider (now waited out, 4 attempts); *cut by the server* reported when the model's own reasoning, a turn asked twice or the verdict check explained the size; a request larger than the window with a model that reasons. New `app/core/storable.py`, tests `test_model_robustness.py`.
+- A conversation too long for the model was shown as *the model does not exist*.
+- Automatic approval: a benign verdict on an alarm whose last verdict was undetermined goes to the analyst; a confidence given as a percentage (40) is 40%, not 100%.
+- *Rows sent to the model* applies to follow-ups and to the verdict check too; the check reads the held queries an analyst ran also with raw logs off.
+- A held query approved by two analysts at once is sent to the source once. A spent query budget leaves all four turns of the verdict; two verdicts in one reply: the second is not taken in place of the one sent back. The investigation in progress is shown while Redis is down.
+- Two quick actions (approving with a double click, taking two alarms out of a case) ended in "changed by someone else": the second went out on the version the first had just changed. One at a time now.
+- A date with a year of five digits in the time range broke the page of the list, and the menu led back to it.
+- *Show analysis* of an investigation that failed or was stopped said *Completed* on the agent, and *Failed* when an analyst had stopped it.
+- **Closing as a duplicate** offered an alarm of another customer when two sources had an incident with the same number, and the closure was refused; the original is searched in the alarm's organization, by its exact reference first.
+- Investigation: *Stop* stays off once pressed (a second press added a second entry to the timeline); the note under a verdict said that the approval also sends tags, it sends the comment only; the buttons of a held query touched each other.
+- Time range: a date chosen under *Date range* showed an empty field under *Date and time* and applied from 01:00; *Yesterday* was an hour off when the clock changes.
+- Lists: emptying the search box (its cross included) left the list filtered; Ctrl or Cmd and a click on a title opened it in the same tab.
+- Selection of alarms or cases and organization pools: the error of an action stayed in the dialog opened next; closing cases left the figures above the list as before for up to 30 seconds.
+- **Selecting one alarm** said "Close 1 alarms"; entity types of the sources without a label (DNS domain, registry key, e-mail...) showed their internal name.
+- **Account on a phone:** labels and fields overlapped and the page ran past the screen. **Case list** in a narrow window: the name keeps a readable width. **Case tree** in English: the time overlapped *Take out*; narrow windows leave room for the titles.
+- **Search of the case list:** an address, a host with its domain, a hash or an alarm's reference found nothing, the digits of a host name matched the case with that number (`DC01` listed CASE-1), `_` and `%` were wildcards, and a hash made of many digits gave an internal error.
+- The problem of a failing connector stayed open for ever in the service status when the connector was turned off, turned off and on again, or deleted.
+- After a large import the grouping held the scheduler for minutes: connectors were not read and updates to the sources not sent meanwhile. It now stops after 15 seconds and goes on at the next pass.
+- **Slow import and grouping with thousands of alarms:** for each new alarm the keys of every entity of the period were computed again. They are stored and indexed (10,000 alarms: 7 times faster duplicates, 3 times faster grouping). Migration **0043**, which writes the entities table again: seconds on a small installation.
+- The band above the cases counted fewer cases *to verify* than the list: those confirmed that new alarms joined were missing.
+- The severity, the number of alarms and the name of a case did not change when one of its alarms was closed as a duplicate, reopened from it or separated from its series.
+- Detection tuning: a detection with a title over 300 characters failed at every hourly scan, after asking the model for its proposal each time.
+- The agent never got the analysts' closing notes of the known false positives of a rule: they were read from the wrong place.
+- The severity and the time window of a case did not follow its alarms when the source changed them: a case stayed *Low* with a critical alarm in it.
+- **Two analysts acting on selections with alarms in common, or one while the source updated the same alarms,** could block each other: one got "The database is not reachable" and lost the whole action, or the import failed. They wait in turn now.
+- **A detection that repeats more than 15 times was no longer one series:** its own occurrences made its account or host a "hub", and every further one became an alarm to investigate. A series counts once.
+- **A reopened alarm was *Stalled* at once,** and released from its owner within 5 minutes where the automatic release is on: the time it was closed counted. The same for an alarm that takes the owner of its case.
+- A case changed by an analyst (an alarm taken out or added, a merge) was not marked *manual*: the change was lost before it was saved.
+- **Cases missing from every view to decide:** a closed case with an alarm reopened, added or merged into it kept its closed lead, so it was in *Open* only, with no action possible. An open alarm leads it now. A case whose last alarm is closed keeps its lead, and so its verdict.
+- Audit log: a change to an organization's AI analysis settings said *organization*, not which one.
+- Audit log on a narrow window: the object was cut in pieces of a few letters.
+- Guardrails on a narrow window: the header of the interventions covered the one of the state.
+- *Settings › General*: the two stalled ownership fields had no space between them.
+- *Settings › General*: turning the stalled warning off with an automatic release set was refused, on a field that could not be changed, and the error was in English.
+- A user's own name changed in *Users* stayed the old one in the sidebar; the state of an organization is worded the same in its form.
+- Clearing a number field of *Settings › General* (stalled ownership) or of a source (*First import*) saved 0, which turned the control off or read nothing back; the context window of a model showed 0. A cleared field shows its value again, as in the other settings.
+- An organization's address with a tab the user may not open (or that does not exist) showed an error or an empty page: it opens the overview.
+- Platform status: the database's migration was always in English.
+- Audit log: the action was wrapped on up to three lines beside an empty column.
+- In Italian, a limit of whole millions of tokens was written in English (*1.000.000 tokens*).
+- The hours after which ownership is stalled or released changed without an audit record.
+- Guardrails of the platform: a default lowered by an enforced maximum was shown as changed there, with a *Restore default* that did nothing, and a tenant's value the platform's rules override was listed as different.
+- A prompt being written was shown to the next user who signed in in the same tab, also of another tenant.
+- **AI analysis settings being written were lost** when the same level was changed elsewhere (the Guardrails page in another tab, another administrator): the page takes the new values and keeps the fields being changed, also after a conflict.
+- An open guardrail showed the old value in its field, next to the new one in the row, after a change at the level above.
+- **Guardrails of the cases fixed by the AI analysis page:** customizing *Duplicates and cases* also stored *Alarms per case* and *Shared values* at that level, which then no longer followed the tenant or the platform and could not be restored from that page.
 - **Allowed tables could still be got around** in KQL (nested parentheses, `partition … { }`, `make-graph … with`, quoted names with spaces, `arg("")`), SPL (`tstats append=t`, `union datamodel`, `startdaysago=`) and UDM (backtick strings). KQL sources are now read with their parentheses matched, SPL commands come from a list of allowed ones; what cannot be named is held.
 - **Investigations that never ended:** with automatic approval and a case alarm the verdict did not link, each approval started another investigation. An investigation is no longer asked again about alarms it was already given; a case with more alarms than the limit is assessed a part at a time.
 - The verdict's page told Nexum to take out of the case also the alarms the analyst had not touched, so the guardrail *Alarms the verdict left out* had no effect when off.
@@ -44,6 +102,15 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 - **Empty rows in the timeline:** update sent or not sent to the source, repetition, separation from the series, owner taken from the case and return to the queue had no text.
 - **The verdict check reported what an alarm itself says** (hosts, ports, source address) because no query repeated it, and interpretations worded as such: its prompt now counts both as supported.
 - **The verdict check did not see what the agent had read,** and reported true values as absent: a query keeps 50 rows (were 20) and the checker gets them all, the steps the verdict cites always come first, and a step is no longer cut in the middle. Without raw logs, it gets the frequent values the agent was given (it had nothing).
+- **Server errors on values that cannot be stored:** a null character in a pasted log, a number out of range, a tampered page cursor or a provider that is not an id answered 500; each is now refused with its reason.
+- **A model, Mentis or source address with a mistake in the port, or a key with a character that cannot be sent,** gave a server error in the connection test and ended the investigations with an internal error; the address is now checked when it is saved and the test says what is wrong.
+- A double click on *Add note* or *Create source* could answer with a server error, though nothing was written twice: the second request now waits and gets the first one's answer.
+- An alarm with a long reference and title could not be taken, closed or investigated (its audit record did not fit).
+- A withdrawn invitation left a user that could neither be enabled nor invited again, with the e-mail taken: *Enable* now puts the user back among the invited, for a new link (the old one stays dead).
+- Six errors had no text of their own and showed in English in the Italian interface.
+- **The token of an invitation was in the web server's access log** (the page asked who is invited with the token in the address): it goes in the body of the request, as for the password reset.
+- Database: the unique constraint of `case_exclusions` has the same name in the models and in the migrations (a test compares them now); going back before migration 0042 gives the alarms raised by a rule their source's severity again.
+- A held query that an analyst authorized and that then failed at the source left no audit record.
 
 ### Fixed
 

@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { api, ApiError } from "../../api/client";
@@ -24,7 +24,12 @@ export function GuardrailEditor({ item, level, version, endpoint, onClose, onSav
   const [active, setActive] = useState(item.active);
   const [value, setValue] = useState<GuardrailValue>(item.value);
   const start = (s: GuardrailState, at: number) => { setBase({ active: s.active, value: s.value, version: at }); setActive(s.active); setValue(s.value); };
-  const stale = version > base.version && (item.active !== base.active || JSON.stringify(item.value) !== JSON.stringify(base.value));
+  const same = (a: GuardrailState, b: GuardrailState) => a.active === b.active && JSON.stringify(a.value) === JSON.stringify(b.value);
+  // The value read again is another one: changed here, or at the level above it follows (then the version is the same).
+  const moved = version >= base.version && !same(item, base);
+  const untouched = same({ active, value }, base);
+  const stale = moved && !untouched;
+  useEffect(() => { if (moved && untouched) start(item, version); }, [moved, untouched]);  // eslint-disable-line react-hooks/exhaustive-deps
   const detailKey = ["guardrail", endpoint, item.key];
   const detail = useQuery({ queryKey: detailKey, queryFn: () => api.get<GuardrailDetail>(`${endpoint}/${item.key}`) });
   const sending = useRef(false);  // a double click sends once

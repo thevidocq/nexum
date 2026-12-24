@@ -394,6 +394,9 @@ async def test_tenant_settings_expose_and_validate_stalled(client):
     assert s["stalled_warn_hours"] == 4 and s["stalled_release_hours"] == 0
     r = await client.patch("/api/v1/settings", json={"version": s["version"], "stalled_warn_hours": 6})
     assert r.status_code == 200 and r.json()["stalled_warn_hours"] == 6
+    with owner_conn() as c:  # who changed it is in the audit log
+        changes = c.execute("SELECT changes FROM audit_log WHERE action = 'tenant.updated'").fetchone()[0]
+    assert changes == {"stalled_warn_hours": [4, 6]}
     # release without a warning time is rejected
     s = (await client.get("/api/v1/settings")).json()
     bad = await client.patch("/api/v1/settings", json={"version": s["version"], "stalled_warn_hours": 0,
@@ -437,3 +440,23 @@ async def test_the_queue_sorts_by_every_column_both_ways_and_across_pages(client
         assert await order(column) == await order(f"-{column}") == [3, 1, 2, 4]  # empty: the newest first
     assert "invalid_sort" in (await client.get("/api/v1/alarms", params={"sort": "password"})).text
     assert (await client.get("/api/v1/alarms", params={"sort": "title", "cursor": "WzFd"})).status_code == 422
+
+
+async def test_a_double_click_gets_the_first_answer(client):
+    """The same Idempotency-Key while the first request is under way: one entry, the same answer, no error."""
+    w = world()
+    await sign_in(client, "ana@acme.test")
+    url = f"/api/v1/alarms/{w['a1']}/journal"
+    answers = await asyncio.gather(*(client.post(url, json={"type": "note", "body": "Called the user"},
+                                                 headers={"Idempotency-Key": "k-double-click-0001"}) for _ in range(5)))
+    assert [r.status_code for r in answers] == [201] * 5 and len({r.json()["id"] for r in answers}) == 1
+    assert len((await client.get(url)).json()) == 1
+
+
+async def test_a_long_reference_and_title_do_not_stop_the_work(client):
+    """The audit record names the alarm in at most the characters its column holds."""
+    w = world()
+    with owner_conn() as c:
+        c.execute("UPDATE alarms SET external_ref = %s, title = %s WHERE id = %s", ("R" * 100, "T" * 500, w["a1"]))
+    await sign_in(client, "ana@acme.test")
+    assert (await client.post(f"/api/v1/alarms/{w['a1']}/take")).status_code == 200

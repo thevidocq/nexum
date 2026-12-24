@@ -32,6 +32,14 @@ export function TimeRangePicker({ value, onChange, align = "right" }: {
     return () => { document.removeEventListener("mousedown", onDown); document.removeEventListener("keydown", onKey); };
   }, [open]);
 
+  // A date typed in the days tab becomes a time of that day in the other one: whole, or its field would show empty.
+  const show = (next: Tab) => {
+    if (next === "datetime") {
+      setFrom((f) => (f.length === 10 ? `${f}T00:00` : f));
+      setTo((u) => (u.length === 10 ? `${u}T23:59` : u));
+    }
+    setTab(next);
+  };
   const apply = (v: string) => { onChange(v); setOpen(false); };
   const label = rangeLabel(value, t);
   const nOk = /^\d{1,4}$/.test(n) && Number(n) > 0;
@@ -48,7 +56,7 @@ export function TimeRangePicker({ value, onChange, align = "right" }: {
         <div className={`time-pop ${align}`} role="dialog" aria-label={t("time.title")}>
           <div className="time-tabs" role="tablist" aria-orientation="vertical">
             {TABS.map((k) => (
-              <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>{t(`time.tab_${k}`)}</button>
+              <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => show(k)}>{t(`time.tab_${k}`)}</button>
             ))}
           </div>
           <div className="time-body">

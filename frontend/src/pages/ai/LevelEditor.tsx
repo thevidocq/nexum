@@ -1,14 +1,15 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Fragment, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router-dom";
-import { api } from "../../api/client";
+import { api, ApiError } from "../../api/client";
 import type { AiLevelView, AiProvider, AiSection, AiTest, AiValues } from "../../api/types";
 import { SEVERITIES } from "../../components/AlarmBits";
 import { SecretInput } from "../../components/SecretInput";
 import { ErrorAlert, useToast } from "../../components/Feedback";
 import { CorrelationSettings } from "./CorrelationSettings";
 import { Row, SaveBar, SetSection, Toggle } from "./SettingsLayout";
+import { rebase } from "./draft";
 import { IntInput } from "./IntInput";
 import { PromptsPanel } from "./prompts/PromptsPanel";
 import { settingWhere } from "./settingsLabels";
@@ -33,10 +34,12 @@ const GROUPS: { id: string; sections: Exclude<AiSection, OnGuardrails>[] }[] = [
 /** One level of the AI analysis settings (platform, tenant or organization). Each section is either inherited
  *  from the level above (read only) or customized here; the platform level has no level above. `models`: the
  *  models panel, shown first in the Model group (tenant and platform). */
-export function LevelEditor({ view, endpoint, onSaved, providers, testMentis, models, prompts }: {
+export function LevelEditor({ view, endpoint, onSaved, onConflict, providers, testMentis, models, prompts }: {
   view: AiLevelView;
   endpoint: string;
   onSaved: (v: AiLevelView) => void;
+  /** Changed meanwhile by someone else, or on the Guardrails page: the view is read again, what is being written stays. */
+  onConflict: () => void;
   providers: AiProvider[];
   testMentis?: string;
   models?: ReactNode;
@@ -49,7 +52,12 @@ export function LevelEditor({ view, endpoint, onSaved, providers, testMentis, mo
   const base = useMemo<Draft>(() => (top ? { ...view.effective } : { ...view.own }), [view, top]);
   const [draft, setDraft] = useState<Draft>(base);
   const [key, setKey] = useState("");
-  useEffect(() => { setDraft(base); setKey(""); }, [base]);
+  const from = useRef(base);  // what the draft started from
+  useEffect(() => {
+    const before = from.current;
+    from.current = base;
+    if (before !== base) setDraft((d) => rebase(d, before, base));
+  }, [base]);
 
   const save = useMutation({
     mutationFn: () => {
@@ -59,7 +67,15 @@ export function LevelEditor({ view, endpoint, onSaved, providers, testMentis, mo
       for (const s of changedSections) sections[s] = s in draft ? draft[s] : null;
       return api.patch<AiLevelView>(endpoint, { version: view.version, sections, mentis_key: mentisKey || null });
     },
-    onSuccess: (v) => { onSaved(v); toast.success(t("common.saved")); },
+    onSuccess: (v) => {
+      const saved: Draft = top ? { ...v.effective } : { ...v.own };
+      from.current = saved;
+      setDraft(saved);
+      setKey("");
+      onSaved(v);
+      toast.success(t("common.saved"));
+    },
+    onError: (e) => { if (e instanceof ApiError && e.code === "version_conflict") onConflict(); },
   });
   const changedSections = view.sections.filter((s) => JSON.stringify(draft[s] ?? null) !== JSON.stringify(base[s] ?? null));
   const mentisKey = top || "mentis" in draft ? key : "";  // a key typed before Mentis was restored is not sent

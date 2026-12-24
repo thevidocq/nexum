@@ -103,12 +103,19 @@ async def test_the_ai_page_keeps_the_values_of_the_guardrails(client):
     await _set(client, url, "max_alarms", value=30)
     view = await _get(client, ai)
     assert "correlation" not in view["own"]  # the section still reads as inherited there
-    values = {k: v for k, v in view["effective"]["correlation"].items() if k not in ON_GUARDRAILS["correlation"]}
-    for section in ({**values, "idle_hours": 10}, None):
+    # The page sends the section whole, with the values it does not show: they are not taken from it.
+    for section in ({**view["effective"]["correlation"], "idle_hours": 10, "max_alarms": 99}, None):
         r = await client.patch(ai, json={"version": view["version"], "sections": {"correlation": section}})
         assert r.status_code == 200, r.text
         view = r.json()
         assert view["effective"]["correlation"]["max_alarms"] == 30
+        with owner_conn() as c:  # the audit log names the organization
+            [named] = c.execute("SELECT target_label FROM audit_log WHERE action = 'ai.settings.updated' "
+                                "ORDER BY id DESC").fetchone()
+            assert [named] == list(c.execute("SELECT name FROM organizations WHERE id = %s", (w["bo"],)).fetchone())
+        hub = _item(await _set(client, "/api/v1/guardrails", "hub_threshold", value=20 if section else 25), "hub_threshold")
+        mine = _item(await _get(client, url), "hub_threshold")
+        assert mine["value"] == hub["value"] and not mine["custom"]  # still inherited
     assert view["effective"]["correlation"]["idle_hours"] == DEFAULTS["correlation"]["idle_hours"]
 
 
@@ -214,3 +221,22 @@ async def test_an_event_ahead_of_the_clock(client):
                   (w["tid"], w["bo"]))
     await sign_in(client, "admin@acme.test")
     assert _item(await _get(client, f"/api/v1/organizations/{w['bo']}/guardrails"), "read_only")["trend"][-1] == 1
+
+
+async def test_the_platforms_rules_are_not_changes_of_a_level(client):
+    """A default lowered by the platform's maximum is the default, and a tenant's value brought back to it does not differ."""
+    world()
+    await sign_in(client, "admin@acme.test")
+    await _set(client, "/api/v1/guardrails", "raw_logs", active=False)
+    await _set(client, "/api/v1/guardrails", "analyses_per_hour", value=100)
+    await sign_in(client, "root@nexum.test")
+    url = "/api/v1/platform/guardrails"
+    assert len(_item(await _get(client, url), "raw_logs")["differing"]) == 1
+    ai = await _get(client, "/api/v1/platform/ai")
+    enforced = {**ai["effective"]["enforced"], "no_raw_logs": True, "max_analyses_per_hour": 20, "max_tokens_per_day": 1000}
+    r = await client.patch("/api/v1/platform/ai", json={"version": ai["version"], "sections": {"enforced": enforced}})
+    assert r.status_code == 200, r.text
+    view = await _get(client, url)
+    for key, value in (("raw_logs", None), ("analyses_per_hour", 20), ("tokens_per_day", 1000)):
+        item = _item(view, key)
+        assert (item["value"], item["default_value"], item["custom"], item["differing"]) == (value, value, False, []), key

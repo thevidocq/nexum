@@ -14,6 +14,8 @@ export function parseRel(v: string): { n: number; unit: Unit } | null {
 export function parseAbs(v: string): { from: string; to: string } | null {
   if (!v.startsWith("abs:")) return null;
   const [from = "", to = ""] = v.slice(4).split("|");
+  // A date field takes a year of five or six digits, which is no date: ignored, or the page could not be shown.
+  if ([from, to].some((x) => x && Number.isNaN(Date.parse(x)))) return null;
   return { from, to };
 }
 
@@ -25,7 +27,7 @@ export function bounds(v: string, now = new Date()): { from?: string; to?: strin
   if (rel) return { from: new Date(now.getTime() - rel.n * MS[rel.unit]).toISOString() };
   const day = new Date(now); day.setHours(0, 0, 0, 0);
   if (v === "today") return { from: day.toISOString() };
-  if (v === "yesterday") return { from: new Date(day.getTime() - MS.d).toISOString(), to: day.toISOString() };
+  if (v === "yesterday") { const d = new Date(day); d.setDate(d.getDate() - 1); return { from: d.toISOString(), to: day.toISOString() }; } // not 24 hours when the clock changes
   if (v === "week") { const d = new Date(day); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return { from: d.toISOString() }; }
   const abs = parseAbs(v);
   if (abs) return { from: abs.from ? new Date(abs.from).toISOString() : undefined, to: abs.to ? new Date(abs.to).toISOString() : undefined };

@@ -6,7 +6,7 @@ import { SEVERITIES, SeverityLabel, StateTag } from "../../components/AlarmBits"
 import { BulkActions } from "../../components/BulkActions";
 import { SelectAll, SelectRow, useSelection } from "../../components/RowSelection";
 import { ErrorAlert } from "../../components/Feedback";
-import { FiltersApplied, ListFooter, ListUpdated } from "../../components/ListParts";
+import { FiltersApplied, ListFooter, ListUpdated, titleClick } from "../../components/ListParts";
 import { MultiFilter, SelectFilter } from "../../components/FilterMenu";
 import { DEFAULT_SORT, SortHeader } from "../../components/SortHeader";
 import { OrganizationFilter } from "../../components/OrganizationFilter";
@@ -133,7 +133,7 @@ export function Cases() {
         </div>
         <div className="toolbar-search">
           <form onSubmit={(e) => { e.preventDefault(); update({ q: search.trim() || null }); }}>
-            <input className="input" type="search" value={search} onChange={(e) => setSearch(e.target.value)}
+            <input className="input" type="search" value={search} onChange={(e) => { setSearch(e.target.value); if (!e.target.value && q) update({ q: null }); /* emptied, with its cross too */ }}
               placeholder={t("cases.search")} aria-label={t("cases.search")} />
           </form>
           <TimeRangePicker value={time} onChange={(v) => update({ time: v || null })} />
@@ -164,7 +164,7 @@ export function Cases() {
                   <td className="sev-cell"><SeverityLabel severity={c.severity} /></td>
                   <td className="mono">{c.ref}</td>
                   <td className="alarm-cell">
-                    <a className="alarm-title" href={`/cases/${c.id}`} onClick={(e) => e.preventDefault()}>{caseName(c.subjects)}</a>
+                    <a className="alarm-title" href={`/cases/${c.id}`} onClick={titleClick}>{caseName(c.subjects)}</a>
                     <div className="alarm-sub">
                       {c.organization}<span className="sep">·</span>
                       {c.duplicate_count ? `${t("cases.alarms_n", { count: c.alarm_count })}, ${t("cases.duplicates_n", { count: c.duplicate_count })}`

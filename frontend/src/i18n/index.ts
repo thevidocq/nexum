@@ -16,8 +16,19 @@ function initialLanguage(): string {
   return navigator.language?.toLowerCase().startsWith("it") ? "it" : "en";
 }
 
+type Texts = { [key: string]: string | Texts };
+/** Italian has a plural form of its own for whole millions ("many"), worded as the others: without it the English text shows. */
+function withMillions(texts: Texts): Texts {
+  const out: Texts = {};
+  for (const [k, v] of Object.entries(texts)) {
+    out[k] = typeof v === "object" ? withMillions(v) : v;
+    if (k.endsWith("_other")) out[k.replace(/_other$/, "_many")] = v;
+  }
+  return out;
+}
+
 void i18n.use(initReactI18next).init({
-  resources: { en: { translation: en }, it: { translation: it } },
+  resources: { en: { translation: en }, it: { translation: withMillions(it) } },
   lng: initialLanguage(),
   fallbackLng: "en",
   interpolation: { escapeValue: false },

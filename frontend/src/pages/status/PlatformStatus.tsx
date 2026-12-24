@@ -36,7 +36,8 @@ export function PlatformStatus() {
                     <tr key={c.name}>
                       <td style={{ fontWeight: 500 }}>{t(`status.c_${c.name}`, { defaultValue: c.name })}</td>
                       <td>{state(c.status)}</td>
-                      <td className="mono muted">{c.name === "worker" || c.name === "scheduler" ? t("status.instances", { count: Number(c.detail) }) : c.detail ?? "—"}</td>
+                      <td className="mono muted">{c.name === "worker" || c.name === "scheduler" ? t("status.instances", { count: Number(c.detail) })
+                        : c.name === "database" && c.detail ? t("status.migration", { head: c.detail.replace(/^migration /, "") }) : c.detail ?? "—"}</td>
                     </tr>
                   ))}
                   <tr>

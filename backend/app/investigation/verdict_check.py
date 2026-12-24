@@ -137,13 +137,13 @@ def cited(verdict: dict[str, Any]) -> set[int]:
 
 
 def evidence(steps: list[dict[str, Any]], raw_logs: bool, first: set[int] = frozenset(),  # type: ignore[assignment]
-             budget: int = EVIDENCE_CHARS[0]) -> str:
+             budget: int = EVIDENCE_CHARS[0], rows: int | None = None) -> str:
     """The investigation's steps for the judge, compact and bounded, with what the agent itself was given of them: the
-    rows only where raw logs may leave (the checker can be another provider), otherwise the summaries. Integration
-    records (reputation, EDR, tickets) are evidence too. A query comes with the period it covered. Over the bound, the
-    steps the verdict cites (`first`) stay, then the latest; of the others the judge gets what they looked for and how
-    much they found."""
-    items = [_item(s, raw_logs) for s in steps]
+    rows (at most `rows` each) only where raw logs may leave (the checker can be another provider), else the summaries.
+    Integration records (reputation, EDR, tickets) are evidence too. A query comes with the period it covered. Over the
+    bound, the steps the verdict cites (`first`) stay, then the latest; of the others the judge gets what they looked
+    for and how much they found."""
+    items = [_item(s, raw_logs, rows) for s in steps]
     texts = [_fitted(x) for x in items]
     order = sorted(range(len(steps)), key=lambda i: (steps[i].get("seq") not in first, -i))
     kept: set[int] = set()
@@ -165,7 +165,7 @@ def evidence(steps: list[dict[str, Any]], raw_logs: bool, first: set[int] = froz
     return "[" + ",".join(out) + "]"
 
 
-def _item(s: dict[str, Any], raw_logs: bool) -> dict[str, Any]:
+def _item(s: dict[str, Any], raw_logs: bool, rows: int | None = None) -> dict[str, Any]:
     """A step as the judge reads it."""
     d = s.get("data") or {}
     item: dict[str, Any] = {"step": s.get("seq"), "kind": s.get("kind"), "status": s.get("status")}
@@ -177,7 +177,9 @@ def _item(s: dict[str, Any], raw_logs: bool) -> dict[str, Any]:
     if d.get("start") and d.get("end"):
         item["period"] = {"from": d["start"], "to": d["end"]}
     if raw_logs and d.get("sample"):
-        item["rows"] = d["sample"]
+        item["rows"] = d["sample"][:rows]
+        if len(item["rows"]) < len(d["sample"]):
+            item["rows_shown"] = len(item["rows"])
     if d.get("top_values"):
         item["top_values"] = d["top_values"]
     if d.get("records"):
@@ -202,7 +204,8 @@ def _fitted(item: dict[str, Any]) -> str:
 
 
 def judge_messages(verdict: dict[str, Any], alarm_context: dict[str, Any], steps: list[dict[str, Any]],
-                   language: str, raw_logs: bool, prompts: Prompts = ORIGINAL, window: int = 0) -> list[dict[str, Any]]:
+                   language: str, raw_logs: bool, prompts: Prompts = ORIGINAL, window: int = 0,
+                   rows: int | None = None) -> list[dict[str, Any]]:
     low, high = EVIDENCE_CHARS
     budget = min(high, max(low, window * 6 // 5))  # about 40% of the window, at 3 characters a token
     main = {k: alarm_context.get(k) for k in ("title", "description", "severity", "rule", "mitre_tactics",
@@ -218,7 +221,7 @@ def judge_messages(verdict: dict[str, Any], alarm_context: dict[str, Any], steps
     return [{"role": "system", "content": prompts.render("verdict_check", {"language": language})},
             {"role": "user", "content": "MAIN ALARM:\n" + json.dumps(main, ensure_ascii=False, default=str)[:4000] + others
              + "\n\nVERDICT:\n" + json.dumps(shown, ensure_ascii=False, default=str)[:12000]
-             + "\n\nEVIDENCE:\n" + evidence(steps, raw_logs, cited(verdict), budget)}]
+             + "\n\nEVIDENCE:\n" + evidence(steps, raw_logs, cited(verdict), budget, rows)}]
 
 
 def judge_issues(args: dict[str, Any] | None) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:

@@ -151,9 +151,7 @@ async def test_a_closed_case_is_continued_or_reopened(client):
 async def test_a_full_case_is_continued(client):
     w = _world()
     await sign_in(client, "admin@acme.test")
-    t, sections = await _settings(client, max_alarms=2)
-    assert (await client.patch("/api/v1/ai/settings", json={"version": t["version"], "sections": sections},
-                               headers=H)).status_code == 200
+    assert (await client.patch("/api/v1/guardrails/max_alarms", json={"version": 0, "value": 2}, headers=H)).status_code == 200
     second = _alarm(w, "Inbox rule", hours_ago=1, account="a.ferri")
     third = _alarm(w, "Token theft", hours_ago=0.5, account="a.ferri")
     await _group()

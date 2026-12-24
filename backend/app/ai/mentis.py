@@ -15,8 +15,9 @@ from typing import Any
 
 import httpx
 
-from app.ai.llm import LlmError
+from app.ai.llm import NOT_SENDABLE, LlmError
 from app.core import outbound
+from app.core.storable import storable
 
 TIMEOUT = httpx.Timeout(connect=10, read=60, write=30, pool=10)
 POLL_EVERY = 2.0
@@ -51,7 +52,7 @@ async def _call(method: str, url: str, key: str | None, transport: httpx.AsyncBa
             resp = await client.request(method, url, headers=headers, **kw)
     except httpx.TimeoutException as exc:
         raise LlmError("mentis_timeout", "Mentis did not answer in time.") from exc
-    except httpx.HTTPError as exc:
+    except (httpx.HTTPError, *NOT_SENDABLE) as exc:
         raise LlmError("mentis_unreachable", type(exc).__name__) from exc
     _raise_for(resp)
     try:
@@ -75,6 +76,14 @@ async def customers(url: str, key: str | None, transport: httpx.AsyncBaseTranspo
     return [{"id": str(c["id"]), "name": c["name"]} for c in data if isinstance(c, dict) and not c.get("is_general")]
 
 
+def _answer(given: Any) -> dict[str, Any]:
+    """An answer as the API gives it, or `mentis_bad_response`: the investigation goes on without it."""
+    if not isinstance(given, dict) or not isinstance(given.get("content") or "", str) \
+            or (given.get("status") == "pending" and not given.get("id")):
+        raise LlmError("mentis_bad_response", "Unexpected response from Mentis.")
+    return given
+
+
 async def ask(url: str, key: str | None, customer_id: str | None, question: str,
               transport: httpx.AsyncBaseTransport | None = None, wait_s: float = DEFAULT_WAIT_S) -> tuple[dict[str, Any], int]:
     """Ask one question on one Mentis customer and wait for the answer, at most `wait_s` seconds (the
@@ -90,11 +99,12 @@ async def ask(url: str, key: str | None, customer_id: str | None, question: str,
         chat_id, answer = exchange["chat"]["id"], exchange["answer"]
     except (KeyError, TypeError) as exc:
         raise LlmError("mentis_bad_response", "Unexpected response from Mentis.") from exc
+    answer = _answer(answer)
     while answer.get("status") == "pending":
         if time.perf_counter() - start > wait_s:
             raise LlmError("mentis_timeout", "Mentis did not answer in time.")
         await asyncio.sleep(POLL_EVERY)
-        answer = await _call("GET", f"{base}/chats/{chat_id}/messages/{answer['id']}", key, transport)
+        answer = _answer(await _call("GET", f"{base}/chats/{chat_id}/messages/{answer['id']}", key, transport))
     ms = round((time.perf_counter() - start) * 1000)
     if answer.get("status") == "error":
         # Mentis says why in the answer ("The answer could not be generated: <reason>"): kept for the trace.
@@ -102,4 +112,4 @@ async def ask(url: str, key: str | None, customer_id: str | None, question: str,
     cites = [{"n": c.get("n"), "document": c.get("document") or c.get("integration"), "page": c.get("page"),
               "version": c.get("version"), "heading": c.get("heading"), "text": str(c.get("text") or "")[:PASSAGE_CHARS]}
              for c in answer.get("citations") or [] if isinstance(c, dict)]
-    return {"status": answer.get("status"), "content": answer.get("content") or "", "citations": cites}, ms
+    return storable({"status": answer.get("status"), "content": answer.get("content") or "", "citations": cites}), ms

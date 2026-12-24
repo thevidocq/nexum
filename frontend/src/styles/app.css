@@ -525,7 +525,7 @@ h1.sev-mark.low { border-left-color: var(--sev-low); }
   box-shadow: 0 -6px 18px var(--shadow); font-size: 13px; }
 .save-bar-actions { display: flex; gap: 8px; }
 @media (max-width: 760px) {
-  .set-row, .account-page .set-row { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .set-row { grid-template-columns: minmax(0, 1fr); gap: 8px; }
 }
 
 /* Menu button: shown only on narrow screens */
@@ -815,8 +815,8 @@ h1.sev-mark + .page-sub { padding-left: 15px; }
 .update-tags .muted { margin-right: 4px; }
 .comment-box { padding: 10px 12px; border-radius: 6px; background: var(--raised); white-space: pre-wrap; line-height: 1.5; }
 .verdict-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 16px; border-top: 1px solid var(--divider); font-size: 12px; }
-.verdict-foot .actions, .trace .actions { margin-left: auto; display: flex; gap: 8px; }
-.trace .actions { margin: 10px 0 0; }
+.verdict-foot .actions, .step-detail .actions { margin-left: auto; display: flex; gap: 8px; }
+.step-detail .actions { margin: 10px 0 0; }
 .journal.trace { padding: 14px 16px; }
 .journal.timeline > li[data-kind="held"]::after { border-color: var(--warn); }
 .journal.timeline > li[data-kind="running"]::after { border-color: var(--accent-text); }
@@ -1160,7 +1160,7 @@ pre.query { margin: 8px 0 0; padding: 10px 12px; border-radius: 6px; background:
 
 /* Account page: one column of setting rows */
 .account-page { display: flex; flex-direction: column; gap: 12px; }
-.account-page .set-row { grid-template-columns: minmax(0, 1fr) 432px; }
+@media (min-width: 761px) { .account-page .set-row { grid-template-columns: minmax(0, 1fr) 432px; } }  /* narrower: one column, as every setting row */
 .account-page .set-row.top { align-items: start; }
 .panel-count { margin-left: 8px; font-family: var(--mono); font-size: 12px; font-weight: 400; color: var(--muted); }
 .name-form { display: flex; gap: 8px; margin: 0; }
@@ -1206,6 +1206,7 @@ pre.query { margin: 8px 0 0; padding: 10px 12px; border-radius: 6px; background:
 .bulk-bar .btn.ghost { background: none; }
 .dialog-lead { margin: 0 0 4px; font-size: 13px; color: var(--muted); }
 .setting-group { border-top: 1px solid var(--divider); padding-top: 16px; margin-top: 4px; }
+.setting-group .field + .field { margin-top: 16px; }
 .setting-group-head { font-weight: 600; color: var(--text-strong); margin-bottom: 4px; }
 /* Organization filter: search on top, the list scrolls, "New pool" stays at the bottom. */
 .filter-list:has(> .org-menu) { min-width: 280px; padding: 0; overflow: hidden; }
@@ -1286,6 +1287,7 @@ textarea.input.prompts-text { field-sizing: content; min-height: 200px; max-heig
 /* Short columns are centred, heading and values; the title reads from the left, and the severity marks line up. */
 .tbl.queue th, .tbl.queue td { text-align: center; }
 .tbl.queue .alarm-cell, .tbl.queue .sev-cell { text-align: left; }
+.tbl.queue.cases { min-width: 1040px; } /* its other columns take more than the queue's: the name keeps a readable width */
 .tbl.queue.cases col.c-id { width: 86px; }
 
 /* A heading that sorts its column (alarm queue and case list): the arrow beside the text takes no room, and shows on the
@@ -1320,6 +1322,7 @@ textarea.input.prompts-text { field-sizing: content; min-height: 200px; max-heig
 .tree-count, .tree-dups, .tree-time { flex: none; color: var(--muted); font-size: 12.5px; font-weight: 400; white-space: nowrap; }
 .tree-count b { font-weight: 500; color: var(--text); }
 .tree-time { width: 88px; text-align: right; font-family: var(--mono); }
+:root[lang="en"] .tree-time { width: 108px; } /* "12/21 11:13 PM" is longer than "21/12 23:13" */
 .tree-state { flex: none; width: 88px; font-size: 13px; color: var(--text-2); }
 .tree-act { flex: none; width: 56px; text-align: right; font-size: 13px; }
 .tree .dup > .tree-row { color: var(--muted); }
@@ -1327,6 +1330,8 @@ textarea.input.prompts-text { field-sizing: content; min-height: 200px; max-heig
 .tree-note p { margin: 0; }
 .tree-head { display: flex; gap: 10px; padding: 6px 4px 6px 0; border-bottom: 1px solid var(--row-border); font-size: 12px; font-weight: 500; color: var(--muted); }
 .tree-head span { font: inherit; color: inherit; }
+/* A narrow window with the sidebar open: the severity as its colour only, or the titles are cut to a letter. */
+@media (max-width: 1100px) { .tree-row .sev { width: 9px; font-size: 0; gap: 0; } .tree-state { width: 74px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } }
 /* Phones: colour, reference and title; the rest is under the alarm. */
 @media (max-width: 760px) {
   .tree { --step: 20px; --row: 38px; }

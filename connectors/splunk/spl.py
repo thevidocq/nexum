@@ -12,12 +12,13 @@ FORBIDDEN = ("delete", "collect", "mcollect", "meventcollect", "tscollect", "out
              "loadjob", "inputlookup", "inputcsv", "lookup", "makeresults", "gentimes", "crawl", "localop", "multisearch")
 # The commands that work on the events already found. Any other can read data the search does not name (tstats, union,
 # datamodel) or is unknown: refused.
-ALLOWED = frozenset("""abstract accum addcoltotals addinfo addtotals anomalies anomalousvalue anomalydetection appendpipe
-    arules associate autoregress bin bucket chart cluster cofilter concurrency contingency convert correlate dedup delta
-    erex eval eventstats extract fieldformat fields fieldsummary filldown fillnull foreach format fromjson geostats head highlight
-    iplocation kmeans kv makecontinuous makemv multikv mvcombine mvexpand nomv outlier predict rangemap rare regex
-    reltime rename replace reverse rex search sort spath stats strcat streamstats table tags tail timechart timewrap tojson top
-    transaction transpose trendline typer uniq untable where x11 xmlkv xpath xyseries""".split())
+ALLOWED = frozenset("""abstract accum addcoltotals addinfo addtotals anomalies anomalousvalue anomalydetection
+    appendpipe arules associate autoregress bin bucket chart cluster cofilter concurrency contingency convert
+    correlate dedup delta erex eval eventstats extract fieldformat fields fieldsummary filldown fillnull foreach
+    format fromjson gauge geostats head highlight iplocation kmeans kv makecontinuous makemv multikv mvcombine
+    mvexpand nomv outlier predict rangemap rare regex reltime rename replace reverse rex search selfjoin sort
+    spath stats strcat streamstats table tags tail timechart timewrap tojson top transaction transpose trendline
+    typer uniq untable where x11 xmlkv xpath xyseries""".split())
 _COMMAND = re.compile(r"[|\[]\s*([A-Za-z_][\w-]*)")
 _INDEX = re.compile(r"""\bindex\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s|()]+))""", re.I)
 _INDEX_IN = re.compile(r"\bindex\s+IN\s*\(([^)]*)\)", re.I)
@@ -72,7 +73,7 @@ def indexes(text: str) -> list[str]:
     if re.search(r"\[\s*search\b|\[\s*\|", body, re.I):
         raise InvalidQuery("Subsearches are not allowed: one search of named indexes.")
     for part in plain.split("|"):
-        if "[" in part and part.split("[")[0].strip().lower().split(" ")[0] not in _OWN_STEPS:
+        if "[" in part and (part.split("[")[0].lower().split() or [""])[0] not in _OWN_STEPS:
             raise InvalidQuery("Subsearches are not allowed: one search of named indexes.")
     steps = [plain[m.end():] for m in re.finditer(r"[|\[]", plain)]
     for step in steps:

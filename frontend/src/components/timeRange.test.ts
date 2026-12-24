@@ -13,6 +13,9 @@ describe("time range", () => {
     expect(bounds("rel:x", now)).toEqual({});
     expect(parseRel("rel:99999h")).toBeNull();
   });
+  it("a year out of range is no date: ignored", () => {
+    expect(bounds("abs:22026-01-01T00:00|", now)).toEqual({});
+  });
   it("absolute ranges may be open on one side", () => {
     expect(parseAbs("abs:2026-12-21T08:00|")).toEqual({ from: "2026-12-21T08:00", to: "" });
     expect(bounds("abs:|2026-12-21T08:00:00Z", now)).toEqual({ from: undefined, to: "2026-12-21T08:00:00.000Z" });

@@ -17,7 +17,7 @@ export function OrganizationAi({ organization }: { organization: Organization })
       <ErrorAlert error={view.error} />
       {view.data && (
         <LevelEditor view={view.data} endpoint={`/api/v1/organizations/${organization.id}/ai`} providers={view.data.providers ?? []}
-          onSaved={(v) => qc.setQueryData(key, v)} />
+          onConflict={() => void view.refetch()} onSaved={(v) => qc.setQueryData(key, v)} />
       )}
     </>
   );
