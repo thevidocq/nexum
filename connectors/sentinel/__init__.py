@@ -59,12 +59,19 @@ PORTAL = {"public": "https://portal.azure.com", "usgov": "https://portal.azure.u
 SEVERITIES = ("High", "Medium", "Low", "Informational")
 
 
-def _ts(value: str | None) -> datetime | None:
+def _properties(record: dict[str, Any]) -> dict[str, Any]:
+    p = record.get("properties")
+    return p if isinstance(p, dict) else {}
+
+
+def _ts(value: Any) -> datetime | None:
     if not value:
         return None
+    if not isinstance(value, str):
+        raise InvalidRecord(f"invalid timestamp {value!r}")
     try:
         return datetime.fromisoformat(value.replace("Z", "+00:00")).astimezone(UTC)
-    except ValueError as exc:
+    except (ValueError, OverflowError) as exc:
         raise InvalidRecord(f"invalid timestamp {value!r}") from exc
 
 
@@ -74,7 +81,7 @@ def _iso(dt: datetime) -> str:
 
 def entity_of(e: dict[str, Any]) -> Entity | None:
     kind = str(e.get("kind") or "")
-    p = e.get("properties") or {}
+    p = _properties(e)
     friendly = p.get("friendlyName")
     value: str | None
     if kind == "Account":
@@ -163,7 +170,7 @@ class SentinelConnector(Connector):
             records = [r for r in body["value"] if isinstance(r, dict)]
             for r in records:
                 try:
-                    ts = _ts((r.get("properties") or {}).get("lastModifiedTimeUtc"))
+                    ts = _ts(_properties(r).get("lastModifiedTimeUtc"))
                 except InvalidRecord:
                     ts = None
                 if ts and (cursor is None or ts > cursor):
@@ -178,7 +185,7 @@ class SentinelConnector(Connector):
         name = record.get("name")
         if not isinstance(name, str) or not name:
             raise InvalidRecord("incident without 'name'")
-        return SourceRecord(external_id=name, updated_at=_ts((record.get("properties") or {}).get("lastModifiedTimeUtc")))
+        return SourceRecord(external_id=name, updated_at=_ts(_properties(record).get("lastModifiedTimeUtc")))
 
     async def enrich(self, record: dict[str, Any]) -> dict[str, Any]:
         body = await self.http.post_json(f"{self._workspace}/incidents/{quote(record['name'])}/entities",

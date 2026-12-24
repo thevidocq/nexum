@@ -8,6 +8,7 @@ operation).
 
 import asyncio
 import random
+import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any
@@ -171,9 +172,27 @@ def _retry_after(resp: httpx.Response) -> float | None:
     return None
 
 
+# What JSON may hold and PostgreSQL stores in no text: the null character and halves of a surrogate pair. Log content
+# is written by attackers: one such character must not stop the import, nor a query's rows from being kept.
+_UNSTORABLE = re.compile("[\x00\ud800-\udfff]")
+_MAYBE_UNSTORABLE = re.compile(rb"\\u0000|\\u[dD][89a-fA-F]")
+
+
+def storable(value: Any) -> Any:
+    """The same data with those characters replaced by U+FFFD, in keys and values."""
+    if isinstance(value, str):
+        return _UNSTORABLE.sub("\ufffd", value)
+    if isinstance(value, dict):
+        return {storable(k): storable(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [storable(v) for v in value]
+    return value
+
+
 def _json(resp: httpx.Response, operation: str, url: str) -> Any:
     try:
-        return resp.json()
+        body = resp.json()
+        return storable(body) if _MAYBE_UNSTORABLE.search(resp.content) else body
     except ValueError as exc:
         raise ConnectorError("invalid_response", f"{operation}: response is not JSON", http_status=resp.status_code,
                              endpoint=_endpoint(url)) from exc

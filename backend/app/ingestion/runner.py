@@ -33,6 +33,8 @@ CIRCUIT_AFTER = 5
 CIRCUIT_OPEN_FOR = timedelta(minutes=5)
 # A run stops after this long (between pages); the next run continues from the saved cursor.
 MAX_RUN_SECONDS = 300
+# What a plugin's code raises on a record of a shape it does not know (a number where a text is expected).
+ODD_RECORD = (ArithmeticError, AttributeError, LookupError, TypeError, ValueError)
 HARD_FAILURES = {"auth_failed", "permission_denied", "not_found", "configuration", "simulator_disabled"}
 
 
@@ -110,6 +112,8 @@ async def run_fetch(connector_id: uuid.UUID, job_id: str | None = None,
                         ids.append((rec, ident.external_id, ident.updated_at))
                     except InvalidRecord as exc:
                         result.quarantined += await quarantine(db, connector, run_id, None, str(exc), rec)
+                    except ODD_RECORD as exc:
+                        result.quarantined += await quarantine(db, connector, run_id, None, _odd(exc), rec)
                 existing = await existing_for(db, connector.id, [x[1] for x in ids if x[1]])
                 normalized = []
                 for rec, ext_id, updated_at in ids:
@@ -121,6 +125,8 @@ async def run_fetch(connector_id: uuid.UUID, job_id: str | None = None,
                         normalized.append(source.normalize(await source.enrich(rec)))
                     except InvalidRecord as exc:
                         result.quarantined += await quarantine(db, connector, run_id, ext_id, str(exc), rec)
+                    except ODD_RECORD as exc:  # one odd record never stops the import of the others
+                        result.quarantined += await quarantine(db, connector, run_id, ext_id, _odd(exc), rec)
                 created_before = len(result.created_ids)
                 await store_page(db, connector, plugin.default_severity_map, normalized, existing, page.cursor, result)
                 await _duplicates(db, connector, result.created_ids[created_before:])
@@ -156,6 +162,10 @@ async def run_fetch(connector_id: uuid.UUID, job_id: str | None = None,
                  vendor_code=failure.vendor_code, message=failure.message[:300])
     bind_context(connector_id=None, run_id=None)
     return RunOutcome(run_id, status, result)
+
+
+def _odd(exc: Exception) -> str:
+    return f"unexpected content: {type(exc).__name__}: {str(exc)[:300]}"
 
 
 async def _duplicates(db, connector: Connector, alarm_ids: list[uuid.UUID]) -> None:
