@@ -147,7 +147,7 @@ class SentinelConnector(Connector):
             token = body.get("access_token") if isinstance(body, dict) else None
             if not token:
                 raise ConnectorError("invalid_response", "token: no access_token in the response")
-            self._tokens[resource] = (token, time.time() + int(body.get("expires_in", 3600)))
+            self._tokens[resource] = (token, time.time() + int(body.get("expires_in") or 3600))
         return {"Authorization": f"Bearer {token}"}
 
     async def test(self) -> None:
@@ -308,7 +308,9 @@ class SentinelConnector(Connector):
             raise ConnectorError("invalid_response", "query: no tables in the response")
         columns = [c.get("name", "") for c in tables[0].get("columns", [])]
         rows = tables[0].get("rows", [])
-        return QueryResult(columns=columns, rows=rows[:max_rows], truncated=len(rows) > max_rows,
+        return QueryResult(columns=columns, rows=rows[:max_rows],
+                           # With "PartialError" the service stopped before the end: these are not all the rows.
+                           truncated=len(rows) > max_rows or bool(body.get("error")),
                            open_url=None if self.endpoints else self._portal_link(text, start, end))
 
     def _portal_link(self, text: str, start: datetime, end: datetime) -> str:

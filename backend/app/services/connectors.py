@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.connectors import registry
 from app.connectors.base import ConnectorType
 from app.connectors.factory import build_connector
-from app.connectors.http import ConnectorError, ErrorReport, SourceHttp, new_client
+from app.connectors.http import ODD_CONTENT, ConnectorError, ErrorReport, SourceHttp, new_client, odd_content
 from app.core import crypto
 from app.core.errors import Conflict, Invalid, NotFound
 from app.models import Alarm, Connector, ConnectorRun, ConnectorState, Organization
@@ -230,6 +230,8 @@ async def test_connector(db: AsyncSession, actor: Actor, tenant_id: uuid.UUID, c
         await source.test()
     except ConnectorError as exc:
         failure = exc
+    except ODD_CONTENT as exc:
+        failure = odd_content(exc)
     finally:
         await client.aclose()
     for r in errors:

@@ -75,7 +75,7 @@ class SecOpsConnector(Connector):
             token = body.get("access_token") if isinstance(body, dict) else None
             if not token:
                 raise ConnectorError("invalid_response", "token: no access_token in the response")
-            self._token = (token, time.time() + int(body.get("expires_in", 3600)))
+            self._token = (token, time.time() + int(body.get("expires_in") or 3600))
         return {"Authorization": f"Bearer {self._token[0]}"}
 
     async def test(self) -> None:

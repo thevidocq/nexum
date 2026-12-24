@@ -16,7 +16,7 @@ from sqlalchemy.dialects.postgresql import insert
 
 from app.connectors import registry
 from app.connectors.factory import build_connector
-from app.connectors.http import ConnectorError, SourceHttp, new_client
+from app.connectors.http import ODD_CONTENT, ConnectorError, SourceHttp, new_client, odd_content
 from app.core.logging import bind_context, emit, emit_error
 from app.core.redis import get_redis
 from app.ingestion import queue
@@ -58,6 +58,8 @@ async def refresh(connector_id: uuid.UUID, transport: httpx.AsyncBaseTransport |
                   for t in await source.schema()]
     except ConnectorError as exc:
         error = exc
+    except ODD_CONTENT as exc:
+        error = odd_content(exc)
     finally:
         await client.aclose()
     values: dict[str, Any] = {"attempted_at": now()}

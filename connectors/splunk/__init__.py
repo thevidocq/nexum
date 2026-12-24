@@ -81,6 +81,10 @@ class SplunkConnector(Connector):
                                          headers=self._headers)
         if not isinstance(body, dict) or not isinstance(body.get("results"), list):
             raise ConnectorError("invalid_response", f"{operation}: no results in the response")
+        # A search that stopped half way answers 200, without results: a failure, never "nothing found".
+        fatal = [str(m.get("text")) for m in body.get("messages") or [] if isinstance(m, dict) and m.get("type") == "FATAL"]
+        if fatal:
+            raise ConnectorError("invalid_response", f"{operation}: {' '.join(fatal)[:500]}")
         return body
 
     async def test(self) -> None:

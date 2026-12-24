@@ -21,6 +21,10 @@ RETRYABLE = {"rate_limited", "timeout", "server_error", "network"}
 MAX_RETRY_AFTER = 300
 
 
+# What a plugin's code raises on content of a shape it does not know (a number where a text is expected).
+ODD_CONTENT = (ArithmeticError, AttributeError, LookupError, TypeError, ValueError)
+
+
 class ConnectorError(Exception):
     def __init__(self, code: str, message: str, *, http_status: int | None = None, vendor_code: str | None = None,
                  endpoint: str | None = None):
@@ -53,6 +57,10 @@ class ErrorReport:
     attempt: int
     will_retry: bool
     message: str
+
+
+def odd_content(exc: Exception) -> ConnectorError:
+    return ConnectorError("invalid_response", f"the source answered with unexpected content ({type(exc).__name__})")
 
 
 def classify(status: int) -> str:
@@ -132,6 +140,11 @@ class SourceHttp:
                 cause: Exception = exc
             except httpx.TransportError as exc:
                 err = ConnectorError("network", f"{operation}: {type(exc).__name__}", endpoint=_endpoint(url))
+                cause = exc
+            except (UnicodeError, OverflowError, httpx.InvalidURL) as exc:
+                # A character no header or host name can hold (a token pasted with "…"), a port that does not exist.
+                err = ConnectorError("configuration", f"{operation}: the address or the credentials hold a character or "
+                                     "a port that cannot be used: enter them again")
                 cause = exc
             else:
                 if resp.status_code < 400:

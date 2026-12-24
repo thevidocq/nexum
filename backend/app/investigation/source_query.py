@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.ai import settings as ai_settings
 from app.connectors.base import ForbiddenQuery, InvalidQuery, QueryResult
 from app.connectors.factory import build_connector
-from app.connectors.http import ConnectorError, SourceHttp, new_client
+from app.connectors.http import ODD_CONTENT, ConnectorError, SourceHttp, new_client, odd_content
 from app.connectors.scope import ANY
 from app.core.logging import emit
 from app.models import Alarm, Connector, SourceSchema
@@ -99,6 +99,8 @@ async def run_query(db: AsyncSession, actor: Actor, alarm: Alarm, text: str, sta
             return _refused("query_invalid", tables, str(exc))
         except ConnectorError as exc:
             return _failed(exc, tables)
+        except ODD_CONTENT as exc:
+            return _failed(odd_content(exc), tables)
     finally:
         await client.aclose()
     await audit.record(db, actor, "source.query.run", tenant_id=alarm.tenant_id, target_type="alarm",

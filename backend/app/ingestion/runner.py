@@ -19,7 +19,7 @@ from sqlalchemy import select, update
 from app.cases import duplicates
 from app.connectors.base import InvalidRecord
 from app.connectors.factory import build_connector
-from app.connectors.http import ConnectorError, ErrorReport, SourceHttp, new_client
+from app.connectors.http import ODD_CONTENT, ConnectorError, ErrorReport, SourceHttp, new_client
 from app.core.db import session_scope
 from app.core.logging import bind_context, emit, emit_error
 from app.ingestion.store import PageResult, existing_for, quarantine, store_page
@@ -33,8 +33,6 @@ CIRCUIT_AFTER = 5
 CIRCUIT_OPEN_FOR = timedelta(minutes=5)
 # A run stops after this long (between pages); the next run continues from the saved cursor.
 MAX_RUN_SECONDS = 300
-# What a plugin's code raises on a record of a shape it does not know (a number where a text is expected).
-ODD_RECORD = (ArithmeticError, AttributeError, LookupError, TypeError, ValueError)
 HARD_FAILURES = {"auth_failed", "permission_denied", "not_found", "configuration", "simulator_disabled"}
 
 
@@ -112,7 +110,7 @@ async def run_fetch(connector_id: uuid.UUID, job_id: str | None = None,
                         ids.append((rec, ident.external_id, ident.updated_at))
                     except InvalidRecord as exc:
                         result.quarantined += await quarantine(db, connector, run_id, None, str(exc), rec)
-                    except ODD_RECORD as exc:
+                    except ODD_CONTENT as exc:
                         result.quarantined += await quarantine(db, connector, run_id, None, _odd(exc), rec)
                 existing = await existing_for(db, connector.id, [x[1] for x in ids if x[1]])
                 normalized = []
@@ -125,7 +123,7 @@ async def run_fetch(connector_id: uuid.UUID, job_id: str | None = None,
                         normalized.append(source.normalize(await source.enrich(rec)))
                     except InvalidRecord as exc:
                         result.quarantined += await quarantine(db, connector, run_id, ext_id, str(exc), rec)
-                    except ODD_RECORD as exc:  # one odd record never stops the import of the others
+                    except ODD_CONTENT as exc:  # one odd record never stops the import of the others
                         result.quarantined += await quarantine(db, connector, run_id, ext_id, _odd(exc), rec)
                 created_before = len(result.created_ids)
                 await store_page(db, connector, plugin.default_severity_map, normalized, existing, page.cursor, result)

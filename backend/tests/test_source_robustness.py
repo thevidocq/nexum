@@ -118,3 +118,53 @@ async def test_a_query_is_sent_so_that_its_rows_can_be_limited(text, sent):
     result = await conn.query(text, now, now, 5)
     assert seen == [f"{sent}\n| take 6"]
     assert result.rows == [["x\ufffd"]]  # the database keeps no null character
+
+
+AZURE = {"tenant_id": "t", "client_id": "c", "subscription_id": "s", "resource_group": "r", "workspace_name": "w",
+         "workspace_id": "id"}
+
+
+async def test_rows_the_service_stopped_reading_are_not_all_of_them():
+    from datetime import UTC, datetime
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/token"):
+            return httpx.Response(200, json={"access_token": "t", "expires_in": None})
+        return httpx.Response(200, json={"tables": [{"columns": [{"name": "a"}], "rows": [[1]]}],
+                                         "error": {"code": "PartialError", "message": "limits"}})
+
+    conn = SENTINEL.factory(AZURE, {"client_secret": "s"}, SourceHttp(client=new_client(httpx.MockTransport(answer))))
+    now = datetime.now(UTC)
+    assert (await conn.query("SigninLogs", now, now, 5)).truncated
+
+
+async def test_a_splunk_search_that_failed_is_not_an_empty_answer():
+    from datetime import UTC, datetime
+    conn = SPLUNK.factory({"base_url": "https://splunk.example.com:8089"}, {"token": "t"}, SourceHttp(client=new_client(
+        httpx.MockTransport(lambda r: httpx.Response(200, json={
+            "results": [], "messages": [{"type": "FATAL", "text": "Search auto-canceled"}]})))))
+    now = datetime.now(UTC)
+    with pytest.raises(ConnectorError, match="auto-canceled"):
+        await conn.query("index=main", now, now, 5)
+
+
+async def test_a_credential_no_header_can_hold_and_an_odd_schema_are_reported(client):
+    from app.investigation import schema
+    from tests.conftest import make_user, sign_in
+    tid = make_tenant("SOC")
+    org = make_organization(tid, "Banca")
+    make_user("admin@soc.test", "tenant_admin", tid)
+    await sign_in(client, "admin@soc.test")
+    r = await client.post("/api/v1/connectors", json={
+        "type": "splunk", "organization_id": str(org), "name": "SPL",
+        "settings": {"base_url": "https://splunk.example.com:8089", "token": "abc…"}})
+    assert r.status_code == 201, r.text
+    run = await client.post(f"/api/v1/connectors/{r.json()['id']}/test")
+    assert run.status_code == 200 and run.json()["error_code"] == "configuration", run.text
+
+    odd = httpx.MockTransport(lambda r: httpx.Response(200, json={"access_token": "t", "tables": [{"name": "T", "columns": 5}]}))
+    cid = make_connector(tid, org, name="SEN")
+    with owner_conn() as c:
+        c.execute("UPDATE connectors SET config = %s WHERE id = %s", (json.dumps(AZURE), cid))
+    assert await schema.refresh(cid, transport=odd) == "failed"
+    assert q("SELECT error_code FROM source_schemas WHERE connector_id = %s", cid)[0][0] == "invalid_response"
