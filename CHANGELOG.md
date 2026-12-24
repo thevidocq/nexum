@@ -19,6 +19,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Changed
 
+- **The verdict reports the reputation that was looked up** (VirusTotal, OpenCTI), in the summary and in the comment for the source, also when nothing is reported: with the note that this is no proof that the indicator is harmless. It was only in the answer to a question. The agent is also told to look up the external indicators the assessment depends on. Prompts *Investigation* and *Verdict*: a customized one keeps its text and is marked as changed by the release.
+- **Linked alarms:** the same technique against the same host and account, hours apart, is no longer left out only because the source address is another one (prompt *Verdict*).
 - **Show analysis: a block for each integration** the agent can ask (VirusTotal, Microsoft Defender...), with its own row in the timeline. While the investigation runs they are all there, so one that was not asked says so; once it is over, those that were asked. Before, one block *Integrations* for all, only after the first request.
 - What the integrations return (fields, dates, the reputation of VirusTotal) and the answer of their connection test are shown in the user's language.
 - **A source turned off stops altogether:** it was no longer read, but investigations still queried it and approved updates were still sent. Now neither: the update is shown as not sent, with *Send again* for when the source is on.
@@ -31,6 +33,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Fixed
 
+- Source simulator: a brute force and a ransomware alarm said more events than the logs held (841 against 60), and the investigation spent its time on the difference.
 - **A case closed from a selection keeps its lead:** the alarms were closed in any order and the last one led the closed case, which then showed that alarm's verdict (often none) and not its investigation's.
 - Closing cases from a selection, or an alarm with its series, while another analyst acts on one of those alarms no longer fails with *The database is not reachable* (a deadlock between the alarms and the audit chain).
 - The error text for an automatic release without a warning was in the translations twice, worded differently; one copy, and a test that finds doubles.

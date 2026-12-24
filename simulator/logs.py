@@ -77,8 +77,9 @@ def tables(tl: engine.Timeline, source_key: str, now: datetime) -> dict[str, lis
             out["SigninLogs"].append(_signin(t0, v["upn"], v["ip"], v["country"], v["city"], v["app"],
                                              mfa="singleFactorAuthentication"))
         if key == "brute_force":
-            for i in range(min(int(v["count"]), 60)):
-                out["DeviceLogonEvents"].append(_device(t0 + timedelta(seconds=10 * i), v["host"],
+            n = int(v["count"])  # as many as the alarm says, over its 10 minutes
+            for i in range(n):
+                out["DeviceLogonEvents"].append(_device(t0 + timedelta(seconds=600 * i / n), v["host"],
                                                         AccountName="administrator", LogonType="Network",
                                                         ActionType="LogonFailed", RemoteIP=v["ip"]))
         if key in ("encoded_powershell", "unsigned_binary", "ransomware_behavior", "admin_account_created",
@@ -92,9 +93,10 @@ def tables(tl: engine.Timeline, source_key: str, now: datetime) -> dict[str, lis
                 InitiatingProcessFileName=v["process"] if key == "ransomware_behavior" else "explorer.exe",
                 SHA256=v["hash"]))
         if key == "ransomware_behavior":
-            for i in range(min(int(v["count"]), 200)):
+            n = int(v["count"])
+            for i in range(n):
                 out["DeviceFileEvents"].append(_device(
-                    t0 + timedelta(seconds=2 * i), v["host"], ActionType="FileRenamed",
+                    t0 + timedelta(seconds=400 * i / n), v["host"], ActionType="FileRenamed",
                     FileName=f"doc_{i:04d}.docx.lockbit", PreviousFileName=f"doc_{i:04d}.docx",
                     InitiatingProcessFileName=v["process"], AccountName=v["user"]))
         if key == "mailbox_forwarding":
