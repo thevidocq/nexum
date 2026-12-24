@@ -19,6 +19,7 @@ from sqlalchemy import delete, func, literal_column, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.cases.locks import cases_of, lock_cases, lock_rows
 from app.connectors.base import NormalizedAlarm
 from app.core.logging import emit
 from app.guardrails import rules
@@ -72,7 +73,7 @@ async def existing_for(db: AsyncSession, connector_id: uuid.UUID, external_ids: 
         select(Alarm.external_id, Alarm.id, Alarm.source_updated_at, Alarm.source_status, Alarm.severity)
         .where(Alarm.connector_id == connector_id, Alarm.external_id.in_(external_ids))
     )).all()
-    return {r.external_id: Existing(r.id, r.source_updated_at, r.source_status, r.severity) for r in rows}
+    return {r.external_id: Existing(*tuple(r)[1:]) for r in rows}
 
 
 def _record_key(external_id: str | None, payload: dict[str, Any] | None) -> str:
@@ -105,6 +106,11 @@ async def store_page(db: AsyncSession, connector: Connector, default_map: dict[s
     now = datetime.now(UTC)
     min_rank = SEVERITY_RANK[connector.min_severity]
     floors = await rules.active(db, connector.organization_id, rules.MIN_SEVERITY)
+    # The stored alarms of the page, with their cases, in the one lock order (app/cases/locks.py): an analyst who
+    # approves or closes them meanwhile waits, never a deadlock.
+    stored = [existing[a.external_id].id for a in alarms if a.external_id in existing]
+    await lock_cases(db, await cases_of(db, stored))
+    await lock_rows(db, stored)
     for a in alarms:
         mapped = map_severity(connector, a.source_severity, default_map)
         # Raised before the import filter: an alarm a rule makes severe is never left out for its severity.

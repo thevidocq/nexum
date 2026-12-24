@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.cases import duplicates
 from app.cases.duplicates import alarm_label
-from app.cases.locks import lock_cases
+from app.cases.locks import cases_of, lock_cases, lock_rows
 from app.cases.membership import relead
 from app.core.errors import AppError, Conflict, Forbidden, Invalid
 from app.core.logging import emit
@@ -344,6 +344,10 @@ async def bulk_act(db: AsyncSession, actor: Actor, action: str, alarm_ids: list[
     commits. Returns (how many done, {alarm id: error code} for the skipped)."""
     done = 0
     skipped: dict[str, str] = {}
+    # All of them first, in the one lock order (app/cases/locks.py): two selections with alarms in common wait on each
+    # other, whatever their order, never a deadlock.
+    await lock_cases(db, await cases_of(db, alarm_ids))
+    await lock_rows(db, alarm_ids)
     for alarm_id in dict.fromkeys(alarm_ids):  # de-duplicated, order kept
         try:
             async with db.begin_nested():  # a failure rolls back only this alarm, never the whole batch

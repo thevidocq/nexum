@@ -127,7 +127,8 @@ async def sharing(db: AsyncSession, entities: Iterable[tuple[str, str]], *where:
     if shorts["machine"]:
         match.append(and_(AlarmEntity.type.in_(MACHINE), _short_sql().in_(shorts["machine"])))
     rows = (await db.execute(
-        select(Alarm.id, func.coalesce(Alarm.duplicate_of, Alarm.id), AlarmEntity.type, AlarmEntity.value, EVENT_AT).join(AlarmEntity, AlarmEntity.alarm_id == Alarm.id)
+        select(Alarm.id, func.coalesce(Alarm.duplicate_of, Alarm.id), AlarmEntity.type, AlarmEntity.value,
+               EVENT_AT).join(AlarmEntity, AlarmEntity.alarm_id == Alarm.id)
         .where(*where, *([AlarmEntity.type.in_(types)] if types is not None else []), or_(*match))
         .limit(ROW_CAP))).all()
     by_key: dict[tuple[str, str, str], set[uuid.UUID]] = {}

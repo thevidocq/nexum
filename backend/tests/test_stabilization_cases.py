@@ -1,9 +1,14 @@
 """Regressions of the stabilization round: alarms, series, cases, stalled release."""
 
+import asyncio
 import datetime as dt
+import uuid
 
 from app.cases import chains
+from app.connectors.base import NormalizedAlarm
 from app.core.db import session_scope
+from app.ingestion.store import PageResult, existing_for, store_page
+from app.models import Connector
 from app.services.stalled import release_stalled
 from tests.conftest import owner_conn, sign_in
 from tests.test_case_grouping import NOW, _alarm, _case, _group, _row, _set, _world
@@ -129,6 +134,18 @@ async def test_a_long_series_stays_one_series(client):
     assert await _detect(w, ids) == 25
 
 
+async def test_two_analysts_closing_the_same_alarms_in_opposite_order(client):
+    w = _world()
+    await sign_in(client, "admin@acme.test")
+    ids = [str(_alarm(w, f"Alarm {i}")) for i in range(30)]
+    body = {"action": "close", "outcome": "benign", "note": "x"}
+    for _ in range(3):
+        a, b = await asyncio.gather(client.post(f"{A}/bulk", json={**body, "alarm_ids": ids}),
+                                    client.post(f"{A}/bulk", json={**body, "alarm_ids": ids[::-1]}))
+        assert (a.status_code, b.status_code) == (200, 200), (a.text, b.text)
+    assert {_row(uuid.UUID(i), "state") for i in ids} == {"closed"}
+
+
 async def test_an_alarm_closed_during_its_investigation_leads_no_case(client):
     w = _world()
     other = _alarm(w, "Inbox rule", hours_ago=1, account="m.rossi")
@@ -138,3 +155,29 @@ async def test_an_alarm_closed_during_its_investigation_leads_no_case(client):
         case = await chains.propose(db, w["alarm"], {"chain": {"role": "x", "alarms": [{"alarm_id": str(other), "role": "y"}]}})
         await db.commit()
     assert _case(case.id, "lead_alarm_id") == other
+
+
+async def test_an_import_and_an_analyst_on_the_same_alarms_never_deadlock(client):
+    w = _world()
+    await sign_in(client, "admin@acme.test")
+    ids = [_alarm(w, f"Alarm {i}") for i in range(30)]
+    for i, a in enumerate(ids):
+        _set(a, external_id=f"s-{i:02}")
+
+    async def update(minute):
+        async with session_scope("tenant", w["tid"]) as db:
+            k = await db.get(Connector, w["k"])
+            page = [NormalizedAlarm(external_id=f"s-{i:02}", title="T", source_severity="High",
+                                    source_updated_at=NOW + dt.timedelta(minutes=minute)) for i in range(30)]
+            out = PageResult()
+            await store_page(db, k, {}, page, await existing_for(db, k.id, [a.external_id for a in page]), None, out)
+            await db.commit()
+            return out.updated
+
+    # The import in one order, the analyst in the other.
+    body = {"action": "assign", "alarm_ids": [str(a) for a in ids[::-1]]}
+    with owner_conn() as c:
+        body["user_id"] = str(c.execute("SELECT id FROM users WHERE email = 'lead@acme.test'").fetchone()[0])
+    for n in range(1, 4):
+        updated, r = await asyncio.gather(update(n), client.post(f"{A}/bulk", json=body))
+        assert updated == 30 and r.status_code == 200, r.text
