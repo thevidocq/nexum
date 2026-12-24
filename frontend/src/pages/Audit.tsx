@@ -70,7 +70,7 @@ export function Audit() {
             <thead>
               <tr>
                 <th>{t("audit.time")}</th><th>{t("audit.actor")}</th><th>{t("audit.action")}</th>
-                <th>{t("audit.target")}</th><th>{t("audit.outcome")}</th><th>{t("audit.ip")}</th>
+                <th style={{ minWidth: 200 }}>{t("audit.target")}</th><th>{t("audit.outcome")}</th><th>{t("audit.ip")}</th>
               </tr>
             </thead>
             <tbody>
