@@ -47,3 +47,20 @@ async def test_anthropic_is_never_sent_an_empty_message():
     assert [m["role"] for m in sent["messages"]] == ["user", "user", "assistant", "user"]
     assert [b["type"] for b in sent["messages"][2]["content"]] == ["tool_use"]
     assert reply.truncated
+
+
+@pytest.mark.parametrize("stream", [True, False])
+@pytest.mark.parametrize(("given", "read"), [({"ok": True}, {"ok": True}), ('{"ok": true}', {"ok": True}), ('["a"]', {}),
+                                             ('"text"', {}), ("null", {}), ("3", {}), ('{"ok": tr', {})])
+async def test_arguments_are_always_an_object(given, read, stream):
+    """Given as an object rather than as its text, or not an object at all: never a crash that ends the run."""
+    call = {"index": 0, "id": "x", "function": {"name": "report", "arguments": given}}
+    usage = {"prompt_tokens": None, "completion_tokens": None}
+
+    def server(request: httpx.Request) -> httpx.Response:
+        if stream:
+            return sse([{"choices": [{"index": 0, "delta": {"tool_calls": [call]}, "finish_reason": "tool_calls"}],
+                         "usage": usage}, "[DONE]"])
+        return httpx.Response(200, json={"choices": [{"message": {"tool_calls": [call]}}], "usage": usage})
+    reply = await _ask(server)
+    assert reply.tool_calls[0]["arguments"] == read and (reply.input_tokens, reply.output_tokens) == (0, 0)

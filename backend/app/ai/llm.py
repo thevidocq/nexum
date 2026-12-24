@@ -151,7 +151,8 @@ async def chat(p: ProviderAccess, messages: list[dict[str, Any]], tools: list[di
     reply.duration_ms = round((time.perf_counter() - start) * 1000)
     schemas = {t["name"]: t.get("parameters") or {} for t in tools}
     for call in reply.tool_calls:
-        call["arguments"] = as_schema(call.get("arguments") or {}, schemas.get(call["name"], {}))
+        args = as_schema(call.get("arguments") or {}, schemas.get(call["name"], {}))
+        call["arguments"] = args if isinstance(args, dict) else {}  # a list, a number: no argument by name in it
     return reply
 
 
@@ -329,14 +330,16 @@ async def _openai(client: httpx.AsyncClient, p: ProviderAccess, messages, tools,
         raise LlmError("llm_bad_response", "Unexpected response from the model.") from exc
     calls = []
     for c in msg.get("tool_calls") or []:
-        try:
-            args = json.loads(c["function"].get("arguments") or "{}")
-        except ValueError:
-            args = {}
+        args = c["function"].get("arguments") or "{}"
+        if isinstance(args, str):  # some servers give the object itself (Mistral's API allows both)
+            try:
+                args = json.loads(args)
+            except ValueError:
+                args = {}
         calls.append({"id": c.get("id") or c["function"]["name"], "name": c["function"]["name"], "arguments": args})
     usage = data.get("usage") or {}
     cached = (usage.get("prompt_tokens_details") or {}).get("cached_tokens", 0)  # automatic on OpenAI
-    return Reply(_plain(msg.get("content")), calls, usage.get("prompt_tokens", 0), usage.get("completion_tokens", 0),
+    return Reply(_plain(msg.get("content")), calls, usage.get("prompt_tokens") or 0, usage.get("completion_tokens") or 0,
                  cached_tokens=cached or 0, truncated=choice.get("finish_reason") in ("length", "model_length"))
 
 
@@ -366,7 +369,8 @@ def _openai_joined(events: list[dict[str, Any]]) -> dict[str, Any]:
                     call["id"] = c["id"]
                 fn = c.get("function") or {}
                 call["function"]["name"] += fn.get("name") or ""
-                call["function"]["arguments"] += fn.get("arguments") or ""
+                given = fn.get("arguments") or ""
+                call["function"]["arguments"] += given if isinstance(given, str) else json.dumps(given)
             if ch.get("finish_reason"):
                 finish = ch["finish_reason"]
     if not events:
@@ -449,7 +453,7 @@ async def _anthropic(client: httpx.AsyncClient, p: ProviderAccess, messages, too
     usage = data.get("usage") or {}
     cached = usage.get("cache_read_input_tokens", 0) or 0
     total_in = (usage.get("input_tokens", 0) or 0) + (usage.get("cache_creation_input_tokens", 0) or 0) + cached
-    return Reply("\n".join(text_parts) or None, calls, total_in, usage.get("output_tokens", 0), cached_tokens=cached,
+    return Reply("\n".join(text_parts) or None, calls, total_in, usage.get("output_tokens") or 0, cached_tokens=cached,
                  truncated=data.get("stop_reason") in ("max_tokens", "model_context_window_exceeded"),
                  blocks=copy.deepcopy(data["content"]) if any(b.get("type") in ("thinking", "redacted_thinking")
                                                               for b in data.get("content", [])) else None)
