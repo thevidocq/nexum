@@ -207,7 +207,7 @@ async def test_an_import_and_an_analyst_on_the_same_alarms_never_deadlock(client
         async with session_scope("tenant", w["tid"]) as db:
             k = await db.get(Connector, w["k"])
             page = [NormalizedAlarm(external_id=f"s-{i:02}", title="T", source_severity="High",
-                                    source_updated_at=NOW + dt.timedelta(minutes=minute)) for i in range(30)]
+                                    source_updated_at=dt.datetime.now(dt.UTC) + dt.timedelta(minutes=minute)) for i in range(30)]
             out = PageResult()
             await store_page(db, k, {}, page, await existing_for(db, k.id, [a.external_id for a in page]), None, out)
             await db.commit()
@@ -255,7 +255,8 @@ async def test_the_band_counts_the_cases_to_verify_as_the_list(client):
 def test_the_stored_keys_of_an_entity_are_those_of_python():
     values = [("account", "ACME\\A.Ferri"), ("user", " a.ferri@Acme.it "), ("account", "x\\y\\z@k"),
               ("host", "BO-WS-1.corp.local"), ("device", "10.1.2.3"), ("host", "fe80::1"), ("mailbox", "Info@Acme.it"),
-              ("ip", "8.8.8.8"), ("file", "C:\\Tmp\\A.exe")]
+              ("ip", "8.8.8.8"),
+              ("file", "C:\\Tmp\\A.exe")]
     w = _world()
     a = make_alarm(w["tid"], w["bo"], w["k"], "Keys")
     for typ, value in values:
@@ -302,7 +303,7 @@ async def test_the_problem_of_a_connector_ends_when_it_works_again_or_is_turned_
     assert still_open() == 0
     await switch(True)
     with owner_conn() as c:  # one left open before this fix
-        c.execute("INSERT INTO platform_events (id, tenant_id, component, severity, event, message) VALUES "
-                  "(gen_random_uuid(), %s, %s, 'warning', 'connector.state.changed', 'x')", (w["tid"], f"connector:{w['k']}"))
+        c.execute("INSERT INTO platform_events (tenant_id, component, severity, event, message) VALUES "
+                  "(%s, %s, 'warning', 'connector.state.changed', 'x')", (w["tid"], f"connector:{w['k']}"))
     out = await run(w["k"], FakeAzure([]))
     assert out.status == "succeeded" and still_open() == 0
