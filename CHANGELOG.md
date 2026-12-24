@@ -61,6 +61,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 - A withdrawn invitation left a user that could neither be enabled nor invited again, with the e-mail taken: *Enable* now puts the user back among the invited, for a new link (the old one stays dead).
 - Six errors had no text of their own and showed in English in the Italian interface.
 - **The token of an invitation was in the web server's access log** (the page asked who is invited with the token in the address): it goes in the body of the request, as for the password reset.
+- Database: the unique constraint of `case_exclusions` has the same name in the models and in the migrations (a test compares them now); going back before migration 0042 gives the alarms raised by a rule their source's severity again.
 
 ### Fixed
 

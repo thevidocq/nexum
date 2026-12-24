@@ -51,6 +51,8 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     op.drop_index('ix_audit_log_guardrails', 'audit_log')
+    # Without the rules, an alarm one of them raised has its source's severity again.
+    op.execute("UPDATE alarms SET severity = base_severity WHERE base_severity IS NOT NULL")
     op.drop_column('alarms', 'base_severity')
     op.execute("DELETE FROM guardrail_events WHERE rule_id IS NOT NULL")
     op.drop_column('guardrail_events', 'rule_id')
