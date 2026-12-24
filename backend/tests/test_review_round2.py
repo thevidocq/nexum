@@ -79,7 +79,7 @@ async def test_a_locked_account_answers_like_a_wrong_password(client):
     assert r.status_code == 423
 
 
-async def test_a_user_without_a_password_cannot_be_made_active(client):
+async def test_a_user_without_a_password_is_invited_again_never_made_active(client):
     tid = make_tenant("Acme SOC")
     make_user("admin@acme.test", "tenant_admin", tid)
     ghost = make_user("ghost@acme.test", "analyst", tid, status="disabled")
@@ -89,7 +89,23 @@ async def test_a_user_without_a_password_cannot_be_made_active(client):
     u = (await client.get("/api/v1/users")).json()
     v = next(x for x in u if x["id"] == str(ghost))["version"]
     r = await client.patch(f"/api/v1/users/{ghost}", headers=H, json={"version": v, "status": "active"})
-    assert r.status_code == 422 and r.json()["error"]["code"] == "invalid_status"
+    assert r.status_code == 200 and r.json()["status"] == "invited"
+
+
+async def test_a_withdrawn_invitation_can_be_given_again(client):
+    """Withdrawn (the user is disabled), then enabled: the old link stays dead, a new one works."""
+    tid = make_tenant("Acme SOC")
+    make_user("admin@acme.test", "tenant_admin", tid)
+    await sign_in(client, "admin@acme.test")
+    made = (await client.post("/api/v1/users", json={"email": "new@acme.test", "display_name": "New", "role": "soc_lead"})).json()
+    url, old = f"/api/v1/users/{made['user']['id']}", made["invitation"]["url"].split("token=")[1]
+    off = await client.patch(url, json={"version": made["user"]["version"], "status": "disabled"})
+    on = await client.patch(url, json={"version": off.json()["version"], "status": "active"})
+    assert on.status_code == 200 and on.json()["status"] == "invited"
+    new = (await client.post(f"{url}/invitation")).json()["url"].split("token=")[1]
+    accept = "/api/v1/auth/invitations/accept"
+    assert (await client.post(accept, json={"token": old, "password": PASSWORD})).status_code == 400
+    assert (await client.post(accept, json={"token": new, "password": PASSWORD})).status_code == 204
 
 
 async def test_a_closed_alarm_keeps_who_closed_it(client):

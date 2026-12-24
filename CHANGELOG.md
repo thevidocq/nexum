@@ -58,6 +58,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 - **A model, Mentis or source address with a mistake in the port, or a key with a character that cannot be sent,** gave a server error in the connection test and ended the investigations with an internal error; the address is now checked when it is saved and the test says what is wrong.
 - A double click on *Add note* or *Create source* could answer with a server error, though nothing was written twice: the second request now waits and gets the first one's answer.
 - An alarm with a long reference and title could not be taken, closed or investigated (its audit record did not fit).
+- A withdrawn invitation left a user that could neither be enabled nor invited again, with the e-mail taken: *Enable* now puts the user back among the invited, for a new link (the old one stays dead).
 
 ### Fixed
 
