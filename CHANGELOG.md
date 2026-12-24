@@ -41,6 +41,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 - Automatic approval: a benign verdict on an alarm whose last verdict was undetermined goes to the analyst; a confidence given as a percentage (40) is 40%, not 100%.
 - *Rows sent to the model* applies to follow-ups and to the verdict check too; the check reads the held queries an analyst ran also with raw logs off.
 - A held query approved by two analysts at once is sent to the source once. A spent query budget leaves all four turns of the verdict; two verdicts in one reply: the second is not taken in place of the one sent back. The investigation in progress is shown while Redis is down.
+- Lists: emptying the search box (its cross included) left the list filtered; Ctrl or Cmd and a click on a title opened it in the same tab.
 - Selection of alarms or cases and organization pools: the error of an action stayed in the dialog opened next; closing cases left the figures above the list as before for up to 30 seconds.
 - **Selecting one alarm** said "Close 1 alarms"; entity types of the sources without a label (DNS domain, registry key, e-mail...) showed their internal name.
 - **Account on a phone:** labels and fields overlapped and the page ran past the screen. **Case list** in a narrow window: the name keeps a readable width. **Case tree** in English: the time overlapped *Take out*; narrow windows leave room for the titles.
