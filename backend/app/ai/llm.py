@@ -390,11 +390,12 @@ def _anthropic_messages(messages: list[dict[str, Any]]) -> tuple[str, list[dict[
                 out.append({"role": "assistant", "content": list(m["blocks"])})
                 continue
             blocks: list[dict[str, Any]] = []
-            if m.get("content"):
+            if (m.get("content") or "").strip():
                 blocks.append({"type": "text", "text": m["content"]})
             blocks += [{"type": "tool_use", "id": c["id"], "name": c["name"], "input": c["arguments"]}
                        for c in m.get("tool_calls") or []]
-            out.append({"role": "assistant", "content": blocks})
+            if blocks:  # a reply without a text or a call (cut before it wrote any) is refused as an empty message
+                out.append({"role": "assistant", "content": blocks})
         elif m["role"] == "tool":
             block = {"type": "tool_result", "tool_use_id": m["tool_call_id"], "content": m["content"]}
             if out and out[-1]["role"] == "user" and isinstance(out[-1]["content"], list):
@@ -449,7 +450,7 @@ async def _anthropic(client: httpx.AsyncClient, p: ProviderAccess, messages, too
     cached = usage.get("cache_read_input_tokens", 0) or 0
     total_in = (usage.get("input_tokens", 0) or 0) + (usage.get("cache_creation_input_tokens", 0) or 0) + cached
     return Reply("\n".join(text_parts) or None, calls, total_in, usage.get("output_tokens", 0), cached_tokens=cached,
-                 truncated=data.get("stop_reason") == "max_tokens",
+                 truncated=data.get("stop_reason") in ("max_tokens", "model_context_window_exceeded"),
                  blocks=copy.deepcopy(data["content"]) if any(b.get("type") in ("thinking", "redacted_thinking")
                                                               for b in data.get("content", [])) else None)
 
