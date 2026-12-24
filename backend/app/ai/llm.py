@@ -9,6 +9,7 @@ An assistant message can also carry `blocks`: the reply as Anthropic gave it, wi
 unchanged (Reply.message). What a model does not accept is learned from its refusals (app/ai/adapt.py).
 """
 
+import contextlib
 import copy
 import json
 import re
@@ -53,6 +54,7 @@ class LlmError(Exception):
         self.code = code
         self.status = status
         self.body = body  # what the provider answered, to read which setting it refuses
+        self.retry_after: float | None = None  # seconds the provider asks to wait
 
 
 @dataclass
@@ -135,7 +137,10 @@ def _error(resp: httpx.Response) -> LlmError:
         code = "context_exceeded"
     elif (resp.status_code == 404 and MODEL.search(detail)) or (resp.status_code == 400 and MODEL_ERROR.search(detail)):
         code = "llm_model_not_found"
-    return LlmError(code, f"HTTP {resp.status_code}: {detail}", resp.status_code, resp.text[:4000])
+    error = LlmError(code, f"HTTP {resp.status_code}: {detail}", resp.status_code, resp.text[:4000])
+    with contextlib.suppress(ValueError):  # a date is not read
+        error.retry_after = float(resp.headers.get("retry-after", ""))
+    return error
 
 
 async def chat(p: ProviderAccess, messages: list[dict[str, Any]], tools: list[dict[str, Any]],

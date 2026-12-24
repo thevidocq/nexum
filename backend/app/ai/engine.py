@@ -54,6 +54,11 @@ CHARS_PER_TOKEN = 3
 SCALE_LIMITS = (0.5, 2.0)
 RETRYABLE = {"llm_unavailable", "llm_unreachable"}  # 5xx, a proxy's error, a dropped connection
 RETRY_AFTER_S = 5.0
+# Too many requests or tokens a minute: waited out, as long as the provider asks (at most RATE_WAIT_MAX_S) or longer at
+# each attempt.
+RATE_ATTEMPTS = 4
+RATE_WAIT_S = 15.0
+RATE_WAIT_MAX_S = 60.0
 KEEP_RECENT = 2
 # A server cutting the conversation: the tokens read grow by less than 2% while the conversation grows by at least
 # 1,500 tokens (several turns), for any provider that reports its usage.
@@ -242,7 +247,7 @@ class Runner:
         # The verdict check and the classification are conversations of their own: their sizes are not compared.
         talk = purpose if purpose in OWN_CONVERSATION else "investigation"
         with_reasoning = any(m.get("blocks") for m in messages)
-        for attempt in range(2):
+        for attempt in range(RATE_ATTEMPTS):
             began = time.monotonic()
             try:
                 reply = await llm.chat(provider, messages, tools, force=force, max_tokens=max_tokens,
@@ -256,6 +261,11 @@ class Runner:
                 if attempt == 0 and exc.code in RETRYABLE:
                     emit("ai.model.retried", run_id=str(self.run.id), error_code=exc.code)
                     await asyncio.sleep(RETRY_AFTER_S)
+                    continue
+                if exc.code == "llm_rate_limited" and attempt < RATE_ATTEMPTS - 1:
+                    emit("ai.model.retried", run_id=str(self.run.id), error_code=exc.code)
+                    wait = exc.retry_after if exc.retry_after is not None else RATE_WAIT_S * (attempt + 1)
+                    await asyncio.sleep(min(max(wait, 0), RATE_WAIT_MAX_S))
                     continue
                 raise AnalysisFailed(exc.code, str(exc)) from exc
         if with_reasoning and not any(m.get("blocks") for m in messages):

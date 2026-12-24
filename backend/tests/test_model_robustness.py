@@ -286,3 +286,23 @@ async def test_the_rows_sent_to_the_model_keep_their_limit_everywhere(client, si
     so_far = next(m["content"] for m in second.sent[0]["messages"] if "The investigation so far" in m["content"])
     steps = json.loads(so_far.split(":\n", 1)[1].split("\n\n")[0])
     assert [len(s["result"]["rows"]) for s in steps if "result" in s] == [5]
+
+
+async def test_a_rate_limit_is_waited_out(run, monkeypatch):
+    waits = []
+
+    async def sleep(seconds: float) -> None:
+        waits.append(seconds)
+    monkeypatch.setattr(engine.asyncio, "sleep", sleep)
+    replies = [httpx.Response(429, headers={"retry-after": "7"}, text="slow down"), httpx.Response(429, text="slow down"),
+               httpx.Response(200, json={"choices": [{"message": {"content": "ok"}}]})]
+    assert (await run(lambda r: replies.pop(0))._chat(_p(), [{"role": "user", "content": "x"}], [])).text == "ok"
+    assert waits == [7, 2 * engine.RATE_WAIT_S]
+    waits.clear()
+    with pytest.raises(engine.AnalysisFailed) as exc:  # not forever
+        await run(lambda r: httpx.Response(429, headers={"retry-after": "9000"}))._chat(_p(), [{"role": "user", "content": "x"}], [])
+    assert exc.value.code == "llm_rate_limited" and waits == [engine.RATE_WAIT_MAX_S] * (engine.RATE_ATTEMPTS - 1)
+    waits.clear()
+    with pytest.raises(engine.AnalysisFailed) as exc:  # no credit left: waiting does not help
+        await run(lambda r: httpx.Response(429, text="insufficient_quota"))._chat(_p(), [{"role": "user", "content": "x"}], [])
+    assert exc.value.code == "llm_no_credit" and not waits
