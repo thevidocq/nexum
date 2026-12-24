@@ -1478,7 +1478,7 @@
     "follow_up_failed": "Follow-up failed",
     "follow_up_stopped": "Follow-up stopped",
     "follow_up_text": "Request: {{text}}",
-    "follow_up_again": "Try again",
+    "follow_up_again": "Send again",
     "check_minor_one": "{{count}} minor inaccuracy",
     "check_minor_other": "{{count}} minor inaccuracies",
     "why_rules_one": "Left to an analyst by the rule",

@@ -1478,7 +1478,7 @@
     "follow_up_failed": "Approfondimento non riuscito",
     "follow_up_stopped": "Approfondimento interrotto",
     "follow_up_text": "Richiesta: {{text}}",
-    "follow_up_again": "Riprova",
+    "follow_up_again": "Invia di nuovo",
     "check_minor_one": "{{count}} imprecisione minore",
     "check_minor_other": "{{count}} imprecisioni minori",
     "why_rules_one": "Decide l'analista per la regola",
