@@ -9,7 +9,8 @@ from app.connectors.scope import ANY, bound, word
 
 _NOT_UDM = re.compile(r"^\s*(select|with|insert|update|delete|search\s+index\s*=|index\s*=)\b", re.I)
 _EVENT_TYPE = re.compile(r"""metadata\.event_type\s*=\s*"([A-Z_]+)\"""")
-_EVENT_TERM = re.compile(r"""metadata\.event_type\s*=\s*"([A-Z_]+)\"""")
+# `nocase` compares without case: an event type is the same one in any case.
+_EVENT_NOCASE = re.compile(r"""metadata\.event_type\s*=\s*"([A-Za-z_]+)"\s+nocase""", re.I)
 _STRING = r"\"(?:[^\"\\]|\\.)*\""
 _REGEX = r"/(?:[^/\\\n]|\\.)*/"
 _TOKEN = re.compile(rf"\s+|{_STRING}|{_REGEX}|[()]|[^\s()\"/]+|.", re.S)
@@ -38,8 +39,8 @@ def _terms(body: str) -> list[str]:
 
 
 def _event_term(term: str) -> set[str]:
-    found = _EVENT_TERM.fullmatch(term)
-    return {found.group(1)} if found else set()
+    found = _EVENT_TYPE.fullmatch(term) or _EVENT_NOCASE.fullmatch(term)
+    return {found.group(1).upper()} if found else set()
 
 
 def event_types(text: str) -> list[str]:
@@ -59,7 +60,7 @@ def event_types(text: str) -> list[str]:
         raise InvalidQuery('Write strings in double quotes: "value".')
     if not re.search(r"[a-z_]+\.[a-z_.]+\s*(=|!=|>|<)", body):
         raise InvalidQuery('A UDM search compares UDM fields, e.g. principal.hostname = "HOST-01".')
-    named = set(_EVENT_TYPE.findall(body))
+    named = set(_EVENT_TYPE.findall(body)) | {t.upper() for t in _EVENT_NOCASE.findall(body)}
     # Bound to them whichever of AND and OR is read first.
     held = all(bound(_terms(body), _event_term, or_first=first) for first in (True, False))
     return sorted(named) if held else [*sorted(named), ANY]

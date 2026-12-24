@@ -19,38 +19,64 @@ _CALL = re.compile(rf"({_IDENT})\s*\(")
 _OPTIONS = re.compile(r"(?:\s*\b(?:kind|withsource|isfuzzy|hint\.\w+)\s*=\s*(?:\w+|\[\"\"\]))*\s*")
 _OPERAND = re.compile(r"(?:^|[|(])\s*(join|lookup|union)\b")  # where an operator is, never a column of that name
 _INVOKED = re.compile(rf"\binvoke\s+({_IDENT})\s*\(")
-# Before a parenthesis: its content is a table (toscalar, materialize), or may be one (in).
-_BEFORE = re.compile(r"(toscalar|materialize|\bin|\bhas_any|\bhas_all)\s*~?\s*$")
+# Before a parenthesis: its content is a table (toscalar, totable, materialize), or may be one (in).
+_BEFORE = re.compile(r"(toscalar|totable|materialize|\bin|\bhas_any|\bhas_all)\s*~?\s*$")
 # Graphs name their tables outside any parenthesis, and braces hold the older form of partition's subquery.
 _HIDDEN = re.compile(r"\bmake-graph\b|\bgraph\s*\(|\{")
 # What a subquery may start with that reads no table of its own: an operator on the rows it is given (fork, partition,
 # mv-apply), or a source without a table.
-_OPERATORS = {"as", "consume", "count", "distinct", "extend", "getschema", "limit", "mv-apply", "mv-expand", "order",
+_OPERATORS = {"as", "consume", "count", "distinct", "extend", "filter", "getschema", "limit", "mv-apply", "mv-expand",
+              "mvapply", "mvexpand", "order",
               "parse", "parse-kv", "parse-where", "partition", "project", "project-away", "project-keep", "project-rename",
               "project-reorder", "render", "reduce", "sample", "sample-distinct", "scan", "serialize", "sort", "summarize",
               "take", "top", "top-hitters", "top-nested", "where", "print", "range", "datatable", "fork", "make-series"}
 # Functions that give a value or a list, not a table, as the only content of `in (…)`.
 _SCALAR = {"dynamic", "todynamic", "parse_json", "split", "tolower", "toupper", "tostring", "toscalar", "pack_array",
            "array_concat", "array_slice", "set_union", "set_difference", "set_intersect", "extract_all", "strcat", "trim",
-           "coalesce", "iff", "iif", "case", "toint", "tolong", "datetime", "bag_keys", "column_ifexists", "materialize"}
+           "coalesce", "iff", "iif", "case", "toint", "tolong", "datetime", "bag_keys", "column_ifexists", "materialize",
+           "todatetime", "totimespan", "todouble", "toreal", "tobool", "toguid", "guid", "timespan", "bin", "range", "repeat",
+           "extract", "substring", "replace_string", "replace_regex", "strcat_array", "strcat_delim", "trim_start",
+           "trim_end", "reverse", "base64_decode_tostring", "url_decode", "hash_sha256", "hash_md5", "format_datetime",
+           "array_sort_asc", "array_sort_desc", "extractjson", "extract_json", "parse_path", "parse_url", "zip"}
+_NO_OPTIMIZATION = re.compile(r"(?:(?<=toscalar)|(?<=totable))\s*\bkind\s*=\s*\w+\s*(?=\()")
+_SEARCH_IN = re.compile(r"\bsearch\b\s*(?:kind\s*=\s*\w+\s*)?in\s*\(")  # the tables a search reads
 _DEPTH = 50
 _BRACKETS = "Write the table's name without brackets and quotes."
+# A function's name in brackets and quotes, ['toscalar'](…): the same call, unseen by every check on names. A column
+# written so comes before a parenthesis only as the key of partition and of a hint.
+_QUOTED_CALL = re.compile(r"\[\"\"\]\s*\(")
+_QUOTED_KEY = re.compile(r"(?:\bpartition\b[^|()]*\bby|\bhint\.\w+\s*=)[\w.\s]*$")
+# KQL's lexer (microsoft/Kusto-Query-Language, grammar/KqlTokens.g4) where it is not what one expects: the characters
+# that end a comment; those that are white space there and not for Python; and the literals whose content is taken as it
+# is up to the first ")", quotes and "//" included.
+_LINE_END = re.compile("[\r\n\u2028\u2029]")
+_ZERO_WIDTH = "\u180e\u200b\ufeff"
+_LITERAL = re.compile(r"(?<![\w$])(?:bool|datetime|decimal|double|guid|int|int32|int64|long|real|time|timespan|typeof|"
+                      r"uniqueid|uuid)\s*\(([^)]*)")
+_QUOTED = re.compile(r"""\s*(?:"[^"'\\]*"|'[^"'\\]*')\s*""")
 
 
 def code(text: str) -> str:
     """The query with every string literal replaced by "" and comments removed (KQL's own lexing rules)."""
+    return _lex(text)[0]
+
+
+def _lex(text: str) -> tuple[str, list[int]]:
+    """`code(text)`, and where each of its characters is in the text."""
     out: list[str] = []
+    places: list[int] = []
     i, n = 0, len(text)
     while i < n:
         if text.startswith("//", i):
-            nl = text.find("\n", i)
-            i = n if nl < 0 else nl
+            end_of_line = _LINE_END.search(text, i)
+            i = end_of_line.start() if end_of_line else n
             continue
         if text.startswith(("```", "~~~"), i):
             end = text.find(text[i:i + 3], i + 3)
             if end < 0:
                 raise InvalidQuery("The query has an unterminated string.")
             out.append('""')
+            places += [i, i]
             i = end + 3
             continue
         prefix = re.match(r"[hH]?@?(?=[\"'])", text[i:])
@@ -72,11 +98,17 @@ def code(text: str) -> str:
                     break
                 j += 1
             out.append('""')
+            places += [i, i]
             i = j + 1
             continue
-        out.append(text[i])
+        literal = _LITERAL.match(text, i)
+        if literal and re.search(r"[\"']|//", literal.group(1)) and not _QUOTED.fullmatch(literal.group(1)):
+            raise InvalidQuery("datetime(…), long(…), int(…) and the like hold a plain value; to convert a column or an "
+                               "expression use todatetime(), tolong(), toint().")
+        out.append(" " if text[i] in _ZERO_WIDTH else text[i])
+        places.append(i)
         i += 1
-    return "".join(out)
+    return "".join(out), places
 
 
 def _closing(body: str, start: int) -> int:
@@ -119,6 +151,16 @@ def _source(text: str) -> set[str]:
     if call and _closing(head, call.end() - 1) == len(head) - 1:
         return _source(head[call.end():-1]) if call.group(1) == "materialize" else {f"{call.group(1)}()"}
     return {ANY}
+
+
+def _without_literals(body: str) -> str:
+    """The query without the content of `dynamic(…)`: a literal, whose braces are JSON."""
+    out, pos = [], 0
+    for m in re.finditer(r"\bdynamic\s*\(", body):
+        if m.start() >= pos:
+            out.append(body[pos:m.end()])
+            pos = _closing(body, m.end() - 1)
+    return "".join([*out, body[pos:]])
 
 
 def _operands(body: str) -> set[str]:
@@ -166,15 +208,21 @@ def _subqueries(body: str) -> set[str]:
     for m in re.finditer(r"\(", body):
         inner = body[m.end():_closing(body, m.start())]
         before = _BEFORE.search(body[:m.start()].rstrip()[-40:])
-        if len(_split(inner, "|")) > 1 or (before and before.group(1) in ("toscalar", "materialize")):
+        if len(_split(inner, "|")) > 1 or (before and before.group(1) in ("toscalar", "totable", "materialize")):
             found |= _source(inner)
         elif re.match(r"\s*(?:search|find)\b", inner):
             raise InvalidQuery("Name each table: search and find read every table.")
         elif before and re.fullmatch(rf"[\s(]*(?:{_IDENT}|\[\"\"\])[\s)]*", inner):
-            raise InvalidQuery("To compare with the values of a table write in (Table | project Column); with a column, use ==.")
+            raise InvalidQuery("To compare with the values of a table write in (Table | project Column); with a column, use ==; "
+                               "with a column that holds a list, in (todynamic(Column)).")
         elif before and (name := _whole_call(inner)) and name not in _SCALAR:
             found.add(f"{name}()")
     return found
+
+
+def _reads(body: str) -> set[str]:
+    """What the operators and the parentheses of the query read."""
+    return _operands(body) | _subqueries(body) | {f"{m.group(1)}()" for m in _INVOKED.finditer(body)}
 
 
 def tables(text: str) -> list[str]:
@@ -186,6 +234,8 @@ def tables(text: str) -> list[str]:
     if _FORBIDDEN.search(body):
         raise ForbiddenQuery("Only queries on the workspace's own tables are allowed (no commands, plugins or "
                            "other workspaces).")
+    if re.match(r"let\b", body):  # before the check on ';', which every let has
+        raise InvalidQuery("Write the query without let: put the values and the subqueries where they are used.")
     if ";" in body.rstrip("; \t\r\n"):
         raise InvalidQuery("One statement only: remove what follows ';' and send it as another query.")
     depth = 0
@@ -193,11 +243,23 @@ def tables(text: str) -> list[str]:
         depth += (ch == "(") - (ch == ")")
         if depth > _DEPTH:
             raise InvalidQuery("Too many parentheses one inside the other.")
-    if _HIDDEN.search(re.sub(r"\bdynamic\s*\(\s*\{[^()]*\}\s*\)", "dynamic()", body)):
+    body = _NO_OPTIMIZATION.sub("", body)
+    if _SEARCH_IN.search(body):
+        raise InvalidQuery("Name each table: search and find read every table.")
+    for quoted in _QUOTED_CALL.finditer(body):
+        if not _QUOTED_KEY.search(body[:quoted.start()]):
+            raise InvalidQuery("Write the function's name without brackets and quotes.")
+    if _HIDDEN.search(_without_literals(body)):
         raise InvalidQuery("Graphs and braces are not allowed: write a subquery in parentheses, starting with its table.")
+    if body.startswith("("):  # (T | …) | …: the first source in parentheses
+        end = _closing(body, 0)
+        if body[end + 1:].strip() and not body[end + 1:].lstrip().startswith("|"):
+            raise InvalidQuery("Not a KQL query: after the first subquery only operators, each after '|'.")
+        found = _source(body[:end + 1]) | _reads(body)
+        if found:
+            return sorted(found)
+        raise InvalidQuery("The query must name the tables it reads.")
     head = re.match(rf"({_IDENT})", body)
-    if head and head.group(1) == "let":
-        raise InvalidQuery("Write the query without let: put the values and the subqueries where they are used.")
     if not head or head.group(1) in ("set", "set", "declare", "print", "range", "datatable", "search", "find"):
         raise InvalidQuery("The query must start with a table.")
     rest = body[head.end():].lstrip()
@@ -210,8 +272,7 @@ def tables(text: str) -> list[str]:
         # "SELECT a, b FROM T", a sentence) is not KQL, and saying "table 'select' not in this source" would mislead.
         raise InvalidQuery(f"Not a KQL query: '{head.group(1)} {rest[:30]}…' is not KQL. A KQL query starts with "
                            "a table name and continues with operators after '|'. Write the query in KQL, not SQL.")
-    found = first | _operands(body) | _subqueries(body) | {f"{m.group(1)}()" for m in _INVOKED.finditer(body)}
-    out = sorted(found)
+    out = sorted(first | _reads(body))
     if not out:
         raise InvalidQuery("The query must name the tables it reads.")
     return out
