@@ -1861,7 +1861,6 @@
     "intro_organization": "Controlli applicati all'agente e alle azioni automatiche per questa organizzazione.",
     "intro_tenant": "Valori predefiniti per tutte le organizzazioni. Ogni organizzazione può modificarli nella propria scheda Guardrail.",
     "intro_platform": "Valori predefiniti per tutti i tenant.",
-    "all": "Tutti",
     "group": {
       "verdict": "Verdetto",
       "queries": "Query e dati",
@@ -2048,7 +2047,6 @@
     },
     "col_open": "Dettaglio",
     "rule": {
-      "tab": "Regole",
       "group": "Regole di questa organizzazione",
       "new": "Nuova regola",
       "create": "Crea regola",
@@ -2104,8 +2102,7 @@
         "created": "{{by}}: regola creata",
         "updated": "{{by}}: regola modificata",
         "deleted": "{{by}}: regola eliminata"
-      },
-      "none": "Nessuna regola."
+      }
     }
   }
 }

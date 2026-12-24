@@ -7,7 +7,6 @@
 .g-figure { margin-top: 5px; font-size: 14px; font-weight: 500; color: var(--text-strong); font-variant-numeric: tabular-nums; }
 .g-figure span { font-weight: 400; color: var(--muted); }
 
-.g-tabs { width: fit-content; max-width: 100%; }
 .guardrails { overflow: hidden; }
 .guardrails table { table-layout: fixed; }
 .guardrails th.g-value { width: 27%; } .guardrails th.g-hits { width: 190px; } .guardrails th.g-state { width: 120px; }
@@ -59,8 +58,8 @@
 .g-meta { max-width: 260px; font-size: 12px; line-height: 20px; color: var(--muted); }
 
 /* A rule: name, when | then, the foot with the alarms it would have touched. */
-.g-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-.g-bar .g-tabs { align-self: auto; }
+.g-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; min-height: 34px; }
+.g-bar p { margin: 0; }
 .g-rule-name { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; padding: 16px 20px 0; }
 .g-rule-name .field { flex: 0 1 460px; }
 .g-rule-on { display: flex; align-items: center; gap: 10px; min-height: 34px; font-size: 13px; }

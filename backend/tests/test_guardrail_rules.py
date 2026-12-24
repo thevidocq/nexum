@@ -177,7 +177,8 @@ async def test_a_held_alarm_never_hides_its_case(client):
     case = uuid.uuid4()
     with owner_conn() as c:
         c.execute("INSERT INTO cases (id, tenant_id, organization_id, number, title, reason, lead_alarm_id, severity, version, "
-                  "alarm_count, status) VALUES (%s,%s,%s,1,'c','grouping',%s,'high',1,2,'to_verify')", (case, w["tid"], w["bo"], w["alarm"]))
+                  "alarm_count, status) VALUES (%s,%s,%s,1,'c','grouping',%s,'high',1,2,'to_verify')",
+                  (case, w["tid"], w["bo"], w["alarm"]))
         c.execute("UPDATE alarms SET case_id = %s, case_status = 'to_verify' WHERE id IN (%s, %s)", (case, w["alarm"], other))
     await sign_in(client, "admin@acme.test")
     await _turn_on(client)

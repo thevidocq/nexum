@@ -16,11 +16,8 @@ import { stateText, valueText } from "./values";
 
 const GROUPS: Guardrail["group"][] = ["verdict", "queries", "actions", "cases", "usage"];
 
-/** The group of an organization's own rules. */
-const RULES = "rules";
-
 /** The guardrails of an organization (its rules, value, interventions, state) or the defaults of a tenant or of the platform (who
- *  differs instead of the interventions). A row opens in place; the group and the open row are in the URL. */
+ *  differs instead of the interventions). A row opens in place; the open row is in the URL. */
 export function Guardrails({ level, endpoint }: { level: AiLevel; endpoint: string }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
@@ -28,13 +25,11 @@ export function Guardrails({ level, endpoint }: { level: AiLevel; endpoint: stri
   const queryKey = ["guardrails", endpoint];
   const q = useQuery({ queryKey, queryFn: () => api.get<GuardrailsView>(endpoint) });
   const ofOrganization = level === "organization";
-  const group = [...(ofOrganization ? [RULES] : []), ...GROUPS].find((g) => g === params.get("group"));
   const [adding, setAdding] = useState(false);
   const open = params.get("open");
-  const go = (name: "group" | "open", value: string | null) => setParams((p) => {
+  const show = (key: string | null) => setParams((p) => {
     const n = new URLSearchParams(p);
-    if (value) n.set(name, value); else n.delete(name);
-    if (name === "group") n.delete("open");
+    if (key) n.set("open", key); else n.delete("open");
     return n;
   }, { replace: true });
   const items = q.data?.items ?? [];
@@ -43,23 +38,16 @@ export function Guardrails({ level, endpoint }: { level: AiLevel; endpoint: stri
   const others = level === "platform" ? "tenants" : "organizations";
   return (
     <>
-      <p className="muted" style={{ margin: 0 }}>{t(`guardrails.intro_${level}`)}</p>
+      <div className="g-bar">
+        <p className="muted">{t(`guardrails.intro_${level}`)}</p>
+        {ofOrganization && q.data && !adding && (
+          <button type="button" className="btn primary" onClick={() => setAdding(true)}>{t("guardrails.rule.new")}</button>
+        )}
+      </div>
       <ErrorAlert error={q.error} />
       {q.data && (
         <>
           <Summary view={q.data} />
-          <div className="g-bar">
-            <div className="subtabs g-tabs" role="tablist" aria-label={t("guardrails.title")}>
-              {[undefined, ...GROUPS, ...(ofOrganization ? [RULES] : [])].map((g) => (
-                <button key={g ?? "all"} type="button" role="tab" aria-selected={group === g} onClick={() => go("group", g ?? null)}>
-                  {t(g === RULES ? "guardrails.rule.tab" : g ? `guardrails.group.${g}` : "guardrails.all")}
-                </button>
-              ))}
-            </div>
-            {ofOrganization && !adding && (
-              <button type="button" className="btn primary" onClick={() => setAdding(true)}>{t("guardrails.rule.new")}</button>
-            )}
-          </div>
           {adding && (
             <section className="panel" aria-label={t("guardrails.rule.new")}>
               <RuleForm endpoint={endpoint} onClose={() => setAdding(false)} onSaved={(v) => { saved(v); setAdding(false); }} />
@@ -75,31 +63,30 @@ export function Guardrails({ level, endpoint }: { level: AiLevel; endpoint: stri
                 <th className="g-open"><span className="sr-only">{t("guardrails.col_open")}</span></th>
               </tr></thead>
               <tbody>
-                {(!group || group === RULES) && rules.length > 0 && (
+                {rules.length > 0 && (
                   <>
-                    {!group && <tr className="group-row"><td colSpan={5}>{t("guardrails.rule.group")}</td></tr>}
+                    <tr className="group-row"><td colSpan={5}>{t("guardrails.rule.group")}</td></tr>
                     {rules.map((r) => (
                       <Row key={r.id} name={r.name} hint={conditionsText(t, r.conditions)} value={actionsText(t, r.actions)} active={r.enabled}
                         count={<Hits hits={r.hits} trend={r.trend} />} state={<State active={r.enabled} />} open={open === r.id}
-                        onToggle={() => go("open", open === r.id ? null : r.id)}>
-                        <RuleEditor key={r.version} rule={r} endpoint={endpoint} onClose={() => go("open", null)}
-                          onSaved={saved} onDeleted={(v) => { saved(v); go("open", null); }} />
+                        onToggle={() => show(open === r.id ? null : r.id)}>
+                        <RuleEditor key={r.version} rule={r} endpoint={endpoint} onClose={() => show(null)}
+                          onSaved={saved} onDeleted={(v) => { saved(v); show(null); }} />
                       </Row>
                     ))}
                   </>
                 )}
-                {group === RULES && rules.length === 0 && <tr><td colSpan={5} className="muted">{t("guardrails.rule.none")}</td></tr>}
-                {GROUPS.filter((g) => !group || g === group).map((g) => (
+                {GROUPS.map((g) => (
                   <Fragment key={g}>
-                    {!group && <tr className="group-row"><td colSpan={5}>{t(`guardrails.group.${g}`)}</td></tr>}
+                    <tr className="group-row"><td colSpan={5}>{t(`guardrails.group.${g}`)}</td></tr>
                     {items.filter((i) => i.group === g).map((i) => (
                       <Row key={i.key} name={t(`guardrails.name.${i.key}`)} hint={t(`guardrails.hint.${i.key}`)} value={valueText(t, i, i.value)}
                         note={i.custom ? t("guardrails.default", { value: stateText(t, i, { active: i.default_active, value: i.default_value }) }) : undefined}
                         active={i.active} state={<State active={i.active} fixed={i.kind === "fixed"} />} open={open === i.key}
                         count={ofOrganization ? <Hits hits={i.hits} trend={i.trend} /> : i.kind === "fixed" ? <None /> : formatNumber(i.differing.length)}
-                        onToggle={() => go("open", open === i.key ? null : i.key)}>
+                        onToggle={() => show(open === i.key ? null : i.key)}>
                         <GuardrailEditor item={i} level={level} version={q.data.version} endpoint={endpoint}
-                          onClose={() => go("open", null)} onSaved={saved} />
+                          onClose={() => show(null)} onSaved={saved} />
                       </Row>
                     ))}
                   </Fragment>

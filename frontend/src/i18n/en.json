@@ -1861,7 +1861,6 @@
     "intro_organization": "Controls on the agent and on automatic actions for this organization.",
     "intro_tenant": "Defaults for every organization. Each organization can change them in its own Guardrails tab.",
     "intro_platform": "Defaults for every tenant.",
-    "all": "All",
     "group": {
       "verdict": "Verdict",
       "queries": "Queries and data",
@@ -2048,7 +2047,6 @@
     },
     "col_open": "Details",
     "rule": {
-      "tab": "Rules",
       "group": "Rules of this organization",
       "new": "New rule",
       "create": "Create rule",
@@ -2104,8 +2102,7 @@
         "created": "{{by}}: rule created",
         "updated": "{{by}}: rule changed",
         "deleted": "{{by}}: rule deleted"
-      },
-      "none": "No rules."
+      }
     }
   }
 }
