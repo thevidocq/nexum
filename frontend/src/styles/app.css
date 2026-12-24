@@ -1105,12 +1105,11 @@ pre.query { margin: 8px 0 0; padding: 10px 12px; border-radius: 6px; background:
 .agraph-status.ruled_out { color: var(--muted); }
 .agraph-title { font-size: 13px; font-weight: 500; line-height: 1.35; }
 .agraph-who { display: flex; flex-wrap: wrap; gap: 4px; }
-.agraph-chip { font-size: 11px; padding: 1px 6px; border-radius: 4px; background: var(--panel); border: 1px solid var(--border); }
+.agraph-chip { font-size: 11px; padding: 1px 6px; border-radius: 4px; background: var(--panel); border: 1px solid var(--border); max-width: 100%; overflow-wrap: anywhere; }
 .agraph-ruled { padding: 4px 16px 16px; display: flex; flex-direction: column; gap: 8px; }
-.agraph-ruled .k, .agraph-foot .k { font-size: 12px; color: var(--muted); margin-right: 6px; }
+.agraph-ruled .k { font-size: 12px; color: var(--muted); margin-right: 6px; }
 .agraph-ruled-list { display: flex; gap: 16px; flex-wrap: wrap; }
 .agraph-ruled-list .agraph-event { width: 240px; }
-.agraph-foot { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 12px 16px 16px; border-top: 1px solid var(--divider); }
 /* Phones: the hours stack, without arrows. */
 @media (max-width: 900px) {
   .agraph-board { display: flex; flex-direction: column; gap: 16px; }
