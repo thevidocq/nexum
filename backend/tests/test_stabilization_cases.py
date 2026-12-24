@@ -297,6 +297,8 @@ async def test_the_problem_of_a_connector_ends_when_it_works_again_or_is_turned_
 
     with owner_conn() as c:
         c.execute("UPDATE connectors SET updated_at = now() - interval '2 hours'")
+        c.execute("UPDATE organizations SET updated_at = now() - interval '2 hours'")
+        c.execute("UPDATE tenants SET updated_at = now() - interval '2 hours'")
     assert (await check_stale())["stale"] == 1 and still_open() == 1
     await sign_in(client, "admin@acme.test")
     await switch(False)

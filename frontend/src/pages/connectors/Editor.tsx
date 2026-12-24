@@ -143,6 +143,7 @@ function ConfigForm({ organizationId, connector, readOnly }: { organizationId: s
               <span className="hint">{t("connectors.name_hint")}</span></label>
             <label className="check" style={{ alignSelf: "center" }}>
               <input type="checkbox" checked={form?.enabled ?? true} onChange={(e) => set("enabled", e.target.checked)} /> {t("connectors.enabled")}</label>
+            {form?.enabled === false && <div className="field" style={{ alignSelf: "center" }}><span className="hint">{t("connectors.off_hint")}</span></div>}
           </div>
         </fieldset>
 

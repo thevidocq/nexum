@@ -55,6 +55,7 @@ async def tenant_status(db: AsyncSession, tenant_id: uuid.UUID, scope: frozenset
     sources = (await db.execute(select(ConnectorState.health, func.count())
                                 .select_from(Connector).outerjoin(ConnectorState)
                                 .where(Connector.tenant_id == tenant_id, Connector.enabled.is_(True),
+                                       Connector.organization_id.in_(select(Organization.id).where(Organization.active.is_(True))),
                                        *_in(Connector.organization_id, scope))
                                 .group_by(ConnectorState.health))).all()
     if any(c["status"] != "ok" for c in platform):

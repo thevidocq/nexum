@@ -3,13 +3,14 @@
 from datetime import UTC, datetime, timedelta
 
 from redis.exceptions import RedisError
-from sqlalchemy import func, select, text
+from sqlalchemy import and_, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.heartbeat import alive
 from app.core.redis import get_redis
 from app.ingestion import queue
 from app.models import Alarm, Connector, ConnectorState, Tenant
+from app.services import working
 
 
 async def platform_status(db: AsyncSession, *, with_tenants: bool = True) -> dict:
@@ -51,12 +52,13 @@ async def platform_status(db: AsyncSession, *, with_tenants: bool = True) -> dic
     alarms = (select(Alarm.tenant_id, func.count().label("n")).where(Alarm.created_at >= since)
               .group_by(Alarm.tenant_id).subquery())
     health = func.coalesce(ConnectorState.health, "unknown")
+    at_work = and_(Connector.enabled.is_(True), Connector.organization_id.in_(working.organizations()))
     rows = (await db.execute(
         select(Tenant.id, Tenant.name, Tenant.simulated,
-               func.count(Connector.id).filter(Connector.enabled.is_(True)),
-               func.count(Connector.id).filter(Connector.enabled.is_(True), health == "healthy"),
-               func.count(Connector.id).filter(Connector.enabled.is_(True), health == "degraded"),
-               func.count(Connector.id).filter(Connector.enabled.is_(True), health == "failing"),
+               func.count(Connector.id).filter(at_work),
+               func.count(Connector.id).filter(at_work, health == "healthy"),
+               func.count(Connector.id).filter(at_work, health == "degraded"),
+               func.count(Connector.id).filter(at_work, health == "failing"),
                func.coalesce(func.max(alarms.c.n), 0))
         .select_from(Tenant)
         .outerjoin(Connector, Connector.tenant_id == Tenant.id)

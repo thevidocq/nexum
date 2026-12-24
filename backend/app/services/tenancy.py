@@ -8,8 +8,8 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import Conflict, Invalid, NotFound
-from app.models import Organization, Tenant, User
-from app.services import audit
+from app.models import Connector, Organization, Tenant, User
+from app.services import audit, working
 from app.services.context import Actor
 
 SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$")
@@ -81,6 +81,7 @@ async def update_tenant(db: AsyncSession, actor: Actor, tenant_id: uuid.UUID, *,
     if diff.get("status", [None, None])[1] == "suspended":
         await audit.record(db, actor, "tenant.suspended", tenant_id=None, target_type="tenant", target_id=tenant.id,
                            target_label=tenant.name)
+        await working.end_problems(db, Connector.tenant_id == tenant.id)
     if diff:
         # Super Admin changes go to the platform chain, a Tenant Admin's to the tenant's own chain.
         await audit.record(db, actor, "tenant.updated", tenant_id=actor.tenant_id, target_type="tenant",
@@ -155,6 +156,8 @@ async def update_organization(db: AsyncSession, actor: Actor, tenant_id: uuid.UU
     if diff:
         await audit.record(db, actor, "organization.updated", tenant_id=tenant_id, target_type="organization",
                            target_id=c.id, target_label=c.name, changes=diff)
+    if "active" in diff and not c.active:
+        await working.end_problems(db, Connector.organization_id == c.id)
     return c
 
 

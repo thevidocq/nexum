@@ -50,6 +50,8 @@ async def test_a_connector_without_success_for_three_intervals_is_failing(client
     stale, fresh = make_connector(tid, org, "OLD"), make_connector(tid, org, "NEW")
     with owner_conn() as c:
         c.execute("UPDATE connectors SET updated_at = now() - interval '2 hours' WHERE id = %s", (stale,))
+        c.execute("UPDATE organizations SET updated_at = now() - interval '2 hours'")
+        c.execute("UPDATE tenants SET updated_at = now() - interval '2 hours'")
         c.execute("UPDATE connector_state SET health = 'healthy', last_success_at = now() - interval '1 hour' "
                   "WHERE connector_id = %s", (stale,))
     assert (await check_stale())["stale"] == 1

@@ -66,8 +66,8 @@ Implemented for the investigation's approved updates (comment and tags on the so
 | --- | --- |
 | `healthy` | Last run succeeded and the last success is within 3 × poll interval |
 | `degraded` | Retries, rate limiting, partial runs or quarantined records in the last hour |
-| `failing` | Circuit open, authentication failed, or no success for 3 × poll interval (**staleness**: scheduler job `check_stale_connectors`, every minute, at least 15 minutes, counted from the last success or the connector's last change; error code `stale`, platform event; a successful run resolves it). A run abandoned by a dead worker counts as a failure (`abandoned`) |
-| `disabled` | Switched off by an admin |
+| `failing` | Circuit open, authentication failed, or no success for 3 × poll interval (**staleness**: scheduler job `check_stale_connectors`, every minute, at least 15 minutes, counted from the last success or the last change of the connector, its organization or its tenant; not for those turned off; error code `stale`, platform event; a successful run resolves it). A run abandoned by a dead worker counts as a failure (`abandoned`) |
+| `disabled` | Switched off by an admin: not read, queried or written to (DESIGN, *Turned off*) |
 
 A state change is a platform event and, from `failing`, a notification. Staleness matters most: a connector that returns nothing is indistinguishable from a quiet organization, so "no successful run" alarms on its own.
 

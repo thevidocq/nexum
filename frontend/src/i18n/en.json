@@ -135,6 +135,7 @@
     "name": "Name",
     "code": "Code",
     "code_hint": "Short identifier, upper case (e.g. BO, ACME).",
+    "active_hint": "When it is not active, Nexum imports nothing from its sources and starts no investigation on its own. Its alarms stay, and can be handled.",
     "description": "Description",
     "empty": "No organizations yet.",
     "deleted": "Organization deleted.",
@@ -205,7 +206,7 @@
     "add_admin": "Invite admin",
     "suspend": "Suspend tenant",
     "reactivate": "Reactivate tenant",
-    "suspend_hint": "A suspended tenant's users cannot sign in; their sessions end at the next request."
+    "suspend_hint": "The users of a suspended tenant cannot sign in; their sessions end at the next request. Imports and automatic investigations stop."
   },
   "audit": {
     "title": "Audit log",
@@ -368,6 +369,7 @@
     "outbox_item_not_found": "Update not found.",
     "conflict": "the incident was changed at the source",
     "not_supported": "the source does not accept this update",
+    "source_off": "the source is turned off in Nexum",
     "llm_model_not_found": "The model does not exist for this key: choose one from the list.",
     "endpoint_required": "The endpoint is required for this provider.",
     "stopped": "The investigation was stopped.",
@@ -721,6 +723,7 @@
     "choose_type": "Choose the source",
     "choose_organization": "Choose the organization",
     "name_hint": "Short unique name, e.g. BO-PROD.",
+    "off_hint": "Turned off, it is not read or queried, and approved updates are not sent to it.",
     "enabled": "Enabled",
     "source_settings": "Source settings",
     "secret_set": "Stored – leave empty to keep it",
@@ -1327,6 +1330,7 @@
     "reason_approval_policy": "the organization's policy holds every query for approval",
     "reason_relative_time": "it counts the time from now, not from the alarm",
     "reason_table_not_in_source": "the table does not exist in this source",
+    "reason_source_off": "the source is turned off in Nexum",
     "triage_severity": "proposed severity {{severity}}",
     "triage_default": "The model did not classify the alarm: default classification.",
     "q_confirmed": "Confirmed",

@@ -25,7 +25,7 @@ from app.core.logging import bind_context, emit, emit_error
 from app.core.redis import get_redis
 from app.ingestion import queue
 from app.models import Alarm, Connector, JournalEntry, OutboxItem
-from app.services import audit, history, platform_events
+from app.services import audit, history, platform_events, working
 from app.services.alarm_queries import get_alarm
 from app.services.context import Actor, system_actor
 
@@ -38,7 +38,7 @@ STALE_SENDING = timedelta(minutes=90)
 RELAY_BATCH = 200
 QUEUED_TTL = 120
 PERMANENT = {"permission_denied", "not_found", "invalid_response", "not_supported", "configuration", "internal",
-             "unknown_outcome"}
+             "unknown_outcome", working.SOURCE_OFF}
 
 
 def now() -> datetime:
@@ -148,6 +148,8 @@ async def deliver(item_id: uuid.UUID, transport: httpx.AsyncBaseTransport | None
     try:
         if alarm is None or connector is None:
             raise ConnectorError("not_found", "The alarm or its source no longer exists.")
+        if not connector.enabled:  # not kept for later: an old closure would reach the source when it is on again
+            raise ConnectorError(working.SOURCE_OFF, working.SOURCE_OFF_TEXT)
         plugin, source = build_connector(connector, SourceHttp(client=client))
         labels = item.payload.get("labels") or [] if plugin.capabilities.push_labels else []
         comment = item.payload.get("comment") if plugin.capabilities.push_comment else None
@@ -229,6 +231,8 @@ async def _dead(db: AsyncSession, item: OutboxItem, alarm: Alarm | None, connect
                                 "attempts": item.attempts},
                        log_fields={"outbox_id": str(item.id), "error_code": error.code, "attempts": item.attempts,
                                    "http_status": error.http_status})
+    if error.code == working.SOURCE_OFF:
+        return  # an administrator's choice, not a problem of the source
     await platform_events.open_problem(
         db, f"connector:{connector.id}", "source.update.failed",
         f"Updates to {connector.name} are not being sent: {error.code}", tenant_id=item.tenant_id,

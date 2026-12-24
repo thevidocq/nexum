@@ -29,7 +29,7 @@ from app.core.db import session_scope
 from app.core.errors import Conflict, Invalid, NotFound
 from app.core.logging import emit_error
 from app.models import AiRequest, Alarm, AlarmEntity, Connector, JournalEntry, Organization, TuningProposal
-from app.services import audit
+from app.services import audit, working
 from app.services.context import Actor, system_actor
 
 # The detection of an alarm: its rule, or its title when the source gives no rule name.
@@ -116,7 +116,8 @@ async def scan() -> dict[str, int]:
     async with session_scope("platform") as pdb:
         groups = (await pdb.execute(
             select(Alarm.tenant_id, Alarm.organization_id, Alarm.connector_id, DETECTION.label("rule_name"))
-            .where(Alarm.outcome == "false_positive", Alarm.closed_at >= since)
+            .where(Alarm.outcome == "false_positive", Alarm.closed_at >= since,
+                   Alarm.organization_id.in_(working.organizations()))
             .group_by(Alarm.tenant_id, Alarm.organization_id, Alarm.connector_id, DETECTION)
             .having(func.count(Alarm.id) >= 2))).all()
     created = failed = 0

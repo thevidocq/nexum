@@ -2,14 +2,14 @@
 
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import and_, select, update
+from sqlalchemy import and_, func, select, update
 
 from app.core.db import session_scope
 from app.core.logging import bind_context, emit
 from app.core.redis import get_redis
 from app.ingestion import queue
-from app.models import Connector, ConnectorRun, ConnectorState
-from app.services import platform_events
+from app.models import Connector, ConnectorRun, ConnectorState, Organization, Tenant
+from app.services import platform_events, working
 
 ABANDONED_AFTER = timedelta(minutes=30)
 STALE_AFTER_INTERVALS = 3  # no successful run for 3 poll intervals: the connector is failing (docs/RELIABILITY.md)
@@ -22,7 +22,7 @@ async def enqueue_due() -> dict:
         rows = (await db.execute(
             select(Connector.id, Connector.poll_interval_s, ConnectorState.last_run_at, ConnectorState.circuit_open_until)
             .outerjoin(ConnectorState, ConnectorState.connector_id == Connector.id)
-            .where(Connector.enabled.is_(True))
+            .where(Connector.enabled.is_(True), Connector.organization_id.in_(working.organizations()))
         )).all()
     r = get_redis()
     queued = 0
@@ -60,14 +60,19 @@ async def check_stale() -> dict:
     now = datetime.now(UTC)
     async with session_scope("platform") as db:
         rows = (await db.execute(
-            select(Connector.id, Connector.tenant_id, Connector.name, Connector.poll_interval_s, Connector.updated_at,
+            select(Connector.id, Connector.tenant_id, Connector.name, Connector.poll_interval_s,
+                   func.greatest(Connector.updated_at, Organization.updated_at, Tenant.updated_at),
                    ConnectorState.last_success_at, ConnectorState.health)
             .join(ConnectorState, ConnectorState.connector_id == Connector.id)
-            .where(Connector.enabled.is_(True), ConnectorState.health != "failing"))).all()
+            .join(Organization, Organization.id == Connector.organization_id)
+            .join(Tenant, Tenant.id == Connector.tenant_id)
+            .where(Connector.enabled.is_(True), Connector.organization_id.in_(working.organizations()),
+                   ConnectorState.health != "failing"))).all()
     marked = 0
     for cid, tenant_id, name, interval, changed, last_success, health in rows:
         limit = max(timedelta(seconds=interval * STALE_AFTER_INTERVALS), STALE_MIN)
-        # Counted from the last success, or from the last change (created, enabled again, settings fixed).
+        # Counted from the last success, or from the last change (created, enabled again, settings fixed, its
+        # organization or tenant active again).
         if max(last_success or changed, changed) > now - limit:
             continue
         async with session_scope("tenant", tenant_id) as db:
