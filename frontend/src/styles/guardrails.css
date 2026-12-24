@@ -1,11 +1,8 @@
 /* Guardrails: the summary, one table by group, a row that opens in place (pages/guardrails). */
-.g-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border: 1px solid var(--divider); border-radius: 12px;
-  background: var(--panel); }
-.g-summary > div { min-width: 0; padding: 12px 16px; }
-.g-summary > div + div { border-left: 1px solid var(--divider); }
+.g-summary { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.g-summary .trend-value span { font-size: 13px; font-weight: 400; color: var(--muted); }
+.g-summary .g-when { font-size: 15px; font-weight: 500; line-height: 1.6; }
 .g-sub { margin-top: 2px; font-size: 12px; line-height: 1.4; color: var(--muted); }
-.g-figure { margin-top: 5px; font-size: 14px; font-weight: 500; color: var(--text-strong); font-variant-numeric: tabular-nums; }
-.g-figure span { font-weight: 400; color: var(--muted); }
 
 .guardrails { overflow: hidden; }
 .guardrails table { table-layout: fixed; }
@@ -15,7 +12,7 @@
 .guardrails .g-row td { padding-top: 9px; padding-bottom: 9px; white-space: normal; }
 .guardrails .g-row.open { background: var(--selected); }
 .guardrails .g-row.open td { background: none; }
-.g-title { display: block; padding: 0; border: 0; background: none; font: inherit; font-size: 13.5px; font-weight: 500; text-align: left;
+.g-title { display: block; padding: 0; border: 0; background: none; font: inherit; font-size: 13px; font-weight: 600; text-align: left;
   color: var(--text-strong); cursor: pointer; }
 .g-value.inactive > div { color: var(--muted); }
 .g-trend { display: flex; align-items: center; gap: 12px; font-variant-numeric: tabular-nums; }
@@ -58,8 +55,6 @@
 .g-meta { max-width: 260px; font-size: 12px; line-height: 20px; color: var(--muted); }
 
 /* A rule: name, when | then, the foot with the alarms it would have touched. */
-.g-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; min-height: 34px; }
-.g-bar p { margin: 0; }
 .g-rule-name { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; padding: 16px 20px 0; }
 .g-rule-name .field { flex: 0 1 460px; }
 .g-rule-on { display: flex; align-items: center; gap: 10px; min-height: 34px; font-size: 13px; }
@@ -83,8 +78,6 @@
 
 @media (max-width: 760px) {
   .g-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .g-summary > div:nth-child(3) { border-left: 0; }
-  .g-summary > div:nth-child(n+3) { border-top: 1px solid var(--divider); }
   .guardrails table, .guardrails tbody { display: block; }
   .guardrails thead { display: none; }
   .guardrails tbody tr, .guardrails tbody tr td { display: block; height: auto; }
@@ -98,8 +91,7 @@
   .g-editor > * + * { border-left: 0; border-top: 1px solid var(--divider); }
   .g-line { grid-template-columns: max-content minmax(0, 1fr); gap: 0 10px; }
   .g-line:not(.two) .g-meta { grid-column: 2; }
-  .g-bar .btn { width: 100%; justify-content: center; }
-  .g-rule-name { padding: 14px 14px 0; flex-wrap: wrap; } .g-rule-name .field { flex: 1 1 100%; }
+    .g-rule-name { padding: 14px 14px 0; flex-wrap: wrap; } .g-rule-name .field { flex: 1 1 100%; }
   .g-rule-body, .g-rule-history { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 14px; }
   .g-rule-cond { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .g-rule-cond.removable { grid-template-columns: repeat(2, minmax(0, 1fr)) auto; }

@@ -34,6 +34,7 @@ export function OrganizationPage() {
   const tabs: Tab[] = ["overview", ...(can("connector.read") ? ["sources" as Tab, "integrations" as Tab] : []),
     ...(can("settings.manage") ? ["ai" as Tab, "guardrails" as Tab] : [])];
   const [addingIntegration, setAddingIntegration] = useState(false);
+  const [addingRule, setAddingRule] = useState(false);
 
   return (
     <>
@@ -43,6 +44,9 @@ export function OrganizationPage() {
         )}
         {o && tab === "integrations" && can("connector.manage") && (
           <button className="btn primary" type="button" onClick={() => setAddingIntegration(true)}><Icon name="plus" /> {t("integrations.add")}</button>
+        )}
+        {o && tab === "guardrails" && can("settings.manage") && !addingRule && (
+          <button className="btn primary" type="button" onClick={() => setAddingRule(true)}><Icon name="plus" /> {t("guardrails.rule.new")}</button>
         )}
         {o && tab === "sources" && can("connector.manage") && (
           <Link className="btn primary" to={`/organizations/${id}/sources/new`}><Icon name="plus" /> {t("sources.add")}</Link>
@@ -58,7 +62,7 @@ export function OrganizationPage() {
       {o && (
         <div className="tabs" role="tablist">
           {tabs.map((x) => (
-            <button key={x} role="tab" type="button" aria-selected={tab === x} onClick={() => setParams(x === "overview" ? {} : { tab: x }, { replace: true })}>
+            <button key={x} role="tab" type="button" aria-selected={tab === x} onClick={() => { setAddingRule(false); setParams(x === "overview" ? {} : { tab: x }, { replace: true }); }}>
               {t(`organizations.tab_${x}`)}
               {x === "sources" && <span className="count">{sources.length}</span>}
             </button>
@@ -77,7 +81,8 @@ export function OrganizationPage() {
           onAdded={() => setAddingIntegration(false)} />
       )}
       {o && tab === "ai" && <OrganizationAi organization={o} />}
-      {o && tab === "guardrails" && <Guardrails level="organization" endpoint={`/api/v1/organizations/${o.id}/guardrails`} />}
+      {o && tab === "guardrails" && <Guardrails level="organization" endpoint={`/api/v1/organizations/${o.id}/guardrails`}
+        adding={addingRule} onAdded={() => setAddingRule(false)} />}
       {editing && o && <OrganizationForm organization={o} onClose={() => setEditing(false)} />}
     </>
   );

@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Fragment, useState, type ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router-dom";
 import { api } from "../../api/client";
@@ -18,14 +18,16 @@ const GROUPS: Guardrail["group"][] = ["verdict", "queries", "actions", "cases", 
 
 /** The guardrails of an organization (its rules, value, interventions, state) or the defaults of a tenant or of the platform (who
  *  differs instead of the interventions). A row opens in place; the open row is in the URL. */
-export function Guardrails({ level, endpoint }: { level: AiLevel; endpoint: string }) {
+/** `adding`: the form of a new rule is open (its button is in the page's header). */
+export function Guardrails({ level, endpoint, adding = false, onAdded }: {
+  level: AiLevel; endpoint: string; adding?: boolean; onAdded?: () => void;
+}) {
   const { t } = useTranslation();
   const qc = useQueryClient();
   const [params, setParams] = useSearchParams();
   const queryKey = ["guardrails", endpoint];
   const q = useQuery({ queryKey, queryFn: () => api.get<GuardrailsView>(endpoint) });
   const ofOrganization = level === "organization";
-  const [adding, setAdding] = useState(false);
   const open = params.get("open");
   const show = (key: string | null) => setParams((p) => {
     const n = new URLSearchParams(p);
@@ -38,23 +40,18 @@ export function Guardrails({ level, endpoint }: { level: AiLevel; endpoint: stri
   const others = level === "platform" ? "tenants" : "organizations";
   return (
     <>
-      <div className="g-bar">
-        <p className="muted">{t(`guardrails.intro_${level}`)}</p>
-        {ofOrganization && q.data && !adding && (
-          <button type="button" className="btn primary" onClick={() => setAdding(true)}>{t("guardrails.rule.new")}</button>
-        )}
-      </div>
+      <p className="muted" style={{ margin: 0 }}>{t(`guardrails.intro_${level}`)}</p>
       <ErrorAlert error={q.error} />
       {q.data && (
         <>
           <Summary view={q.data} />
           {adding && (
             <section className="panel" aria-label={t("guardrails.rule.new")}>
-              <RuleForm endpoint={endpoint} onClose={() => setAdding(false)} onSaved={(v) => { saved(v); setAdding(false); }} />
+              <RuleForm endpoint={endpoint} onClose={() => onAdded?.()} onSaved={(v) => { saved(v); onAdded?.(); }} />
             </section>
           )}
           <section className="panel guardrails">
-            <table className="tbl">
+            <div className="table-wrap"><table className="tbl">
               <thead><tr>
                 <th>{t("guardrails.col_name")}</th>
                 <th className="g-value">{t("guardrails.col_value")}</th>
@@ -92,7 +89,7 @@ export function Guardrails({ level, endpoint }: { level: AiLevel; endpoint: stri
                   </Fragment>
                 ))}
               </tbody>
-            </table>
+            </table></div>
           </section>
         </>
       )}
@@ -147,9 +144,11 @@ function Summary({ view }: { view: GuardrailsView }) {
     last ? [t("guardrails.sum_last"), formatDateTime(last.at), last.by] : [t("guardrails.sum_last"), t("guardrails.never")],
   ];
   return (
-    <section className="g-summary">
-      {cells.map(([label, value, more]) => (
-        <div key={label}><div className="g-sub">{label}</div><div className="g-figure">{value}{more && <span> {more}</span>}</div></div>
+    <section className="trend g-summary">
+      {cells.map(([label, value, more], i) => (
+        <div key={label} className="trend-cell"><div className="trend-label">{label}</div>
+          <div className={i === 3 ? "trend-value g-when" : "trend-value"}>{value}{i === 0 && <span> {more}</span>}</div>
+          {i === 3 && more && <div className="trend-sub">{more}</div>}</div>
       ))}
     </section>
   );
