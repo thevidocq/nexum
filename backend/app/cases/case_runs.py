@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.ai import settings as ai_settings
 from app.ai import standing
 from app.cases.membership import alarm_label, members, relead
+from app.guardrails import rules as guardrail_rules
 from app.models import AiRun, Alarm, Case
 from app.models.connectors import SEVERITIES
 from app.services import audit, history
@@ -55,6 +56,9 @@ async def request_assessment(db: AsyncSession, case: Case) -> uuid.UUID | None:
     current = await db.scalar(select(AiRun.investigation_id).where(
         AiRun.alarm_id == lead.id, AiRun.kind == "investigation").order_by(AiRun.created_at.desc()).limit(1))
     if current is not None and not pending:
+        return None
+    holding = await guardrail_rules.active(db, case.organization_id, guardrail_rules.NO_AUTOMATIC)
+    if await guardrail_rules.hold_automatic(db, holding, lead.id, case.id):
         return None
     question = None
     if current is not None:

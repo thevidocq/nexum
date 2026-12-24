@@ -13,6 +13,7 @@ from app.ai import standing
 from app.core.errors import Conflict
 from app.core.logging import emit_error
 from app.core.redis import get_redis
+from app.guardrails import rules as guardrail_rules
 from app.ingestion import queue
 from app.models import AiRun, AiSettings, Alarm, Case
 from app.models.connectors import SEVERITIES
@@ -78,20 +79,24 @@ async def queue_automatic(db: AsyncSession) -> dict:
     rows = await db.scalars(select(AiSettings))
     by_owner: dict[tuple, AiSettings] = {(r.level, r.tenant_id, r.organization_id): r for r in rows}
     platform = by_owner.get(("platform", None, None))
+    holding = await guardrail_rules.active_by_organization(db, guardrail_rules.NO_AUTOMATIC)
     candidates = (await db.execute(
-        select(Alarm.id, Alarm.tenant_id, Alarm.organization_id, Alarm.severity, Alarm.external_ref, Alarm.title)
+        select(Alarm.id, Alarm.tenant_id, Alarm.organization_id, Alarm.severity, Alarm.external_ref, Alarm.title, Alarm.case_id)
         .where(Alarm.created_at >= since, Alarm.state == "new", Alarm.duplicate_of.is_(None),  # duplicates follow
                # Grouped first (app.cases.grouping); in a case, only its lead is investigated (the case's run).
                Alarm.grouping_checked_at.is_not(None),
                or_(Alarm.case_id.is_(None), exists().where(Case.id == Alarm.case_id, Case.lead_alarm_id == Alarm.id)),
-               ~exists().where(AiRun.alarm_id == Alarm.id))
+               ~exists().where(AiRun.alarm_id == Alarm.id),
+               guardrail_rules.not_held(holding))
         .order_by(Alarm.created_at).limit(AUTO_BATCH * 4))).all()
     created: list[uuid.UUID] = []
-    for alarm_id, tenant_id, org_id, severity, ref, title in candidates:
+    for alarm_id, tenant_id, org_id, severity, ref, title, case_id in candidates:
         conf = ai_settings.resolve_rows(platform, by_owner.get(("tenant", tenant_id, None)),
                                         by_owner.get(("organization", tenant_id, org_id)))
         auto = conf.values["automatic"]
         if not auto["enabled"] or SEVERITIES.index(severity) > SEVERITIES.index(auto["min_severity"]):
+            continue
+        if await guardrail_rules.hold_automatic(db, holding.get(org_id, []), alarm_id, case_id):
             continue
         run_id = uuid.uuid4()
         run = AiRun(id=run_id, tenant_id=tenant_id, organization_id=org_id, alarm_id=alarm_id, mode=conf.mode,

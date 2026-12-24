@@ -41,6 +41,7 @@ from app.connectors import registry
 from app.connectors.contract import SOAR
 from app.core.db import session_scope
 from app.core.logging import emit
+from app.guardrails import rules as guardrail_rules
 from app.integrations import instances as integration_instances
 from app.investigation import mentis_questions, verdict_check, verdict_text
 from app.investigation import schema as source_schema
@@ -741,9 +742,22 @@ class InvestigationRunner(Runner):
             await self.intervened("open_questions", str(left), once=True)
         if self.downgraded:
             await self.intervened("unproven_events", next(iter(self.downgraded)), once=True)
+        await self._organization_rules(verdict)
         await self.add_step("verdict", verdict)
         return {"verdict": verdict, "mode": "hybrid" if with_context else "llm", "notes": notes,
                 "queries": self.queries_ok, "held": self.queries_held, "context": self.context()}
+
+    async def _organization_rules(self, verdict: dict[str, Any]) -> None:
+        """The organization's rules that leave this verdict to an analyst, named in it."""
+        async with session_scope("tenant", self.run.tenant_id) as db:
+            alarm = await db.get(Alarm, self.run.alarm_id)
+            held = await guardrail_rules.for_analyst(db, alarm, verdict["outcome"]) if alarm else []
+            for rule, on in held:
+                guardrail_rules.record_on(db, rule, guardrail_rules.ANALYST, on)
+            await db.commit()
+        if held:
+            verdict["needs_analyst"] = True
+            verdict["rules"] = list(dict.fromkeys(rule.name for rule, _ in held))
 
     async def _investigation_tool(self, call: dict[str, Any], alarm: Alarm, mentis_url: str | None,
                                   mentis_key: str | None, kb: str | None, raw_logs: bool) -> Any:

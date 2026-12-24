@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { api } from "../../api/client";
@@ -7,6 +7,7 @@ import type { AiLevel, Guardrail, GuardrailDetail, GuardrailsView, GuardrailValu
 import { ErrorAlert, useToast } from "../../components/Feedback";
 import { formatDateTime, formatNumber } from "../../i18n";
 import { IntInput } from "../ai/IntInput";
+import { AlarmLine, List } from "./lists";
 import { interventionText, stateText } from "./values";
 
 /** What opens under a guardrail: its setting on the left; its last interventions, or who differs, and its changes on
@@ -65,8 +66,7 @@ export function GuardrailEditor({ item, level, version, endpoint, onClose, onSav
         {level === "organization" ? item.hits != null && (
           <List title={t("guardrails.recent")} empty={detail.data ? t("guardrails.no_recent") : ""}>
             {detail.data?.recent.map((r, i) => (
-              <div key={i} className="g-line"><Link to={`/alarms/${r.alarm_id}`}>{r.ref ?? "—"}</Link><span title={r.title}>{r.title}</span>
-                <span className="g-meta" title={r.detail ?? undefined}>{[interventionText(t, item.key, r.detail), formatDateTime(r.at)].filter(Boolean).join(" · ")}</span></div>
+              <AlarmLine key={i} alarm={r} detail={interventionText(t, item.key, r.detail)} />
             ))}
           </List>
         ) : item.kind !== "fixed" && (
@@ -116,8 +116,4 @@ function Setting({ item, value, hint, disabled, onChange }: {
     <label className="g-field stack"><span>{t("guardrails.name.allowed_tables")}<small>{t("guardrails.tables_hint")}</small></span>
       <textarea className="input mono" rows={5} value={(value as string[]).join("\n")} onChange={(e) => onChange(e.target.value.split("\n"))} /></label>
   );
-}
-
-function List({ title, empty, children }: { title: string; empty: string; children?: ReactNode[] }) {
-  return <section className="g-list"><h3>{title}</h3>{children?.length ? children : <p className="g-note">{empty}</p>}</section>;
 }

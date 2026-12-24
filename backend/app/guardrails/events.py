@@ -11,14 +11,15 @@ from app.guardrails.catalog import BY_KEY
 from app.models import GuardrailEvent
 
 KEPT = timedelta(days=180)
+RULE = "rule"  # the guardrail of an organization's own rules
 
 
 def record(db: AsyncSession, key: str, *, tenant_id: uuid.UUID, organization_id: uuid.UUID, alarm_id: uuid.UUID,
-           detail: str | None = None) -> None:
-    """In the caller's transaction."""
-    if not BY_KEY[key].counted:
+           detail: str | None = None, rule_id: uuid.UUID | None = None) -> None:
+    """In the caller's transaction. `rule_id`: a rule of the organization (`key` is RULE)."""
+    if key != RULE and not BY_KEY[key].counted:
         raise ValueError(f"the interventions of {key} are not counted")
-    db.add(GuardrailEvent(tenant_id=tenant_id, organization_id=organization_id, alarm_id=alarm_id, guardrail=key,
+    db.add(GuardrailEvent(tenant_id=tenant_id, organization_id=organization_id, alarm_id=alarm_id, guardrail=key, rule_id=rule_id,
                           detail=(detail or "")[:200] or None))
     emit("guardrail.intervened", guardrail=key, alarm_id=str(alarm_id))
 

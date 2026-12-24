@@ -24,6 +24,7 @@ from app.connectors import registry
 from app.core.errors import Conflict, Invalid, NotFound
 from app.domain.alarm_states import OPEN_STATES
 from app.guardrails import events as guardrail_events
+from app.guardrails import rules as guardrail_rules
 from app.investigation.source_query import run_query
 from app.models import AiRun, Alarm, Case, Connector, InvestigationStep, JournalEntry, Organization
 from app.services import audit, history
@@ -204,6 +205,11 @@ async def auto_approve(db: AsyncSession, run_id: uuid.UUID, alarm_id: uuid.UUID,
         return False
     policy = await approval_policy(db, alarm)
     if policy["source_updates"] != "automatic":
+        return False
+    # The verdict linked its alarms by now: a rule on any alarm this approval would touch leaves it to the analyst.
+    if held := await guardrail_rules.for_analyst(db, alarm, verdict["outcome"]):
+        for rule, on in held:
+            guardrail_rules.record_on(db, rule, guardrail_rules.ANALYST, on)
         return False
     percent = round(verdict["confidence"] * 100)
     if percent < policy["auto_min_confidence"]:

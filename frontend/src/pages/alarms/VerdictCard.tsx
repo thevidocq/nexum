@@ -135,6 +135,7 @@ export function VerdictCard({ run, inv, source, canDecide, scope, notice, failur
           {notice && <div className="vband-notice">{notice}</div>}
           {failure}
           <ContextNotice result={run.result} />
+          {!!v.rules?.length && <div className="vband-why"><div><span className="k">{t("investigation.why_rules", { count: v.rules.length })}</span> {v.rules.join(", ")}</div></div>}
           <p className="vband-summary"><CitedText text={v.summary} /></p>
           <ModelLine runs={[run]} />
           <CheckNotice check={v.check} />

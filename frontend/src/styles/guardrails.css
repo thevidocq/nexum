@@ -58,6 +58,30 @@
 .g-line a { color: var(--accent-text); }
 .g-meta { max-width: 260px; font-size: 12px; line-height: 20px; color: var(--muted); }
 
+/* A rule: name, when | then, the foot with the alarms it would have touched. */
+.g-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.g-bar .g-tabs { align-self: auto; }
+.g-rule-name { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; padding: 16px 20px 0; }
+.g-rule-name .field { flex: 0 1 460px; }
+.g-rule-on { display: flex; align-items: center; gap: 10px; min-height: 34px; font-size: 13px; }
+.g-rule-body { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 28px; padding: 16px 20px 18px; }
+.g-rule fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.g-rule legend { margin-bottom: 6px; padding: 0; font-size: 12px; font-weight: 500; color: var(--muted); }
+.g-rule .link-btn { margin-top: 8px; } .g-rule-foot .link-btn { margin: 0; }
+.g-rule-cond { display: grid; grid-template-columns: 150px 120px minmax(0, 1fr); gap: 8px; align-items: center; }
+.g-rule-cond.removable { grid-template-columns: 150px 120px minmax(0, 1fr) auto; }
+.g-rule-cond + .g-rule-cond, .g-rule-action + .g-rule-action { margin-top: 8px; }
+.g-rule .input { width: 100%; min-width: 0; }
+.g-rule-action { display: flex; gap: 8px; align-items: center; }
+.g-rule-action .input + .input { flex: 0 0 110px; width: auto; }
+.g-rule .alert { margin: 0 20px 14px; }
+.g-rule-found { max-height: 240px; overflow: auto; padding: 10px 20px; border-top: 1px solid var(--divider); }
+.g-rule-foot { display: flex; align-items: center; gap: 10px; padding: 12px 20px; border-top: 1px solid var(--divider); }
+.g-rule-foot .g-note { margin-right: auto; }
+.g-rule-history { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 28px; padding: 14px 20px 18px;
+  border-top: 1px solid var(--divider); }
+.g-rule-history .g-list { min-width: 0; margin: 0; }
+
 @media (max-width: 760px) {
   .g-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .g-summary > div:nth-child(3) { border-left: 0; }
@@ -75,4 +99,12 @@
   .g-editor > * + * { border-left: 0; border-top: 1px solid var(--divider); }
   .g-line { grid-template-columns: max-content minmax(0, 1fr); gap: 0 10px; }
   .g-line:not(.two) .g-meta { grid-column: 2; }
+  .g-bar .btn { width: 100%; justify-content: center; }
+  .g-rule-name { padding: 14px 14px 0; flex-wrap: wrap; } .g-rule-name .field { flex: 1 1 100%; }
+  .g-rule-body, .g-rule-history { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 14px; }
+  .g-rule-cond { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .g-rule-cond.removable { grid-template-columns: repeat(2, minmax(0, 1fr)) auto; }
+  .g-rule-values { grid-column: 1 / 3; grid-row: 2; }
+  .g-rule-foot { flex-wrap: wrap; padding: 12px 14px; } .g-rule-foot .g-note { width: 100%; }
+  .g-rule-foot .btn { flex: 1; justify-content: center; }
 }

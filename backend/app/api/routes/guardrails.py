@@ -5,12 +5,13 @@ from datetime import datetime
 from typing import Any
 
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.api.deps import Signed, require, tenant_of
 from app.api.schemas import Out
 from app.core.permissions import Perm
-from app.guardrails import service
+from app.guardrails import rules, service
+from app.guardrails.preview import preview
 from app.services import tenancy
 
 router = APIRouter(prefix="/api/v1", tags=["guardrails"])
@@ -52,10 +53,33 @@ class ChangeOut(Out):
     by: str | None
 
 
+class ConditionIO(BaseModel):
+    field: str = Field(max_length=40)
+    op: str = Field(max_length=40)
+    values: list[str] = Field(max_length=200)
+
+
+class ActionIO(BaseModel):
+    type: str = Field(max_length=40)
+    value: str | None = Field(default=None, max_length=40)
+
+
+class RuleOut(Out):
+    id: str
+    name: str
+    enabled: bool
+    conditions: list[ConditionIO]
+    actions: list[ActionIO]
+    version: int
+    hits: int
+    trend: list[int]
+
+
 class GuardrailsOut(Out):
     level: str
     version: int
     items: list[GuardrailOut]
+    rules: list[RuleOut]  # of an organization
     last_change: ChangeOut | None
 
 
@@ -75,6 +99,40 @@ class HistoryOut(ChangeOut):
 class DetailOut(Out):
     recent: list[RecentOut]
     changes: list[HistoryOut]
+
+
+class RuleHistoryOut(ChangeOut):
+    action: str  # created | updated | deleted
+    before: dict[str, Any] | None
+    after: dict[str, Any] | None
+
+
+class RuleDetailOut(Out):
+    recent: list[RecentOut]
+    changes: list[RuleHistoryOut]
+
+
+class PreviewIn(BaseModel):
+    conditions: list[ConditionIO] = Field(max_length=50)
+
+
+class PreviewOut(Out):
+    count: int
+    alarms: list[RecentOut]
+
+
+class RuleIn(PreviewIn):
+    name: str = Field(max_length=300)
+    actions: list[ActionIO] = Field(max_length=20)
+
+    def content(self) -> dict[str, Any]:
+        return {"name": self.name, "conditions": [c.model_dump() for c in self.conditions],
+                "actions": [a.model_dump() for a in self.actions]}
+
+
+class RuleChangeIn(RuleIn):
+    version: int
+    enabled: bool
 
 
 class ChangeIn(BaseModel):
@@ -141,3 +199,45 @@ async def platform_guardrail(key: str, s: Signed = Depends(PLATFORM)) -> dict:
 @router.patch("/platform/guardrails/{key}", response_model=GuardrailsOut)
 async def change_platform_guardrail(key: str, body: ChangeIn, s: Signed = Depends(PLATFORM)) -> dict:
     return await _change(s, "platform", None, None, key, body)
+
+
+RULES = "/organizations/{organization_id}/guardrail-rules"
+
+
+@router.post(RULES, response_model=GuardrailsOut, status_code=201)
+async def create_rule(organization_id: uuid.UUID, body: RuleIn, s: Signed = Depends(TENANT)) -> dict:
+    tid = await _organization(s, organization_id)
+    await rules.create(s.db, s.actor, tid, organization_id, **body.content())
+    await s.db.commit()
+    return await service.view(s.db, "organization", tid, organization_id)
+
+
+@router.post(RULES + "/preview", response_model=PreviewOut)
+async def preview_rule(organization_id: uuid.UUID, body: PreviewIn, s: Signed = Depends(TENANT)) -> dict:
+    await _organization(s, organization_id)
+    return await preview(s.db, organization_id, [c.model_dump() for c in body.conditions])
+
+
+@router.get(RULES + "/{rule_id}", response_model=RuleDetailOut)
+async def rule_detail(organization_id: uuid.UUID, rule_id: uuid.UUID, s: Signed = Depends(TENANT)) -> dict:
+    tid = await _organization(s, organization_id)
+    return await service.rule_detail(s.db, await rules.get(s.db, tid, organization_id, rule_id))
+
+
+@router.patch(RULES + "/{rule_id}", response_model=GuardrailsOut)
+async def change_rule(organization_id: uuid.UUID, rule_id: uuid.UUID, body: RuleChangeIn, s: Signed = Depends(TENANT)) -> dict:
+    tid = await _organization(s, organization_id)
+    rule = await rules.get(s.db, tid, organization_id, rule_id)
+    await rules.change(s.db, s.actor, rule, version=body.version, enabled=body.enabled, **body.content())
+    await s.db.commit()
+    s.db.expire_all()
+    return await service.view(s.db, "organization", tid, organization_id)
+
+
+@router.delete(RULES + "/{rule_id}", response_model=GuardrailsOut)
+async def delete_rule(organization_id: uuid.UUID, rule_id: uuid.UUID, version: int, s: Signed = Depends(TENANT)) -> dict:
+    tid = await _organization(s, organization_id)
+    await rules.remove(s.db, s.actor, await rules.get(s.db, tid, organization_id, rule_id), version)
+    await s.db.commit()
+    s.db.expire_all()
+    return await service.view(s.db, "organization", tid, organization_id)

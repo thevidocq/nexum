@@ -420,7 +420,13 @@
     "prompt_version_not_found": "Version not found.",
     "guardrail_not_found": "Guardrail not found.",
     "guardrail_fixed": "This guardrail is always on.",
-    "guardrail_value": "Value not valid: from {{low}} to {{high}}."
+    "guardrail_value": "Value not valid: from {{low}} to {{high}}.",
+    "guardrail_rule_name": "Give the rule a name of at most 120 characters.",
+    "guardrail_rule_name_taken": "This organization already has a rule with this name.",
+    "guardrail_rule_condition": "A condition is empty or not valid.",
+    "guardrail_rule_action": "Choose what the rule does, each action once.",
+    "guardrail_rule_outcome": "A condition on the verdict's outcome only goes with \"An analyst always decides\".",
+    "guardrail_rule_limit": "At most {{max}} rules for an organization."
   },
   "severity": {
     "critical": "Critical",
@@ -665,7 +671,8 @@
     "ev_duplicate": "Repeats {{of}}: same detection, handled together",
     "ev_separated": "Separated from its series",
     "ev_owner_from_case": "Assigned to the owner of case {{case}}",
-    "ev_stalled": "Back in the queue: no activity for {{hours}} hours"
+    "ev_stalled": "Back in the queue: no activity for {{hours}} hours",
+    "ev_rule_severity": "Severity raised from {{from}} to {{to}} by the rule {{rule}}"
   },
   "connectors": {
     "title": "Connectors",
@@ -1197,7 +1204,10 @@
     "source.update.resent": "Update sent again",
     "alarm.ownership.released_stalled": "Stalled alarm released",
     "ai.prompt.saved": "Prompt changed",
-    "ai.prompt.activated": "Prompt restored"
+    "ai.prompt.activated": "Prompt restored",
+    "guardrail.rule.created": "Guardrail rule created",
+    "guardrail.rule.updated": "Guardrail rule changed",
+    "guardrail.rule.deleted": "Guardrail rule deleted"
   },
   "entity_fields": {
     "friendly_name": "Name",
@@ -1444,7 +1454,9 @@
     "follow_up_text": "Request: {{text}}",
     "follow_up_again": "Try again",
     "check_minor_one": "{{count}} minor inaccuracy",
-    "check_minor_other": "{{count}} minor inaccuracies"
+    "check_minor_other": "{{count}} minor inaccuracies",
+    "why_rules_one": "Left to an analyst by the rule",
+    "why_rules_other": "Left to an analyst by the rules"
   },
   "schema": {
     "title": "Source schema",
@@ -2034,6 +2046,66 @@
       "private_addresses": "Does not group",
       "case_merge": "Proposal only"
     },
-    "col_open": "Details"
+    "col_open": "Details",
+    "rule": {
+      "tab": "Rules",
+      "group": "Rules of this organization",
+      "new": "New rule",
+      "create": "Create rule",
+      "name": "Name",
+      "name_example": "Domain controller involved",
+      "when": "When",
+      "then": "Then",
+      "and_": "and",
+      "add_condition": "Add condition",
+      "add_action": "Add action",
+      "remove": "Remove",
+      "field": {
+        "host": "Host",
+        "account": "Account",
+        "ip": "IP address",
+        "detection": "Detection rule",
+        "severity": "Severity",
+        "outcome": "Verdict outcome"
+      },
+      "op": {
+        "one_of": "is one of",
+        "starts_with": "starts with",
+        "contains": "contains"
+      },
+      "values": {
+        "host": "Names, separated by commas",
+        "account": "Accounts, separated by commas",
+        "ip": "Addresses or networks, separated by commas",
+        "detection": "Names, separated by semicolons"
+      },
+      "action": {
+        "analyst": "An analyst always decides",
+        "min_severity": "Severity at least…",
+        "no_automatic": "Do not investigate automatically",
+        "no_duplicate": "Do not treat as a duplicate"
+      },
+      "done": {
+        "analyst": "Left to an analyst",
+        "min_severity": "Severity raised",
+        "no_automatic": "Investigation not started",
+        "no_duplicate": "Not treated as a duplicate"
+      },
+      "min_severity": "Severity at least {{severity}}",
+      "severity": "Severity",
+      "preview": "In the last 30 days it would have touched",
+      "preview_n_one": "{{n}} alarm",
+      "preview_n_other": "{{n}} alarms",
+      "preview_none": "In the last 30 days it would have touched no alarm",
+      "preview_more": "The {{n}} most recent are shown",
+      "outcome_only": "With a condition on the verdict's outcome there is one action: an analyst always decides.",
+      "applies": "It applies to alarms and investigations from now on.",
+      "change": {
+        "created": "{{by}}: rule created",
+        "updated": "{{by}}: rule changed",
+        "deleted": "{{by}}: rule deleted"
+      },
+      "none": "No rules."
+    }
   }
 }

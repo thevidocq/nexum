@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Fragment, type ReactNode } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router-dom";
 import { api } from "../../api/client";
@@ -9,11 +9,17 @@ import { Icon } from "../../components/Icon";
 import { Spark } from "../../components/ListTrend";
 import { formatDateTime, formatNumber } from "../../i18n";
 import { GuardrailEditor } from "./GuardrailEditor";
+import { RuleEditor } from "./RuleEditor";
+import { RuleForm } from "./RuleForm";
+import { actionsText, conditionsText } from "./rules";
 import { stateText, valueText } from "./values";
 
 const GROUPS: Guardrail["group"][] = ["verdict", "queries", "actions", "cases", "usage"];
 
-/** The guardrails of an organization (value, interventions, state) or the defaults of a tenant or of the platform (who
+/** The group of an organization's own rules. */
+const RULES = "rules";
+
+/** The guardrails of an organization (its rules, value, interventions, state) or the defaults of a tenant or of the platform (who
  *  differs instead of the interventions). A row opens in place; the group and the open row are in the URL. */
 export function Guardrails({ level, endpoint }: { level: AiLevel; endpoint: string }) {
   const { t } = useTranslation();
@@ -21,7 +27,9 @@ export function Guardrails({ level, endpoint }: { level: AiLevel; endpoint: stri
   const [params, setParams] = useSearchParams();
   const queryKey = ["guardrails", endpoint];
   const q = useQuery({ queryKey, queryFn: () => api.get<GuardrailsView>(endpoint) });
-  const group = GROUPS.find((g) => g === params.get("group"));
+  const ofOrganization = level === "organization";
+  const group = [...(ofOrganization ? [RULES] : []), ...GROUPS].find((g) => g === params.get("group"));
+  const [adding, setAdding] = useState(false);
   const open = params.get("open");
   const go = (name: "group" | "open", value: string | null) => setParams((p) => {
     const n = new URLSearchParams(p);
@@ -30,7 +38,8 @@ export function Guardrails({ level, endpoint }: { level: AiLevel; endpoint: stri
     return n;
   }, { replace: true });
   const items = q.data?.items ?? [];
-  const ofOrganization = level === "organization";
+  const rules = q.data?.rules ?? [];
+  const saved = (v: GuardrailsView) => qc.setQueryData(queryKey, v);
   const others = level === "platform" ? "tenants" : "organizations";
   return (
     <>
@@ -39,13 +48,23 @@ export function Guardrails({ level, endpoint }: { level: AiLevel; endpoint: stri
       {q.data && (
         <>
           <Summary view={q.data} />
-          <div className="subtabs g-tabs" role="tablist" aria-label={t("guardrails.title")}>
-            {[undefined, ...GROUPS].map((g) => (
-              <button key={g ?? "all"} type="button" role="tab" aria-selected={group === g} onClick={() => go("group", g ?? null)}>
-                {t(g ? `guardrails.group.${g}` : "guardrails.all")}
-              </button>
-            ))}
+          <div className="g-bar">
+            <div className="subtabs g-tabs" role="tablist" aria-label={t("guardrails.title")}>
+              {[undefined, ...GROUPS, ...(ofOrganization ? [RULES] : [])].map((g) => (
+                <button key={g ?? "all"} type="button" role="tab" aria-selected={group === g} onClick={() => go("group", g ?? null)}>
+                  {t(g === RULES ? "guardrails.rule.tab" : g ? `guardrails.group.${g}` : "guardrails.all")}
+                </button>
+              ))}
+            </div>
+            {ofOrganization && !adding && (
+              <button type="button" className="btn primary" onClick={() => setAdding(true)}>{t("guardrails.rule.new")}</button>
+            )}
           </div>
+          {adding && (
+            <section className="panel" aria-label={t("guardrails.rule.new")}>
+              <RuleForm endpoint={endpoint} onClose={() => setAdding(false)} onSaved={(v) => { saved(v); setAdding(false); }} />
+            </section>
+          )}
           <section className="panel guardrails">
             <table className="tbl">
               <thead><tr>
@@ -56,14 +75,31 @@ export function Guardrails({ level, endpoint }: { level: AiLevel; endpoint: stri
                 <th className="g-open"><span className="sr-only">{t("guardrails.col_open")}</span></th>
               </tr></thead>
               <tbody>
+                {(!group || group === RULES) && rules.length > 0 && (
+                  <>
+                    {!group && <tr className="group-row"><td colSpan={5}>{t("guardrails.rule.group")}</td></tr>}
+                    {rules.map((r) => (
+                      <Row key={r.id} name={r.name} hint={conditionsText(t, r.conditions)} value={actionsText(t, r.actions)} active={r.enabled}
+                        count={<Hits hits={r.hits} trend={r.trend} />} state={<State active={r.enabled} />} open={open === r.id}
+                        onToggle={() => go("open", open === r.id ? null : r.id)}>
+                        <RuleEditor key={r.version} rule={r} endpoint={endpoint} onClose={() => go("open", null)}
+                          onSaved={saved} onDeleted={(v) => { saved(v); go("open", null); }} />
+                      </Row>
+                    ))}
+                  </>
+                )}
+                {group === RULES && rules.length === 0 && <tr><td colSpan={5} className="muted">{t("guardrails.rule.none")}</td></tr>}
                 {GROUPS.filter((g) => !group || g === group).map((g) => (
                   <Fragment key={g}>
                     {!group && <tr className="group-row"><td colSpan={5}>{t(`guardrails.group.${g}`)}</td></tr>}
                     {items.filter((i) => i.group === g).map((i) => (
-                      <Row key={i.key} item={i} ofOrganization={ofOrganization} open={open === i.key}
+                      <Row key={i.key} name={t(`guardrails.name.${i.key}`)} hint={t(`guardrails.hint.${i.key}`)} value={valueText(t, i, i.value)}
+                        note={i.custom ? t("guardrails.default", { value: stateText(t, i, { active: i.default_active, value: i.default_value }) }) : undefined}
+                        active={i.active} state={<State active={i.active} fixed={i.kind === "fixed"} />} open={open === i.key}
+                        count={ofOrganization ? <Hits hits={i.hits} trend={i.trend} /> : i.kind === "fixed" ? <None /> : formatNumber(i.differing.length)}
                         onToggle={() => go("open", open === i.key ? null : i.key)}>
                         <GuardrailEditor item={i} level={level} version={q.data.version} endpoint={endpoint}
-                          onClose={() => go("open", null)} onSaved={(v) => qc.setQueryData(queryKey, v)} />
+                          onClose={() => go("open", null)} onSaved={saved} />
                       </Row>
                     ))}
                   </Fragment>
@@ -77,28 +113,20 @@ export function Guardrails({ level, endpoint }: { level: AiLevel; endpoint: stri
   );
 }
 
-function Row({ item, ofOrganization, open, onToggle, children }: {
-  item: Guardrail; ofOrganization: boolean; open: boolean; onToggle: () => void; children: ReactNode;
+function Row({ name, hint, value, note, active, count, state, open, onToggle, children }: {
+  name: string; hint: string; value: string; note?: string; active: boolean; count: ReactNode; state: ReactNode;
+  open: boolean; onToggle: () => void; children: ReactNode;
 }) {
-  const { t } = useTranslation();
-  const name = t(`guardrails.name.${item.key}`);
   return (
     <>
       <tr className={open ? "g-row open" : "g-row"} onClick={onToggle}>
         <td className="g-name">
           <button type="button" className="g-title" aria-expanded={open} onClick={(e) => { e.stopPropagation(); onToggle(); }}>{name}</button>
-          <div className="g-sub">{t(`guardrails.hint.${item.key}`)}</div>
+          <div className="g-sub">{hint}</div>
         </td>
-        <td className={item.active ? "g-value" : "g-value inactive"}>
-          <div>{valueText(t, item, item.value)}</div>
-          {item.custom && <div className="g-sub">{t("guardrails.default", { value: stateText(t, item, { active: item.default_active, value: item.default_value }) })}</div>}
-        </td>
-        <td className="g-hits">
-          {ofOrganization ? (item.hits == null ? <span className="muted">—</span>
-            : <div className="g-trend"><span>{formatNumber(item.hits)}</span><Spark values={item.trend ?? []} /></div>)
-            : item.kind === "fixed" ? <span className="muted">—</span> : formatNumber(item.differing.length)}
-        </td>
-        <td className="g-state"><State item={item} /></td>
+        <td className={active ? "g-value" : "g-value inactive"}><div>{value}</div>{note && <div className="g-sub">{note}</div>}</td>
+        <td className="g-hits">{count}</td>
+        <td className="g-state">{state}</td>
         <td className="g-open"><Icon name="chevron" /></td>
       </tr>
       {open && <tr className="g-detail"><td colSpan={5}>{children}</td></tr>}
@@ -106,20 +134,27 @@ function Row({ item, ofOrganization, open, onToggle, children }: {
   );
 }
 
-function State({ item }: { item: Guardrail }) {
+const None = () => <span className="muted">—</span>;
+
+function Hits({ hits, trend }: { hits: number | null; trend: number[] | null }) {
+  return hits == null ? <None /> : <div className="g-trend"><span>{formatNumber(hits)}</span><Spark values={trend ?? []} /></div>;
+}
+
+function State({ active, fixed }: { active: boolean; fixed?: boolean }) {
   const { t } = useTranslation();
-  if (item.kind === "fixed") return <span className="g-status fixed"><Icon name="lock" size={13} />{t("guardrails.fixed")}</span>;
-  return <span className={item.active ? "g-status on" : "g-status"}><i aria-hidden="true" />{t(item.active ? "guardrails.on" : "guardrails.off")}</span>;
+  if (fixed) return <span className="g-status fixed"><Icon name="lock" size={13} />{t("guardrails.fixed")}</span>;
+  return <span className={active ? "g-status on" : "g-status"}><i aria-hidden="true" />{t(active ? "guardrails.on" : "guardrails.off")}</span>;
 }
 
 function Summary({ view }: { view: GuardrailsView }) {
   const { t } = useTranslation();
-  const { items, level, last_change: last } = view;
+  const { items, rules, level, last_change: last } = view;
   const cells: [string, ReactNode, ReactNode?][] = [
-    [t("guardrails.sum_active"), formatNumber(items.filter((i) => i.active).length), t("guardrails.sum_of", { n: items.length })],
+    [t("guardrails.sum_active"), formatNumber(items.filter((i) => i.active).length + rules.filter((r) => r.enabled).length),
+      t("guardrails.sum_of", { n: items.length + rules.length })],
     [t("guardrails.sum_custom"), formatNumber(items.filter((i) => i.custom).length)],
     level === "organization"
-      ? [t("guardrails.sum_hits"), formatNumber(items.reduce((n, i) => n + (i.hits ?? 0), 0))]
+      ? [t("guardrails.sum_hits"), formatNumber([...items, ...rules].reduce((n, i) => n + (i.hits ?? 0), 0))]
       : [t(level === "tenant" ? "guardrails.sum_organizations" : "guardrails.sum_tenants"),
         formatNumber(new Set(items.flatMap((i) => i.differing.map((d) => d.id))).size)],
     last ? [t("guardrails.sum_last"), formatDateTime(last.at), last.by] : [t("guardrails.sum_last"), t("guardrails.never")],
