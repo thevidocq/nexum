@@ -314,6 +314,14 @@ Platform ─┬─ Tenant A ─┬─ Organization 1 ─┬─ Source (Sentinel)
 - No data is shared across tenants (no global lists, no shared connectors).
 - **New behaviours are tenant settings**, editable or switchable off by Tenant Admins (and Super Admin), never hard-coded.
 
+### Turned off
+
+What is turned off does not work on its own (`backend/app/services/working.py`):
+
+- **A source turned off** is not read, not queried and not written to. The agent has no query tool for it; a held query cannot be authorized and stays held; an approved update ends as *not sent* (`source_off`) with *Send again*, never kept for later: an old closure would reach the source when it is on again. The connection test still works.
+- **An organization not active, or a suspended tenant,** imports nothing, reads no schema and starts nothing on its own (automatic investigations, those of its cases, tuning proposals). Its alarms stay; in an organization, what an analyst asks for still runs.
+- The open problems of the sources concerned end; on again, imports go on from where they were, and staleness counts from that moment.
+
 ## Alarm lifecycle and incident handling
 
 ### States

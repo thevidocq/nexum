@@ -21,6 +21,7 @@ from app.core.logging import bind_context, emit, emit_error
 from app.core.redis import get_redis
 from app.ingestion import queue
 from app.models import Connector, SourceSchema
+from app.services import working
 
 REFRESH_EVERY = timedelta(hours=24)
 RETRY_FAILED_AFTER = timedelta(hours=1)
@@ -46,7 +47,7 @@ async def refresh(connector_id: uuid.UUID, transport: httpx.AsyncBaseTransport |
     from app.core.db import session_scope
     async with session_scope("platform") as db:
         connector = await db.get(Connector, connector_id)
-    if connector is None or not queryable(connector):
+    if connector is None or not queryable(connector) or not connector.enabled:
         return "skipped"
     bind_context(tenant_id=connector.tenant_id, connector_id=connector.id)
     client = new_client(transport)
@@ -89,7 +90,7 @@ async def queue_due() -> dict[str, int]:
         rows = (await db.execute(
             select(Connector, SourceSchema.status, SourceSchema.attempted_at)
             .outerjoin(SourceSchema, SourceSchema.connector_id == Connector.id)
-            .where(Connector.enabled.is_(True), or_(
+            .where(Connector.enabled.is_(True), Connector.organization_id.in_(working.organizations()), or_(
                 SourceSchema.connector_id.is_(None),
                 (SourceSchema.status == "ok") & (SourceSchema.attempted_at < now() - REFRESH_EVERY),
                 (SourceSchema.status == "failed") & (SourceSchema.attempted_at < now() - RETRY_FAILED_AFTER))))).all()

@@ -19,6 +19,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Changed
 
+- **A source turned off stops altogether:** it was no longer read, but investigations still queried it and approved updates were still sent. Now neither: the update is shown as not sent, with *Send again* for when the source is on.
+- **An organization not active, or a suspended tenant, imports nothing and starts no investigation on its own;** before, both went on. Its alarms stay and can be handled.
 - **Texts that stopped before the right edge:** the texts of a verdict run the full width of its panel (the buttons took a column down its whole height), the summary of the overview has no fixed width, and on a wide screen the page grows with it (90% of the window, at least 1560 px).
 - **Linked alarms:** the verdict can link to the case also the open alarms the agent finds while investigating (the same attack on another host and account), as to verify; the comment for the source names the related incidents by number and title, and why the others were left out. Internal keys (`C1`) no longer reach the texts.
 - Commands in the summary of a verdict are shown as code.

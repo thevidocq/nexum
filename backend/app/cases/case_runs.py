@@ -22,7 +22,7 @@ from app.cases.membership import alarm_label, members, relead
 from app.guardrails import rules as guardrail_rules
 from app.models import AiRun, Alarm, Case
 from app.models.connectors import SEVERITIES
-from app.services import audit, history
+from app.services import audit, history, working
 from app.services.context import system_actor
 
 LABEL = "automatic"
@@ -64,6 +64,8 @@ async def request_assessment(db: AsyncSession, case: Case) -> uuid.UUID | None:
         AiRun.alarm_id == lead.id, AiRun.kind == "investigation").order_by(AiRun.created_at.desc()).limit(1))
     if current is not None and not pending:
         return None
+    if not await working.organization_works(case.organization_id):
+        return None  # nothing starts on its own
     holding = await guardrail_rules.active(db, case.organization_id, guardrail_rules.NO_AUTOMATIC)
     if await guardrail_rules.hold_automatic(db, holding, lead.id, case.id):
         return None

@@ -18,7 +18,7 @@ from app.guardrails import rules as guardrail_rules
 from app.ingestion import queue
 from app.models import AiRun, AiSettings, Alarm, Case
 from app.models.connectors import SEVERITIES
-from app.services import audit, history
+from app.services import audit, history, working
 from app.services.alarm_queries import get_alarm
 from app.services.context import Actor, system_actor
 
@@ -83,6 +83,7 @@ async def _candidates(db: AsyncSession, since: datetime, holding: dict) -> Async
             select(Alarm.id, Alarm.tenant_id, Alarm.organization_id, Alarm.severity, Alarm.external_ref, Alarm.title,
                    Alarm.case_id, Alarm.created_at)
             .where(Alarm.created_at >= since, Alarm.state == "new", Alarm.duplicate_of.is_(None),  # duplicates follow
+                   Alarm.organization_id.in_(working.organizations()),
                    # Grouped first (app.cases.grouping); in a case, only its lead is investigated (the case's run).
                    Alarm.grouping_checked_at.is_not(None),
                    or_(Alarm.case_id.is_(None), exists().where(Case.id == Alarm.case_id, Case.lead_alarm_id == Alarm.id)),

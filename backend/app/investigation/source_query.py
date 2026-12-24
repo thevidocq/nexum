@@ -21,7 +21,7 @@ from app.connectors.scope import ANY
 from app.core.logging import emit
 from app.core.storable import storable
 from app.models import Alarm, Connector, SourceSchema
-from app.services import audit
+from app.services import audit, working
 from app.services.context import Actor
 
 
@@ -58,6 +58,8 @@ async def run_query(db: AsyncSession, actor: Actor, alarm: Alarm, text: str, sta
     connector = await db.get(Connector, alarm.connector_id)
     if connector is None or connector.tenant_id != alarm.tenant_id:
         return _refused("source_not_found", [])
+    if not connector.enabled:
+        return _refused(working.SOURCE_OFF, [], working.SOURCE_OFF_TEXT)
     if end <= start:
         return _refused("invalid_window", [])
     conf = await ai_settings.resolve(db, alarm.tenant_id, alarm.organization_id)

@@ -449,9 +449,9 @@ class InvestigationRunner(Runner):
         if not with_context:
             notes.append("mentis_not_configured" if not mentis_url else "no_knowledge_base")
         plugin = registry.get(connector.type) if connector else None
-        query_language = plugin.capabilities.query_language if plugin else None
+        query_language = plugin.capabilities.query_language if plugin and connector.enabled else None
         if not query_language:
-            notes.append("source_not_queryable")
+            notes.append("source_off" if connector and not connector.enabled else "source_not_queryable")
         if run.question:
             self.rejected = await self._rejected_verdict(run.question)
         # A new investigation, and one started again by a rejection, have the full budget; a request has its own.

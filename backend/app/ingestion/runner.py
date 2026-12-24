@@ -25,7 +25,7 @@ from app.core.logging import bind_context, emit, emit_error
 from app.ingestion.store import PageResult, existing_for, quarantine, store_page
 from app.models import Connector, ConnectorRun, ConnectorState
 from app.models import ConnectorError as ConnectorErrorRow
-from app.services import platform_events
+from app.services import platform_events, working
 
 OVERLAP = timedelta(minutes=10)
 FAILING_AFTER = 3
@@ -65,7 +65,7 @@ async def run_fetch(connector_id: uuid.UUID, job_id: str | None = None,
         return RunOutcome(None, "skipped", PageResult())
     bind_context(connector_id=connector.id, tenant_id=connector.tenant_id)
     state = await ensure_state(connector)
-    if not connector.enabled:
+    if not await working.source_works(connector):
         return RunOutcome(None, "skipped", PageResult())
 
     started = time.perf_counter()

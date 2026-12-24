@@ -28,7 +28,7 @@ from app.guardrails import rules as guardrail_rules
 from app.investigation.source_query import run_query
 from app.investigation.tools import UNDETERMINED
 from app.models import AiRun, Alarm, Case, Connector, InvestigationStep, JournalEntry, Organization
-from app.services import audit, history
+from app.services import audit, history, working
 from app.services.alarm_queries import get_alarm, scoped
 from app.services.context import Actor, system_actor
 from app.sync import outbox
@@ -291,6 +291,8 @@ async def run_held(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, run_id: 
     """Run a held query (as proposed, or as edited by the analyst) on the analyst's approval."""
     alarm, run = await _latest(db, actor, alarm_id, run_id)
     step = await _held_step(db, run, seq, version)
+    if await db.scalar(select(Connector.enabled).where(Connector.id == alarm.connector_id)) is False:
+        raise Invalid(working.SOURCE_OFF, working.SOURCE_OFF_TEXT)  # it stays held, for when the source is on again
     text = (query if query is not None else step.data.get("query") or "").strip()[:8000]
     start = datetime.fromisoformat(step.data["start"])
     end = datetime.fromisoformat(step.data["end"])

@@ -135,6 +135,7 @@
     "name": "Nome",
     "code": "Codice",
     "code_hint": "Identificativo breve, maiuscolo (es. BO, ACME).",
+    "active_hint": "Se non è attiva, Nexum non importa dalle sue sorgenti e non avvia indagini da solo. I suoi allarmi restano e si possono gestire.",
     "description": "Descrizione",
     "empty": "Nessuna organizzazione.",
     "deleted": "Organizzazione eliminata.",
@@ -205,7 +206,7 @@
     "add_admin": "Invita admin",
     "suspend": "Sospendi tenant",
     "reactivate": "Riattiva tenant",
-    "suspend_hint": "Gli utenti di un tenant sospeso non possono accedere; le loro sessioni terminano alla richiesta successiva."
+    "suspend_hint": "Gli utenti di un tenant sospeso non possono accedere; le loro sessioni terminano alla richiesta successiva. Import e indagini automatiche si fermano."
   },
   "audit": {
     "title": "Audit log",
@@ -368,6 +369,7 @@
     "outbox_item_not_found": "Aggiornamento non trovato.",
     "conflict": "l'incidente è stato modificato sulla sorgente",
     "not_supported": "la sorgente non accetta questo aggiornamento",
+    "source_off": "la sorgente è spenta in Nexum",
     "llm_model_not_found": "Il modello non esiste per questa chiave: sceglilo dall'elenco.",
     "endpoint_required": "L'endpoint è obbligatorio per questo fornitore.",
     "stopped": "L'indagine è stata interrotta.",
@@ -721,6 +723,7 @@
     "choose_type": "Scegli la sorgente",
     "choose_organization": "Scegli l'organizzazione",
     "name_hint": "Nome breve e univoco, es. BO-PROD.",
+    "off_hint": "Da spenta non viene letta né interrogata, e gli aggiornamenti approvati non le vengono inviati.",
     "enabled": "Attivo",
     "source_settings": "Impostazioni della sorgente",
     "secret_set": "Salvato – lascia vuoto per mantenerlo",
@@ -1327,6 +1330,7 @@
     "reason_approval_policy": "la policy dell'organizzazione richiede l'approvazione di ogni query",
     "reason_relative_time": "conta il tempo da adesso, non dall'allarme",
     "reason_table_not_in_source": "la tabella non esiste in questa sorgente",
+    "reason_source_off": "la sorgente è spenta in Nexum",
     "triage_severity": "severità proposta {{severity}}",
     "triage_default": "Il modello non ha classificato l'allarme: classificazione predefinita.",
     "q_confirmed": "Confermato",
