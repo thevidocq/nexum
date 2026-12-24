@@ -192,7 +192,7 @@ export function AlarmPage({ id, kase }: { id: string; kase?: CaseDetail }) {
           <Overview alarm={a} occurrence={params.get("occurrence")} onOpenRaw={() => setRaw(true)} />
         )}
         {tab === "investigation" && !occurrence && (
-          <InvestigationTab runs={runs} inv={inv} source={source} canAct={can("alarm.handle") && open} focus={focus} kase={kase} />
+          <InvestigationTab alarmId={a.id} runs={runs} inv={inv} source={source} canAct={can("alarm.handle") && open} focus={focus} kase={kase} />
         )}
         {tab === "attack_graph" && !occurrence && (
           <AttackGraphTab runs={runs} onStep={(seq) => { setFocus({ seq, at: Date.now() }); setTab("investigation"); }} />
