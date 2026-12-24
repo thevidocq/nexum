@@ -41,6 +41,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 - Automatic approval: a benign verdict on an alarm whose last verdict was undetermined goes to the analyst; a confidence given as a percentage (40) is 40%, not 100%.
 - *Rows sent to the model* applies to follow-ups and to the verdict check too; the check reads the held queries an analyst ran also with raw logs off.
 - A held query approved by two analysts at once is sent to the source once. A spent query budget leaves all four turns of the verdict; two verdicts in one reply: the second is not taken in place of the one sent back. The investigation in progress is shown while Redis is down.
+- Two quick actions (approving with a double click, taking two alarms out of a case) ended in "changed by someone else": the second went out on the version the first had just changed. One at a time now.
 - A date with a year of five digits in the time range broke the page of the list, and the menu led back to it.
 - *Show analysis* of an investigation that failed or was stopped said *Completed* on the agent, and *Failed* when an analyst had stopped it.
 - **Closing as a duplicate** offered an alarm of another customer when two sources had an incident with the same number, and the closure was refused; the original is searched in the alarm's organization, by its exact reference first.
