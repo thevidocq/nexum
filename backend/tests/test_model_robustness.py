@@ -10,7 +10,7 @@ import httpx
 import pytest
 from redis.exceptions import ConnectionError as RedisConnectionError
 
-from app.ai import adapt, engine, llm, run_control
+from app.ai import adapt, engine, llm, mentis, run_control
 from app.ai.providers import ProviderAccess
 from app.core.db import session_scope
 from app.core.errors import Conflict
@@ -408,3 +408,13 @@ async def test_the_check_reads_a_query_an_analyst_ran(client, simulated):  # noq
     assert await engine.run_analysis(uuid.UUID(again["id"]), transport=model) == "succeeded"
     query = next(s for s in checks[0] if s["kind"] == "query")
     assert query["row_count"] == 2 and query["top_values"] and "rows" not in query
+
+
+@pytest.mark.parametrize("answer", [None, {"status": "pending"}, {"status": "ok", "content": ["a"]}])
+async def test_an_answer_of_mentis_of_another_shape_is_a_failed_consultation(answer):
+    """Not an unexpected error, which would end the investigation."""
+    def server(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"chat": {"id": "c"}, "answer": answer})
+    with pytest.raises(llm.LlmError) as exc:
+        await mentis.ask("https://mentis.test", "k", "customer", "Who is it?", httpx.MockTransport(server))
+    assert exc.value.code == "mentis_bad_response"
