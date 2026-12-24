@@ -302,7 +302,7 @@ class SentinelConnector(Connector):
         body = await self.http.post_json(
             f"{self._log_analytics}/v1/workspaces/{quote(workspace_id)}/query", operation="query",
             headers=await self._auth(self._log_analytics),
-            json={"query": f"{text.rstrip()}\n| take {max_rows + 1}", "timespan": f"{_iso(start)}/{_iso(end)}"})
+            json={"query": f"{kql.runnable(text).rstrip()}\n| take {max_rows + 1}", "timespan": f"{_iso(start)}/{_iso(end)}"})
         tables = body.get("tables") if isinstance(body, dict) else None
         if not tables:
             raise ConnectorError("invalid_response", "query: no tables in the response")

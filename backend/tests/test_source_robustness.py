@@ -7,6 +7,7 @@ import httpx
 import pytest
 from connectors.secops import PLUGIN as SECOPS
 from connectors.secops import cases
+from connectors.sentinel import PLUGIN as SENTINEL
 from connectors.splunk import PLUGIN as SPLUNK
 from connectors.splunk import notables
 
@@ -92,3 +93,28 @@ async def test_a_comment_whose_answer_is_lost_is_written_once(plugin, config, se
     assert lost.value.retryable  # the outbox sends it again, and finds the comment
     await conn.update_incident("7", comment="Benign.", comment_id="c-1", labels=[])
     assert len(source.comments) == 1
+
+
+@pytest.mark.parametrize("text,sent", [
+    ("SigninLogs | take 5;", "SigninLogs | take 5"),
+    ("SigninLogs | where a == ';' ; // done; bye", "SigninLogs | where a == ';'"),
+    ("SigninLogs | summarize n=count() by b | render timechart", "SigninLogs | summarize n=count() by b"),
+    ("SigninLogs | where a == '| render x'", "SigninLogs | where a == '| render x'"),
+    ("SigninLogs // a | render b", "SigninLogs // a | render b")])
+async def test_a_query_is_sent_so_that_its_rows_can_be_limited(text, sent):
+    from datetime import UTC, datetime
+    seen = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/token"):
+            return httpx.Response(200, json={"access_token": "t", "expires_in": 3600})
+        seen.append(json.loads(request.content)["query"])
+        return httpx.Response(200, json={"tables": [{"columns": [{"name": "a"}], "rows": [["x\x00"]]}]})
+
+    config = {"tenant_id": "t", "client_id": "c", "subscription_id": "s", "resource_group": "r", "workspace_name": "w",
+              "workspace_id": "id"}
+    conn = SENTINEL.factory(config, {"client_secret": "s"}, SourceHttp(client=new_client(httpx.MockTransport(answer))))
+    now = datetime.now(UTC)
+    result = await conn.query(text, now, now, 5)
+    assert seen == [f"{sent}\n| take 6"]
+    assert result.rows == [["x\ufffd"]]  # the database keeps no null character

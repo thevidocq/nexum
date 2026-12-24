@@ -111,6 +111,22 @@ def _lex(text: str) -> tuple[str, list[int]]:
     return "".join(out), places
 
 
+def runnable(text: str) -> str:
+    """The query as it can be continued with another operator: without the final `;`, and without a final `render`,
+    which only draws and must be the last operator."""
+    body, places = _lex(text)
+    end = len(body)
+    while True:
+        end = len(body[:end].rstrip())
+        last = body.rfind("|", 0, end)
+        if body.endswith(";", 0, end):
+            end -= 1
+        elif last > 0 and re.match(r"\|\s*render\b", body[last:end]):
+            end = last
+        else:
+            return text if end == len(body.rstrip()) else text[:places[end]].rstrip()
+
+
 def _closing(body: str, start: int) -> int:
     """Where the parenthesis opened at `start` closes."""
     depth = 0
