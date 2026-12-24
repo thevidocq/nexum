@@ -379,3 +379,29 @@ async def test_an_investigation_in_progress_is_shown_without_redis(client, simul
     monkeypatch.setattr(run_control, "get_redis", Down)
     r = await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")
     assert r.status_code == 200 and r.json()[0]["status"] == "running" and r.json()[0]["activity"] is None
+
+
+async def test_the_check_reads_a_query_an_analyst_ran(client, simulated):  # noqa: F811
+    """Raw logs off: the agent reads the most frequent values of a held query run later, and so does the checker."""
+    w, run_id = await _start(client, "off")
+    url = f"/api/v1/alarms/{w['alarm']}/investigations"
+    held = Scripted(lambda n, _: ("query_source", {"query": "SigninLogs | take 2", "purpose": "Long", "start": "2020-01-01"})
+                    if n == 1 else ("propose_verdict", VERDICT))
+    assert await engine.run_analysis(uuid.UUID(run_id), transport=held) == "succeeded"
+    async with session_scope("tenant", w["tid"]) as db:
+        actor = Actor(user_id=None, tenant_id=w["tid"], role="tenant_admin", label="a", all_organizations=True)
+        await review.run_held(db, actor, w["alarm"], uuid.UUID(run_id), 2, 1, None, transport=Fakes())
+        await db.commit()
+    again = (await client.post(url, json={"request": "What does it show?"})).json()
+    with owner_conn() as c:
+        c.execute("UPDATE ai_settings SET data = jsonb_set(data, '{verdict_check,mode}', '\"warn\"')")
+    checks = []
+
+    class WithCheck(Scripted):
+        async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+            if request.url.host == "llm.local" and '"report_check"' in (body := request.content.decode()):
+                checks.append(json.loads(json.loads(body)["messages"][1]["content"].split("EVIDENCE:\n")[1]))
+            return await super().handle_async_request(request)
+    assert await engine.run_analysis(uuid.UUID(again["id"]), transport=WithCheck(lambda *_: ("propose_verdict", VERDICT))) == "succeeded"
+    query = next(s for s in checks[0] if s["kind"] == "query")
+    assert query["row_count"] == 2 and query["top_values"] and "rows" not in query

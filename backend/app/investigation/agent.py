@@ -1094,7 +1094,14 @@ class InvestigationRunner(Runner):
                                      .join(AiRun, AiRun.id == InvestigationStep.run_id).where(
                 self._in_investigation(), InvestigationStep.kind.notin_(("verdict", "plan")))
                 .order_by(InvestigationStep.seq))).all()
-        return [{"seq": seq, "kind": kind, "status": status, "data": data or {}} for seq, kind, status, data in rows]
+        out = []
+        for seq, kind, status, data in rows:
+            data = data or {}
+            if not self.raw_logs and data.get("sample") and not data.get("top_values"):
+                # A held query an analyst ran: the checker reads of it what the agent does (`_so_far`).
+                data = {**data, "top_values": summarize_rows(data.get("columns") or [], data["sample"])}
+            out.append({"seq": seq, "kind": kind, "status": status, "data": data})
+        return out
 
     async def _check_verdict(self, verdict: dict[str, Any]) -> dict[str, Any]:
         """Level 1 (rules), then level 2 (the checker model) unless off. The checker failing never fails the run."""
