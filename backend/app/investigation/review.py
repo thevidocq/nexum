@@ -301,6 +301,11 @@ async def run_held(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, run_id: 
     if outcome.status == "held":  # cannot happen with approved=True; kept as a guard
         raise Conflict("investigation_query_held", "The query is still held.")
     await _update_step(db, step, version, outcome.status, data)
+    if outcome.status != "ok":  # one that ran has its record (source_query.py); the analyst's decision has one anyway
+        await audit.record(db, actor, "source.query.run", tenant_id=alarm.tenant_id, outcome="failed", target_type="alarm",
+                           target_id=alarm.id, target_label=_label(alarm),
+                           changes={"tables": outcome.tables, "start": start.isoformat(), "end": end.isoformat(),
+                                    "approved": True, "error": outcome.reason})
     history.record(db, alarm.tenant_id, alarm.id, "query_approved", str(step.data.get("purpose") or "")[:2000], actor=actor,
                    run_id=str(run.id), step=seq)
     await db.refresh(step)
