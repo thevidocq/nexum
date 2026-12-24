@@ -8,8 +8,9 @@ from app.cases import chains
 from app.connectors.base import Entity, NormalizedAlarm
 from app.core.db import session_scope
 from app.ingestion.store import PageResult, existing_for, store_page
-from app.models import Connector
+from app.models import Alarm, Connector
 from app.services.stalled import release_stalled
+from app.tuning import service as tuning
 from tests.conftest import owner_conn, sign_in
 from tests.test_case_grouping import NOW, _alarm, _case, _group, _row, _set, _world
 from tests.test_cases import _detect
@@ -150,6 +151,17 @@ async def test_the_case_follows_the_severity_of_the_source(client):
         await store_page(db, k, {}, [rec], await existing_for(db, k.id, ["s-1"]), None, PageResult())
         await db.commit()
     assert _row(a, "severity") == "high" and _case(case_id, "severity") == "high"
+
+
+async def test_the_closing_note_reaches_the_investigation(client):
+    w = _world()
+    await sign_in(client, "admin@acme.test")
+    old = _alarm(w, "Backup login")
+    await _close(client, old, "false_positive")
+    new = _alarm(w, "Backup login")
+    async with session_scope("tenant", w["tid"]) as db:
+        [known] = await tuning.known_false_positives(db, await db.get(Alarm, new), 90)
+    assert known["closing_note"] == "Checked with the user."
 
 
 async def test_two_analysts_closing_the_same_alarms_in_opposite_order(client):

@@ -238,9 +238,9 @@ async def known_false_positives(db: AsyncSession, alarm: Alarm, days: int, limit
         ents.setdefault(e.alarm_id, []).append(f"{e.type}: {e.value[:200]}")
     notes: dict[uuid.UUID, str] = {}
     for j in (await db.scalars(select(JournalEntry).where(JournalEntry.alarm_id.in_([a.id for a in rows]),
-                                                          JournalEntry.type == "state_change"))).all():
-        note = (j.details or {}).get("note") if isinstance(j.details, dict) else None
-        if note and (j.details or {}).get("event") == "closed":
-            notes[j.alarm_id] = str(note)[:500]
+                                                          JournalEntry.type == "state_change")
+                               .order_by(JournalEntry.created_at, JournalEntry.seq))).all():
+        if j.body and (j.details or {}).get("event") == "closed":  # the note is the entry's text; the last closure's
+            notes[j.alarm_id] = j.body[:500]
     return [{"ref": a.external_ref, "closed_at": a.closed_at.isoformat() if a.closed_at else None,
              "entities": ents.get(a.id, [])[:12], "closing_note": notes.get(a.id)} for a in rows]
