@@ -12,6 +12,12 @@ export class ApiError extends Error {
   }
 }
 
+/** The server did not answer, or not now (unreachable, overloaded, restarting): what is already on the page still holds.
+ *  Any other error (not found, not allowed) says that it does not. */
+export function isPassing(e: unknown): boolean {
+  return e instanceof ApiError && (e.status === 0 || e.status === 429 || e.status >= 500);
+}
+
 type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
 async function request<T>(method: Method, path: string, body?: unknown, extraHeaders: Record<string, string> = {}): Promise<T> {

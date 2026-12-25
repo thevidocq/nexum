@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useParams } from "react-router-dom";
-import { ApiError, api } from "../../api/client";
+import { ApiError, api, isPassing } from "../../api/client";
 import { ErrorAlert, useToast } from "../../components/Feedback";
 import { useListAddress } from "../../components/listAddress";
 import { AlarmPage } from "../alarms/Detail";
@@ -28,9 +28,9 @@ export function CaseDetail() {
     const lead = last.current?.lead_alarm_id;
     navigate(lead ? `/alarms/${lead}` : listAddress("/cases"), { replace: true });
   }, [q.error]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (q.error) return <ErrorAlert error={q.error} />;
+  if (q.error && !(q.data && isPassing(q.error))) return <ErrorAlert error={q.error} />; // else the page stays (AlarmPage)
   if (!q.data) return <div className="muted">{t("common.loading")}</div>;
   const lead = q.data.lead_alarm_id ?? q.data.alarms.find((a) => !a.duplicate_of)?.id;
   if (!lead) return <div className="alert error">{t("cases.no_alarms")}</div>;
-  return <AlarmPage key={lead} id={lead} kase={q.data} />;
+  return <AlarmPage key={lead} id={lead} kase={q.data} caseError={q.error} />;
 }

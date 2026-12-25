@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useParams, useSearchParams } from "react-router-dom";
-import { api } from "../../../api/client";
+import { api, isPassing } from "../../../api/client";
 import type { Alarm, Investigation } from "../../../api/types";
 import { CitationsProvider, citationsOf } from "../../../components/Citations";
 import { ErrorAlert } from "../../../components/Feedback";
@@ -33,7 +33,7 @@ export function AnalysisPage() {
   const runs = inv.list.data ?? [];
   const run = runs.find((r) => r.id === params.get("run")) ?? standingRun(runs);
   const error = alarm.error ?? inv.list.error;
-  if (error) return <ErrorAlert error={error} />;
+  if (error && !(alarm.data && inv.list.data && isPassing(error))) return <ErrorAlert error={error} />;
   if (!alarm.data || !inv.list.data) return <div className="muted">{t("common.loading")}</div>;
   // Back to where the link is: the band while the investigation runs, else the Investigation tab.
   const back = `${caseId ? `/cases/${caseId}` : `/alarms/${id}`}${run && !isBusy(run) ? "?tab=investigation" : ""}`;
@@ -54,6 +54,7 @@ export function AnalysisPage() {
         )}
         <Link className="btn analysis-back" to={back}><Icon name="arrow-left" size={15} /> {t(caseId ? "analysis.back_case" : "analysis.back")}</Link>
       </div>
+      <ErrorAlert error={error} />
       {!run ? <div className="empty">{t("investigation.none")}</div>
         : <CitationsProvider citations={citationsOf(runsOf(runs, run.investigation_id))}>
           <RunAnalysis key={run.id} alarmId={id} run={run} inv={inv} source={t(`connector_types.${alarm.data.source_type}`, { defaultValue: alarm.data.connector.name })}
@@ -82,7 +83,7 @@ function RunAnalysis({ alarmId, run, inv, source, alarmRef }: {
   const { exchanges, start } = q.data ? timeline(q.data.trace) : { exchanges: [], start: 0 };
   const end = Math.max(1, q.data?.trace.finished_at ? Date.parse(q.data.trace.finished_at) - start : 0, ...exchanges.map((e) => e.to ?? 0));
   const at = useMoment(running, () => Math.max(0, Date.now() + (q.data?.skew ?? 0) - start), end);
-  if (q.error) return <ErrorAlert error={q.error} />;
+  if (q.error && !(q.data && isPassing(q.error))) return <ErrorAlert error={q.error} />;
   if (!q.data) return <div className="muted">{t("common.loading")}</div>;
   if (run.status === "queued") return <div className="empty">{t("investigation.activity_queued")}</div>;
   if (exchanges.length === 0) return <div className="empty">{t("analysis.empty")}</div>;
