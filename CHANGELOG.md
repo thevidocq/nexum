@@ -19,6 +19,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Changed
 
+- **Automatic approval, two new guardrails, on by default:** a verdict reached without reading any log of the source, or whose check could not run, is left to an analyst. A text written in an alarm to deceive the model could get it approved as harmless. Group *Actions* of the Guardrails page; only for who has turned the automatic approval on.
 - Attack graph: without the list of all entities at the bottom, which repeated those of the events. A long account name no longer runs out of its card.
 - **The verdict reports the reputation that was looked up** (VirusTotal, OpenCTI), in the summary and in the comment for the source, also when nothing is reported: with the note that this is no proof that the indicator is harmless. It was only in the answer to a question. The agent is also told to look up the external indicators the assessment depends on. Prompts *Investigation* and *Verdict*: a customized one keeps its text and is marked as changed by the release.
 - **Linked alarms:** the same technique against the same host and account, hours apart, is no longer left out only because the source address is another one (prompt *Verdict*).
@@ -34,6 +35,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Fixed
 
+- **Client's address:** a client on the private network could write another one in `X-Forwarded-For`, and the sign-in limit and the audit log believed it. Only the address the reverse proxy saw counts. With two proxies in a row see INSTALL, *Reverse proxy*.
 - An analyst can start an investigation in an organization that is turned off even when an automatic one was still queued: that one waits for the organization, and every request was refused as "already running". It now gives way (ended as stopped, with its audit record).
 - A choice changed and changed back at once (theme, language, the queue's view) is saved as it is on the page: the last write, the same as the first one still on its way, was not sent, and the one between them stayed.
 - An import holds only the alarms its new ones may repeat (at most a few for each), not every open alarm of the same detection with a value in common: with thousands of them, an analyst who closed any waited for the page to be stored.

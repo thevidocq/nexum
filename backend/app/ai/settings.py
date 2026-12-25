@@ -86,8 +86,11 @@ DEFAULTS: dict[str, dict[str, Any]] = {
     # `confidence_check`, `open_questions`: an analyst takes over below `min_confidence` %, or with a question left open.
     # `close_duplicates`: at an approval, the alarms that repeat the approved one are closed also in the source, only in
     # Nexum, or not. `case_left_out`: the case alarms the verdict assessed and left out leave the case at the approval.
+    # `auto_needs_data`, `auto_needs_check`: no automatic approval of a verdict reached without reading any log, or whose
+    # check by the checker model could not run.
     "guardrails": {"invented_values": True, "main_alarm": True, "evidence_steps": True, "confidence_check": True,
                    "min_confidence": 50, "open_questions": True, "close_duplicates": "source", "case_left_out": True,
+                   "auto_needs_data": True, "auto_needs_check": True,
                    "model_rows": 50, "max_turns": 40, "related_days": 30, "known_fp_days": 90, "common_share": 60},
     # Platform only. max_tokens_per_day 0: no maximum. max_parallel_runs: AI investigations running at the same time
     # on the whole platform (every worker); the others wait in the queue.

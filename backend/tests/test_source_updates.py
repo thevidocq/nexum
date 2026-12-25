@@ -16,8 +16,14 @@ from tests.test_ai import _provider, world
 from tests.test_investigation import Fakes, _triage, simulated  # noqa: F401  (fixture)
 
 
-def _verdict_model(outcome: str, confidence: float, request: str | None = None):
+def _verdict_model(outcome: str, confidence: float, request: str | None = None, reads: bool = True):
+    """`reads`: a query on the source before the verdict."""
     def model(body: dict) -> dict:
+        if reads and not any(m["role"] == "tool" for m in body["messages"]):
+            call = {"id": "q0", "type": "function", "function": {"name": "query_source", "arguments": json.dumps(
+                {"query": "SigninLogs | take 5", "purpose": "The sign-ins."})}}
+            return {"choices": [{"message": {"role": "assistant", "content": None, "tool_calls": [call]}}],
+                    "usage": {"prompt_tokens": 10, "completion_tokens": 5}}
         msg = {"role": "assistant", "content": None, "tool_calls": [{"id": "c0", "type": "function", "function": {
             "name": "propose_verdict", "arguments": json.dumps({
                 "outcome": outcome, "confidence": confidence, "summary": "Checked the sign-ins of a.ferri.", "evidence": [],
@@ -173,6 +179,52 @@ async def test_policy_automatic_for_benign_and_never(client, simulated):  # noqa
     assert r.status_code == 204
     inv = (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[0]
     assert inv["review_state"] == "approved" and inv["source_update"] is None and inv["source_update_policy"] == "never"
+
+
+async def _guardrail(client, w, key: str, active: bool) -> None:
+    url = f"/api/v1/organizations/{w['bo']}/guardrails"
+    r = await client.patch(f"{url}/{key}", json={"version": (await client.get(url)).json()["version"], "active": active})
+    assert r.status_code == 200, r.text
+
+
+async def _hits(client, w) -> dict:
+    items = (await client.get(f"/api/v1/organizations/{w['bo']}/guardrails")).json()["items"]
+    return {i["key"]: i["hits"] for i in items if i["key"].startswith("auto_needs")}
+
+
+async def test_a_verdict_without_logs_read_is_not_approved_automatically(client, simulated):  # noqa: F811
+    """A text in the alarm may have talked the model into it: nothing was read that says so."""
+    w = await _setup(client, {"source_updates": "automatic", "auto_min_confidence": 90})
+    inv = await _investigate(client, w, _verdict_model("benign", 0.99, reads=False))
+    assert inv["review_state"] == "awaiting" and inv["source_update"] is None
+    assert await _hits(client, w) == {"auto_needs_data": 1, "auto_needs_check": 0}
+
+    await _guardrail(client, w, "auto_needs_data", False)
+    inv = await _investigate(client, w, _verdict_model("benign", 0.99, reads=False))
+    assert inv["review_state"] == "approved"  # the organization's choice
+
+
+async def test_a_verdict_whose_check_could_not_run_is_not_approved_automatically(client, simulated, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(engine, "RETRY_AFTER_S", 0)
+    w = await _setup(client, {"source_updates": "automatic", "auto_min_confidence": 90})
+
+    class NoChecker(Source):
+        async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+            if request.url.host == "llm.local" and b'"report_check"' in request.content:
+                return httpx.Response(500, json={"error": {"message": "down"}})
+            return await super().handle_async_request(request)
+
+    async def investigate() -> dict:
+        run_id = (await client.post(f"/api/v1/alarms/{w['alarm']}/investigations")).json()["id"]
+        assert await engine.run_analysis(uuid.UUID(run_id), transport=NoChecker(_verdict_model("benign", 0.99))) == "succeeded"
+        return (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[0]
+
+    inv = await investigate()
+    assert inv["result"]["verdict"]["check"]["judge"] == "unavailable" and inv["review_state"] == "awaiting"
+    assert await _hits(client, w) == {"auto_needs_data": 0, "auto_needs_check": 1}
+
+    await _guardrail(client, w, "auto_needs_check", False)
+    assert (await investigate())["review_state"] == "approved"
 
 
 def test_policy_holds_every_query():
