@@ -34,6 +34,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Fixed
 
+- **Outbound requests:** the metadata services of AWS over IPv6, Alibaba Cloud and Azure (addresses outside the link-local range) could be given as the address of a model, Mentis or, with private addresses allowed, an integration. They are refused as the others.
 - **Audit log, CSV export:** a name or a title that starts with `=`, `+`, `-` or `@` was a formula for the spreadsheet that opens the file. Such a text has a quote before it.
 - **An `Idempotency-Key` sent again with other content** got the first answer, as if the new content were stored; it is refused now (422, `idempotency_key_reused`). The form of a new source takes a new key when its fields change.
 - **A sign-in begun with the old password could be finished after its reset:** the second factor asked for in the five minutes before still opened a session. It ends with the password now.
