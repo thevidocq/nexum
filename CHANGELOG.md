@@ -42,6 +42,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 - **A verdict sent back as incomplete was lost when the model went down right after:** the investigation failed. The verdict stands as it was proposed, always for an analyst to decide.
 - **An integration turned off, deleted or no longer allowed during an investigation was still asked** until its end. It is read again before each lookup.
 - An investigation started by a rejection, or by alarms that joined the case, whose worker stopped was in no list: it waits for an analyst, as after any other failure.
+- **Automatic investigations already queued still started after their organization was turned off or their tenant suspended.** They stay queued until it is on again; those an analyst asked for run.
 - Source simulator: a brute force and a ransomware alarm said more events than the logs held (841 against 60), and the investigation spent its time on the difference.
 - **A case closed from a selection keeps its lead:** the alarms were closed in any order and the last one led the closed case, which then showed that alarm's verdict (often none) and not its investigation's.
 - Closing cases from a selection, or an alarm with its series, while another analyst acts on one of those alarms no longer fails with *The database is not reachable* (a deadlock between the alarms and the audit chain).

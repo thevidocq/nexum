@@ -134,8 +134,9 @@ async def queue_automatic(db: AsyncSession) -> dict:
         created.append(run.id)
         if len(created) >= AUTO_BATCH:
             break
-    stale = list((await db.scalars(select(AiRun.id).where(AiRun.status == "queued",
-                                                          AiRun.created_at < now() - REQUEUE_AFTER).limit(100))).all())
+    stale = list((await db.scalars(select(AiRun.id).where(
+        AiRun.status == "queued", AiRun.created_at < now() - REQUEUE_AFTER,
+        or_(AiRun.trigger != "automatic", AiRun.organization_id.in_(working.organizations()))).limit(100))).all())
     await db.commit()
     for rid in created + stale:
         await enqueue(rid)
