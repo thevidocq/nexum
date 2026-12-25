@@ -236,6 +236,7 @@
     "network_error": "Il server non è raggiungibile. Controlla la connessione.",
     "internal_error": "Si è verificato un errore sul server. Comunica il codice errore al supporto.",
     "database_unavailable": "Il database non è raggiungibile. Riprova tra poco.",
+    "database_busy": "Altri stanno lavorando sugli stessi dati e nulla è stato modificato. Riprova.",
     "service_unavailable": "Il servizio non è temporaneamente disponibile.",
     "rate_limited": "La sorgente sta limitando le richieste; Nexum riprova da solo.",
     "validation_error": "Alcuni campi non sono validi.",

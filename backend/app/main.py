@@ -35,6 +35,9 @@ from app.core.errors import AppError
 from app.core.logging import configure_logging, emit, emit_error
 from app.core.redis import close_redis
 
+# The database answers, but another transaction is on the same rows: a deadlock, a serialization failure, a lock not
+# given in time, a statement over its time.
+BUSY = ("40P01", "40001", "55P03", "57014")
 # What PostgreSQL says of a value it cannot hold: a null character in a text (refused by the driver, without a state) or
 # in JSON, a number out of range, half a surrogate pair in JSON.
 UNSTORABLE = (None, "22003", "22P05", "22P02")
@@ -98,6 +101,9 @@ def create_app() -> FastAPI:
 
     @app.exception_handler(OperationalError)
     async def db_unavailable(request: Request, exc: OperationalError) -> JSONResponse:
+        if getattr(exc.orig, "sqlstate", None) in BUSY:
+            emit_error("http.request.failed", exc, path=request.url.path)
+            return _error(request, 503, "database_busy", "Others are working on the same data. Try again.")
         emit_error("system.dependency.unavailable", exc, dependency="database")
         return _error(request, 503, "database_unavailable", "The database is not reachable. Try again shortly.")
 

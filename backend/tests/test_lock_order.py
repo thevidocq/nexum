@@ -5,6 +5,8 @@ the other side run into it, then writes the analyst's audit record."""
 import asyncio
 import datetime as dt
 
+from sqlalchemy import text
+
 from app.cases import duplicates, grouping
 from app.connectors.base import Entity, NormalizedAlarm
 from app.core.db import session_scope
@@ -99,3 +101,18 @@ async def test_an_import_that_updates_a_series_and_repeats_it(client):
     r = await closing
     assert r.status_code == 200, r.text
     assert _row(out.created_ids[0], "state") == "closed"  # with its series
+
+
+async def test_a_lock_not_given_in_time_is_not_a_database_that_is_down(client, monkeypatch):
+    w = _world()
+    await sign_in(client, "admin@acme.test")
+
+    async def locked(db, *_args, **_kwargs):
+        await db.execute(text("SET LOCAL lock_timeout = '100ms'"))
+        await db.execute(text("UPDATE alarms SET title = title WHERE id = :id"), {"id": w["alarm"]})
+
+    monkeypatch.setattr(alarms, "take", locked)
+    with owner_conn() as c, c.transaction():
+        c.execute("SELECT 1 FROM alarms WHERE id = %s FOR UPDATE", (w["alarm"],))
+        r = await client.post(f"/api/v1/alarms/{w['alarm']}/take")
+    assert (r.status_code, r.json()["error"]["code"]) == (503, "database_busy")
