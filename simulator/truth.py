@@ -9,6 +9,8 @@ DECIDED = ("impossible_travel", "anonymous_ip", "port_scan")
 
 def of(seed: int, inc: engine.Incident) -> str | None:
     """None: the logs of this kind do not tell. An anonymising network is no way to work: always an attack."""
+    if inc.expected:
+        return inc.expected
     key = inc.template.key
     if key not in DECIDED:
         return None

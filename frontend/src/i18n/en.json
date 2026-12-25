@@ -1184,6 +1184,7 @@
     "organization.created": "Organization added",
     "organization.deleted": "Organization removed",
     "organization.updated": "Organization changed",
+    "simulator.evaluation.removed": "Evaluations of the investigations deleted",
     "simulator.loaded": "Demo data loaded",
     "simulator.reset": "Demo data reset",
     "tenant.created": "Tenant added",

@@ -3,6 +3,7 @@
     python -m app.cli create-admin --email admin@example.com --name "Platform Admin"
     python -m app.cli audit-verify
     python -m app.cli sim list | load <scenario> [--language it] | status | reset   (docs/SIMULATOR.md)
+    python -m app.cli eval start | report | remove   (docs/SIMULATOR.md, Evaluation)
     python -m app.cli find-duplicates [--hours 48]   (duplicates among open alarms imported before 0.6)
 """
 
@@ -128,6 +129,42 @@ async def sim_command(args: argparse.Namespace) -> int:
         return 1
 
 
+RESULTS = {"right": "RIGHT", "wrong": "WRONG", "undecided": "UNDECIDED", "failed": "FAILED", "waiting": "..."}
+
+
+async def eval_command(command: str) -> int:
+    from app.sim import evaluation
+    from app.sim.service import SimError
+
+    out = sys.stdout.write
+    try:
+        if command == "start":
+            name, started, refused = await evaluation.start()
+            out(f"{name}: {started} investigations started.\n")
+            for alarm_id, code in refused.items():
+                out(f"  not started: {alarm_id} ({code})\n")
+            out("They run one after the other or together, as the workers allow. See how it goes with: eval report\n")
+            return 0
+        if command == "remove":
+            out(f"{await evaluation.remove()} evaluations removed.\n")
+            return 0
+        name, models, lines = await evaluation.report()
+        out(f"{name}   model: {models or '-'}\n\n")
+        for x in lines:
+            verdict = x.error or ("-" if x.result == "waiting" else x.outcome or "undetermined")
+            numbers = f"{x.confidence}%  answers {x.answered}  {x.minutes} min" if x.confidence is not None else ""
+            out(f"{RESULTS[x.result]:<10} {x.ref:<6} {x.title}\n{'':<10} expected {x.expected}, verdict {verdict}  {numbers}\n")
+            if x.result in ("wrong", "undecided"):
+                out(f"{'':<10} what decides: {x.why}\n")
+        count = {r: sum(x.result == r for x in lines) for r in RESULTS}
+        out(f"\nRight {count['right']} of {len(lines)}. Wrong {count['wrong']}, undecided {count['undecided']}, "
+            f"failed {count['failed']}, still to finish {count['waiting']}.\n")
+        return 0
+    except SimError as exc:
+        print(f"Error: {exc}", file=sys.stderr)  # noqa: T201 - interactive command
+        return 1
+
+
 def main() -> None:
     configure_logging("cli", to_stderr=True)
     parser = argparse.ArgumentParser(prog="python -m app.cli")
@@ -146,6 +183,8 @@ def main() -> None:
     lp.add_argument("--language", choices=("en", "it"), default="en")
     simsub.add_parser("status", help="Running scenario, incidents in the sources, alarms in Nexum")
     simsub.add_parser("reset", help="Stop the scenario and delete every simulated tenant")
+    p = sub.add_parser("eval", help="Measure the investigations on simulated alarms whose truth is known")
+    p.add_argument("eval_command", choices=("start", "report", "remove"))
     args = parser.parse_args()
 
     async def run() -> int:
@@ -154,6 +193,8 @@ def main() -> None:
                 return await create_admin(args.email, args.name)
             if args.command == "sim":
                 return await sim_command(args)
+            if args.command == "eval":
+                return await eval_command(args.eval_command)
             if args.command == "find-duplicates":
                 return await find_duplicates(args.hours)
             return await audit_verify()

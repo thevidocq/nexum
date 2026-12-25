@@ -135,6 +135,8 @@ class Incident:
     entities: list[dict[str, Any]]
     changes: list[tuple[datetime, dict[str, str]]] = field(default_factory=list)
     malformed: bool = False
+    expected: str | None = None  # an evaluation's: what really happened (simulator/evaluation.py)
+    rows: Any = None             # an evaluation's: its traces in the logs, in place of the template's
 
     def state_at(self, t: datetime) -> dict[str, Any] | None:
         """The incident as the source shows it at time t, or None if not created yet."""

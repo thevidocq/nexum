@@ -25,7 +25,7 @@ from fastapi.responses import JSONResponse
 
 from simulator import engine, kql, logs, writes
 from simulator.kql import values as kql_values
-from simulator.state import running
+from simulator.state import serving
 
 router = APIRouter()
 PREFIX = "/sentinel/management/subscriptions/{sub}/resourceGroups/{rg}/providers/Microsoft.OperationalInsights/" \
@@ -44,7 +44,7 @@ def _error(status: int, code: str, message: str, retry_after: int | None = None)
 
 
 def _fault(workspace: str, now: datetime) -> JSONResponse | None:
-    tl = running()
+    tl = serving(workspace)
     if tl is None:
         return None
     f = tl.active_fault(workspace, now, ("rate_limited", "server_error", "unavailable", "auth_failed"))
@@ -60,7 +60,7 @@ def _fault(workspace: str, now: datetime) -> JSONResponse | None:
 
 
 def _check(workspace: str, authorization: str | None) -> JSONResponse | None:
-    tl = running()
+    tl = serving(workspace)
     if tl is None:
         return _error(404, "ResourceNotFound", "No scenario is running in the simulator")
     if workspace not in tl.scenario.sources or tl.scenario.sources[workspace].type != "sentinel":
@@ -123,7 +123,7 @@ async def incidents(request: Request, sub: str, rg: str, workspace: str,
     problem = _check(workspace, authorization)
     if problem:
         return problem
-    tl = running()
+    tl = serving(workspace)
     assert tl is not None
     params = request.query_params
     if not params.get("api-version"):
@@ -158,7 +158,7 @@ async def incidents(request: Request, sub: str, rg: str, workspace: str,
 
 
 def _one(workspace: str, name: str) -> tuple[engine.Incident, dict[str, Any]] | JSONResponse:
-    tl = running()
+    tl = serving(workspace)
     assert tl is not None
     found = next(((i, st) for i, st in tl.incidents(workspace, engine.now()) if i.name == name), None)
     return found or _error(404, "NotFound", f"Incident '{name}' not found")
@@ -232,7 +232,7 @@ async def entities(sub: str, rg: str, workspace: str, name: str,
     problem = _check(workspace, authorization)
     if problem:
         return problem
-    tl = running()
+    tl = serving(workspace)
     assert tl is not None
     inc = tl.find(workspace, name, engine.now())
     if inc is None:
@@ -290,7 +290,7 @@ async def query(workspace: str, request: Request, authorization: str | None = He
     problem = _check(workspace, authorization)
     if problem:
         return problem
-    tl = running()
+    tl = serving(workspace)
     assert tl is not None
     body = await request.json()
     text = body.get("query") if isinstance(body, dict) else None

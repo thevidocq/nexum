@@ -8,7 +8,7 @@ from fastapi import FastAPI
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
-from simulator import engine, secops, sentinel, splunk, state
+from simulator import engine, evaluation, secops, sentinel, splunk, state
 
 log = logging.getLogger("nexum.simulator")
 
@@ -68,6 +68,18 @@ async def stop() -> dict:
     state.stop()
     log.info("scenario stopped")
     return {"running": None}
+
+
+@app.post("/_sim/evaluation")
+async def new_evaluation() -> dict:
+    """A source with the evaluation's alarms as of now, beside the running scenario (simulator/evaluation.py)."""
+    return {"key": evaluation.key_for(engine.now()), "organization": evaluation.ORGANIZATION}
+
+
+@app.get("/_sim/evaluation/{key}")
+async def evaluation_answers(key: str) -> JSONResponse:
+    found = evaluation.answers(key)
+    return JSONResponse(found) if found else JSONResponse({"error": f"no evaluation '{key}'"}, status_code=404)
 
 
 @app.get("/_sim/status")
