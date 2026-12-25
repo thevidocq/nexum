@@ -19,6 +19,7 @@ from sqlalchemy import delete, func, literal_column, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.cases import duplicates
 from app.cases.locks import cases_of, lock_cases, lock_rows
 from app.cases.membership import refresh
 from app.connectors.base import NormalizedAlarm
@@ -114,7 +115,10 @@ async def store_page(db: AsyncSession, connector: Connector, default_map: dict[s
     # approves or closes them meanwhile waits, never a deadlock.
     stored = [existing[a.external_id].id for a in alarms if a.external_id in existing]
     await lock_cases(db, await cases_of(db, stored))
-    await lock_rows(db, stored)
+    # And those the new alarms may repeat (app.cases.duplicates locks them when it marks one).
+    repeated = await duplicates.may_repeat(db, connector.organization_id, [
+        (duplicates.detection(a), [(e.type, e.value) for e in a.entities]) for a in alarms if a.external_id not in existing])
+    await lock_rows(db, [*stored, *repeated])
     changed_cases: set[uuid.UUID] = set()
     for a in alarms:
         mapped = map_severity(connector, a.source_severity, default_map)

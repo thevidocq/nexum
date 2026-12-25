@@ -14,6 +14,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
+from app.cases.locks import alarms_in, lock_series
 from app.cases.membership import case_label, refresh, relead, tactics, take_out
 from app.core.errors import Conflict, Invalid, NotFound
 from app.core.permissions import Perm
@@ -202,6 +203,7 @@ async def detach(db: AsyncSession, actor: Actor, case_id: uuid.UUID, alarm_id: u
     alarm = await db.scalar(select(Alarm).where(Alarm.id == alarm_id, Alarm.case_id == case.id))
     if alarm is None:
         raise NotFound("alarm_not_in_case", "This alarm is not in the case.")
+    await lock_series(db, await alarms_in(db, [case.id]))  # a case left with one alarm frees that one too
     await take_out(db, case, alarm, by=actor.name or actor.label or "", actor=actor)
     rest = await case_alarms(db, case.id)
     if sum(a.duplicate_of is None for a in rest) <= 1:

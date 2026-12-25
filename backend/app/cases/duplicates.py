@@ -12,14 +12,16 @@ detection has its audit record and a journal entry on the alarm, in the ingestio
 """
 
 import uuid
+from collections.abc import Iterable
 from datetime import timedelta
 
 from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai import settings as ai_settings
-from app.cases.keys import MAX_FANOUT, joinable, sharing
+from app.cases.keys import MAX_FANOUT, ROW_CAP, joinable, sharing
 from app.cases.timing import EVENT_AT, event_at
+from app.connectors.base import NormalizedAlarm
 from app.core.logging import emit
 from app.domain.alarm_states import OPEN_STATES
 from app.guardrails import rules as guardrail_rules
@@ -30,7 +32,7 @@ from app.services.context import system_actor
 WINDOW = timedelta(hours=24)  # the default of `duplicate_window_hours`
 
 
-def detection(alarm: Alarm) -> str:
+def detection(alarm: Alarm | NormalizedAlarm) -> str:
     return (alarm.rule_name or alarm.title or "").strip().lower()
 
 
@@ -68,6 +70,21 @@ async def detect(db: AsyncSession, connector: Connector, alarm_ids: list[uuid.UU
         if await mark(db, alarm, original, rules["duplicate_window_hours"]):
             found += 1
     return found
+
+
+async def may_repeat(db: AsyncSession, organization_id: uuid.UUID, found: Iterable[tuple[str, list[tuple[str, str]]]]
+                     ) -> set[uuid.UUID]:
+    """The open alarms that new ones, each with its detection and entities, may turn out to repeat: for the import to lock
+    them with the other alarms of the page, in one order, before `detect` decides."""
+    found = list(found)
+    if not found:
+        return set()
+    name = func.lower(func.btrim(func.coalesce(func.nullif(Alarm.rule_name, ""), Alarm.title)))
+    shared = await sharing(db, {e for _, entities in found for e in entities}, Alarm.organization_id == organization_id,
+                           Alarm.state.in_(OPEN_STATES), name.in_({d for d, _ in found}), types=None, hub=ROW_CAP)
+    if not shared:
+        return set()
+    return set((await db.scalars(select(func.coalesce(Alarm.duplicate_of, Alarm.id)).where(Alarm.id.in_(list(shared))))).all())
 
 
 async def _original(db: AsyncSession, alarm: Alarm, window: timedelta = WINDOW, hub: int = MAX_FANOUT) -> Alarm | None:
