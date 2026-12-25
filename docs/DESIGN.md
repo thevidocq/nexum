@@ -467,6 +467,8 @@ deterministic (seed, source, day).
   failure `simulator_disabled`) and never fall back to the vendor; the CLI refuses.
 - `sim reset` deletes simulated tenants only, with the owner role (journal, analyses and audit are
   append-only for the application role). `simulator.loaded` and `simulator.reset` are audited.
+- `sim clear` (`app/sim/clear.py`) deletes only the simulated alarms and their cases, and reads the sources again; what a
+  person set up stays. It holds the workers' import locks meanwhile. Audited (`simulator.cleared`).
 - Uses: daily use and demos (`mssp-demo`), load tests before a release (`load`), contract tests in CI.
 - Guide: [`SIMULATOR.md`](SIMULATOR.md).
 
