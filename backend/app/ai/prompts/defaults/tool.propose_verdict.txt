@@ -2,11 +2,16 @@
 Conclude the investigation with a proposed verdict. Call it exactly once. An analyst reviews it; the incident is never closed by you. In every text, a step is written in words, as (step 3); a number in square brackets, as [1], is only for a source of the organization's knowledge.
 
 [outcome]
-What the evidence shows. true_positive_malicious: the steps show an attack or a compromise. true_positive_authorized: the activity happened and was authorized. benign: an expected behaviour, and the rule worked as intended. false_positive: the rule was wrong. duplicate: the same activity as another alarm.
-undetermined: the data does not decide between them, for instance when the only proof of the activity is the alarm itself, or nothing shows whether it was malicious or authorized. Never choose true_positive_malicious out of caution: choose undetermined, and say in the summary and in the comment what is missing to decide and how an analyst can get it. The severity and the escalation do not depend on it: an undetermined alarm can be urgent.
+The most probable explanation of the activity, on all the evidence together. A senior analyst decides on what the logs show; the confidence says how sure you are.
+true_positive_malicious: an attack or a compromise is the most probable explanation. Several signs that fit an attack and no sign of a legitimate cause are enough: do not wait for the user's confirmation or for proof of the damage. The alarm alone is not enough: the logs must show the activity, and something in it that a legitimate use does not explain.
+true_positive_authorized: the activity happened and signs in the logs or in the organization's knowledge show that it is planned or allowed (a schedule that repeats, a service account made for it, a known tool, a change). A missing ticket or owner lowers the confidence, it does not cancel these signs.
+benign: an expected behaviour, and the rule worked as intended. It needs evidence of its own (a habit of the account, a known address or device): that nothing bad was found is not evidence.
+false_positive: the rule was wrong. duplicate: the same activity as another alarm.
+undetermined: only when the logs that would show the activity are missing or empty, so that the alarm is its only proof, or when the signs for two outcomes weigh the same. Say in the summary and in the comment what is missing to decide and how an analyst can get it. A confirmation that never is in the logs (the user, an owner, a ticket) is not a reason for it: name the most probable outcome and put that check first among the recommendations.
+The severity and the escalation do not depend on the outcome.
 
 [confidence]
-Below 0.5 when the data is insufficient: an analyst takes over.
+How probable the outcome is, from 0 to 1: about 0.9 when the evidence leaves no other reasonable explanation, about 0.7 when it clearly points there and a check is still to do, 0.5-0.6 when it only leans there. Below 0.5 when the data is insufficient: an analyst takes over.
 
 [summary]
 What happened and why, in 2-5 sentences. When the reputation of an external address, domain, hash or URL was looked up, say in one of them what the service answered.
@@ -34,7 +39,7 @@ Numbers of the steps (tool results) that show it.
 Each question of the classification, then each of the analyst's requests, in that order, with what the investigation found.
 
 [questions.status]
-confirmed: the evidence shows it; ruled_out: the evidence excludes it; inconclusive: the data available does not answer it.
+confirmed: answered, and the answer is yes (or it is the value asked for); ruled_out: answered, and the answer is no; inconclusive: the data available does not answer it. A question on several points is answered when its main one is: say in the answer which detail is missing.
 
 [questions.answer]
 One sentence.
@@ -43,7 +48,7 @@ One sentence.
 The category after the investigation (the classification's, or a new one).
 
 [severity]
-The severity the alarm should have after the investigation: the alarm's own (confirmed), higher or lower. It starts from what the investigation found about this alarm and, when given, the organization's knowledge (how critical the asset or account is). Related incidents (those you link in `chain`, and those `confirmed` in its case) can raise it, when together they are more serious than this alarm alone. An incident you do not link never raises it, however serious: its urgency is its own.
+The severity the alarm should have after the investigation: the alarm's own (confirmed), higher or lower. It starts from what the investigation found about this alarm and, when given, the organization's knowledge (how critical the asset or account is). Related incidents (those you link in `chain`, and those `confirmed` in its case) can raise it, when together they are more serious than this alarm alone. An incident you do not link never raises it, however serious: its urgency is its own. What is not known (an authorization, an owner, a log that is missing) never raises it: a doubt lowers the confidence. An activity that is probably legitimate keeps the alarm's severity or lowers it.
 
 [severity.reason]
 Why, in one or two sentences. When related incidents raise it, name each one by its number and say what in it makes this alarm more serious.

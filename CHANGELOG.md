@@ -20,6 +20,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Changed
 
+- **The outcome of a verdict is the most probable explanation,** with the doubt in the confidence: *Undetermined* was chosen whenever a person's confirmation was missing, so nearly always. It stays for missing logs and for evidence that weighs the same. *Benign* and *authorized* still need evidence of their own. The checker follows the same rule.
+- **Questions of an investigation:** one thing each, about data that the source or the integrations hold (the classification is given the source's tables); one with several points is answered when its main one is.
+- **Simulator:** suspicious sign-ins can be decided (mailbox and MFA changes after an attack, VPN and registered device of a legitimate one), table `AuditLogs`, column `DeviceDetail`; what really happened is in `simulator/truth.py`.
 - **The severity of a verdict declares the related alarms that raise it:** an investigation could raise an alarm to critical for the ransomware of another alarm it did not link. Only alarms linked by the verdict, or confirmed in the case, raise it, and they are listed under the reason.
 - **Shorter comment for the source:** at most about 220 words and five actions, with the linked incidents only; those assessed and not linked stay in the analysis.
 - **Simulator: firewall and DNS logs** behind the port scans and the DNS beacons, whose investigations could not conclude: the alarm was their only trace. Splunk indexes `network` and `dns`, UDM events `NETWORK_CONNECTION` and `NETWORK_DNS`.
@@ -39,6 +42,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Fixed
 
+- **Answers lost from a verdict:** corrected after its check, a verdict often gave back only the answers it changed, and the others became *Not verified*. They are kept, and the questions without an answer are asked for once before the verdict is accepted.
+- **The check of a verdict was skipped when the checker's report was cut:** the limit was 1,500 tokens and nothing was logged. More room, a second try, and the reason in `ai.verdict.check_unavailable`.
+- **Severity raised by a doubt:** the prompt of the verdict says that what is not known lowers the confidence and never raises the severity.
+- **Simulator:** a host has one internal address (each alarm gave it a new one, and investigations looked into the difference).
 - **The approval of a case left out the alarms an analyst had put in it:** they are confirmed from the start, and the update went to the source only for those the approval confirmed, while the page listed them all. They get it too, unless they already had one; the page lists exactly those that get it.
 - **Client's address:** a client on the private network could write another one in `X-Forwarded-For`, and the sign-in limit and the audit log believed it. Only the address the reverse proxy saw counts. With two proxies in a row see INSTALL, *Reverse proxy*.
 - An analyst can start an investigation in an organization that is turned off even when an automatic one was still queued: that one waits for the organization, and every request was refused as "already running". It now gives way (ended as stopped, with its audit record).

@@ -10,7 +10,7 @@ import pytest
 
 from app.ai import engine
 from app.ai.settings import GUARDRAIL_BOUNDS
-from app.investigation import check_values, verdict_check
+from app.investigation import agent, check_values, verdict_check
 from tests.conftest import owner_conn, sign_in
 from tests.test_ai import _provider, world
 from tests.test_investigation import Fakes, simulated  # noqa: F401  (fixture)
@@ -162,7 +162,7 @@ async def test_an_undetermined_verdict_is_always_an_analysts(client, simulated, 
     offered = next(t["function"]["parameters"] for b in model.sent for t in b["tools"]
                    if t["function"]["name"] == "propose_verdict")
     assert "undetermined" in offered["properties"]["outcome"]["enum"]
-    assert "Never choose true_positive_malicious out of caution" in offered["properties"]["outcome"]["description"]
+    assert "only when the logs that would show the activity are missing" in offered["properties"]["outcome"]["description"]
     url = f"/api/v1/alarms/{w['alarm']}/investigations"
     inv = (await client.get(url)).json()[0]
     verdict = inv["result"]["verdict"]
@@ -273,14 +273,17 @@ async def test_a_model_that_fails_while_correcting_does_not_lose_the_verdict(cli
 class OddChecker(Checker):
     """A checker whose report cannot be read: cut at its length limit, or in a shape no reply has."""
 
-    def __init__(self, choice: dict):
+    def __init__(self, choice: dict, times: int = 99):
         super().__init__()
-        self.choice = choice
+        self.choice, self.times, self.rooms = choice, times, []
 
     async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
         if request.url.host == "llm.local":
-            tools = json.loads(request.content).get("tools") or []
-            if [t["function"]["name"] for t in tools] == ["report_check"]:
+            body = json.loads(request.content)
+            if [t["function"]["name"] for t in body.get("tools") or []] == ["report_check"]:
+                self.rooms.append(body.get("max_tokens") or body.get("max_completion_tokens"))
+                if len(self.rooms) > self.times:
+                    return await super().handle_async_request(request)
                 return httpx.Response(200, json={"choices": [self.choice]})
         return await super().handle_async_request(request)
 
@@ -290,11 +293,28 @@ class OddChecker(Checker):
         "name": "report_check", "arguments": '{"about_main_alarm": false, "unsupported": [{"statement": "Clo'}}]}},
     {"message": {"content": None, "tool_calls": [{"id": "k", "type": "function"}]}},
     {"message": None}], ids=["cut", "no function", "no message"])
-async def test_a_report_that_cannot_be_read_is_no_passed_check(client, simulated, choice):  # noqa: F811
+async def test_a_report_that_cannot_be_read_is_no_passed_check(client, simulated, monkeypatch, choice):  # noqa: F811
+    said = []
+    monkeypatch.setattr(agent, "emit", lambda event, **f: said.append((event, f.get("error_code"))))
     w, run_id = await _start(client, "warn")
-    assert await engine.run_analysis(uuid.UUID(run_id), transport=OddChecker(choice)) == "succeeded"
+    checker = OddChecker(choice)
+    assert await engine.run_analysis(uuid.UUID(run_id), transport=checker) == "succeeded"
+    reasons = {code for event, code in said if event == "ai.verdict.check_unavailable"}
+    if choice.get("finish_reason"):
+        assert checker.rooms[:2] == [4000, 8000] and reasons == {"reply_truncated"}  # asked for once more, with more room
+    else:
+        assert len(checker.rooms) >= 2 and len(reasons) == 1 and None not in reasons
     check = (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[0]["result"]["verdict"]["check"]
     assert check["judge"] == "unavailable"
+
+
+async def test_a_report_cut_once_is_read_at_the_second_try(client, simulated):  # noqa: F811
+    w, run_id = await _start(client, "warn")
+    checker = OddChecker({"finish_reason": "length", "message": {"content": None}}, times=1)
+    checker.reject = 0
+    assert await engine.run_analysis(uuid.UUID(run_id), transport=checker) == "succeeded"
+    check = (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[0]["result"]["verdict"]["check"]
+    assert check["judge"] == "ok" and checker.rooms[:2] == [4000, 8000]
 
 
 class DownAfterIncomplete(Fakes):

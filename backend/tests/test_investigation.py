@@ -460,7 +460,7 @@ async def test_the_last_turn_forces_the_verdict(client, simulated):
     # 1 query + 6 screening turns, then the verdict's own turns: the forced draft, sent back, completed.
     assert all(f is None for f in forced[:-2]) and len(fakes.sent) == 9
     sent_back = json.loads([m for m in fakes.sent[-1]["messages"] if m["role"] == "tool"][-1]["content"])
-    assert sent_back["status"] == "incomplete" and set(sent_back["missing"]) == {"severity", "events"}
+    assert sent_back["status"] == "incomplete" and set(sent_back["missing"]) == {"severity", "events", "questions"}
     inv = (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[0]
     verdict = inv["result"]["verdict"]
     assert verdict["outcome"] == "benign" and verdict["severity"]["to"] == "low" and verdict["events"] == []
@@ -496,7 +496,7 @@ async def test_a_verdict_without_the_comment_is_sent_back(client, simulated):
     fakes = Forgetful()
     assert await engine.run_analysis(uuid.UUID(run_id), transport=fakes) == "succeeded"
     sent_back = json.loads([m for m in fakes.sent[1]["messages"] if m["role"] == "tool"][-1]["content"])
-    assert set(sent_back["missing"]) == {"source_update.comment"}
+    assert set(sent_back["missing"]) == {"source_update.comment", "questions"}
     inv = (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[0]
     assert inv["result"]["verdict"]["source_update"]["comment"] == "Nexum: benign, a known admin."
 

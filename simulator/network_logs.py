@@ -6,6 +6,8 @@ from datetime import datetime, timedelta
 from random import Random
 from typing import Any
 
+from simulator import truth
+
 Row = dict[str, Any]
 CONNECTIONS, NAMES = "CommonSecurityLog", "DnsEvents"
 SCHEMAS: dict[str, list[tuple[str, str]]] = {
@@ -39,11 +41,11 @@ def _scan(t0: datetime, v: dict[str, str], ports: int, open_ports: tuple[int, ..
             for n, port in enumerate(numbers)]
 
 
-def port_scan(t0: datetime, v: dict[str, str], rng: Random) -> dict[str, list[Row]]:
-    """Half of the scans are the scheduled vulnerability assessment: its service, its account, the same time on the days
-    before. The others are run once, by the user's account, from a program in a temporary folder."""
+def port_scan(t0: datetime, v: dict[str, str], rng: Random, what: str | None) -> dict[str, list[Row]]:
+    """Authorized, it is the scheduled vulnerability assessment: its service, its account, the same time on the days
+    before. Hostile, it is run once, by the user's account, from a program in a temporary folder."""
     ports = int(v["count"])
-    if rng.random() < 0.5:
+    if what == truth.AUTHORIZED:
         days = [t0 - timedelta(days=d) for d in range(3)]
         return {CONNECTIONS: [r for t in days for r in _scan(t, v, ports, SERVICES)],
                 "DeviceProcessEvents": [_process(t - timedelta(seconds=20), v, "svc_vulnscan", "nessusd.exe",
@@ -53,7 +55,7 @@ def port_scan(t0: datetime, v: dict[str, str], rng: Random) -> dict[str, list[Ro
             "DeviceProcessEvents": [_process(t0 - timedelta(seconds=20), v, v["user"], v["process"], command, "cmd.exe")]}
 
 
-def dns_beaconing(t0: datetime, v: dict[str, str], rng: Random) -> dict[str, list[Row]]:
+def dns_beaconing(t0: datetime, v: dict[str, str], rng: Random, what: str | None) -> dict[str, list[Row]]:
     """One query a minute, as many as the alarm says, up to it; the process that started it; the host's usual names."""
     n = int(v["count"])
     start = t0 - BEACON * (n - 1)
