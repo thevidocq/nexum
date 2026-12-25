@@ -5,22 +5,22 @@ sign-in, the process, the file renames, …) plus background activity of the sam
 investigation finds both the anomaly and what is normal. Deterministic: the same scenario and time give the
 same rows.
 
-Tables: SigninLogs, DeviceProcessEvents, DeviceFileEvents, DeviceLogonEvents, OfficeActivity, SecurityAlert, and
-Usage (one row per table and day with data). `SCHEMAS` is the workspace schema the metadata API answers: it also
-lists tables that exist but receive no data (Syslog, CommonSecurityLog), as in a real workspace. `tables()`
+Tables: SigninLogs, DeviceProcessEvents, DeviceFileEvents, DeviceLogonEvents, OfficeActivity, SecurityAlert,
+CommonSecurityLog and DnsEvents (`network_logs.py`), and Usage (one row per table and day with data). `SCHEMAS` is the workspace schema the metadata API answers: it also
+lists a table that exists but receives no data (Syslog), as in a real workspace. `tables()`
 returns every table of `SCHEMAS`, the ones without data empty, so a query on them answers no rows.
 """
 
 from datetime import datetime, timedelta
 from typing import Any
 
-from simulator import engine
+from simulator import engine, network_logs
 from simulator.templates import APPS
 
 WINDOW_DAYS = 14
 Row = dict[str, Any]
 TABLES = ("SigninLogs", "DeviceProcessEvents", "DeviceFileEvents", "DeviceLogonEvents", "OfficeActivity",
-          "SecurityAlert")
+          "SecurityAlert", *network_logs.SCHEMAS)
 _DEVICE = [("TimeGenerated", "datetime"), ("Timestamp", "datetime"), ("DeviceName", "string"), ("AccountName", "string"),
            ("ActionType", "string")]
 SCHEMAS: dict[str, list[tuple[str, str]]] = {
@@ -39,9 +39,7 @@ SCHEMAS: dict[str, list[tuple[str, str]]] = {
     "Usage": [("TimeGenerated", "datetime"), ("DataType", "string"), ("Quantity", "real"), ("IsBillable", "bool")],
     "Syslog": [("TimeGenerated", "datetime"), ("Computer", "string"), ("Facility", "string"),
                ("SeverityLevel", "string"), ("SyslogMessage", "string")],
-    "CommonSecurityLog": [("TimeGenerated", "datetime"), ("DeviceVendor", "string"), ("DeviceProduct", "string"),
-                          ("SourceIP", "string"), ("DestinationIP", "string"), ("DestinationPort", "long"),
-                          ("DeviceAction", "string")],
+    **network_logs.SCHEMAS,
 }
 
 
@@ -103,6 +101,9 @@ def tables(tl: engine.Timeline, source_key: str, now: datetime) -> dict[str, lis
             out["OfficeActivity"].append({"TimeGenerated": t0, "UserId": v["upn"], "Operation": "New-InboxRule",
                                           "ClientIP": v["ip"], "Parameters": f"ForwardTo=archive@{v['domain_bad']}",
                                           "OfficeWorkload": "Exchange"})
+        if network := network_logs.ROWS.get(key):
+            for table, rows in network(t0, v, rng).items():
+                out[table] += rows
     for name in out:
         out[name] = [r for r in out[name] if since <= r["TimeGenerated"] <= now]
         out[name].sort(key=lambda r: r["TimeGenerated"], reverse=True)

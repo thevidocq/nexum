@@ -20,6 +20,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Changed
 
+- **The severity of a verdict declares the related alarms that raise it:** an investigation could raise an alarm to critical for the ransomware of another alarm it did not link. Only alarms linked by the verdict, or confirmed in the case, raise it, and they are listed under the reason.
+- **Shorter comment for the source:** at most about 220 words and five actions, with the linked incidents only; those assessed and not linked stay in the analysis.
+- **Simulator: firewall and DNS logs** behind the port scans and the DNS beacons, whose investigations could not conclude: the alarm was their only trace. Splunk indexes `network` and `dns`, UDM events `NETWORK_CONNECTION` and `NETWORK_DNS`.
 - **Automatic approval, two new guardrails, on by default:** a verdict reached without reading any log of the source, or whose check could not run, is left to an analyst. A text written in an alarm to deceive the model could get it approved as harmless. Group *Actions* of the Guardrails page; only for who has turned the automatic approval on.
 - Attack graph: without the list of all entities at the bottom, which repeated those of the events. A long account name no longer runs out of its card.
 - **The verdict reports the reputation that was looked up** (VirusTotal, OpenCTI), in the summary and in the comment for the source, also when nothing is reported: with the note that this is no proof that the indicator is harmless. It was only in the answer to a question. The agent is also told to look up the external indicators the assessment depends on. Prompts *Investigation* and *Verdict*: a customized one keeps its text and is marked as changed by the release.

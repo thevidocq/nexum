@@ -34,6 +34,23 @@ def test_a_linked_incident_the_comment_does_not_name_is_told():
     assert linked.not_named("Incidents #1198 and #120.", chain) == [] == linked.not_named("None.", {"alarms": []})
 
 
+def test_the_severity_is_raised_only_by_related_incidents():
+    linked = _linked("#1198", "#120", None)
+    linked.confirmed = [{"alarm_id": "c", "ref": "#77", "title": "In the case"}]
+    chain = {"alarms": [{"key": "ALARM-1"}, {"key": "ALARM-3"}]}
+
+    def raising(incidents, reason=""):
+        found, other = linked.raising({"incidents": incidents, "reason": reason}, chain)
+        return [x["title"] for x in found], other
+
+    assert raising(["ALARM-1", "#77 (In the case)"]) == (["Title 1", "In the case"], [])
+    assert raising(["“Title 3”"]) == (["Title 3"], [])  # without a number, by its title
+    assert raising(["#120", "ALARM-2"]) == ([], ["#120", "ALARM-2"])  # assessed, not linked
+    assert raising([], "Same host as #1198, which encrypted it.") == (["Title 1"], [])  # named in the reason only
+    assert raising([], "Not #11980.") == ([], []) == raising(None)
+    assert linked.raising(None, chain) == linked.raising({"incidents": "x"}, None) == ([], [])
+
+
 class Finder(Fakes):
     """A model that meets a second host, looks for its alarms and links the one it finds; its first comment leaves the
     incident out."""
@@ -60,7 +77,8 @@ class Finder(Fakes):
             name, args = "propose_verdict", {
                 "outcome": "true_positive_malicious", "confidence": 0.9, "summary": f"Same attack as {keys[0]}.",
                 "analysis": "In order.", "evidence": [], "category": "ransomware_impact",
-                "severity": {"value": "critical", "reason": "r"}, "questions": [],
+                "severity": {"value": "critical", "reason": "It encrypted a second host.",
+                             "incidents": [keys[0] if self.sent_back else "#9999"]}, "questions": [],
                 "events": [{"title": "Rename", "status": "confirmed", "steps": [1, 2, 3]}],
                 "source_update": {"comment": comment},
                 "chain": {"role": "Impact", "alarms": [{"key": keys[0], "role": "Impact"}]}}
@@ -94,6 +112,9 @@ async def test_an_alarm_found_while_investigating_joins_the_case_to_verify(clien
     assert len(model.sent_back) == 1 and "#1198 (Ransomware on OSL-WS-0087)" in model.sent_back[0]
     verdict = (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[0]["result"]["verdict"]
     assert verdict["summary"] == "Same attack as #1198." and verdict["source_update"]["comment"].endswith("see #1198.")
+    assert "#9999" in model.sent_back[0]  # raised by an incident that is not related: sent back
+    assert verdict["severity"]["change"] == "raised"
+    assert verdict["severity"]["incidents"] == [{"alarm_id": str(other), "ref": "#1198", "title": "Ransomware on OSL-WS-0087"}]
     with owner_conn() as c:
         rows = dict(c.execute("SELECT id, (case_id, case_status)::text FROM alarms WHERE id = ANY(%s)",
                               ([w["alarm"], other, closed],)).fetchall())

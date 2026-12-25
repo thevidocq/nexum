@@ -16,9 +16,15 @@ from app.models import Alarm
 KEYS = re.compile(rf"\b{KEY}(\d+)\b", re.IGNORECASE)
 
 
+def _names(text: str, name: str) -> bool:
+    """Whether the text names an incident, by its number (with or without #) or its key."""
+    return bool(re.search(rf"(?<!\w){re.escape(name.lstrip('#'))}(?!\w)", text, re.IGNORECASE))
+
+
 class LinkedAlarms:
-    def __init__(self, offered: list[dict[str, Any]], allowed: bool):
+    def __init__(self, offered: list[dict[str, Any]], allowed: bool, confirmed: list[dict[str, Any]] | None = None):
         self.offered = offered
+        self.confirmed = confirmed or []  # already confirmed in the alarm's case: related, without a key
         self.allowed = allowed  # grouping into cases is on for the organization
         self.found: list[dict[str, Any]] = []
 
@@ -65,6 +71,23 @@ class LinkedAlarms:
         return {"role": str(given.get("role") or "")[:500] or None, "alarms": alarms, "assessed": assessed,
                 "offered": assessed}
 
+    def raising(self, severity: Any, given: Any) -> tuple[list[dict[str, Any]], list[str]]:
+        """The related incidents that raise the severity: those the verdict says, and those linked that its reason names.
+        Then what it gave that is not related: neither linked by the verdict nor confirmed in the alarm's case."""
+        severity = severity if isinstance(severity, dict) else {}
+        listed, reason = severity.get("incidents"), str(severity.get("reason") or "")
+        said = [str(x).strip() for x in listed if str(x).strip()] if isinstance(listed, list) else []
+        keys = {c["alarm_id"]: k for k, c in self.by_key.items()}
+        related = {a["alarm_id"]: a for a in [*(self.chain(given) or {}).get("alarms", []), *self.confirmed]}
+        found, known = [], set()
+        for alarm_id, a in related.items():
+            names = [n for n in (keys.get(alarm_id), a["ref"] or a["title"]) if n]
+            hits = {x for x in said if any(_names(x, n) for n in names)}
+            known |= hits
+            if hits or any(_names(reason, n) for n in names):
+                found.append({"alarm_id": alarm_id, "ref": a["ref"], "title": a["title"]})
+        return found, [x for x in said if x not in known]
+
     def named(self, value: Any) -> Any:
         """Every text with the incident's number (its title, for an alarm without one) in place of the key. Only the
         keys of this investigation: anything else stays."""
@@ -85,4 +108,4 @@ class LinkedAlarms:
     def not_named(self, comment: str, given: Any) -> list[str]:
         """The incidents the verdict links and the comment does not name, with their titles."""
         return [f"{a['ref']} ({a['title']})" for a in (self.chain(given) or {}).get("alarms", [])
-                if a["ref"] and not re.search(rf"(?<!\w){re.escape(a['ref'].lstrip('#'))}(?!\w)", comment)]
+                if a["ref"] and not _names(comment, a["ref"])]

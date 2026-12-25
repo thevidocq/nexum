@@ -89,7 +89,7 @@ async def test_queries_schema_and_updates(simulator):  # noqa: F811
 
     tables = {t.name: t for t in await conn.schema()}
     assert tables["edr_logon"].has_data and ("DeviceName", "string") in tables["edr_logon"].columns
-    assert not tables["network"].has_data and "_internal" not in tables
+    assert tables["network"].has_data and not tables["linux"].has_data and "_internal" not in tables
 
     inc = next(i for i, s in state.running().incidents("osl-splunk", now) if s["status"] != "Closed")
     eid = sim_splunk.event_id(inc)

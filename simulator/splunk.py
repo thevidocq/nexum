@@ -26,7 +26,8 @@ router = APIRouter()
 PREFIX = "/splunk/api/services"
 # The simulated log tables as Splunk indexes.
 INDEXES = {"azure_signin": "SigninLogs", "edr_process": "DeviceProcessEvents", "edr_file": "DeviceFileEvents",
-           "edr_logon": "DeviceLogonEvents", "o365": "OfficeActivity", "alerts": "SecurityAlert"}
+           "edr_logon": "DeviceLogonEvents", "o365": "OfficeActivity", "alerts": "SecurityAlert",
+           "network": "CommonSecurityLog", "dns": "DnsEvents", "linux": "Syslog"}  # linux: exists, receives no data
 NOTABLE_SEARCH = "search `notable` | eval nexum_updated=max(_time, coalesce(review_time, _time))"
 URGENCY = {"High": "high", "Medium": "medium", "Low": "low", "Informational": "informational"}
 STATUS = {"New": ("1", "New", "false"), "Active": ("2", "In Progress", "false"), "Closed": ("5", "Closed", "true")}
@@ -139,7 +140,7 @@ async def data_indexes(authorization: str | None = Header(None)) -> JSONResponse
     key = _source(authorization)
     if isinstance(key, JSONResponse):
         return key
-    names = ["_internal", "notable", *INDEXES, "network"]  # network: exists, receives no data
+    names = ["_internal", "notable", *INDEXES]
     return JSONResponse({"entry": [{"name": n, "content": {"datatype": "event"}} for n in names]})
 
 
@@ -157,7 +158,6 @@ def _indexes(key: str, now: datetime, earliest: datetime | None, latest: datetim
             rows.append({"_time": _iso(t), **{k: _iso(x) if isinstance(x, datetime) else x for k, x in r.items()
                                                if k not in ("TimeGenerated", "Timestamp")}})
         out[name] = rows
-    out["network"] = []
     return out
 
 

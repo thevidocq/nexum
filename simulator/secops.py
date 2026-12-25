@@ -240,6 +240,17 @@ def _events(tl: engine.Timeline, customer: str, now: datetime) -> list[dict[str,
             "principal": {"ip": [r["ClientIP"]], "user": {"emailAddresses": [r["UserId"]]}},
             "target": {"resource": {"name": r["Operation"]}},
             "additionalDetails": r["Parameters"]}, "Office 365"))
+    for r in t.get("CommonSecurityLog", []):
+        out.append(("NETWORK_CONNECTION", r["TimeGenerated"], {
+            "principal": {"ip": [r["SourceIP"]], "hostname": r["SourceHostName"]},
+            "target": {"ip": [r["DestinationIP"]], "port": r["DestinationPort"]},
+            "network": {"ipProtocol": r["Protocol"].upper()},
+            "securityResult": [{"action": ["ALLOW" if r["DeviceAction"] == "allow" else "BLOCK"]}]}, "PAN-OS"))
+    for r in t.get("DnsEvents", []):
+        out.append(("NETWORK_DNS", r["TimeGenerated"], {
+            "principal": {"ip": [r["ClientIP"]], "hostname": r["Computer"]},
+            "network": {"applicationProtocol": "DNS", "dns": {
+                "questions": [{"name": r["Name"]}], "answers": [{"data": r["IPAddresses"]}]}}}, "Windows DNS"))
     events = []
     for n, (kind, when, body, product) in enumerate(sorted(out, key=lambda x: x[1], reverse=True)):
         events.append({"name": f"event-{n}", "udm": {"metadata": {
