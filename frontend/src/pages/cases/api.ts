@@ -19,6 +19,8 @@ export interface CaseItem {
   ref: string;
   /** English form of the name; the UI builds its own from `subjects` (caseName). */
   title: string;
+  /** Given by an analyst; null: named after its subjects. */
+  name: string | null;
   subjects: string[];
   reason: "chain" | "manual" | "duplicate" | "grouping";
   /** to_verify until the analyst approves the lead's verdict, then confirmed. */
@@ -56,6 +58,8 @@ export interface CaseAlarm {
   investigation: InvestigationSummary | null;
   duplicate_of: { id: string; ref: string | null } | null;
   case_status: "to_verify" | "confirmed" | null;
+  /** Its source incident had an update already: the approval of the case sends it no other. */
+  source_updated: boolean;
 }
 
 /** An alarm matched this case and another one: merging them is proposed, never done automatically. */
@@ -64,6 +68,8 @@ export interface MergeProposal {
   case_id: string;
   ref: string;
   title: string;
+  /** Given by an analyst; null: named after its subjects. */
+  name: string | null;
   subjects: string[];
   version: number;
   alarm_ref: string | null;

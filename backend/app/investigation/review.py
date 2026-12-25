@@ -132,7 +132,7 @@ async def _queue_update(db: AsyncSession, alarm: Alarm, run_id: uuid.UUID, final
                         confirmed: list[Alarm] | None = None) -> bool:
     """Queue the approved update for the source, unless the policy leaves it to the analyst; close the alarms that
     repeat this one (and the other alarms confirmed in its case) as duplicates. `confirmed`: the case alarms this
-    approval confirmed, which get the same update."""
+    approval confirmed, which get the same update, as those an analyst had put in the case."""
     policy = await approval_policy(db, alarm)
     conf = await ai_settings.resolve(db, alarm.tenant_id, alarm.organization_id)
     # The case's other alarms are touched only by the verdict of its lead (the case's investigation).
@@ -148,22 +148,27 @@ async def _queue_update(db: AsyncSession, alarm: Alarm, run_id: uuid.UUID, final
     if policy["source_updates"] == "never" or not await source_accepts_updates(db, alarm):
         return False
     await outbox.add(db, alarm, comment=final["comment"], created_label=label, run_id=run_id)
-    await _propagate_to_case(db, alarm, final, label, confirmed or [])
+    if lead:
+        await _propagate_to_case(db, alarm, final, label, confirmed or [])
     return True
 
 
 async def _propagate_to_case(db: AsyncSession, alarm: Alarm, final: dict[str, Any], label: str,
                              confirmed: list[Alarm]) -> None:
     """The verdict is the case's: with the setting `apply_verdict_to_case`, the same update is queued for each alarm
-    this approval confirmed in the case (each with its own outbox item and journal entry). Alarms confirmed before
-    keep the update they had; alarms still to verify get none."""
-    if alarm.case_id is None or not confirmed:
+    this approval confirmed in the case (each with its own outbox item and journal entry), and for those an analyst
+    had put in it, which are confirmed from the start and had none. Alarms confirmed before keep the update they had;
+    alarms still to verify get none."""
+    if alarm.case_id is None:
         return
     conf = await ai_settings.resolve(db, alarm.tenant_id, alarm.organization_id)
     if not conf.values["correlation"]["apply_verdict_to_case"]:
         return
-    others = (await db.scalars(select(Alarm).where(Alarm.id.in_([a.id for a in confirmed]), Alarm.id != alarm.id,
-                                                   Alarm.duplicate_of.is_(None), Alarm.state.in_(OPEN_STATES)))).all()
+    members = (await db.scalars(select(Alarm).where(
+        Alarm.case_id == alarm.case_id, Alarm.case_status == "confirmed", Alarm.id != alarm.id,
+        Alarm.duplicate_of.is_(None), Alarm.state.in_(OPEN_STATES)).order_by(Alarm.id))).all()
+    now_confirmed, had_one = {a.id for a in confirmed}, await outbox.updated(db, [a.id for a in members])
+    others = [a for a in members if a.id in now_confirmed or a.id not in had_one]
     queued = []
     for other in others:
         if not await source_accepts_updates(db, other):

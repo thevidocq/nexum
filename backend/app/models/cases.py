@@ -38,7 +38,8 @@ class Case(Base):
                                                        ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False)
     lead_alarm_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("alarms.id", ondelete="SET NULL", use_alter=True, name="fk_cases_lead_alarm_id_alarms"))
-    title: Mapped[str] = mapped_column(String(500), nullable=False)  # English form of the name, for logs and audit
+    name: Mapped[str | None] = mapped_column(String(200))  # given by the analyst; none: named after its subjects
+    title: Mapped[str] = mapped_column(String(500), nullable=False)  # the name, or its English form, for logs and audit
     subjects: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
     reason: Mapped[str] = mapped_column(String(16), nullable=False)
     shared: Mapped[str | None] = mapped_column(String(300))

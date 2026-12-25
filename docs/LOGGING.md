@@ -315,7 +315,7 @@ The catalogue lives in `backend/app/core/events.py`; `backend/tests/test_event_c
 | `alarm.duplicate.failed` | error | no | Detecting duplicates among new alarms failed; the alarms were imported |
 | `alarm.duplicate.closed` | info | yes | Duplicates were closed when the verdict of the alarm they repeat was approved |
 | `alarm.duplicate.separated` | info | yes | An analyst separated an occurrence from its series: it is an alarm of its own |
-| `case.created` | info | yes | A new case to verify: grouped at arrival, or linked by an investigation |
+| `case.created` | info | yes | A new case to verify: grouped at arrival, linked by an investigation, or created by an analyst |
 | `case.alarm.added` | info | yes | An alarm joined a case (investigation or analyst) |
 | `case.alarm.removed` | info | yes | An alarm left its case (taken out by an analyst or by the approved verdict) |
 | `case.merged` | info | yes | An analyst merged two cases |

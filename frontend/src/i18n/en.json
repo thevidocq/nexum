@@ -437,7 +437,13 @@
     "guardrail_rule_action": "Choose what the rule does, each action once.",
     "guardrail_rule_outcome": "A condition on the verdict's outcome only goes with \"An analyst always decides\".",
     "guardrail_rule_limit": "At most {{max}} rules for an organization.",
-    "guardrail_rule_ip": "\"{{value}}\" is not an IP address or a network."
+    "guardrail_rule_ip": "\"{{value}}\" is not an IP address or a network.",
+    "case_too_small": "A case needs at least two alarms.",
+    "case_lead_missing": "The lead must be one of the case's alarms.",
+    "case_alarms_organizations": "The alarms of a case are of one organization.",
+    "case_alarm_taken": "Alarm {{ref}} is already in a case: remove it from the selection.",
+    "case_alarm_duplicate": "Alarm {{ref}} is an occurrence of another one: choose that one.",
+    "case_alarm_closed": "Alarm {{ref}} was closed: remove it from the selection."
   },
   "severity": {
     "critical": "Critical",
@@ -1697,7 +1703,11 @@
       "in_case": "Already in case {{ref}}: take it out of it first",
       "no_alarms": "No open alarm with these filters.",
       "lead_hint": "The investigation starts from the lead alarm, and its verdict is the case's.",
-      "investigate": "Start the investigation after creating it"
+      "investigate": "Start the investigation after creating it",
+      "at_least_two": "At least two alarms are needed",
+      "owner_keep": "As on the alarms",
+      "created": "Case {{ref}} created",
+      "created_no_investigation": "Case {{ref}} created, but the investigation did not start: {{reason}}"
     },
     "title": "Cases",
     "filtered": "{{shown}} of {{total}} cases",

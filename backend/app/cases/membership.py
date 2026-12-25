@@ -6,7 +6,8 @@ An alarm joins a case with a status: `to_verify` (grouped at arrival, or linked 
 never move an alarm between cases), takes the case's owner when the case has one, and brings its open duplicates.
 An alarm taken out of a case gets an exclusion: it never rejoins that case automatically.
 
-A case is named after its subjects (accounts first, then hosts): "Alarms correlated on <subjects>". Every change has
+A case has the name an analyst gave it, or is named after its subjects (accounts first, then hosts): "Alarms
+correlated on <subjects>". Every change has
 its audit record and journal entries, in the caller's transaction.
 """
 
@@ -68,28 +69,31 @@ async def excluded_cases(db: AsyncSession, alarm_id: uuid.UUID) -> set[uuid.UUID
 
 
 async def new_case(db: AsyncSession, lead: Alarm, *, reason: str, status: str = "to_verify",
-                   continues: Case | None = None) -> Case:
+                   continues: Case | None = None, name: str | None = None, actor: Actor | None = None) -> Case:
     """An empty case led by `lead` (the alarm whose investigation is the case's); its alarms join it next."""
     case = Case(tenant_id=lead.tenant_id, organization_id=lead.organization_id, lead_alarm_id=lead.id,
-                title="Correlated alarms", subjects=[], reason=reason, status=status, severity=lead.severity,
+                name=name, title=name or "Correlated alarms", subjects=[], reason=reason, status=status,
+                severity=lead.severity,
                 alarm_count=0, continues_case_id=continues.id if continues else None)
     db.add(case)
     await db.flush()
     await db.refresh(case)
-    await audit.record(db, system_actor(), "case.created", tenant_id=lead.tenant_id, target_type="case",
+    await audit.record(db, actor or system_actor(), "case.created", tenant_id=lead.tenant_id, target_type="case",
                        target_id=case.id, target_label=case_label(case),
                        changes={"lead_alarm_id": str(lead.id), "reason": reason, "status": status,
+                                **({"name": name} if name else {}),
                                 **({"continues": case_label(continues)} if continues else {})},
                        log_fields={"case_id": str(case.id), "alarm_id": str(lead.id), "reason": reason})
     return case
 
 
 async def join(db: AsyncSession, case: Case, alarm: Alarm, *, status: str, reason: str, role: str | None = None,
-               by: str = "Nexum", actor: Actor | None = None) -> bool:
+               by: str = "Nexum", actor: Actor | None = None, takes_owner: bool = True) -> bool:
     """Put an alarm in no case into the case, with its open duplicates. False when it joined another case
-    meanwhile. The alarm takes the case's owner when the case has one (the previous owner is in its timeline)."""
+    meanwhile. The alarm takes the case's owner when the case has one (the previous owner is in its timeline),
+    unless not `takes_owner`."""
     lead = await db.get(Alarm, case.lead_alarm_id) if case.lead_alarm_id else None
-    owner = lead.owner_id if lead is not None and lead.id != alarm.id else None
+    owner = lead.owner_id if takes_owner and lead is not None and lead.id != alarm.id else None
     previous = alarm.owner_id  # read before the update: the ORM writes the new values into `alarm`
     values: dict = {"case_id": case.id, "case_status": status, "case_role": role, "version": Alarm.version + 1}
     if owner is not None and owner != previous:
@@ -225,7 +229,7 @@ async def refresh(db: AsyncSession, case: Case) -> None:
     await db.execute(update(Case).where(Case.id == case.id).values(
         alarm_count=len(rows), severity=max((a.severity for a in rows), key=lambda s: RANK.get(s, 0)),
         first_event_at=min(event_at(a) for a in rows), last_event_at=max(last_event_at(a) for a in rows),
-        subjects=subjects, title=case_title(subjects), updated_at=func.now(), version=Case.version + 1))
+        subjects=subjects, title=case.name or case_title(subjects), updated_at=func.now(), version=Case.version + 1))
     await db.refresh(case)
 
 

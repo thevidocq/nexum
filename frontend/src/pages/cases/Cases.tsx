@@ -173,7 +173,7 @@ export function Cases() {
                   <td className="sev-cell"><SeverityLabel severity={c.severity} /></td>
                   <td className="mono">{c.ref}</td>
                   <td className="alarm-cell">
-                    <a className="alarm-title" href={`/cases/${c.id}`} onClick={titleClick}>{caseName(c.subjects)}</a>
+                    <a className="alarm-title" href={`/cases/${c.id}`} onClick={titleClick}>{caseName(c)}</a>
                     <div className="alarm-sub">
                       {c.organization}<span className="sep">·</span>
                       {c.duplicate_count ? `${t("cases.alarms_n", { count: c.alarm_count })}, ${t("cases.duplicates_n", { count: c.duplicate_count })}`

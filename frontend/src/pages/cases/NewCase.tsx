@@ -1,12 +1,12 @@
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Link } from "react-router-dom";
-import { api } from "../../api/client";
+import { Link, useNavigate } from "react-router-dom";
+import { ApiError, api } from "../../api/client";
 import type { AlarmListItem, AlarmPage, Connector, Organization, Severity } from "../../api/types";
 import { useAuth } from "../../auth/AuthContext";
-import { SEVERITIES, SeverityLabel, StateTag } from "../../components/AlarmBits";
-import { ErrorAlert } from "../../components/Feedback";
+import { newKey, SEVERITIES, SeverityLabel, StateTag } from "../../components/AlarmBits";
+import { ErrorAlert, useErrorText, useToast } from "../../components/Feedback";
 import { MultiFilter, SelectFilter } from "../../components/FilterMenu";
 import { ListFooter } from "../../components/ListParts";
 import { TimeRangePicker } from "../../components/TimeRangePicker";
@@ -16,25 +16,33 @@ import { PageHead } from "../../layouts/Shell";
 
 const STEPS = ["data", "alarms", "review"] as const;
 type Step = (typeof STEPS)[number];
+const MIN_ALARMS = 2;  // the server's own limits: a case left with one alarm is dissolved
+const MAX_ALARMS = 100;
 interface Data { organization: string; name: string; owner: string; note: string }
 
 /** A case an analyst builds by hand, in three steps: its data, its alarms, the review. Its alarms are of one
  *  organization and in no other case, as for every case. */
 export function NewCase() {
   const { t } = useTranslation();
+  const { me, can } = useAuth();
   const [step, setStep] = useState<Step>("data");
   const [data, setData] = useState<Data>({ organization: "", name: "", owner: "me", note: "" });
   const [picked, setPicked] = useState<AlarmListItem[]>([]);
   const [lead, setLead] = useState("");
   const [investigate, setInvestigate] = useState(true);
   const at = STEPS.indexOf(step);
-  const reachable = (s: Step) => s === "data" || (!!data.organization && (s === "alarms" || picked.length > 0));
+  const reachable = (s: Step) => s === "data" || (!!data.organization && (s === "alarms" || picked.length >= MIN_ALARMS));
   const next = STEPS[at + 1];
   const change = (patch: Partial<Data>) => {
     if (patch.organization !== undefined && patch.organization !== data.organization) setPicked([]);  // of the other one
     setData({ ...data, ...patch });
   };
-  const toggle = (a: AlarmListItem) => setPicked((was) => (was.some((x) => x.id === a.id) ? was.filter((x) => x.id !== a.id) : [...was, a]));
+  const toggle = (a: AlarmListItem) => setPicked((was) => (was.some((x) => x.id === a.id) ? was.filter((x) => x.id !== a.id)
+    : was.length < MAX_ALARMS ? [...was, a] : was));
+  const leading = picked.some((a) => a.id === lead) ? lead : first(picked);  // the chosen one, unless it was removed
+  const create = useCreate();
+  const save = () => create.mutate({ alarm_ids: picked.map((a) => a.id), lead_alarm_id: leading, name: data.name.trim(), note: data.note.trim(),
+    owner_id: data.owner === "me" ? me!.id : data.owner || null, investigate: investigate && can("ai.use") });
   return (
     <>
       <PageHead crumb={<Link to="/cases">{t("cases.title")}</Link>} title={t("cases.wizard.title")} />
@@ -46,17 +54,46 @@ export function NewCase() {
         </ol>
         {step === "data" && <DataStep data={data} onChange={change} />}
         {step === "alarms" && <AlarmsStep organization={data.organization} picked={picked} onToggle={toggle} onClear={() => setPicked([])} />}
-        {step === "review" && <ReviewStep data={data} picked={picked} lead={lead || first(picked)} onLead={setLead} onRemove={toggle}
+        {step === "review" && <ReviewStep data={data} picked={picked} lead={leading} onLead={setLead} onRemove={toggle}
           investigate={investigate} onInvestigate={setInvestigate} />}
+        {step === "review" && <ErrorAlert error={create.error} />}
         <div className="wizard-foot">
           <Link className="btn" to="/cases">{t("common.cancel")}</Link>
+          {at > 0 && picked.length < MIN_ALARMS && <span className="hint muted">{t("cases.wizard.at_least_two")}</span>}
           {at > 0 && <button type="button" className="btn" style={{ marginLeft: "auto" }} onClick={() => setStep(STEPS[at - 1])}>{t("common.back")}</button>}
           {next ? <button type="button" className="btn primary" style={at ? undefined : { marginLeft: "auto" }} disabled={!reachable(next)} onClick={() => setStep(next)}>{t("cases.wizard.next")}</button>
-            : <button type="button" className="btn primary" disabled={!picked.length}>{t("cases.wizard.create")}</button>}
+            : <button type="button" className="btn primary" disabled={picked.length < MIN_ALARMS || create.isPending} onClick={save}>{t("cases.wizard.create")}</button>}
         </div>
       </section>
     </>
   );
+}
+
+interface NewCaseBody { alarm_ids: string[]; lead_alarm_id: string; name: string; note: string; owner_id: string | null; investigate: boolean }
+
+/** Creates the case and opens it. The same content sent again (a lost answer) gives back the case already created. */
+function useCreate() {
+  const { t } = useTranslation();
+  const qc = useQueryClient();
+  const navigate = useNavigate();
+  const toast = useToast();
+  const errorText = useErrorText();
+  const sent = useRef({ content: "", key: "" });
+  return useMutation({
+    mutationFn: (body: NewCaseBody) => {
+      const content = JSON.stringify(body);
+      if (sent.current.content !== content) sent.current = { content, key: newKey() };
+      return api.create<{ id: string; ref: string; investigation_refused: string | null }>("/api/v1/cases", body, sent.current.key);
+    },
+    onSuccess: (made) => {
+      void qc.invalidateQueries({ queryKey: ["cases"] });
+      const refused = made.investigation_refused;
+      if (refused) toast.failure(t("cases.wizard.created_no_investigation", { ref: made.ref, reason: errorText(new ApiError(422, refused, refused, null)) }));
+      else toast.success(t("cases.wizard.created", { ref: made.ref }));
+      navigate(`/cases/${made.id}`, { replace: true });
+    },
+    onSettled: () => void qc.invalidateQueries({ queryKey: ["alarms"] }),  // refused too: an alarm may be in a case since
+  });
 }
 
 const when = (a: AlarmListItem) => a.source_created_at ?? a.created_at;
@@ -91,7 +128,7 @@ function DataStep({ data, onChange }: { data: Data; onChange: (p: Partial<Data>)
       <label className="field"><span>{t("alarm.owner")}</span>
         <select className="input" value={data.owner} onChange={(e) => onChange({ owner: e.target.value })}>
           <option value="me">{me?.display_name}</option>
-          <option value="">{t("alarm.unassigned")}</option>
+          <option value="">{t("cases.wizard.owner_keep")}</option>
           {people.data?.filter((u) => u.id !== me?.id).map((u) => <option key={u.id} value={u.id}>{u.display_name}</option>)}
         </select></label>
       <label className="field"><span>{t("cases.wizard.note")}</span>
@@ -196,7 +233,7 @@ function ReviewStep({ data, picked, lead, onLead, onRemove, investigate, onInves
     [t("cases.col_case"), data.name.trim() || <span className="muted">{t("cases.wizard.name_auto")}</span>],
     [t("alarm.organization"), organizations.data?.find((o) => o.id === data.organization)?.name],
     [t("alarm.severity"), highest && <SeverityLabel severity={highest} />],
-    [t("alarm.owner"), data.owner === "me" ? me?.display_name : people.data?.find((u) => u.id === data.owner)?.display_name ?? t("alarm.unassigned")],
+    [t("alarm.owner"), data.owner === "me" ? me?.display_name : people.data?.find((u) => u.id === data.owner)?.display_name ?? t("cases.wizard.owner_keep")],
     ...(data.note.trim() ? [[t("cases.wizard.note"), data.note.trim()] as [string, React.ReactNode]] : [])];
   return (
     <>

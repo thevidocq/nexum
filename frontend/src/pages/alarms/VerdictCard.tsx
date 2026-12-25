@@ -11,7 +11,7 @@ import { Markdown } from "../../components/Markdown";
 import { Modal } from "../../components/Modal";
 import { formatDateTime, formatDuration } from "../../i18n";
 import type { InvestigationApi } from "./useInvestigation";
-import { CaseComposition, pendingOf } from "../cases/CaseComposition";
+import { alreadyConfirmed, CaseComposition, pendingOf } from "../cases/CaseComposition";
 import type { CaseDetail } from "../cases/api";
 import { useAuth } from "../../auth/AuthContext";
 
@@ -66,8 +66,8 @@ export function VerdictCard({ run, inv, source, canDecide, scope, notice, failur
   const error = inv.approve.error ?? inv.reject.error ?? inv.resend.error;
   const note = !run.source_accepts_updates ? "investigation.note_no_updates"
     : run.source_update_policy === "never" ? "investigation.note_manual" : "investigation.approve_note";
-  // With a case, the incidents the approval updates: the lead's and the alarms it confirms.
-  const refs = [decides?.lead?.ref, ...pending.filter((p) => chosen.has(p.id)).map((p) => p.ref)].map((r) => r ?? "—");
+  // With a case, the incidents the approval updates: the lead's, those the analyst put in it and the alarms it confirms.
+  const refs = [decides?.lead?.ref, ...(decides ? alreadyConfirmed(decides).map((a) => a.ref) : []), ...pending.filter((p) => chosen.has(p.id)).map((p) => p.ref)].map((r) => r ?? "—");
   const noteText = note === "investigation.approve_note" && decides?.applies_verdict && refs.length > 1
     ? t(decides.one_source ? "investigation.approve_note_case" : "investigation.approve_note_case_sources",
       { n: refs.length, source, refs: refs.join(", ") })
