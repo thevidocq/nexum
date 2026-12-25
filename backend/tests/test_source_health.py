@@ -1,12 +1,13 @@
 """The health of a source while things change under a run: a failing source stays failing until it works again, a source
 turned off or deleted during its run."""
 
+import asyncio
 from datetime import UTC, datetime, timedelta
 
 import httpx
 
 from app.ingestion.schedule import check_stale
-from tests.conftest import owner_conn
+from tests.conftest import make_user, owner_conn, sign_in
 from tests.sentinel_fake import FakeAzure, incident
 from tests.test_ingestion import q, run, setup
 
@@ -71,3 +72,20 @@ async def test_a_source_deleted_during_its_run_ends_it():
     _, _, cid = setup()
     out = await run(cid, _Changes([], "DELETE FROM connectors"))
     assert out.result.created == 0
+
+
+async def test_a_source_deleted_while_its_first_alarms_arrive(client):
+    tid, _, cid = setup()
+    make_user("boss@ingest.test", "tenant_admin", tid)
+    await sign_in(client, "boss@ingest.test")
+    with owner_conn() as c:
+        with c.transaction():  # the import's page, not committed yet when the deletion looks for alarms
+            org = c.execute("SELECT organization_id FROM connectors").fetchone()[0]
+            c.execute("INSERT INTO alarms (id, tenant_id, organization_id, connector_id, source_type, external_id, title, "
+                      "severity, source_severity, mitre_tactics, mitre_techniques, products, state, source_updated_at, "
+                      "content_hash, version) VALUES (gen_random_uuid(), %s, %s, %s, 'sentinel', 'x', 'T', 'high', 'High', "
+                      "'{}', '{}', '{}', 'new', now(), 'h', 1)", (tid, org, cid))
+            deletion = asyncio.create_task(client.delete(f"/api/v1/connectors/{cid}"))
+            await asyncio.wait([deletion], timeout=0.7)
+    r = await deletion
+    assert (r.status_code, r.json()["error"]["code"]) == (409, "connector_has_alarms")
