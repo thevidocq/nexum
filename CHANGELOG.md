@@ -46,6 +46,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 - A list of linked alarms, or of the checker's findings, that the model gave as a number or as *true* ended the investigation with an internal error; it is read as an empty one.
 - *Show analysis:* a question to Mentis given up before its answer took the time and the result of the next one, which looked failed.
 - **The same query without a period ran again on the source at every repetition** while the alarm was less than a day old, and spent the investigation's queries: the period it was given ends now, so no two were the same. The earlier answer is given back, as for a query with its period.
+- **Cases beyond the first 500** were in no view and in no count: the list stopped there before the view was applied, so a verdict to approve on a less severe case was not shown. Views and counts are computed on all the cases, and *Show more* goes on past 500.
 - Source simulator: a brute force and a ransomware alarm said more events than the logs held (841 against 60), and the investigation spent its time on the difference.
 - **A case closed from a selection keeps its lead:** the alarms were closed in any order and the last one led the closed case, which then showed that alarm's verdict (often none) and not its investigation's.
 - Closing cases from a selection, or an alarm with its series, while another analyst acts on one of those alarms no longer fails with *The database is not reachable* (a deadlock between the alarms and the audit chain).
