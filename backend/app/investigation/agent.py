@@ -190,6 +190,7 @@ class InvestigationRunner(Runner):
         self.answers_asked = False  # the verdict was sent back once for the questions it does not answer
         self.raising_asked = False  # the severity was sent back once for incidents it is raised by and does not link
         self.names_asked = False  # the comment was sent back once for the linked incidents it does not name
+        self.reasons_asked = False  # and once for why an alarm of the case is left out
 
     async def add_step(self, kind: str, data: dict[str, Any], status: str = "ok") -> int:
         """Store a step at once (committed): the trace is visible while the run goes on."""
@@ -475,7 +476,8 @@ class InvestigationRunner(Runner):
         source_values = {"source": source_label or "", "query_language": (query_language or "").upper()}
         correlation = conf.values["correlation"]
         self.linked = LinkedAlarms(self.candidates, bool(correlation["enabled"] and correlation["grouping"]
-                                                         and alarm.duplicate_of is None), confirmed)
+                                                         and alarm.duplicate_of is None), confirmed,
+                                   f"{alarm.external_ref} ({alarm.title[:300]})" if alarm.external_ref else None)
         self.verdict_tool = with_chain(self.prompts.tool(TOOLS["propose_verdict"]), bool(self.candidates),
                                        optional=self.linked.allowed)
         tools = [*([self.prompts.tool(TOOLS["query_source"], source_values)] if query_language else []),
@@ -1101,10 +1103,13 @@ class InvestigationRunner(Runner):
             out["source_update.comment"] = self._wanted("source_update", "comment")
         elif not self.names_asked and (left := self.linked.not_named(_comment_of(args), args.get("chain"))):
             self.names_asked = True
-            out["source_update.comment"] = ("The same comment, naming also the incidents you link in `chain`: "
+            out["source_update.comment"] = ("The same comment, naming also these incidents, each of which receives it: "
                                             f"{'; '.join(left)}. Say for each how it belongs to the same attack.")
         if self.candidates and not isinstance(args.get("chain"), dict):
             out["chain"] = self._wanted("chain")
+        elif not self.reasons_asked and (left := self.linked.unexplained(args.get("chain"))):
+            self.reasons_asked = True
+            out["chain.left_out"] = [self._wanted("chain", "left_out"), "The same `chain`, with the reason for:", *left]
         if not (isinstance(args.get("severity"), dict) and args["severity"].get("value") in SEVERITIES):
             out["severity"] = f"{self._wanted('severity')} One of: {', '.join(SEVERITIES)}."
         elif not self.raising_asked and self._raised(args["severity"]["value"]) \

@@ -198,6 +198,12 @@ async def test_investigation_builds_the_case_and_approval_closes_duplicates(clie
         items = {a: (i, p) for i, a, p in c.execute("SELECT id, alarm_id, payload FROM outbox").fetchall()}
         assert c.execute("SELECT count(*) FROM audit_log WHERE action = 'alarm.duplicate.closed'").fetchone()[0] == 1
     assert set(items) == {w["alarm"], step, dup}
+    # The same comment to both, with a first line that says which incidents it is about.
+    head = f"**Nexum {case['ref']}** · {_row(w['alarm'], 'external_ref')}, {_row(step, 'external_ref')}"
+    assert items[step][1]["comment"] == items[w["alarm"]][1]["comment"]
+    assert items[step][1]["comment"].startswith(f"{head}\n\n")
+    sent = (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[0]["approved_update"]
+    assert sent["head"] == head and head not in sent["comment"]
     # The approval confirmed the case and the alarm the verdict linked.
     assert _row(step, "case_status") == "confirmed" and _row(w["alarm"], "case_status") == "confirmed"
     detail = (await client.get(f"/api/v1/cases/{case_id}")).json()

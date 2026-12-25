@@ -71,7 +71,7 @@ MIN_SERVER_WINDOW = 1000  # the latest tool results are never shortened
 
 def _alarm_context(alarm: Alarm, entities: list[AlarmEntity], raw_logs: bool) -> dict[str, Any]:
     ctx: dict[str, Any] = {
-        "title": alarm.title, "description": alarm.description, "severity": alarm.severity,
+        "incident": alarm.external_ref, "title": alarm.title, "description": alarm.description, "severity": alarm.severity,
         "source": alarm.source_type, "source_severity": alarm.source_severity, "source_status": alarm.source_status,
         "rule": alarm.rule_name, "products": alarm.products, "mitre_tactics": alarm.mitre_tactics,
         "mitre_techniques": alarm.mitre_techniques,

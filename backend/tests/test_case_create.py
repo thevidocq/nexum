@@ -201,5 +201,8 @@ async def test_the_approval_updates_the_alarms_put_in_by_hand(client):
     assert r.status_code < 300, r.text
     with owner_conn() as c:
         sent = c.execute("SELECT alarm_id, payload->>'comment' FROM outbox").fetchall()
-    assert {(str(a), text) for a, text in sent} == {(lead, "Expected"), (plain, "Expected"), (later, "Expected"),
-                                                    (had, "Its own")} and len(sent) == 4
+    texts = {str(a): text for a, text in sent}
+    assert len(sent) == 4 and texts.pop(had) == "Its own" and set(texts) == {lead, plain, later}
+    [comment] = set(texts.values())  # the same for all, with the incidents it is sent to
+    head, _, rest = comment.partition("\n\n")
+    assert rest == "Expected" and head.startswith(f"**Nexum {case['ref']}** · #") and head.count("#") == 3

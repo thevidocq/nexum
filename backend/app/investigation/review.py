@@ -147,41 +147,50 @@ async def _queue_update(db: AsyncSession, alarm: Alarm, run_id: uuid.UUID, final
                                     alarm_id=alarm_id, detail=alarm.external_ref)
     if policy["source_updates"] == "never" or not await source_accepts_updates(db, alarm):
         return False
-    await outbox.add(db, alarm, comment=final["comment"], created_label=label, run_id=run_id)
-    if lead:
-        await _propagate_to_case(db, alarm, final, label, confirmed or [])
+    others = await _case_recipients(db, alarm, confirmed or []) if lead else []
+    comment = final["comment"]
+    if others:
+        head = case_head(await db.scalar(select(Case.number).where(Case.id == alarm.case_id)), [alarm, *others])
+        comment = f"{head}\n\n{comment}"
+        await db.execute(update(AiRun).where(AiRun.id == run_id).values(approved_update={**final, "head": head}))
+    await outbox.add(db, alarm, comment=comment, created_label=label, run_id=run_id)
+    await _propagate_to_case(db, alarm, others, comment, label)
     return True
 
 
-async def _propagate_to_case(db: AsyncSession, alarm: Alarm, final: dict[str, Any], label: str,
-                             confirmed: list[Alarm]) -> None:
-    """The verdict is the case's: with the setting `apply_verdict_to_case`, the same update is queued for each alarm
-    this approval confirmed in the case (each with its own outbox item and journal entry), and for those an analyst
-    had put in it, which are confirmed from the start and had none. Alarms confirmed before keep the update they had;
-    alarms still to verify get none."""
-    if alarm.case_id is None:
-        return
+def case_head(number: int, alarms: list[Alarm]) -> str:
+    """The first line of a comment sent to several incidents: the case and all of them, so that whoever opens one finds
+    the others. No words: it is right in every language."""
+    return f"**Nexum CASE-{number}** · " + ", ".join(a.external_ref or a.title[:120] for a in alarms)
+
+
+async def _case_recipients(db: AsyncSession, alarm: Alarm, confirmed: list[Alarm]) -> list[Alarm]:
+    """The other alarms the verdict of a case's lead is sent to, with the setting `apply_verdict_to_case`: each alarm
+    this approval confirmed in the case, and those an analyst had put in it, which are confirmed from the start and had
+    none. Alarms confirmed before keep the update they had; alarms still to verify get none."""
     conf = await ai_settings.resolve(db, alarm.tenant_id, alarm.organization_id)
-    if not conf.values["correlation"]["apply_verdict_to_case"]:
-        return
+    if alarm.case_id is None or not conf.values["correlation"]["apply_verdict_to_case"]:
+        return []
     members = (await db.scalars(select(Alarm).where(
         Alarm.case_id == alarm.case_id, Alarm.case_status == "confirmed", Alarm.id != alarm.id,
-        Alarm.duplicate_of.is_(None), Alarm.state.in_(OPEN_STATES)).order_by(Alarm.id))).all()
+        Alarm.duplicate_of.is_(None), Alarm.state.in_(OPEN_STATES)))).all()
     now_confirmed, had_one = {a.id for a in confirmed}, await outbox.updated(db, [a.id for a in members])
-    others = [a for a in members if a.id in now_confirmed or a.id not in had_one]
-    queued = []
+    found = [a for a in members if (a.id in now_confirmed or a.id not in had_one) and await source_accepts_updates(db, a)]
+    return sorted(found, key=lambda a: (len(a.external_ref or ""), a.external_ref or "", str(a.id)))  # #99 before #100
+
+
+async def _propagate_to_case(db: AsyncSession, alarm: Alarm, others: list[Alarm], comment: str, label: str) -> None:
+    """The verdict is the case's: the same comment is queued for each of `others`, with its own outbox item and journal
+    entry."""
     for other in others:
-        if not await source_accepts_updates(db, other):
-            continue
-        await outbox.add(db, other, comment=final["comment"], created_label=label)
+        await outbox.add(db, other, comment=comment, created_label=label)
         db.add(JournalEntry(tenant_id=other.tenant_id, alarm_id=other.id, author_label="Nexum", type="sync",
                             body=f"Update queued from the verdict approved on {alarm.external_ref or alarm.id} (same case).",
                             details={"event": "case_verdict", "from": alarm.external_ref or str(alarm.id)}))
-        queued.append(str(other.id))
-    if queued:
+    if others:
         await audit.record(db, system_actor(), "case.verdict.propagated", tenant_id=alarm.tenant_id, target_type="alarm",
                            target_id=alarm.id, target_label=(alarm.external_ref or "") + " " + alarm.title[:200],
-                           changes={"case_id": str(alarm.case_id), "alarms": queued})
+                           changes={"case_id": str(alarm.case_id), "alarms": [str(a.id) for a in others]})
 
 
 async def _analyst_decides(db: AsyncSession, run_id: uuid.UUID, proposed: str) -> bool:

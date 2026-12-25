@@ -3,6 +3,7 @@
 from app.ai.prompts.service import ORIGINAL
 from app.connectors.base import plain_text
 from app.investigation.agent import InvestigationRunner
+from app.investigation.linked import LinkedAlarms
 from app.investigation.tools import TOOLS
 from app.investigation.verdict_text import text
 
@@ -28,6 +29,7 @@ def test_a_missing_comment_is_asked_for_in_the_words_of_the_prompt():
     agent = InvestigationRunner.__new__(InvestigationRunner)
     agent.verdict_tool, agent.candidates, agent.seqs = ORIGINAL.tool(TOOLS["propose_verdict"]), {}, set()
     agent.triage, agent.analyst_questions, agent.answers_asked = None, [], False
+    agent.linked, agent.reasons_asked = LinkedAlarms([], False), False
     missing = agent._missing({})
     assert set(missing) == {"source_update.comment", "severity", "events"}
     assert "in prose" in missing["source_update.comment"] and "critical" in missing["severity"]

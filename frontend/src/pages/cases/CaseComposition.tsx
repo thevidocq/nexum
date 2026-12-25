@@ -3,14 +3,24 @@ import type { Verdict } from "../../api/types";
 import type { CaseDetail } from "./api";
 
 /** The alarms of a case still to verify, as the investigation assessed them. */
-export interface Pending { id: string; ref: string | null; title: string; linked: boolean; role: string | null; assessed: boolean }
+export interface Pending { id: string; ref: string | null; title: string; linked: boolean; role: string | null; assessed: boolean; reason: string | null }
 
 export function pendingOf(kase: CaseDetail, verdict: Verdict): Pending[] {
   const linked = new Map((verdict.chain?.alarms ?? []).map((x) => [x.alarm_id, x.role]));
+  const reasons = new Map([...(verdict.chain?.alarms ?? []), ...(verdict.chain?.left_out ?? [])].map((x) => [x.alarm_id, x.reason || null]));
   const assessed = new Set(verdict.chain?.assessed ?? []);
   return kase.alarms.filter((a) => !a.duplicate_of && a.case_status === "to_verify" && a.id !== kase.lead_alarm_id)
     .map((a) => ({ id: a.id, ref: a.ref, title: a.title, linked: linked.has(a.id), role: linked.get(a.id) || null,
-      assessed: assessed.has(a.id) }));
+      assessed: assessed.has(a.id), reason: reasons.get(a.id) ?? null }));
+}
+
+/** The first line Nexum puts on a comment sent to several incidents of a case (backend: `case_head`), as it will be with
+ *  the alarms chosen now: the lead's, then the others by number. */
+export function caseHead(kase: CaseDetail, others: { ref: string | null; title: string }[]): string {
+  const name = (a: { ref: string | null; title: string }) => a.ref ?? a.title;
+  const lead = kase.alarms.find((a) => a.id === kase.lead_alarm_id);
+  const rest = others.map(name).sort((a, b) => a.length - b.length || a.localeCompare(b));
+  return `**Nexum ${kase.ref}** · ${[...(lead ? [name(lead)] : []), ...rest].join(", ")}`;
 }
 
 /** The alarms an analyst put in the case, confirmed from the start: the approval updates them too, unless they had their own. */
@@ -39,7 +49,8 @@ export function CaseComposition({ pending, chosen, onToggle, readOnly, dropsLeft
               <td className="m">{p.ref ?? "—"}</td>
               <td>{p.title}</td>
               <td className="muted">{p.linked ? t("cases.assess_linked", { role: p.role || t("cases.assess_linked_norole") })
-                : p.assessed ? t("cases.assess_not_linked") : t("cases.assess_later")}</td>
+                : p.assessed ? t("cases.assess_not_linked") : t("cases.assess_later")}
+                {p.reason && <div className="case-reason">{p.reason}</div>}</td>
             </tr>
           ))}
         </tbody>

@@ -13,6 +13,7 @@ from app.cases.chains import KEY
 from app.domain.alarm_states import OPEN_STATES
 from app.models import Alarm
 
+REASON_CHARS = 300
 KEYS = re.compile(rf"\b{KEY}(\d+)\b", re.IGNORECASE)
 
 
@@ -22,9 +23,11 @@ def _names(text: str, name: str) -> bool:
 
 
 class LinkedAlarms:
-    def __init__(self, offered: list[dict[str, Any]], allowed: bool, confirmed: list[dict[str, Any]] | None = None):
+    def __init__(self, offered: list[dict[str, Any]], allowed: bool, confirmed: list[dict[str, Any]] | None = None,
+                 own: str | None = None):
         self.offered = offered
         self.confirmed = confirmed or []  # already confirmed in the alarm's case: related, without a key
+        self.own = own  # the number and title of the alarm investigated
         self.allowed = allowed  # grouping into cases is on for the organization
         self.found: list[dict[str, Any]] = []
 
@@ -64,12 +67,33 @@ class LinkedAlarms:
                 continue
             seen.add(c["key"])
             alarms.append({"alarm_id": c["alarm_id"], "ref": c["ref"], "title": c["title"],
-                           "role": str(x.get("role") or "")[:500]})
+                           "role": str(x.get("role") or "")[:500], "reason": self._reason(x)})
         # Every candidate offered was assessed: at approval, a case alarm to verify that is not linked is taken out.
         # One found meanwhile counts when it is linked.
         assessed = [*offered, *(a["alarm_id"] for a in alarms if a["alarm_id"] not in offered)]
         return {"role": str(given.get("role") or "")[:500] or None, "alarms": alarms, "assessed": assessed,
-                "offered": assessed}
+                "offered": assessed, "left_out": self._left_out(given, seen)}
+
+    def _reason(self, x: dict[str, Any]) -> str | None:
+        return self.named(str(x.get("reason") or "").strip())[:REASON_CHARS] or None
+
+    def _left_out(self, given: dict[str, Any], linked: set[str]) -> list[dict[str, Any]]:
+        """Why each alarm assessed and not linked is not part of the attack, for those the model says."""
+        by_key, out, listed = self.by_key, {}, given.get("left_out")
+        for x in listed if isinstance(listed, list) else []:
+            c = by_key.get(str(x.get("key", "")).strip().upper()) if isinstance(x, dict) else None
+            if c is not None and c["key"] not in linked and (reason := self._reason(x)):
+                out.setdefault(c["key"], {"alarm_id": c["alarm_id"], "reason": reason})
+        return list(out.values())
+
+    def unexplained(self, given: Any) -> list[str]:
+        """The alarms of the case that the verdict neither links nor says why not: they would leave it with no reason."""
+        chain = self.chain(given) if isinstance(given, dict) else None
+        if chain is None:
+            return []
+        told = {a["alarm_id"] for a in [*chain["alarms"], *chain["left_out"]]}
+        return [f"{c['key']} ({c['ref'] or c['title']})" for c in self.offered
+                if c.get("in_this_case") and c["alarm_id"] not in told]
 
     def raising(self, severity: Any, given: Any) -> tuple[list[dict[str, Any]], list[str]]:
         """The related incidents that raise the severity: those the verdict says, and those linked that its reason names.
@@ -106,6 +130,8 @@ class LinkedAlarms:
         return value
 
     def not_named(self, comment: str, given: Any) -> list[str]:
-        """The incidents the verdict links and the comment does not name, with their titles."""
-        return [f"{a['ref']} ({a['title']})" for a in (self.chain(given) or {}).get("alarms", [])
-                if a["ref"] and not _names(comment, a["ref"])]
+        """The incidents the comment does not name, with their titles: those the verdict links and, as the comment goes to
+        each of them, the one investigated."""
+        linked = (self.chain(given) or {}).get("alarms", [])
+        own = [self.own] if linked and self.own and not _names(comment, self.own.split(" ", 1)[0]) else []
+        return own + [f"{a['ref']} ({a['title']})" for a in linked if a["ref"] and not _names(comment, a["ref"])]

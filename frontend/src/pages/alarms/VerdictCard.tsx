@@ -11,7 +11,7 @@ import { Markdown } from "../../components/Markdown";
 import { Modal } from "../../components/Modal";
 import { formatDateTime, formatDuration } from "../../i18n";
 import type { InvestigationApi } from "./useInvestigation";
-import { alreadyConfirmed, CaseComposition, pendingOf } from "../cases/CaseComposition";
+import { alreadyConfirmed, caseHead, CaseComposition, pendingOf } from "../cases/CaseComposition";
 import type { CaseDetail } from "../cases/api";
 import { useAuth } from "../../auth/AuthContext";
 
@@ -67,8 +67,12 @@ export function VerdictCard({ run, inv, source, canDecide, scope, notice, failur
   const note = !run.source_accepts_updates ? "investigation.note_no_updates"
     : run.source_update_policy === "never" ? "investigation.note_manual" : "investigation.approve_note";
   // With a case, the incidents the approval updates: the lead's, those the analyst put in it and the alarms it confirms.
-  const refs = [decides?.lead?.ref, ...(decides ? alreadyConfirmed(decides).map((a) => a.ref) : []), ...pending.filter((p) => chosen.has(p.id)).map((p) => p.ref)].map((r) => r ?? "—");
-  const noteText = note === "investigation.approve_note" && decides?.applies_verdict && refs.length > 1
+  const others = decides ? [...alreadyConfirmed(decides), ...pending.filter((p) => chosen.has(p.id))] : [];
+  const refs = [decides?.lead?.ref, ...others.map((a) => a.ref)].map((r) => r ?? "—");
+  const toCase = note === "investigation.approve_note" && !!decides?.applies_verdict && refs.length > 1;
+  // What the comment starts with: as it was sent or, before the approval, as it will be with the alarms chosen now.
+  const head = open ? (toCase && decides ? caseHead(decides, others) : null) : run.approved_update?.head;
+  const noteText = toCase && decides
     ? t(decides.one_source ? "investigation.approve_note_case" : "investigation.approve_note_case_sources",
       { n: refs.length, source, refs: refs.join(", ") })
     : t(note, { source });
@@ -153,7 +157,7 @@ export function VerdictCard({ run, inv, source, canDecide, scope, notice, failur
             <div className="vband-update">
               <div className="vband-update-title">{t(run.review_state === "approved" ? "investigation.approved_update_title" : "investigation.update_title", { source })}</div>
               {update.comment.trim() ? <>
-                <div ref={box} className={`comment-box md${full ? "" : " clamp"}${long && !full ? " faded" : ""}`}><Markdown text={update.comment} /></div>
+                <div ref={box} className={`comment-box md${full ? "" : " clamp"}${long && !full ? " faded" : ""}`}><Markdown text={head ? `${head}\n\n${update.comment}` : update.comment} /></div>
                 {(long || full) && <button type="button" className="link-btn" onClick={() => setFull((f) => !f)}>{t(full ? "common.show_less" : "common.show_all")}</button>}
               </> : <span className="warn-text">{t("investigation.comment_missing")}</span>}
               <SendState run={run} source={source} />
@@ -177,6 +181,7 @@ export function VerdictCard({ run, inv, source, canDecide, scope, notice, failur
       {mode === "edit" && (
         <Section title={t(run.review_state === "approved" ? "investigation.approved_update_title" : "investigation.update_title", { source })}
           count={t("investigation.update_hint")} className="verdict-update">
+          {head && <div className="md comment-head"><Markdown text={head} /></div>}
           <label className="field"><span>{t("investigation.comment_label")}</span>
             <textarea className="input" rows={16} value={comment} onChange={(e) => setComment(e.target.value)} /></label>
         </Section>
