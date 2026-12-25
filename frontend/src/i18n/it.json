@@ -1184,6 +1184,7 @@
     "organization.created": "Organizzazione aggiunta",
     "organization.deleted": "Organizzazione rimossa",
     "organization.updated": "Organizzazione modificata",
+    "simulator.cleared": "Allarmi e casi demo svuotati",
     "simulator.evaluation.removed": "Valutazioni delle indagini eliminate",
     "simulator.loaded": "Dati demo caricati",
     "simulator.reset": "Dati demo azzerati",

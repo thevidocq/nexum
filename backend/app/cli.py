@@ -2,7 +2,7 @@
 
     python -m app.cli create-admin --email admin@example.com --name "Platform Admin"
     python -m app.cli audit-verify
-    python -m app.cli sim list | load <scenario> [--language it] | status | reset   (docs/SIMULATOR.md)
+    python -m app.cli sim list | load <scenario> [--language it] | status | clear | reset   (docs/SIMULATOR.md)
     python -m app.cli eval start | report | remove   (docs/SIMULATOR.md, Evaluation)
     python -m app.cli find-duplicates [--hours 48]   (duplicates among open alarms imported before 0.6)
 """
@@ -119,6 +119,14 @@ async def sim_command(args: argparse.Namespace) -> int:
                 for name, n in t["alarms_by_connector"].items():
                     out(f"  {name:<16} {n:>6} alarms\n")
             return 0
+        if args.sim_command == "clear":
+            from app.sim.clear import clear
+
+            c = await clear()
+            out(f"Deleted: {c.alarms} alarms and {c.cases} cases, with their investigations.\n")
+            out("Kept: tenant, organizations, users, connectors, integrations, settings and evaluations.\n")
+            out(f"{c.sources} sources are read again: the recent alarms appear within a couple of minutes.\n")
+            return 0
         r = await sim.reset()
         if r.simulator_problem:
             out(f"Warning: {r.simulator_problem}\n")
@@ -185,6 +193,7 @@ def main() -> None:
     lp.add_argument("scenario")
     lp.add_argument("--language", choices=("en", "it"), default="en")
     simsub.add_parser("status", help="Running scenario, incidents in the sources, alarms in Nexum")
+    simsub.add_parser("clear", help="Delete the simulated alarms and cases, keep the configuration, import again")
     simsub.add_parser("reset", help="Stop the scenario and delete every simulated tenant")
     p = sub.add_parser("eval", help="Measure the investigations on simulated alarms whose truth is known")
     p.add_argument("eval_command", choices=("start", "report", "remove"))

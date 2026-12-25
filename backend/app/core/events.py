@@ -60,6 +60,7 @@ _DEFS: list[tuple[str, str, bool, str]] = [
     ("connector.circuit.closed", "info", False, "Circuit breaker closed"),
     ("connector.state.changed", "warning", False, "Connector health state got worse (degraded or failing)"),
     ("connector.state.recovered", "info", False, "Connector health state is back to healthy"),
+    ("simulator.cleared", "warning", True, "Simulated alarms and cases deleted, configuration kept, sources read again"),
     ("simulator.evaluation.removed", "info", True, "Organizations of the evaluations deleted with their data"),
     ("simulator.evaluation.started", "info", False, "Evaluation of the investigations started on alarms whose truth is known"),
     ("simulator.loaded", "info", True, "Simulated tenant created from a scenario and the scenario started"),
