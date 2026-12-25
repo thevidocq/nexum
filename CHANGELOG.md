@@ -6,6 +6,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Added
+
+- **Evaluation: six harder cases** (`simulator/evaluation_hard.py`), after an administrator's VPN was judged an attack because no document explained it: legitimate activities that look like an attack and attacks that look ordinary. The report counts them apart from the ten plain ones.
+
 ## [0.9.0-alpha.1] – 2026-12-25
 
 Release note: `docs/releases/v0.9.0-alpha.1.md`.

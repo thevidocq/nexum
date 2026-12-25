@@ -125,12 +125,16 @@ Fewer alarms than incidents is expected: incidents already closed in the source 
 
 ### Evaluation
 
-Ten alarms whose truth is known (`simulator/evaluation.py`), to measure the verdicts instead of judging them one at a
-time: five attacks and five legitimate activities, each with its own account and host, and logs that decide it.
+Sixteen alarms whose truth is known (`simulator/evaluation.py`), to measure the verdicts instead of judging them one at a
+time, half attacks and half legitimate activities, each with its own account and host, and logs that decide it. Ten are
+plain; six are harder: legitimate activities that look like an attack (an administrator's VPN from abroad with another
+suspicious alarm on the account, a weekly job that stops the audit, a company program that is not signed) and attacks
+that look ordinary (MFA accepted after six refusals, a few failures and then in, a scan of a few ports). No document
+explains them. The other alarm of an account or a host is imported and not judged.
 
 | Command | What it does |
 | --- | --- |
-| `python -m app.cli eval start` | Adds to the simulated tenant the organization *Officine Adriatiche &lt;moment&gt;*, imports its ten alarms and asks for their investigations, with the tenant's model and settings. The running scenario is not touched |
+| `python -m app.cli eval start` | Adds to the simulated tenant the organization *Officine Adriatiche &lt;moment&gt;*, imports its alarms and asks for the investigations of those to judge, with the tenant's model and settings. The running scenario is not touched |
 | `python -m app.cli eval report` | The latest evaluation: for each alarm the expected answer, the verdict, the confidence, the questions answered and the time; for one that is wrong or undecided, what in the logs decides |
 | `python -m app.cli eval remove` | Deletes the organizations of the evaluations with their data |
 
