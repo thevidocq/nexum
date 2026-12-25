@@ -114,10 +114,10 @@ async def store_page(db: AsyncSession, connector: Connector, default_map: dict[s
     # The stored alarms of the page, with their cases, in the one lock order (app/cases/locks.py): an analyst who
     # approves or closes them meanwhile waits, never a deadlock.
     stored = [existing[a.external_id].id for a in alarms if a.external_id in existing]
-    await lock_cases(db, await cases_of(db, stored))
-    # And those the new alarms may repeat (app.cases.duplicates locks them when it marks one).
+    # And those the new alarms may repeat (app.cases.duplicates locks them when it marks one, which joins their case).
     repeated = await duplicates.may_repeat(db, connector.organization_id, [
         (duplicates.detection(a), [(e.type, e.value) for e in a.entities]) for a in alarms if a.external_id not in existing])
+    await lock_cases(db, await cases_of(db, [*stored, *repeated]))
     await lock_rows(db, [*stored, *repeated])
     changed_cases: set[uuid.UUID] = set()
     for a in alarms:

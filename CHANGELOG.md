@@ -34,6 +34,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Fixed
 
+- An import whose new alarm repeats one of a case, and an analyst acting on that case at the same moment, no longer end in a deadlock (the analyst's action was refused): the import takes the case before its alarms.
 - Creating a source with a setting that cannot be encoded (half a surrogate pair) is refused with its reason again; the fingerprint of the request, taken for its `Idempotency-Key`, made it a server error.
 - **Outbound requests:** the metadata services of AWS over IPv6, Alibaba Cloud and Azure (addresses outside the link-local range) could be given as the address of a model, Mentis or, with private addresses allowed, an integration. They are refused as the others.
 - **Audit log, CSV export:** a name or a title that starts with `=`, `+`, `-` or `@` was a formula for the spreadsheet that opens the file. Such a text has a quote before it.

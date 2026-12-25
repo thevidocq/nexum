@@ -116,3 +116,27 @@ async def test_a_lock_not_given_in_time_is_not_a_database_that_is_down(client, m
         c.execute("SELECT 1 FROM alarms WHERE id = %s FOR UPDATE", (w["alarm"],))
         r = await client.post(f"/api/v1/alarms/{w['alarm']}/take")
     assert (r.status_code, r.json()["error"]["code"]) == (503, "database_busy")
+
+
+async def test_an_import_that_repeats_an_alarm_of_a_case(client):
+    """The import held the alarm its new one may repeat, not its case, which the new one joins as well: who acted on the
+    case held it and waited for the alarm."""
+    w = _world()
+    first = _alarm(w, "Inbox rule", hours_ago=2, account="a.ferri")
+    await _group()
+    case_id = _row(first, "case_id")
+    await sign_in(client, "admin@acme.test")
+    at = dt.datetime.now(dt.UTC)
+    page = [NormalizedAlarm(external_id="s-1", title="Inbox rule", source_severity="High", source_created_at=at,
+                            source_updated_at=at, first_event_at=at, entities=[Entity(type="account", value="a.ferri")])]
+    async with session_scope("tenant", w["tid"]) as db:
+        k, out = await db.get(Connector, w["k"]), PageResult()
+        await store_page(db, k, {}, page, {}, None, out)
+        taking_out = asyncio.create_task(client.post(f"/api/v1/cases/{case_id}/alarms/{w['alarm']}/detach",
+                                                     json={"version": _case(case_id, "version")}))
+        await asyncio.wait([taking_out], timeout=0.7)
+        async with db.begin_nested():
+            assert await duplicates.detect(db, k, out.created_ids) == 1
+        await db.commit()
+    r = await taking_out
+    assert r.status_code == 200, r.text
