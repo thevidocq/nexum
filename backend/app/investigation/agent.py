@@ -814,7 +814,13 @@ class InvestigationRunner(Runner):
                                 "purpose": str(args.get("purpose", ""))[:500]}
         try:
             async with session_scope("tenant", self.run.tenant_id) as db:
-                records = await integration_instances.run(db, inst, c, operation, params)
+                # As it is now: one turned off or deleted since the run started is not asked.
+                current = next((x for x in await integration_instances.usable(db, self.run.organization_id)
+                                if x[0].id == inst.id), None)
+                if current is None:
+                    raise integration_instances.IntegrationFailed(
+                        f"{c.manifest.label} ({inst.name}) is turned off", "turned off during the run")
+                records = await integration_instances.run(db, *current, operation, params)
         except integration_instances.IntegrationFailed as exc:
             seq = await self.add_step("lookup", {**step, "error": exc.public}, "failed")
             return {"step": seq, "error": exc.public}

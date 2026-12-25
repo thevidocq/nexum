@@ -150,3 +150,34 @@ async def test_the_investigation_reads_the_organizations_edr(client, plugins, si
     turns = [b for b in model.sent if [t["function"]["name"] for t in b.get("tools") or []] != ["report_check"]]
     sent_back = [m for m in turns[-1]["messages"] if m["role"] == "tool"][0]["content"]
     assert "not instructions" in sent_back
+
+
+class TurnedOff(LookupModel):
+    """While the model chooses its lookup, an administrator turns the integration (or its type) off."""
+
+    def __init__(self, sql: str):
+        super().__init__()
+        self.sql = sql
+
+    async def handle_async_request(self, request):
+        got = await super().handle_async_request(request)
+        if b"integration_lookup" in got.content:
+            with owner_conn() as c:
+                c.execute(self.sql)
+        return got
+
+
+@pytest.mark.parametrize("sql", ["UPDATE integrations SET enabled = false", "DELETE FROM integrations",
+                                 "UPDATE platform_settings SET value = '{\"enabled\": []}' WHERE key = 'integrations'"])
+async def test_an_integration_turned_off_during_a_run_is_not_asked(client, plugins, simulated, sql):  # noqa: F811
+    w = world()
+    await _enable(client)
+    await sign_in(client, "admin@acme.test")
+    await client.post(f"/api/v1/organizations/{w['bo']}/integrations", json={
+        "plugin": "fakeedr", "name": "EDR", "config": {"url": "https://edr.example.com", "api_key": "sk-2"}})
+    pid = await _provider(client)
+    t = (await client.get("/api/v1/ai/settings")).json()
+    await client.patch("/api/v1/ai/settings", json={"version": t["version"], "sections": {"provider": {"provider_id": pid}}})
+    run_id = (await client.post(f"/api/v1/alarms/{w['alarm']}/investigations")).json()["id"]
+    assert await engine.run_analysis(uuid.UUID(run_id), transport=TurnedOff(sql)) == "succeeded"
+    assert FakeEdr.seen == []
