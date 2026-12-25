@@ -170,7 +170,7 @@ export function objective(s: InvestigationStep, t: T): string {
   if (s.kind === "context") return d.final ? t("investigation.mentis_final")
     : d.request ? t("investigation.mentis_request") : d.about_step ? t("investigation.mentis_about", { n: d.about_step }) : d.question ?? "";
   if (s.kind === "related") return t("investigation.related_objective", { value: d.value });
-  if (d.guidance) return t("investigation.guidance_objective", { threat: t(`category.${d.guidance}`) });
+  if (d.guidance) return t(`category.${d.guidance}`);
   return d.purpose ?? firstLine(d.query ?? d.text ?? "");
 }
 

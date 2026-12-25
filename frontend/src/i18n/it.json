@@ -1383,7 +1383,6 @@
     "action_mentis": "Consultazione",
     "action_correlation": "Correlazione",
     "action_guidance": "Guida",
-    "guidance_objective": "Emersa un'altra minaccia: {{threat}}",
     "action_other": "Altro",
     "source_mentis": "Mentis",
     "related_objective": "Altri allarmi per {{value}}",

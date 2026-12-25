@@ -1383,7 +1383,6 @@
     "action_mentis": "Consultation",
     "action_correlation": "Correlation",
     "action_guidance": "Guidance",
-    "guidance_objective": "Another threat emerged: {{threat}}",
     "action_other": "Other",
     "source_mentis": "Mentis",
     "related_objective": "Other alarms for {{value}}",
