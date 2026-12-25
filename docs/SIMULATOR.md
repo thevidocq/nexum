@@ -123,6 +123,22 @@ Fewer alarms than incidents is expected: incidents already closed in the source 
 
 `load` and `reset` are recorded in the platform audit log (`simulator.loaded`, `simulator.reset`).
 
+### Evaluation
+
+Ten alarms whose truth is known (`simulator/evaluation.py`), to measure the verdicts instead of judging them one at a
+time: five attacks and five legitimate activities, each with its own account and host, and logs that decide it.
+
+| Command | What it does |
+| --- | --- |
+| `python -m app.cli eval start` | Adds to the simulated tenant the organization *Officine Adriatiche &lt;moment&gt;*, imports its ten alarms and asks for their investigations, with the tenant's model and settings. The running scenario is not touched |
+| `python -m app.cli eval report` | The latest evaluation: for each alarm the expected answer, the verdict, the confidence, the questions answered and the time; for one that is wrong or undecided, what in the logs decides |
+| `python -m app.cli eval remove` | Deletes the organizations of the evaluations with their data |
+
+An attack is *right* with *true positive, malicious*; a legitimate activity with *true positive, authorized*, *benign* or
+*false positive*. The organization has no knowledge base and no integration: what is measured is the model on the logs.
+Only the first investigation of an alarm counts. Models vary from one run to the next: compare two versions on the same
+model, and more than once. The logs are there for two weeks.
+
 ## Scenarios
 
 | Scenario | Content | Use |

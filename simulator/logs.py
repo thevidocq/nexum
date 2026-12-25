@@ -68,12 +68,16 @@ def tables(tl: engine.Timeline, source_key: str, now: datetime) -> dict[str, lis
                                      "AlertSeverity": inc.severity, "ProductName": ", ".join(inc.template.products),
                                      "Tactics": ", ".join(inc.template.tactics), "SystemAlertId": inc.name})
         # Normal background: sign-ins of the user from the office, logons on the usual host.
-        for d in range(1, 8):
+        for d in range(1, 8) if not v["user"].startswith("svc_") else ():  # nobody works as a service account
             t = inc.created - timedelta(days=d, minutes=rng.randrange(0, 600))
             out["SigninLogs"].append(_signin(t, v["upn"], v["ip_internal"], "IT", "Pescara", rng.choice(APPS)))
             out["DeviceLogonEvents"].append(_device(t + timedelta(minutes=3), v["host"], AccountName=v["user"],
                                                     LogonType="Interactive", ActionType="LogonSuccess",
                                                     RemoteIP=v["ip_internal"]))
+        if inc.rows:
+            for table, rows in inc.rows(t0, v).items():
+                out[table] += rows
+            continue
         if key in identity_logs.KEYS:
             out["SigninLogs"].append(identity_logs.signin(t0, v, str(what), v["app"], "singleFactorAuthentication"))
             for table, rows in identity_logs.around(t0, v, str(what)).items():

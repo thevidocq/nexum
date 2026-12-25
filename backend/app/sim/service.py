@@ -83,7 +83,7 @@ def _require_enabled() -> str:
     return settings.simulator_url.rstrip("/")
 
 
-async def _call(method: str, path: str, **kwargs: Any) -> Any:
+async def call(method: str, path: str, **kwargs: Any) -> Any:
     base = _require_enabled()
     try:
         async with httpx.AsyncClient(timeout=15, transport=transport) as client:
@@ -98,7 +98,7 @@ async def _call(method: str, path: str, **kwargs: Any) -> Any:
 
 
 async def scenarios() -> list[dict[str, Any]]:
-    return await _call("GET", "/_sim/scenarios")
+    return await call("GET", "/_sim/scenarios")
 
 
 def _password() -> str:
@@ -110,19 +110,19 @@ def _password() -> str:
 
 
 async def load(name: str, language: str = "en") -> LoadResult:
-    scenario = await _call("GET", f"/_sim/scenarios/{name}")
-    status = await _call("GET", "/_sim/status")
+    scenario = await call("GET", f"/_sim/scenarios/{name}")
+    status = await call("GET", "/_sim/status")
     if status.get("running"):
         raise SimError(f"Scenario '{status['running']}' is already running. Run `sim reset` first.")
     async with session_scope("platform") as db:
         if await db.scalar(select(func.count()).select_from(Tenant).where(Tenant.simulated.is_(True))):
             raise SimError("A simulated tenant already exists. Run `sim reset` first.")
 
-    await _call("POST", "/_sim/start", json={"scenario": name})
+    await call("POST", "/_sim/start", json={"scenario": name})
     try:
         return await _create(scenario, language)
     except Exception:
-        await _call("POST", "/_sim/stop")
+        await call("POST", "/_sim/stop")
         raise
 
 
@@ -167,7 +167,7 @@ async def _create(scenario: dict[str, Any], language: str) -> LoadResult:
 
 
 async def status() -> dict[str, Any]:
-    sim = await _call("GET", "/_sim/status")
+    sim = await call("GET", "/_sim/status")
     async with session_scope("platform") as db:
         tenants = (await db.execute(select(Tenant.id, Tenant.name).where(Tenant.simulated.is_(True)))).all()
         out = []
@@ -191,7 +191,7 @@ async def reset() -> ResetResult:
     _require_enabled()
     problem = None
     try:
-        await _call("POST", "/_sim/stop")
+        await call("POST", "/_sim/stop")
     except SimError as exc:
         problem = str(exc)
     async with session_scope("platform") as db:

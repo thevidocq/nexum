@@ -5,7 +5,7 @@ import os
 from datetime import datetime
 from pathlib import Path
 
-from simulator import engine
+from simulator import engine, evaluation
 
 STATE_FILE = Path(os.environ.get("NEXUM_SIMULATOR_STATE", "/data/state.json"))
 _timeline: engine.Timeline | None = None
@@ -13,6 +13,11 @@ _timeline: engine.Timeline | None = None
 
 def running() -> engine.Timeline | None:
     return _timeline
+
+
+def serving(source: str) -> engine.Timeline | None:
+    """The timeline a source belongs to: an evaluation's own, or the running scenario's."""
+    return evaluation.timeline(source) or _timeline
 
 
 def start(name: str, started_at: datetime | None = None) -> engine.Timeline:

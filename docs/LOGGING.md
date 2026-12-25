@@ -246,6 +246,8 @@ The catalogue lives in `backend/app/core/events.py`; `backend/tests/test_event_c
 | `connector.circuit.closed` | info | no | Circuit breaker closed |
 | `connector.state.changed` | warning | no | Connector health state got worse (degraded or failing) |
 | `connector.state.recovered` | info | no | Connector health state is back to healthy |
+| `simulator.evaluation.removed` | info | yes | Organizations of the evaluations deleted with their data |
+| `simulator.evaluation.started` | info | no | Evaluation of the investigations started on alarms whose truth is known |
 | `simulator.loaded` | info | yes | Simulated tenant created from a scenario and the scenario started |
 | `simulator.reset` | warning | yes | Simulated tenants and all their data deleted, scenario stopped |
 | `connector.reconciliation.mismatch` | warning | no | Source and Nexum counts differ |
