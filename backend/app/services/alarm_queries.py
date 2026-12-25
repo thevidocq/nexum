@@ -7,7 +7,7 @@ from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 
-from sqlalchemy import Select, and_, case, exists, func, or_, select
+from sqlalchemy import Select, and_, case, exists, func, or_, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
@@ -95,35 +95,40 @@ def latest_run(column, alarm=Alarm):
             .order_by(AiRun.created_at.desc()).limit(1).correlate(alarm).scalar_subquery())
 
 
-def apply_view(q: Select, view: View, actor: Actor, stalled_cutoff: datetime | None = None) -> Select:
-    # A series is one row: the alarms that repeat another (`duplicate_of`) are its occurrences, shown on its page.
-    q = q.where(Alarm.duplicate_of.is_(None))
+def in_view(view: View, actor: Actor, stalled_cutoff: datetime | None, status, review_state) -> list:
+    """The conditions of a view. `status`, `review_state`: those of the investigation that stands."""
+    open_ = Alarm.state.in_(OPEN_STATES)
     if view in ("awaiting", "needs_analyst"):  # with a verdict: a failed investigation has its own view
-        return q.where(Alarm.state.in_(OPEN_STATES), latest_run(AiRun.review_state) == view,
-                       latest_run(AiRun.status) == "succeeded")
+        return [open_, review_state == view, status == "succeeded"]
     if view == "failed":
-        return q.where(Alarm.state.in_(OPEN_STATES), latest_run(AiRun.status) == "failed")
+        return [open_, status == "failed"]
     if view == "running":
-        return q.where(Alarm.state.in_(OPEN_STATES), latest_run(AiRun.status).in_(("queued", "running")))
+        return [open_, status.in_(("queued", "running"))]
     if view == "open":
-        return q.where(Alarm.state.in_(OPEN_STATES))
+        return [open_]
     if view == "unassigned":
-        return q.where(Alarm.state.in_(OPEN_STATES), Alarm.owner_id.is_(None))
+        return [open_, Alarm.owner_id.is_(None)]
     if view == "mine":
-        return q.where(Alarm.state.in_(OPEN_STATES), Alarm.owner_id == actor.user_id)
+        return [open_, Alarm.owner_id == actor.user_id]
     if view == "stalled":
         # Owned, in charge, untouched by the owner since the cutoff. No cutoff (feature off): nothing is stalled.
         if stalled_cutoff is None:
-            return q.where(Alarm.id.is_(None))
-        return q.where(Alarm.state == "acknowledged", Alarm.owner_id.isnot(None),
-                       func.coalesce(Alarm.owner_active_at, Alarm.acknowledged_at) < stalled_cutoff)
+            return [Alarm.id.is_(None)]
+        return [Alarm.state == "acknowledged", Alarm.owner_id.isnot(None),
+                func.coalesce(Alarm.owner_active_at, Alarm.acknowledged_at) < stalled_cutoff]
     if view == "waiting_organization":
-        return q.where(Alarm.state == "waiting_organization")
+        return [Alarm.state == "waiting_organization"]
     if view == "escalated":
-        return q.where(Alarm.state == "escalated")
+        return [Alarm.state == "escalated"]
     if view == "closed_recent":
-        return q.where(Alarm.state == "closed", Alarm.closed_at >= datetime.now(UTC) - CLOSED_RECENT)
-    return q
+        return [Alarm.state == "closed", Alarm.closed_at >= datetime.now(UTC) - CLOSED_RECENT]
+    return []
+
+
+def apply_view(q: Select, view: View, actor: Actor, stalled_cutoff: datetime | None = None) -> Select:
+    # A series is one row: the alarms that repeat another (`duplicate_of`) are its occurrences, shown on its page.
+    return q.where(Alarm.duplicate_of.is_(None),
+                   *in_view(view, actor, stalled_cutoff, latest_run(AiRun.status), latest_run(AiRun.review_state)))
 
 
 def apply_filters(q: Select, f: Filters, actor: Actor, stalled_cutoff: datetime | None = None) -> Select:
@@ -233,7 +238,8 @@ def _order(sort: str) -> list[Key]:
     elif column == "state":
         keys = list_order.state(Alarm, desc)
     elif column == "owner":
-        keys = list_order.values(list_order.text(User.display_name), desc)
+        name = select(User.display_name).where(User.id == Alarm.owner_id).correlate(Alarm).scalar_subquery()
+        keys = list_order.values(list_order.text(name), desc)
     else:  # the smallest age is the latest detection
         keys = [Key(detected_at(), not desc, datetime)]
     return [*keys, Key(Alarm.created_at, True, datetime), Key(Alarm.id, True, uuid.UUID)]
@@ -245,20 +251,21 @@ async def list_alarms(db: AsyncSession, actor: Actor, f: Filters, sort: str, cur
     base = apply_filters(scoped(actor, select(Alarm.id)), f, actor, cutoff)
     total = await db.scalar(select(func.count()).select_from(base.subquery()))
 
-    q = apply_filters(scoped(actor, select(Alarm, Organization.name, Organization.code, Connector.name, User.display_name)
-                             .join(Organization, Organization.id == Alarm.organization_id)
-                             .join(Connector, Connector.id == Alarm.connector_id)
-                             .outerjoin(User, User.id == Alarm.owner_id)), f, actor, cutoff)
     keys = _order(sort)
+    q = apply_filters(scoped(actor, select(Alarm.id, *(k.expression for k in keys))), f, actor, cutoff)
     if cursor:
         q = q.where(list_order.after(keys, decode_cursor(cursor)))
-    q = q.add_columns(*(k.expression for k in keys)).order_by(*list_order.ordering(keys)).limit(limit + 1)
-    rows = (await db.execute(q)).all()
-    more = len(rows) > limit
-    rows = rows[:limit]
-    out = [QueueRow(*r[:5]) for r in rows]
-    next_cursor = encode_cursor([list_order.written(v) for v in rows[-1][5:]]) if more and rows else None
-    return out, next_cursor, int(total or 0)
+    page = (await db.execute(q.order_by(*list_order.ordering(keys)).limit(limit + 1))).all()
+    more = len(page) > limit
+    page = page[:limit]
+    # The whole rows and their names for the page alone, not for every alarm the filters match.
+    found = {r[0].id: QueueRow(*r) for r in (await db.execute(
+        select(Alarm, Organization.name, Organization.code, Connector.name, User.display_name)
+        .join(Organization, Organization.id == Alarm.organization_id)
+        .join(Connector, Connector.id == Alarm.connector_id)
+        .outerjoin(User, User.id == Alarm.owner_id).where(Alarm.id.in_([r[0] for r in page])))).all()} if page else {}
+    next_cursor = encode_cursor([list_order.written(v) for v in page[-1][1:]]) if more else None
+    return [found[r[0]] for r in page if r[0] in found], next_cursor, int(total or 0)
 
 
 async def stalled_cutoff_for(db: AsyncSession, actor: Actor) -> datetime | None:
@@ -272,11 +279,14 @@ async def stalled_cutoff_for(db: AsyncSession, actor: Actor) -> datetime | None:
 async def view_counts(db: AsyncSession, actor: Actor, f: Filters) -> dict[str, int]:
     """The alarms of every view with the queue's other filters applied: what choosing the view would list."""
     cutoff = await stalled_cutoff_for(db, actor)
-    out = {}
-    for view in (*VIEWS, "all"):
-        q = apply_filters(scoped(actor, select(func.count(Alarm.id))), replace(f, view=view), actor, cutoff)  # type: ignore[arg-type]
-        out[view] = int(await db.scalar(q) or 0)
-    return out
+    # One pass for all of them: the filters (a search above all) cost far more than telling the views apart.
+    run = (select(AiRun.status, AiRun.review_state)
+           .where(AiRun.alarm_id == Alarm.id, AiRun.kind == "investigation", standing.counts())
+           .order_by(AiRun.created_at.desc()).limit(1).correlate(Alarm).lateral())
+    views: tuple[View, ...] = (*VIEWS, "all")
+    counted = [func.count(Alarm.id).filter(true(), *in_view(v, actor, cutoff, run.c.status, run.c.review_state)) for v in views]
+    q = apply_filters(scoped(actor, select(*counted).select_from(Alarm).outerjoin(run, true())), replace(f, view="all"), actor)
+    return dict(zip(views, map(int, (await db.execute(q)).one()), strict=True))
 
 
 TREND_HOURS = 24

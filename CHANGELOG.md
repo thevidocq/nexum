@@ -6,6 +6,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+## [0.9.0-alpha.1] – 2026-12-25
+
+Release note: `docs/releases/v0.9.0-alpha.1.md`.
+
 ### Added
 
 - **Evaluation of the investigations** (`python -m app.cli eval start | report | remove`): ten simulated alarms whose truth is known, five attacks and five legitimate activities, investigated by the real agent; the report compares each verdict with it. See `docs/SIMULATOR.md`, *Evaluation*.
@@ -21,6 +25,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Changed
 
+- **The lists are faster with thousands of alarms** (load test, 14,000 alarms): queue 185 to 47 ms, the counts of its views with a search 2 s to 75 ms, list of cases 81 to 40 ms; 44 requests a second against 17. PostgreSQL's JIT is off for the application, the counts of the views are one query, names are read for the page shown only.
 - **The outcome of a verdict is the most probable explanation,** with the doubt in the confidence: *Undetermined* was chosen whenever a person's confirmation was missing, so nearly always. It stays for missing logs and for evidence that weighs the same. *Benign* and *authorized* still need evidence of their own. The checker follows the same rule.
 - **Questions of an investigation:** one thing each, about data that the source or the integrations hold (the classification is given the source's tables); one with several points is answered when its main one is.
 - **Simulator:** suspicious sign-ins can be decided (mailbox and MFA changes after an attack, VPN and registered device of a legitimate one), table `AuditLogs`, column `DeviceDetail`; what really happened is in `simulator/truth.py`.

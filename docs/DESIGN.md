@@ -1,6 +1,6 @@
 # Nexum – Project Design Document
 
-_Last updated: 2026-12-12. Source of truth for scope and decisions. Status: 0.3.0-alpha.12 — alarm core, organizations, Sentinel connector, AI analysis (Mentis, language model, hybrid), AI assistant. **Direction from 0.4: investigation gateway** (see *Direction*). Next: investigation agent on Microsoft Sentinel with analyst approval._
+_Last updated: 2026-12-25. Source of truth for scope and decisions. Status: 0.9.0-alpha.1 — alarms, cases, investigations with analyst approval on Microsoft Sentinel, Splunk and Google SecOps, guardrails, integrations. The agent and its prompts change only against the evaluation (`docs/SIMULATOR.md`, *Evaluation*): a change that lowers its result is not merged until the reason is known._
 
 ## Overview
 
@@ -688,6 +688,7 @@ Full specification: [`RELIABILITY.md`](RELIABILITY.md).
 - Indexes on the queue's filter and sort columns: `(tenant_id, state, severity, sla_due_at)`, `(tenant_id, organization_id, created_at)`, `(tenant_id, owner_id, state)`.
 - Keyset pagination for long lists; counters from aggregated queries, cached briefly in Redis and invalidated by events.
 - API: Gunicorn with Uvicorn workers; async SQLAlchemy with a sized connection pool.
+- The lists read the page first, then the names and the whole rows of that page only; the counts of all the views are one query. The application's connections run without PostgreSQL's JIT (`app/core/db.py`): compiling these queries took longer than running them.
 - **Load test before every release** (Locust, 20 simulated analysts: queue browsing, filtering, take-ownership races, journal writes, WebSocket fan-out).
 - Minimum production host: 4 vCPU, 8 GB RAM, SSD.
 

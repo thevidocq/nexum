@@ -36,7 +36,9 @@ def get_engine() -> AsyncEngine:
             pool_size=s.db_pool_size,
             max_overflow=s.db_max_overflow,
             pool_pre_ping=True,
-            connect_args={"options": f"-c lock_timeout={s.db_lock_timeout} -c statement_timeout={s.db_statement_timeout}"},
+            # No JIT: compiling a query took PostgreSQL longer (0.1-2 s) than running it, on pages of a few thousand alarms.
+            connect_args={"options": f"-c jit=off -c lock_timeout={s.db_lock_timeout} "
+                                     f"-c statement_timeout={s.db_statement_timeout}"},
         )
         _sessionmaker = async_sessionmaker(_engine, expire_on_commit=False, autoflush=False)
     return _engine
