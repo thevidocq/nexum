@@ -12,7 +12,7 @@ from sqlalchemy import Text, delete, func, literal, or_, select, update
 from sqlalchemy import case as case_expression
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import aliased
+from sqlalchemy.orm import aliased, defer
 
 from app.cases.locks import alarms_in, lock_alarms, lock_series
 from app.cases.membership import alarm_label, case_label, join, new_case, refresh, relead, tactics, take_out
@@ -163,8 +163,9 @@ async def list_cases(db: AsyncSession, actor: Actor, *, view: str = "open", sort
     rows = (await db.execute(query.order_by(*list_order.ordering(_order(sort))).limit(limit))).all()
     members: dict[uuid.UUID, list[Alarm]] = {c.id: [] for c, _ in rows}
     if rows:
-        for a in (await db.scalars(select(Alarm).where(Alarm.case_id.in_(list(members)))
-                                   .order_by(Alarm.created_at))).all():
+        # Without the original events: a case holds hundreds of alarms with its series, and the list does not show them.
+        for a in (await db.scalars(select(Alarm).options(defer(Alarm.raw), defer(Alarm.description))
+                                   .where(Alarm.case_id.in_(list(members))).order_by(Alarm.created_at))).all():
             members[a.case_id].append(a)
     return [(c, name, members[c.id]) for c, name in rows]
 
