@@ -174,3 +174,22 @@ async def test_an_investigation_an_analyst_asked_for_runs_in_an_organization_tha
     await _turn(client, w, "organization", False)
     assert await engine.run_analysis(uuid.UUID(run_id)) == "failed"
     assert q("SELECT error_code FROM ai_runs") == [("no_provider",)]
+
+
+async def test_an_analyst_starts_one_while_the_automatic_one_waits_for_the_organization(client):
+    w = world()
+    await sign_in(client, "admin@acme.test")
+    t = (await client.get("/api/v1/ai/settings")).json()
+    await client.patch("/api/v1/ai/settings", json={"version": t["version"], "sections": {
+        "automatic": {"enabled": True, "min_severity": "low"}}})
+    async with session_scope("platform") as db:
+        await grouping.run(db)
+        await runs.queue_automatic(db)
+    start = f"/api/v1/alarms/{w['alarm']}/investigations"
+    assert (await client.post(start)).status_code == 409  # at work: the automatic one is about to run
+    await _turn(client, w, "organization", False)
+    await engine.run_analysis(q("SELECT id FROM ai_runs")[0][0])
+    r = await client.post(start)
+    assert r.status_code == 201, r.text
+    assert await engine.run_analysis(uuid.UUID(r.json()["id"])) == "failed"
+    assert q("SELECT trigger, error_code FROM ai_runs ORDER BY trigger") == [("automatic", "stopped"), ("manual", "no_provider")]
