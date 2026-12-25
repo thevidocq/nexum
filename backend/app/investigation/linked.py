@@ -51,7 +51,8 @@ class LinkedAlarms:
         if not isinstance(given, dict):  # no assessment: nothing is taken out, but the candidates were seen
             return {"role": None, "alarms": [], "assessed": [], "offered": offered} if offered else None
         alarms, seen = [], set()
-        for x in given.get("alarms") or []:
+        listed = given.get("alarms")
+        for x in listed if isinstance(listed, list) else []:  # the schema is not enforced by every provider
             c = by_key.get(str(x.get("key", "")).strip().upper()) if isinstance(x, dict) else None
             if c is None or c["key"] in seen:
                 continue

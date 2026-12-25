@@ -235,7 +235,8 @@ def judge_issues(args: dict[str, Any] | None) -> tuple[list[dict[str, Any]], lis
         note = str(args.get("main_alarm_note") or "").strip()
         issues.append({"level": 2, "code": "not_main_alarm", "text": note[:400]})
     seen: set[str] = set()
-    for u in args.get("unsupported") or []:
+    reported = args.get("unsupported")
+    for u in reported if isinstance(reported, list) else []:  # the schema is not enforced by every provider
         if not isinstance(u, dict) or not str(u.get("statement") or "").strip():
             continue
         if u.get("finding") == "shown":
