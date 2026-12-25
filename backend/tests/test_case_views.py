@@ -25,8 +25,9 @@ async def _case(w, title: str, *, state: str = "new", severity: str = "medium", 
     if run:
         async with session_scope("tenant", w["tid"]) as db:
             run_id = uuid.uuid4()
-            db.add(AiRun(id=run_id, tenant_id=w["tid"], alarm_id=lead, organization_id=w["bo"], kind="investigation", status=run[0],
-                         trigger="manual", mode="llm", requested_label="t", investigation_id=run_id, review_state=run[1]))
+            db.add(AiRun(id=run_id, tenant_id=w["tid"], alarm_id=lead, organization_id=w["bo"], kind="investigation",
+                         status=run[0], trigger="manual", mode="llm", requested_label="t",
+                         investigation_id=run_id, review_state=run[1]))
             await db.commit()
     return case_id
 

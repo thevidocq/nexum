@@ -33,6 +33,12 @@ async def source_works(connector: Connector) -> bool:
     return connector.enabled and await organization_works(connector.organization_id)
 
 
+async def still_read(db: AsyncSession, connector_id: uuid.UUID) -> bool:
+    """The same, as it is now: for a run that started before the source was turned off (platform scope)."""
+    return await db.scalar(select(Connector.id).where(Connector.id == connector_id, Connector.enabled.is_(True),
+                                                      Connector.organization_id.in_(organizations()))) is not None
+
+
 async def end_problems(db: AsyncSession, *connectors) -> None:
     """The connectors of this condition stop: they are no longer a problem to look at."""
     for connector_id in (await db.scalars(select(Connector.id).where(*connectors))).all():

@@ -4,8 +4,8 @@ Health and circuit breaker (docs/RELIABILITY.md, *Connector resilience*):
 - a successful run makes the connector healthy (degraded if it needed retries, hit rate limits or
   quarantined records);
 - a failed run counts a failure; authentication and permission errors, or 3 consecutive failures, make
-  it failing; 5 consecutive failures open the circuit for 5 minutes (the scheduler skips it until then,
-  then one run probes the source).
+  it failing, and only a successful run ends that; 5 consecutive failures open the circuit for 5 minutes (the
+  scheduler skips it until then, then one run probes the source).
 """
 
 import time
@@ -135,6 +135,9 @@ async def run_fetch(connector_id: uuid.UUID, job_id: str | None = None,
             cursor_after = page.cursor or cursor_after
             if time.perf_counter() - started > MAX_RUN_SECONDS:
                 break  # time budget spent; nothing is lost, the cursor is saved
+            async with session_scope("platform") as db:
+                if not await working.still_read(db, connector.id):
+                    break  # turned off or deleted meanwhile
     except ConnectorError as exc:
         failure = exc
     except Exception as exc:  # noqa: BLE001 - recorded as a failed run, never lost
@@ -185,7 +188,9 @@ async def _finish(connector: Connector, run_id: uuid.UUID, status: str, duration
             rate_limited=stats.rate_limited, retries=stats.retries, ingestion_lag_ms=result.newest_created_lag_ms,
             error_code=failure.code if failure else None, error_message=failure.message[:500] if failure else None))
         state = (await db.execute(select(ConnectorState).where(ConnectorState.connector_id == connector.id)
-                                  .with_for_update())).scalar_one()
+                                  .with_for_update())).scalar_one_or_none()
+        if state is None:
+            return  # deleted during the run, with its runs
         before = state.health
         values: dict = {"last_run_at": now()}
         if failure is None:
@@ -200,11 +205,16 @@ async def _finish(connector: Connector, run_id: uuid.UUID, status: str, duration
             failures = state.consecutive_failures + 1
             values.update(consecutive_failures=failures, last_error_code=failure.code,
                           last_error_message=failure.message[:500],
-                          health="failing" if failure.code in HARD_FAILURES or failures >= FAILING_AFTER else "degraded")
+                          health="failing" if before == "failing" or failure.code in HARD_FAILURES
+                          or failures >= FAILING_AFTER else "degraded")
             if failures >= CIRCUIT_AFTER:
                 values["circuit_open_until"] = now() + CIRCUIT_OPEN_FOR
                 if state.circuit_open_until is None:
                     emit("connector.circuit.opened", failures=failures)
+        # Turned off during the run: this run says nothing on a source no longer read, and opens no problem on it.
+        async with session_scope("platform") as pdb:
+            if not await working.still_read(pdb, connector.id):
+                values |= {"health": before, "circuit_open_until": None}
         await db.execute(update(ConnectorState).where(ConnectorState.connector_id == connector.id).values(**values))
         after = values["health"]
         component = f"connector:{connector.id}"
@@ -215,6 +225,6 @@ async def _finish(connector: Connector, run_id: uuid.UUID, status: str, duration
                 db, component, "connector.state.changed",
                 f"Connector {connector.name} is failing: {values.get('last_error_code')}",
                 tenant_id=connector.tenant_id, details={"error_code": values.get("last_error_code")})
-        elif after in ("healthy", "degraded"):  # whatever its state before: turned off and on again it is "unknown"
+        elif failure is None:  # whatever its state before: turned off and on again it is "unknown"
             await platform_events.resolve(db, component, "connector.state.changed")
         await db.commit()
