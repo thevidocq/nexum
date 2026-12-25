@@ -1678,6 +1678,27 @@
     "send_again": "Avvia di nuovo"
   },
   "cases": {
+    "wizard": {
+      "title": "Nuovo caso",
+      "step_data": "Dati del caso",
+      "step_alarms": "Allarmi",
+      "step_review": "Riepilogo",
+      "next": "Avanti",
+      "create": "Crea caso",
+      "choose_organization": "Scegli l'organizzazione",
+      "organization_hint": "Un caso contiene allarmi di una sola organizzazione",
+      "name_auto": "Automatico, dagli account e dagli host coinvolti",
+      "name_hint": "Facoltativo",
+      "note": "Nota",
+      "note_hint": "Facoltativa: resta nella cronologia del caso",
+      "selected_one": "{{count}} selezionato",
+      "selected_other": "{{count}} selezionati",
+      "clear": "Annulla selezione",
+      "in_case": "Già nel caso {{ref}}: va prima tolto da lì",
+      "no_alarms": "Nessun allarme aperto con questi filtri.",
+      "lead_hint": "Dal capofila parte l'indagine, e il suo verdetto vale per il caso.",
+      "investigate": "Avvia l'indagine dopo la creazione"
+    },
     "title": "Casi",
     "filtered": "{{shown}} di {{total}} casi",
     "col_case": "Nome caso",

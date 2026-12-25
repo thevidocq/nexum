@@ -1,11 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../../api/client";
 import { SEVERITIES, SeverityLabel, StateTag } from "../../components/AlarmBits";
 import { BulkActions } from "../../components/BulkActions";
 import { SelectAll, SelectRow, useSelection } from "../../components/RowSelection";
 import { ErrorAlert } from "../../components/Feedback";
+import { Icon } from "../../components/Icon";
 import { FiltersApplied, ListFooter, ListUpdated, titleClick } from "../../components/ListParts";
 import { MultiFilter, SelectFilter } from "../../components/FilterMenu";
 import { DEFAULT_SORT, SortHeader } from "../../components/SortHeader";
@@ -117,6 +118,7 @@ export function Cases() {
     <>
       <PageHead crumb={t("nav.operations")} title={t("cases.title")}>
         <ListUpdated at={list.dataUpdatedAt} />
+        {canBulk && <Link className="btn primary" to="/cases/new"><Icon name="plus" /> {t("cases.wizard.title")}</Link>}
       </PageHead>
       <CasesTrend organizationIds={orgIds} ready={pools.ready} refreshMs={REFRESH_MS} />
       <section className="panel" style={{ overflow: "visible" }}>
