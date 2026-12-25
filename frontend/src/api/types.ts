@@ -539,8 +539,10 @@ export interface Verdict {
   /** The attack graph (0.7): what happened, as events citing their steps; absent on earlier verdicts. */
   events?: AttackEvent[];
   /** The alarms the investigation linked to this one (0.6) and, since 0.9, the ones it assessed. */
-  chain?: { role: string | null; alarms: { alarm_id: string; ref: string | null; title: string; role: string }[];
-    assessed?: string[] } | null;
+  chain?: { role: string | null; alarms: { alarm_id: string; ref: string | null; title: string; role: string; reason?: string | null }[];
+    assessed?: string[];
+    /** Why each alarm assessed and not linked is not part of the attack. */
+    left_out?: { alarm_id: string; reason: string }[] } | null;
 }
 
 export type AttackEventStatus = "confirmed" | "suspected" | "ruled_out";
@@ -593,7 +595,8 @@ export interface Investigation {
   reviewed_label: string | null;
   reviewed_at: string | null;
   review_reason: string | null;
-  approved_update: { comment: string; edited: boolean; automatic?: boolean } | null;
+  /** `head`: the first line it was sent with, when it went to several incidents of a case. */
+  approved_update: { comment: string; edited: boolean; automatic?: boolean; head?: string } | null;
   version: number;
   steps: InvestigationStep[];
   source_update: SourceUpdate | null;

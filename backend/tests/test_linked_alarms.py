@@ -123,3 +123,19 @@ async def test_an_alarm_found_while_investigating_joins_the_case_to_verify(clien
         queued = c.execute("SELECT count(*) FROM ai_runs WHERE status = 'queued'").fetchone()[0]
     assert rows[w["alarm"]] == rows[other] and "to_verify" in rows[other] and rows[closed] == "(,)"
     assert queued == 0  # the linked alarm was assessed: no automatic follow-up
+
+
+def test_each_alarm_has_its_reason_and_the_comment_names_its_own_incident_too():
+    linked = LinkedAlarms([{"key": f"ALARM-{n}", "alarm_id": str(n), "ref": r, "title": f"Title {n}", "in_this_case": n != 3}
+                           for n, r in enumerate(("#11", "#12", "#13", None), 1)], True, own="#10 (Main)")
+    given = {"alarms": [{"key": "ALARM-1", "role": "Impact", "reason": " Same host as ALARM-2. "}],
+             "left_out": [{"key": "alarm-2", "reason": "A planned scan."}, {"key": "ALARM-1", "reason": "Linked: ignored."},
+                          {"key": "ALARM-9", "reason": "Unknown."}, {"key": "ALARM-4"}, "x"]}
+    chain = linked.chain(given)
+    assert chain["alarms"][0]["reason"] == "Same host as #12."
+    assert chain["left_out"] == [{"alarm_id": "2", "reason": "A planned scan."}]
+    assert linked.unexplained(given) == ["ALARM-4 (Title 4)"]  # not the one outside the case
+    assert linked.unexplained(None) == [] == linked.unexplained({**given, "alarms": [{"key": "ALARM-4"}, {"key": "ALARM-1"}]})
+    assert linked.not_named("See #11.", given) == ["#10 (Main)"] and linked.not_named("#10 and #11.", given) == []
+    assert linked.not_named("Alone.", {"alarms": []}) == []  # it goes to its own incident only
+    assert linked.chain({"left_out": "none"})["left_out"] == []

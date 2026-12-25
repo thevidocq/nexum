@@ -59,7 +59,8 @@ TOOLS: dict[str, dict[str, Any]] = {name: {"name": name, "parameters": parameter
         events=_list(_object(["title", "status", "steps"], title=TEXT, time=TEXT, entities=_list(TEXT),
                              tactic=_one_of(TACTICS), status=_one_of(EVENT_STATUSES), steps=STEPS)),
         # Only where alarms can be linked (with_chain)
-        chain=_object(["alarms"], role=TEXT, alarms=_list(_object(["key", "role"], key=TEXT, role=TEXT)))),
+        chain=_object(["alarms"], role=TEXT, alarms=_list(_object(["key", "role"], key=TEXT, role=TEXT, reason=TEXT)),
+                      left_out=_list(_object(["key", "reason"], key=TEXT, reason=TEXT)))),
     "report_check": _object(["about_main_alarm", "unsupported"], about_main_alarm={"type": "boolean"},
                             main_alarm_note=TEXT,
                             unsupported=_list(_object(["statement", "reason", "finding", "importance"],

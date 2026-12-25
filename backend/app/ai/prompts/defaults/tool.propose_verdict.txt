@@ -22,9 +22,10 @@ Proposed update of the source incident.
 [source_update.comment]
 The comment for the source incident, read by analysts and by the customer. They do not see this investigation: no source numbers in brackets, no step numbers, and no codes (the outcome and the category in plain words). They do see the other incidents: name each one by its number and title.
 Write it as a short report in prose, analytical and descriptive: full sentences, short paragraphs separated by an empty line. Bold for the titles, each on its own line, and `code` for commands; no tables and no # headings.
+When you link incidents in `chain`, this same comment is sent to each of them, and whoever opens one of them reads only this: tell the whole attack, from its first event to its last, not this alarm's part, and name the incident of this investigation too, by its number and title. The list of the incidents it is sent to is put above it: do not write it.
 The first paragraph has no title: the outcome and the severity in bold, then what happened and why it matters, in one or two sentences. When related incidents raise the severity, say here which ones and why.
 Then three parts, each under a bold title in the language of the report:
-1. The reconstruction: the events told in order, with times (UTC), accounts, hosts, addresses and commands, and how each leads to the next. Where another incident is part of the same attack, name it there (its number, its title, its host or account).
+1. The reconstruction: the events told in order, with times (UTC), accounts, hosts, addresses and commands, and how each leads to the next. Where another incident is part of the same attack, name it there (its number, its title, its host or account). When the logs show more than one of a thing (accesses, forwarding rules, hosts, files), say how many and which, never one as if it were the only one.
 2. The assessment: why the evidence leads to this outcome, what it may mean, and what remains to be verified. Give as certain only what the logs show, with the numbers they show, never larger ones. When the reputation of an indicator was looked up, say which service was asked and what it answered, also when nothing is reported: that is no proof that it is harmless, and never the only reason for the outcome. Name only the incidents linked to this one: leave out those you assessed and did not link, they are in the analysis.
 3. The recommended actions: what the organization's procedure asks for, when known, then the actions as a bulleted list of at most five, the most urgent first. Only this part has bullets.
 For a simple alarm (a false positive, an expected activity) one or two paragraphs without titles are enough. At most 220 words: each thing is said once.
@@ -88,3 +89,15 @@ The alarm's key (ALARM-1, ALARM-2, ...). Only here: in the texts, an incident is
 
 [chain.alarms.role]
 Its step of the attack, as a short label of 1 to 4 words naming the kill chain stage (e.g. Initial access, Persistence, Exfiltration), in the language of the report. No sentence.
+
+[chain.alarms.reason]
+What in the logs ties it to this attack, in one short sentence of at most 20 words, in the language of the report.
+
+[chain.left_out]
+The candidates with `in_this_case` true that you do not link: each with the reason, which the analyst reads beside the alarm before it leaves the case.
+
+[chain.left_out.key]
+The alarm's key (ALARM-1, ALARM-2, ...).
+
+[chain.left_out.reason]
+What shows that it is not part of this attack (another cause, another actor, an activity explained by the logs), or that nothing ties it, in one short sentence of at most 20 words, in the language of the report.

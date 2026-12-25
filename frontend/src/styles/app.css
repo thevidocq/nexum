@@ -1155,7 +1155,12 @@ pre.query { margin: 8px 0 0; padding: 10px 12px; border-radius: 6px; background:
 
 /* Case composition in the verdict band; merge proposals on the case overview. */
 .case-composition .case-tbl { margin-top: 6px; }
-.case-composition .c-assess { width: 34%; }
+.case-composition .c-assess { width: 44%; }
+.case-reason { margin-top: 3px; font-size: 12px; color: var(--text-2); }
+.comment-head { margin-bottom: 8px; font-size: 13px; }
+@media (max-width: 760px) { .case-composition .case-tbl, .case-composition .case-tbl tbody { display: block; }
+  .case-composition .case-tbl colgroup { display: none; } .case-composition .case-tbl tr { display: grid; grid-template-columns: 34px 62px minmax(0, 1fr); border-bottom: 1px solid var(--row-border); }
+  .case-composition .case-tbl tr:last-child { border-bottom: 0; } .case-composition .case-tbl td { border-bottom: 0; } .case-composition .case-tbl td:last-child { grid-column: 3; padding-top: 0; } }
 .case-composition-note { font-size: 12px; margin-top: 6px; }
 .merge-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 4px 0; }
 .merge-actions { margin-left: auto; display: flex; gap: 8px; }
