@@ -56,7 +56,7 @@ export function NewCase() {
         {step === "alarms" && <AlarmsStep organization={data.organization} picked={picked} onToggle={toggle} onClear={() => setPicked([])} />}
         {step === "review" && <ReviewStep data={data} picked={picked} lead={leading} onLead={setLead} onRemove={toggle}
           investigate={investigate} onInvestigate={setInvestigate} />}
-        {step === "review" && <ErrorAlert error={create.error} />}
+        {step === "review" && create.error && <div className="wizard-error"><ErrorAlert error={create.error} /></div>}
         <div className="wizard-foot">
           <Link className="btn" to="/cases">{t("common.cancel")}</Link>
           {at > 0 && picked.length < MIN_ALARMS && <span className="hint muted">{t("cases.wizard.at_least_two")}</span>}
@@ -182,7 +182,7 @@ function AlarmsStep({ organization, picked, onToggle, onClear }: {
         </form>
         <TimeRangePicker value={time} onChange={setTime} />
       </div>
-      <ErrorAlert error={list.error} />
+      {list.error && <div className="wizard-error"><ErrorAlert error={list.error} /></div>}
       <div className="table-wrap wizard-alarms">
         <table className="tbl queue">
           <colgroup><col className="c-select" /><col className="c-sev" /><col className="c-id" /><col /><col className="c-case" /><col className="c-state" /><col className="c-owner" /><col className="c-age" /></colgroup>
