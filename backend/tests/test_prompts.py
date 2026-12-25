@@ -10,9 +10,10 @@ from app.ai.prompts import ORIGINAL, template, tool_text
 from app.ai.prompts.catalog import CATALOG
 from app.ai.prompts.service import EXAMPLES, check, preview
 from app.core.errors import Invalid
+from app.investigation import schema as source_schema
 from app.investigation.tools import TOOLS, with_chain
 from tests.conftest import APP, APP_PW, DB, PG_HOST, PG_PORT, make_tenant, make_user, sign_in
-from tests.test_investigation import simulated  # noqa: F401  (fixture)
+from tests.test_investigation import Fakes, simulated  # noqa: F401  (fixture)
 from tests.test_investigation_stages import Model, _setup
 
 URL = "/api/v1/ai/prompts"
@@ -209,6 +210,7 @@ class Classified(Model):
 
 async def test_the_classification_knows_the_tables_its_questions_can_use(client, simulated):  # noqa: F811
     w = await _setup(client)
+    assert await source_schema.refresh(w["k"], transport=Fakes().sim) == "ok"
     run_id = (await client.post(f"/api/v1/alarms/{w['alarm']}/investigations")).json()["id"]
     model = Classified()
     assert await engine.run_analysis(uuid.UUID(run_id), transport=model) == "succeeded"
