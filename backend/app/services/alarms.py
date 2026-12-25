@@ -141,6 +141,23 @@ async def release(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, version: 
     return alarm
 
 
+async def release_alarms_of(db: AsyncSession, actor: Actor, user: User) -> int:
+    """The user is about to be deleted: the open alarms they own go back to the queue, as when they release them (the
+    database would only clear the owner, and leave them in charge of nobody)."""
+    owned = (await db.scalars(select(Alarm).where(Alarm.owner_id == user.id, Alarm.tenant_id == user.tenant_id,
+                                                  Alarm.state.in_(alarm_states.OPEN_STATES))
+                              .order_by(Alarm.id).with_for_update())).all()  # all before the first audit record
+    for alarm in owned:
+        before = alarm.state
+        await _guarded_update(db, alarm, alarm.version, {"owner_id": None, "owner_active_at": None,
+                                                         "state": alarm_states.state_after_release(before)})
+        db.add(_entry(alarm, actor, "assignment", f"Released to the queue: the account of {user.display_name} was deleted",
+                      {"event": "released", "user": user.display_name, "from_state": before, "to_state": alarm.state}))
+        await _record(db, actor, "alarm.ownership.released", alarm, {
+            "owner_id": [user.id, None], "state": [before, alarm.state], "reason": "user_deleted"})
+    return len(owned)
+
+
 async def assign(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, user_id: uuid.UUID, version: int) -> Alarm:
     _require(actor, Perm.ALARM_ASSIGN_ANY)
     alarm = await get_alarm(db, actor, alarm_id)

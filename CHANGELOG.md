@@ -34,6 +34,42 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Fixed
 
+- An analyst can start an investigation in an organization that is turned off even when an automatic one was still queued: that one waits for the organization, and every request was refused as "already running". It now gives way (ended as stopped, with its audit record).
+- A choice changed and changed back at once (theme, language, the queue's view) is saved as it is on the page: the last write, the same as the first one still on its way, was not sent, and the one between them stayed.
+- An import holds only the alarms its new ones may repeat (at most a few for each), not every open alarm of the same detection with a value in common: with thousands of them, an analyst who closed any waited for the page to be stored.
+- An import whose new alarm repeats one of a case, and an analyst acting on that case at the same moment, no longer end in a deadlock (the analyst's action was refused): the import takes the case before its alarms.
+- Creating a source with a setting that cannot be encoded (half a surrogate pair) is refused with its reason again; the fingerprint of the request, taken for its `Idempotency-Key`, made it a server error.
+- **Outbound requests:** the metadata services of AWS over IPv6, Alibaba Cloud and Azure (addresses outside the link-local range) could be given as the address of a model, Mentis or, with private addresses allowed, an integration. They are refused as the others.
+- **Audit log, CSV export:** a name or a title that starts with `=`, `+`, `-` or `@` was a formula for the spreadsheet that opens the file. Such a text has a quote before it.
+- **An `Idempotency-Key` sent again with other content** got the first answer, as if the new content were stored; it is refused now (422, `idempotency_key_reused`). The form of a new source takes a new key when its fields change.
+- **A sign-in begun with the old password could be finished after its reset:** the second factor asked for in the five minutes before still opened a session. It ends with the password now.
+- **A verdict check cut at its length limit counted as passed,** whatever it had found; it now says that only the rules were applied. A reply in a shape no reply has, of the checker too, ended the investigation with an internal error: it is now the model's failure, and the checker's never fails the investigation.
+- **A verdict sent back as incomplete was lost when the model went down right after:** the investigation failed. The verdict stands as it was proposed, always for an analyst to decide.
+- **An integration turned off, deleted or no longer allowed during an investigation was still asked** until its end. It is read again before each lookup.
+- An investigation started by a rejection, or by alarms that joined the case, whose worker stopped was in no list: it waits for an analyst, as after any other failure.
+- **Automatic investigations already queued still started after their organization was turned off or their tenant suspended.** They stay queued until it is on again; those an analyst asked for run.
+- A list of linked alarms, or of the checker's findings, that the model gave as a number or as *true* ended the investigation with an internal error; it is read as an empty one.
+- *Show analysis:* a question to Mentis given up before its answer took the time and the result of the next one, which looked failed.
+- **The same query without a period ran again on the source at every repetition** while the alarm was less than a day old, and spent the investigation's queries: the period it was given ends now, so no two were the same. The earlier answer is given back, as for a query with its period.
+- **The alarms of a deleted user stayed *In charge* with no owner,** without a trace in their timeline: they go back to the queue, as when they are released.
+- **A change dated in the future** (a wrong clock at the source, an event time of Splunk) **hid the alarms that followed:** the source was read from that date on and imported nothing, with no error. The position never goes past the present, and one that did comes back.
+- **A very long entity in a script of three or four bytes a character** (a URL or a file name in Chinese, about 900 characters) **stopped a source's import for good:** the database cannot index it, and the page failed at every run. It is cut to what can be indexed.
+- A deadlock, a lock not given in time or a request over its time was reported, and logged as critical, as *The database is not reachable*. It says that others are working on the same data and to try again.
+- Deleting a source while its first alarms were being imported answered with an internal error.
+- **Actions lost to a deadlock** (*The database is not reachable*) when an analyst worked on an alarm that Nexum was changing at the same moment: an import that updates a series and repeats it, the automatic release of stalled alarms, the grouping of an alarm with repetitions, taking an alarm out of a case, the approval of a case's verdict. All the alarms are locked in one order, before the first audit record.
+- **A source that did not work was shown as only degraded, and its problem closed,** when the run after the *stale* mark failed too: it stays failing until a run succeeds. A source turned off or deleted during its run is read no further, opens no problem and no longer ends the run with an internal error.
+- **Cases beyond the first 500** were in no view and in no count: the list stopped there before the view was applied, so a verdict to approve on a less severe case was not shown. Views and counts are computed on all the cases, and *Show more* goes on past 500.
+- **The form of a source lost what was being written** (a new secret included) when a colleague had changed the source: it takes the colleague's values and keeps the fields being changed, as the AI settings do.
+- While the API restarts (an upgrade), the pages showed the proxy's *Bad Gateway*, or an empty red box over HTTP/2: now *The service is temporarily unavailable*, in the user's language.
+- **A double click on *Create invitation* or *Create tenant* closed the dialog with the one-time link before it was read;** on a button that opens a dialog, it opened and closed it.
+- A very long name in a dialog's title pushed the close button out of the screen on phones.
+- An action on a case merged or dissolved meanwhile leaves its page at once; it stayed, with the old alarms, up to half a minute.
+- The verdict of a case with more than 15 alarms to verify said of the ones beyond that they *arrived after the investigation*: it says that the investigation did not assess them.
+- **A fast double click sent an action twice:** a model just added answered *already exists*, an alarm just reopened *The alarm is not closed*. The same request is sent once until its answer arrives.
+- **Dialogs and the keyboard:** Escape did nothing after a click on the dialog's text or a refused save, and Tab went on to the page behind (down to *Sign out*). Escape always closes the dialog in front, Tab stays inside it.
+- **An organization saved while a colleague was changing it undid the colleague's change without a word:** the form took the newer version when the page behind it was read again. It is refused now, as everywhere.
+- After *Someone else changed this in the meantime*, the form of a user, organization, model, integration or tenant opened again with the old values and was refused every time until the page was reloaded.
+- **A refresh that failed for a moment (server restarting, network lost) replaced the alarm, case or analysis page with the error,** and what was being written in it (a closing note, a rejection's reason, an edited comment) was lost. The page stays, with the error above it.
 - Source simulator: a brute force and a ransomware alarm said more events than the logs held (841 against 60), and the investigation spent its time on the difference.
 - **A case closed from a selection keeps its lead:** the alarms were closed in any order and the last one led the closed case, which then showed that alarm's verdict (often none) and not its investigation's.
 - Closing cases from a selection, or an alarm with its series, while another analyst acts on one of those alarms no longer fails with *The database is not reachable* (a deadlock between the alarms and the audit chain).

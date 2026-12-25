@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../../api/client";
+import { readAgainOnConflict } from "../../components/conflict";
 import { ErrorAlert, useErrorText } from "../../components/Feedback";
 import { Icon } from "../../components/Icon";
 import { Modal } from "../../components/Modal";
@@ -26,6 +27,7 @@ export function OrganizationIntegrations({ orgId, canManage, adding, onAdded }: 
   const toggle = useMutation({
     mutationFn: (i: Integration) => api.patch(`${orgBase(orgId)}/${i.id}`, { version: i.version, enabled: !i.enabled }),
     onSuccess: reload,
+    onError: readAgainOnConflict(qc, ["integrations", orgId]),
   });
   const remove = useMutation({
     mutationFn: (i: Integration) => api.del(`${orgBase(orgId)}/${i.id}`),

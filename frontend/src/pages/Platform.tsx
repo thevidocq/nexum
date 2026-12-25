@@ -3,6 +3,7 @@ import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../api/client";
 import type { Language, Link, Tenant, User } from "../api/types";
+import { readAgainOnConflict } from "../components/conflict";
 import { ErrorAlert, useToast } from "../components/Feedback";
 import { Icon } from "../components/Icon";
 import { LinkBox, Modal } from "../components/Modal";
@@ -139,6 +140,7 @@ function TenantManage({ tenant, onClose }: { tenant: Tenant; onClose: () => void
       toast.success(t("common.saved"));
       onClose();
     },
+    onError: readAgainOnConflict(qc, ["tenants"]),
   });
   const addAdmin = useMutation({
     mutationFn: () => api.post<{ invitation: Link }>(`/api/v1/platform/tenants/${tenant.id}/admins`, invite),

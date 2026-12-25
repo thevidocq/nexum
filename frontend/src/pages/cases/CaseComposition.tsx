@@ -15,7 +15,7 @@ export function pendingOf(kase: CaseDetail, verdict: Verdict): Pending[] {
 
 /** What the approval does to the case: one line per alarm to verify, checked as the investigation proposes (linked
  *  to the chain). Approving confirms the checked ones; the assessed ones left unchecked leave the case and never rejoin
- *  it automatically (`dropsLeftOut`; else only those the analyst unchecks); the ones that arrived after the investigation stay to verify unless checked. */
+ *  it automatically (`dropsLeftOut`; else only those the analyst unchecks); the ones it did not assess (arrived later, or more than it is given) stay to verify unless checked. */
 export function CaseComposition({ pending, chosen, onToggle, readOnly, dropsLeftOut }: {
   pending: Pending[]; chosen: Set<string>; onToggle: (id: string, on: boolean) => void; readOnly: boolean; dropsLeftOut: boolean;
 }) {

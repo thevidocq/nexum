@@ -15,6 +15,7 @@ from redis.exceptions import RedisError
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.ai import standing
 from app.core.logging import emit, emit_error
 from app.core.redis import get_redis
 from app.models import AiRun
@@ -116,16 +117,19 @@ async def recover_lost(db: AsyncSession, older_than_s: int = 120) -> dict[str, i
     """Runs still marked running that no worker holds (the worker was stopped or restarted mid-run) end as
     'interrupted', so that the analyst sees it and can start again (scheduler, platform session)."""
     cutoff = datetime.now(UTC) - timedelta(seconds=older_than_s)
-    running = list((await db.execute(select(AiRun.id, AiRun.kind).where(
+    running = list((await db.scalars(select(AiRun).where(
         AiRun.status == "running", AiRun.started_at < cutoff))).all())
     held = await alive([r.id for r in running])
     lost = 0
-    for run_id, kind in running:
+    for run in running:
+        run_id, kind = run.id, run.kind
         if run_id in held:
             continue
+        # A follow-up that failed is left out of every list unless it waits for an analyst (app.ai.standing).
+        state = await standing.state_when_failed(db, run, "interrupted") if run.question else None
         res = await db.execute(update(AiRun).where(AiRun.id == run_id, AiRun.status == "running").values(
             status="failed", error_code="interrupted", error_message="The worker stopped during the run.",
-            finished_at=datetime.now(UTC), review_state=None))
+            finished_at=datetime.now(UTC), review_state=state))
         if res.rowcount == 1:
             await end_running_steps(db, run_id, "interrupted")
             lost += 1

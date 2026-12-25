@@ -1,5 +1,8 @@
 """One lock order for the case model: case rows first, in id order, then alarm rows, in id order.
 
+The audit chain comes last: it is one lock for the tenant, held from a transaction's first audit record to its end,
+so every alarm a writer changes is locked before that record.
+
 Every writer that changes both (grouping, chains, join, merge, detach, add, approval) takes its cases first, then
 its alarms, so two writers never wait on each other in a cycle (a deadlock Postgres would break by failing one).
 A writer that must learn which cases it touches from the alarms reads them without a lock, locks those cases,
@@ -33,6 +36,11 @@ async def cases_of(db: AsyncSession, alarm_ids: Iterable[uuid.UUID]) -> set[uuid
     return {c for c in (await db.scalars(select(Alarm.case_id).where(Alarm.id.in_(ids)))).all() if c is not None}
 
 
+async def alarms_in(db: AsyncSession, case_ids: Iterable[uuid.UUID]) -> list[uuid.UUID]:
+    """The alarms of these cases, to lock them (`lock_series`) once the cases are."""
+    return list((await db.scalars(select(Alarm.id).where(Alarm.case_id.in_(list(case_ids))))).all())
+
+
 async def lock_rows(db: AsyncSession, ids: Iterable[uuid.UUID]) -> None:
     """Lock the alarms in id order without reading them (a caller that reads each one later)."""
     wanted = sorted(set(ids))
@@ -50,7 +58,9 @@ async def lock_series(db: AsyncSession, ids: Iterable[uuid.UUID]) -> None:
 
 
 async def lock_alarms(db: AsyncSession, ids: Iterable[uuid.UUID]) -> dict[uuid.UUID, Alarm]:
-    """Lock the alarms in id order and read them again."""
-    rows = (await db.scalars(select(Alarm).where(Alarm.id.in_(sorted(set(ids)))).order_by(Alarm.id)
+    """Lock the alarms, with those that repeat them (they join and leave a case with them), and read them again."""
+    ids = set(ids)
+    await lock_series(db, ids)
+    rows = (await db.scalars(select(Alarm).where(Alarm.id.in_(ids)).order_by(Alarm.id)
                              .with_for_update().execution_options(populate_existing=True))).all()
     return {a.id: a for a in rows}

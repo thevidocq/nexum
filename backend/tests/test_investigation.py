@@ -570,3 +570,35 @@ async def test_a_reply_cut_off_is_asked_again_shorter(client, simulated):
     assert "cut off at the length limit" in asked
     inv = (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[0]
     assert inv["result"]["verdict"]["source_update"]["comment"] == "Nexum: benign."
+
+
+class SameQuery(Fakes):
+    """A model that sends one query three times, without its period, then concludes."""
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        got = await super().handle_async_request(request)
+        if request.url.host == "llm.local" and 0 < len(self.sent) <= 3 and b"classify_alarm" not in got.content:
+            data = got.json()
+            data["choices"][0]["message"]["tool_calls"][0]["function"] = {"name": "query_source", "arguments": json.dumps(
+                {"query": "SigninLogs | summarize count() by ResultType", "purpose": "Sign-ins"})}
+            return httpx.Response(200, json=data)
+        return got
+
+
+async def test_the_same_query_without_a_period_runs_once(client, simulated):
+    w = world()
+    with owner_conn() as c:
+        c.execute("UPDATE connectors SET simulated = true, config = config || '{\"workspace_name\": \"bo-sentinel\"}' "
+                  "WHERE id = %s", (w["k"],))
+        c.execute("UPDATE alarms SET first_event_at = now() - interval '1 hour', last_event_at = now() - interval '1 hour'")
+    await sign_in(client, "admin@acme.test")
+    pid = await _provider(client)
+    t = (await client.get("/api/v1/ai/settings")).json()
+    await client.patch("/api/v1/ai/settings", json={"version": t["version"], "sections": {"provider": {"provider_id": pid}}})
+    run_id = (await client.post(f"/api/v1/alarms/{w['alarm']}/investigations")).json()["id"]
+    model = SameQuery()
+    assert await engine.run_analysis(uuid.UUID(run_id), transport=model) == "succeeded"
+    steps = (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[0]["steps"]
+    assert [s["status"] for s in steps if s["kind"] == "query"] == ["ok"]
+    answers = [m["content"] for m in model.sent[-1]["messages"] if m["role"] == "tool"]
+    assert sum("Same query and window as step" in a for a in answers) == 2

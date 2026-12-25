@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../../api/client";
+import { readAgainOnConflict } from "../../components/conflict";
 import { ErrorAlert } from "../../components/Feedback";
 import { Modal } from "../../components/Modal";
 import { orgBase, type ConfigValues, type Integration, type IntegrationPlugin } from "./api";
@@ -26,6 +27,7 @@ export function IntegrationDialog({ orgId, plugins, editing, onClose }: {
         : api.post<Integration>(orgBase(orgId), { plugin: plugin!.name, name: name.trim(), config });
     },
     onSuccess: () => { void qc.invalidateQueries({ queryKey: ["integrations", orgId] }); onClose(); },
+    onError: readAgainOnConflict(qc, ["integrations", orgId]),
   });
   const choose = (p: string) => {
     setPluginName(p);

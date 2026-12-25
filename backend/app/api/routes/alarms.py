@@ -312,7 +312,7 @@ async def add_journal(alarm_id: uuid.UUID, body: JournalIn, request: Request,
                       idempotency_key: str | None = Header(None, alias="Idempotency-Key"),
                       s: Signed = Depends(HANDLE)) -> Response:
     key = idempotency.check_key(idempotency_key)
-    sig = f"POST {request.url.path}"
+    sig = idempotency.signature("POST", request.url.path, body)
     if key:
         stored = await idempotency.lookup(s.db, s.user.id, key, sig)
         if stored:

@@ -87,7 +87,7 @@ A state change is a platform event and, from `failing`, a notification. Stalenes
 ## User interface
 
 - **Reads:** TanStack Query with retries (3, backoff) for GET requests; cached data shown with an "updated n s ago" marker when a refresh fails.
-- **Writes:** never retried automatically unless they carry an **`Idempotency-Key`** header (all creating POSTs do; keys stored 24 h server-side, a replay returns the original result).
+- **Writes:** never retried automatically unless they carry an **`Idempotency-Key`** header (all creating POSTs do; keys stored 24 h server-side, a replay returns the original result, the same key with other content is refused with 422). The same write asked again before its answer (a double click) is sent once (`frontend/src/api/client.ts`).
 - **Conflicts:** a 409 (ownership or version) opens a dialog showing who changed what, with *Reload*; the user's unsaved text stays in the form.
 - **Real time:** every WebSocket event carries a per-tenant sequence number. After a reconnect (exponential backoff, max 30 s), the client asks for events since the last sequence it saw; if the gap is too old, it refetches the visible lists. While disconnected, a banner says data may not be current.
 - **Errors:** an error boundary per page (one broken widget does not blank the app); every error message shows the `request_id`; forms keep their input on failure.

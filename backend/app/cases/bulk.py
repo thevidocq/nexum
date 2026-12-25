@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.cases import service
-from app.cases.locks import lock_cases, lock_series
+from app.cases.locks import alarms_in, lock_cases, lock_series
 from app.core.errors import AppError, Invalid
 from app.domain.alarm_states import OPEN_STATES
 from app.investigation import service as investigations
@@ -24,7 +24,7 @@ async def act(db: AsyncSession, actor: Actor, action: str, case_ids: list[uuid.U
     skipped with the reason and the others go ahead. The caller commits."""
     done, skipped = 0, {}
     await lock_cases(db, case_ids)  # all of them first, in one order (app/cases/locks.py), then their alarms
-    await lock_series(db, (await db.scalars(select(Alarm.id).where(Alarm.case_id.in_(case_ids)))).all())
+    await lock_series(db, await alarms_in(db, case_ids))
     for case_id in dict.fromkeys(case_ids):
         try:
             async with db.begin_nested():

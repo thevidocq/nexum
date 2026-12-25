@@ -14,8 +14,9 @@ from app.ai import adapt, engine, llm, mentis, run_control
 from app.ai.providers import ProviderAccess
 from app.core.db import session_scope
 from app.core.errors import Conflict
-from app.investigation import review
+from app.investigation import review, verdict_check
 from app.investigation.agent import VERDICT_TURNS, _confidence
+from app.investigation.linked import LinkedAlarms
 from app.services.context import Actor
 from tests.conftest import owner_conn
 from tests.test_investigation import Fakes, _triage, simulated  # noqa: F401  (fixture)
@@ -421,3 +422,11 @@ async def test_an_answer_of_mentis_of_another_shape_is_a_failed_consultation(ans
     with pytest.raises(llm.LlmError) as exc:
         await mentis.ask("https://mentis.test", "k", "customer", "Who is it?", httpx.MockTransport(server))
     assert exc.value.code == "mentis_bad_response"
+
+
+@pytest.mark.parametrize("given", [3, True, {"a": 1}, "x"])
+def test_a_list_given_as_something_else_does_not_end_the_investigation(given):
+    offered = [{"key": "ALARM-1", "alarm_id": str(uuid.uuid4()), "ref": "12", "title": "T"}]
+    chain = LinkedAlarms(offered, True).chain({"alarms": given})
+    assert chain["alarms"] == [] and chain["offered"] == [offered[0]["alarm_id"]]
+    assert verdict_check.judge_issues({"about_main_alarm": True, "unsupported": given}) == ([], [])

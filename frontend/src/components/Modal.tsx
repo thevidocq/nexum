@@ -6,6 +6,20 @@ import { copyText } from "./clipboard";
 import { useToast } from "./Feedback";
 import { Icon } from "./Icon";
 
+/** The dialogs open now, the one in front last: only that one answers the keyboard. */
+const opened: HTMLElement[] = [];
+const FOCUSABLE = "a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled)";
+
+/** Tab goes round inside the dialog, never to the page behind it. */
+function keepInside(dialog: HTMLElement, e: KeyboardEvent) {
+  const all = [...dialog.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((x) => x.tabIndex >= 0 && (x.checkVisibility?.() ?? true));
+  const at = document.activeElement;
+  const edge = e.shiftKey ? all[0] : all[all.length - 1];
+  if (!edge || (at !== edge && dialog.contains(at))) return;
+  e.preventDefault();
+  (e.shiftKey ? all[all.length - 1] : all[0]).focus();
+}
+
 /** A dialog, placed at the end of the page and not where it is opened: a dialog's form inside another form (a settings
  *  page) is never submitted by the script (browsers stop its event at the outer form) and the browser reloads the page
  *  instead of saving. React still passes the event up its own tree: it stops here, or the outer form would save too. */
@@ -27,16 +41,24 @@ export function Modal({ title, onClose, children, footer }: {
     const first = dialog?.querySelector<HTMLElement>(".modal-body :is(input, select, textarea)")
       ?? dialog?.querySelector<HTMLElement>(":is(.modal-body, .modal-foot) button") ?? dialog?.querySelector<HTMLElement>("button");
     first?.focus();
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && close.current();
-    ref.current?.addEventListener("keydown", onKey);
-    const node = ref.current;
+    // On the page, not on the dialog: a click on its text, or a button disabled while it saves, takes the focus out.
+    const onKey = (e: KeyboardEvent) => {
+      if (!dialog || opened[opened.length - 1] !== dialog) return;
+      if (e.key === "Escape") close.current();
+      else if (e.key === "Tab") keepInside(dialog, e);
+    };
+    if (dialog) opened.push(dialog);
+    document.addEventListener("keydown", onKey);
     return () => {
-      node?.removeEventListener("keydown", onKey);
+      document.removeEventListener("keydown", onKey);
+      if (dialog) opened.splice(opened.indexOf(dialog), 1);
       prev?.focus();
     };
   }, []);
   return createPortal(
-    <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}
+    // The second press of a double click never closes: the button pressed has just opened this dialog, or put a one-time
+    // link in place of the form.
+    <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && e.detail < 2 && onClose()}
       onSubmit={(e) => e.stopPropagation()}>
       <div className="modal" role="dialog" aria-modal="true" aria-label={title} ref={ref}>
         <div className="modal-head">

@@ -89,21 +89,22 @@ def like_pattern(value: str) -> str:
     return "%" + value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
 
 
-def _latest_run(column):
-    return (select(column).where(AiRun.alarm_id == Alarm.id, AiRun.kind == "investigation", standing.counts())
-            .order_by(AiRun.created_at.desc()).limit(1).correlate(Alarm).scalar_subquery())
+def latest_run(column, alarm=Alarm):
+    """A column of the investigation that stands, for the alarm of the outer query."""
+    return (select(column).where(AiRun.alarm_id == alarm.id, AiRun.kind == "investigation", standing.counts())
+            .order_by(AiRun.created_at.desc()).limit(1).correlate(alarm).scalar_subquery())
 
 
 def apply_view(q: Select, view: View, actor: Actor, stalled_cutoff: datetime | None = None) -> Select:
     # A series is one row: the alarms that repeat another (`duplicate_of`) are its occurrences, shown on its page.
     q = q.where(Alarm.duplicate_of.is_(None))
     if view in ("awaiting", "needs_analyst"):  # with a verdict: a failed investigation has its own view
-        return q.where(Alarm.state.in_(OPEN_STATES), _latest_run(AiRun.review_state) == view,
-                       _latest_run(AiRun.status) == "succeeded")
+        return q.where(Alarm.state.in_(OPEN_STATES), latest_run(AiRun.review_state) == view,
+                       latest_run(AiRun.status) == "succeeded")
     if view == "failed":
-        return q.where(Alarm.state.in_(OPEN_STATES), _latest_run(AiRun.status) == "failed")
+        return q.where(Alarm.state.in_(OPEN_STATES), latest_run(AiRun.status) == "failed")
     if view == "running":
-        return q.where(Alarm.state.in_(OPEN_STATES), _latest_run(AiRun.status).in_(("queued", "running")))
+        return q.where(Alarm.state.in_(OPEN_STATES), latest_run(AiRun.status).in_(("queued", "running")))
     if view == "open":
         return q.where(Alarm.state.in_(OPEN_STATES))
     if view == "unassigned":

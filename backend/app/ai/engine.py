@@ -23,6 +23,7 @@ from app.core.db import session_scope
 from app.core.logging import bind_context, emit, emit_error
 from app.guardrails import events as guardrail_events
 from app.models import AiRequest, AiRun, Alarm, AlarmEntity, JournalEntry, Tenant, User
+from app.services import working
 from app.services.timespan import position
 
 OUTCOMES = ["true_positive_malicious", "true_positive_authorized", "benign", "false_positive", "duplicate"]
@@ -337,6 +338,9 @@ async def _take(run_id: uuid.UUID) -> AiRun | str:
                 return "missing"
             if run.status != "queued":
                 return run.status
+            if run.trigger == "automatic" and await pdb.scalar(select(AiRun.id).where(
+                    AiRun.id == run_id, AiRun.organization_id.in_(working.organizations()))) is None:
+                return run.status  # turned off since: it stays queued, for when the organization is at work again
             # Counted and claimed under one lock: two workers never both see a free slot.
             await pdb.execute(select(func.pg_advisory_xact_lock(PARALLEL_LOCK)))
             running = await pdb.scalar(select(func.count()).select_from(AiRun).where(AiRun.status == "running"))

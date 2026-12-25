@@ -209,6 +209,10 @@ async def delete_connector(db: AsyncSession, actor: Actor, tenant_id: uuid.UUID,
                        target_label=c.name, changes=_snapshot(c))
     await working.end_problems(db, Connector.id == c.id)
     await db.delete(c)
+    try:
+        await db.flush()
+    except IntegrityError as exc:  # its first alarms were being imported
+        raise Conflict("connector_has_alarms", "The connector has alarms: disable it instead of deleting it.") from exc
 
 
 async def test_connector(db: AsyncSession, actor: Actor, tenant_id: uuid.UUID, connector_id: uuid.UUID,

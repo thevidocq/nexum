@@ -25,7 +25,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from app.connectors.http import ConnectorError, SourceHttp
 
@@ -82,10 +82,21 @@ class ForbiddenQuery(InvalidQuery):
     """The text would do more than read this source's own data: write, send data out, run code, read elsewhere."""
 
 
+MAX_ENTITY_BYTES = 2400
+
+
 class Entity(BaseModel):
     type: str = Field(max_length=32)     # account, host, ip, url, file_hash, process, mailbox, …
     value: str = Field(max_length=1000)
     details: dict[str, Any] | None = None
+
+    @field_validator("value")
+    @classmethod
+    def indexable(cls, value: str) -> str:
+        """The value is indexed (alarm_entities), and PostgreSQL indexes at most 2704 bytes: fewer than 1000 characters
+        when each takes three or four."""
+        data = value.encode("utf-8", "replace")
+        return value if len(data) <= MAX_ENTITY_BYTES else data[:MAX_ENTITY_BYTES].decode("utf-8", "ignore")
 
 
 class NormalizedAlarm(BaseModel):

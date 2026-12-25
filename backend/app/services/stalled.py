@@ -24,7 +24,9 @@ async def release_stalled(db: AsyncSession) -> dict:
         cutoff = now - timedelta(hours=release_hours)
         rows = (await db.scalars(select(Alarm).where(
             Alarm.tenant_id == tenant_id, Alarm.state == "acknowledged", Alarm.owner_id.isnot(None),
-            func.coalesce(Alarm.owner_active_at, Alarm.acknowledged_at) < cutoff))).all()
+            func.coalesce(Alarm.owner_active_at, Alarm.acknowledged_at) < cutoff)
+            # All before the first audit record (app/cases/locks.py); one being worked on now is not stalled.
+            .order_by(Alarm.id).with_for_update(skip_locked=True))).all()
         for alarm in rows:
             idle_h = int((now - (alarm.owner_active_at or alarm.acknowledged_at or now)).total_seconds() // 3600)
             previous = alarm.owner_id

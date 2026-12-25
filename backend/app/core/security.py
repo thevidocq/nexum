@@ -99,8 +99,13 @@ def _sign(secret_key: str, body: str) -> str:
     return _b64(hmac.new(key, body.encode(), hashlib.sha256).digest())
 
 
-def sign_challenge(secret_key: str, user_id: str, purpose: str, ttl_seconds: int) -> str:
-    payload = {"uid": user_id, "p": purpose, "exp": int(time.time()) + ttl_seconds, "n": secrets.token_hex(8)}
+def password_mark(secret_key: str, password_hash: str | None) -> str:
+    """Which password a challenge was given for: another one after a change or a reset."""
+    return _sign(secret_key, "password:" + (password_hash or ""))[:22]
+
+
+def sign_challenge(secret_key: str, user_id: str, purpose: str, ttl_seconds: int, mark: str = "") -> str:
+    payload = {"uid": user_id, "p": purpose, "exp": int(time.time()) + ttl_seconds, "n": secrets.token_hex(8), "k": mark}
     body = _b64(json.dumps(payload, separators=(",", ":")).encode())
     return f"{body}.{_sign(secret_key, body)}"
 

@@ -93,9 +93,11 @@ def _to_mentis(requests: list[AiRequest], steps: list[InvestigationStep], triage
     if triage is not None and ((triage.data or {}).get("context") or triage.status == "running"):
         asked.insert(0, triage)
     out = []
-    requests = sorted(requests, key=lambda r: r.created_at - timedelta(milliseconds=r.duration_ms))
-    for i, s in enumerate(asked):
-        r = requests[i] if i < len(requests) else None
+    left = iter(sorted(requests, key=lambda r: r.created_at - timedelta(milliseconds=r.duration_ms)))
+    for s in asked:
+        # A question given up before its answer (the verdict waits so long) has no request in the log, nor its own reason.
+        given_up = s.kind == "context" and s.status == "failed" and "error_detail" not in (s.data or {})
+        r = None if given_up else next(left, None)
         if r is not None:
             out.append(Exchange("knowledge", r.created_at - timedelta(milliseconds=r.duration_ms), r.created_at, seq=s.seq,
                                 status="ok" if r.outcome == "succeeded" else "failed", error_code=r.error_code))

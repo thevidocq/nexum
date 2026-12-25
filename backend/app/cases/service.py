@@ -14,18 +14,22 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
+from app.cases.locks import alarms_in, lock_series
 from app.cases.membership import case_label, refresh, relead, tactics, take_out
 from app.core.errors import Conflict, Invalid, NotFound
+from app.core.permissions import Perm
 from app.domain.alarm_states import OPEN_STATES
-from app.models import Alarm, AlarmEntity, Case, CaseExclusion, CaseMergeProposal, JournalEntry, Organization, User
+from app.models import AiRun, Alarm, AlarmEntity, Case, CaseExclusion, CaseMergeProposal, JournalEntry, Organization, User
 from app.services import audit, list_order
-from app.services.alarm_queries import like_pattern
+from app.services.alarm_queries import latest_run, like_pattern
 from app.services.context import Actor
 from app.services.list_order import Key
 from app.services.timespan import position
 
 SEVERITIES = ("critical", "high", "medium", "low")
-MAX_LISTED = 500
+PAGE_LISTED = 500  # cases in one answer of the list, unless it asks for more
+MAX_LISTED = 10_000
+VIEWS = ("to_verify", "awaiting", "needs_analyst", "failed", "running", "open", "mine", "all")
 TREND_HOURS = 24
 CASE_NUMBER = re.compile(r"(?:case-?|#)?\s*(\d{1,18})", re.IGNORECASE | re.ASCII)
 Lead = aliased(Alarm)  # the alarm whose investigation is the case's
@@ -114,15 +118,45 @@ def _filtered(query, *, severity: list[str] | None = None, organization_id: list
     return query
 
 
-async def list_cases(db: AsyncSession, actor: Actor, *, open_only: bool = True, sort: str = list_order.DEFAULT,
-                     limit: int = MAX_LISTED, **filters: Any) -> list[tuple[Case, str, list[Alarm]]]:
-    """The cases with their alarms (`_filtered`), sorted by any column, as the alarm queue."""
-    query = _scoped(actor, select(Case, Organization.name).join(Organization, Organization.id == Case.organization_id)
-                    .outerjoin(Lead, Lead.id == Case.lead_alarm_id).outerjoin(User, User.id == Lead.owner_id))
-    if open_only:
-        query = query.where(select(func.count(Alarm.id)).where(Alarm.case_id == Case.id, Alarm.state.in_(OPEN_STATES))
-                            .scalar_subquery() > 0)
-    query = _filtered(query, **filters)
+def _to_verify():
+    """An alarm of the case to decide; the lead's verdict decides them, so it is not one of them."""
+    return select(Alarm.id).where(Alarm.case_id == Case.id, Alarm.case_status == "to_verify", Alarm.duplicate_of.is_(None),
+                                  Alarm.id.is_distinct_from(Case.lead_alarm_id)).exists()
+
+
+def _in_view(query, view: str, actor: Actor):
+    """The cases of a view: by the lead alarm's investigation (seen by who sees the verdicts), state and owner. The
+    query joins the lead."""
+    if view == "all":
+        return query
+    if view == "open":
+        return query.where(select(Alarm.id).where(Alarm.case_id == Case.id, Alarm.state.in_(OPEN_STATES)).exists())
+    query = query.where(Lead.state.in_(OPEN_STATES))
+    if view == "to_verify":
+        return query.where(or_(Case.status == "to_verify", _to_verify()))
+    if view == "mine":
+        return query.where(Lead.owner_id == actor.user_id)
+    if not actor.can(Perm.AI_USE):
+        return query.where(literal(False))
+    status = latest_run(AiRun.status, Lead)
+    if view == "running":
+        return query.where(status.in_(("queued", "running")))
+    if view == "failed":
+        return query.where(status == "failed")
+    return query.where(status == "succeeded", latest_run(AiRun.review_state, Lead) == view)
+
+
+def _listed(actor: Actor, view: str, *columns: Any, **filters: Any):
+    """The cases of a view with the list's filters: what the list shows and what its counts count."""
+    query = _scoped(actor, select(*columns).join(Organization, Organization.id == Case.organization_id)
+                    .outerjoin(Lead, Lead.id == Case.lead_alarm_id))
+    return _filtered(_in_view(query, view, actor), **filters)
+
+
+async def list_cases(db: AsyncSession, actor: Actor, *, view: str = "open", sort: str = list_order.DEFAULT,
+                     limit: int = PAGE_LISTED, **filters: Any) -> list[tuple[Case, str, list[Alarm]]]:
+    """The first `limit` cases of a view with their alarms (`_filtered`), sorted by any column, as the alarm queue."""
+    query = _listed(actor, view, Case, Organization.name, **filters).outerjoin(User, User.id == Lead.owner_id)
     rows = (await db.execute(query.order_by(*list_order.ordering(_order(sort))).limit(limit))).all()
     members: dict[uuid.UUID, list[Alarm]] = {c.id: [] for c, _ in rows}
     if rows:
@@ -169,6 +203,7 @@ async def detach(db: AsyncSession, actor: Actor, case_id: uuid.UUID, alarm_id: u
     alarm = await db.scalar(select(Alarm).where(Alarm.id == alarm_id, Alarm.case_id == case.id))
     if alarm is None:
         raise NotFound("alarm_not_in_case", "This alarm is not in the case.")
+    await lock_series(db, await alarms_in(db, [case.id]))  # a case left with one alarm frees that one too
     await take_out(db, case, alarm, by=actor.name or actor.label or "", actor=actor)
     rest = await case_alarms(db, case.id)
     if sum(a.duplicate_of is None for a in rest) <= 1:
@@ -338,9 +373,14 @@ async def context_for(db: AsyncSession, alarm: Alarm, limit: int = 15) -> dict[s
                               "entities": ents.get(a.id, [])[:15]} for a in others]}
 
 
-async def count_all(db: AsyncSession, actor: Actor, **filters: Any) -> int:
-    query = _scoped(actor, select(func.count(Case.id)).join(Organization, Organization.id == Case.organization_id))
-    return int(await db.scalar(_filtered(query, **filters)) or 0)
+async def count_view(db: AsyncSession, actor: Actor, view: str, **filters: Any) -> int:
+    return int(await db.scalar(_listed(actor, view, func.count(Case.id), **filters)) or 0)
+
+
+async def severity_counts(db: AsyncSession, actor: Actor, view: str, **filters: Any) -> dict[str, int]:
+    rows = dict((await db.execute(_listed(actor, view, Case.severity, func.count(Case.id), **filters)
+                                  .group_by(Case.severity))).all())
+    return {s: int(rows.get(s, 0)) for s in SEVERITIES}
 
 
 async def trend(db: AsyncSession, actor: Actor, organization_id: list[uuid.UUID] | None = None) -> dict[str, Any]:
@@ -355,12 +395,11 @@ async def trend(db: AsyncSession, actor: Actor, organization_id: list[uuid.UUID]
     open_case = (select(func.count(Alarm.id)).where(Alarm.case_id == Case.id, Alarm.state.in_(OPEN_STATES))
                  .scalar_subquery() > 0)
     # As the view *To verify*: also a confirmed case that alarms joined since.
-    pending = (select(Alarm.id).where(Alarm.case_id == Case.id, Alarm.case_status == "to_verify", Alarm.duplicate_of.is_(None),
-                                      Alarm.id.is_distinct_from(Case.lead_alarm_id)).exists())
+    # To verify, as the view: also a confirmed case that alarms joined since.
     by_sev = dict((await db.execute(base(Case.severity, func.count(Case.id))
                                     .where(open_case).group_by(Case.severity))).all())
     to_verify = await db.scalar(base(func.count(Case.id))
-                                .where(open_case, or_(Case.status == "to_verify", pending)))
+                                .where(open_case, or_(Case.status == "to_verify", _to_verify())))
     opened = {k.astimezone(UTC): int(v) for k, v in (await db.execute(
         base(hour, func.count(Case.id)).where(Case.created_at >= start).group_by(hour))).all()}
     by_hour = [opened.get(start + timedelta(hours=i), 0) for i in range(TREND_HOURS)]

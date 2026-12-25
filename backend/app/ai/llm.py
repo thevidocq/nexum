@@ -14,6 +14,7 @@ import copy
 import json
 import re
 import time
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -141,6 +142,15 @@ def _error(resp: httpx.Response) -> LlmError:
     with contextlib.suppress(ValueError):  # a date is not read
         error.retry_after = float(resp.headers.get("retry-after", ""))
     return error
+
+
+@contextlib.contextmanager
+def _reading() -> Iterator[None]:
+    """A reply in a shape no reply has is the model's failure, never one of Nexum's own."""
+    try:
+        yield
+    except (AttributeError, IndexError, KeyError, TypeError) as exc:
+        raise LlmError("llm_bad_response", "Unexpected response from the model.") from exc
 
 
 async def chat(p: ProviderAccess, messages: list[dict[str, Any]], tools: list[dict[str, Any]],
@@ -340,12 +350,13 @@ async def _openai(client: httpx.AsyncClient, p: ProviderAccess, messages, tools,
     if p.kind != "mistral":  # Mistral reports the usage without being asked
         body["stream_options"] = {"include_usage": True}
     got = await _post(client, url, body, headers)
-    data = _openai_joined(got) if isinstance(got, list) else got
-    try:
-        choice = data["choices"][0]
-        msg = choice["message"]
-    except (KeyError, IndexError, TypeError) as exc:
-        raise LlmError("llm_bad_response", "Unexpected response from the model.") from exc
+    with _reading():
+        return _openai_reply(_openai_joined(got) if isinstance(got, list) else got)
+
+
+def _openai_reply(data: dict[str, Any]) -> Reply:
+    choice = data["choices"][0]
+    msg = choice["message"]
     calls = []
     for c in msg.get("tool_calls") or []:
         args = c["function"].get("arguments") or "{}"
@@ -468,7 +479,11 @@ async def _anthropic(client: httpx.AsyncClient, p: ProviderAccess, messages, too
     headers = {"x-api-key": p.api_key or "", "anthropic-version": "2023-06-01", "content-type": "application/json"}
     body["stream"] = True
     got = await _post(client, f"{(p.endpoint or ANTHROPIC_URL).rstrip('/')}/messages", body, headers)
-    data = _anthropic_joined(got) if isinstance(got, list) else got
+    with _reading():
+        return _anthropic_reply(_anthropic_joined(got) if isinstance(got, list) else got)
+
+
+def _anthropic_reply(data: dict[str, Any]) -> Reply:
     text_parts = [b["text"] for b in data.get("content", []) if b.get("type") == "text"]
     calls = [{"id": b["id"], "name": b["name"], "arguments": b.get("input") or {}}
              for b in data.get("content", []) if b.get("type") == "tool_use"]

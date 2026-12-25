@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useParams, useSearchParams } from "react-router-dom";
-import { api } from "../../api/client";
+import { api, isPassing } from "../../api/client";
 import type { Alarm, AlarmState } from "../../api/types";
 import { useAuth } from "../../auth/AuthContext";
 import { useListAddress } from "../../components/listAddress";
@@ -53,8 +53,8 @@ export function AlarmDetail() {
 
 /** The alarm page; with `kase`, the page of that case, built on its lead alarm (the one whose investigation built
  *  the case: its verdict, state and owner are the case's): the case's name and figures in the header, the chain and
- *  the entities of all its alarms in the overview. */
-export function AlarmPage({ id, kase }: { id: string; kase?: CaseDetail }) {
+ *  the entities of all its alarms in the overview. `caseError`: the case could not be read again. */
+export function AlarmPage({ id, kase, caseError }: { id: string; kase?: CaseDetail; caseError?: unknown }) {
   const { t } = useTranslation();
   const { me, can } = useAuth();
   const qc = useQueryClient();
@@ -99,7 +99,8 @@ export function AlarmPage({ id, kase }: { id: string; kase?: CaseDetail }) {
   // Opening or closing a dialog clears the last action's error (it belongs to the dialog it was shown in).
   const setDialog = (d: typeof dialog) => { act.reset(); setDialogState(d); };
 
-  if (q.error) return <ErrorAlert error={q.error} />;
+  // A refresh that failed for now leaves the page, with what is being written in it (a closing note, a comment).
+  if (q.error && !(a && isPassing(q.error))) return <ErrorAlert error={q.error} />;
   if (!a) return <div className="muted">{t("common.loading")}</div>;
 
   const mine = a.owner?.id === me?.id;
@@ -166,6 +167,7 @@ export function AlarmPage({ id, kase }: { id: string; kase?: CaseDetail }) {
         </div>
       </PageHead>
 
+      <ErrorAlert error={q.error ?? caseError} />
       <AlarmProperties alarm={a} kase={kase} />
 
       {occurrence && <SeriesBand alarm={a} />}

@@ -124,7 +124,7 @@ def summarize_rows(columns: list[str], rows: list[list[Any]]) -> dict[str, list[
     return out
 
 
-def _when(value: Any, default: datetime) -> datetime:
+def _when(value: Any, default: datetime | None) -> datetime | None:
     if not value:
         return default
     try:
@@ -602,11 +602,14 @@ class InvestigationRunner(Runner):
                                          force="propose_verdict" if closing else None, max_tokens=REPLY_TOKENS,
                                          purpose="verdict" if closing else None)
             except AnalysisFailed as exc:
-                if self.checked is None:
+                if self.checked is None and self.last_proposal is None:
                     raise
                 # The model failed while correcting a verdict already checked: that verdict stands, with its issues.
                 emit("ai.verdict.correction_failed", run_id=str(self.run.id), error_code=exc.code)
-                return await self._conclude(self.checked, with_context, notes)
+                if self.checked is not None:
+                    return await self._conclude(self.checked, with_context, notes)
+                # Or while completing one: it stands as it is, for an analyst to decide.
+                return await self._conclude_last(with_context, notes, needs_analyst=True)
             if reply.truncated:
                 # Cut at the length limit: a tool call in it is incomplete. Said as such, not as a missing field.
                 messages += [{"role": "assistant", "content": reply.text or ""},
@@ -734,13 +737,17 @@ class InvestigationRunner(Runner):
         if self.last_proposal is not None:
             # The turns ran out after a verdict was proposed (sent back incomplete, or a turn lost to a cut reply):
             # that verdict is taken as it is, never thrown away.
-            self.stage = "verdict"
-            self.proven = await self._proven_steps()
-            verdict = self._verdict(self.last_proposal)
-            check = await self._check_verdict(verdict)
-            verdict["check"] = {**check, "retried": self.check_retried}
-            return await self._conclude(verdict, with_context, notes)
+            return await self._conclude_last(with_context, notes)
         raise AnalysisFailed("no_result", "The model did not propose a verdict within the step limit.")
+
+    async def _conclude_last(self, with_context: bool, notes: list[str], needs_analyst: bool = False) -> dict[str, Any]:
+        """The run's result from the last verdict proposed, as it is."""
+        self.stage = "verdict"
+        self.proven = await self._proven_steps()
+        verdict = self._verdict(self.last_proposal or {})
+        verdict["needs_analyst"] = verdict["needs_analyst"] or needs_analyst
+        verdict["check"] = {**await self._check_verdict(verdict), "retried": self.check_retried}
+        return await self._conclude(verdict, with_context, notes)
 
     async def _conclude(self, verdict: dict[str, Any], with_context: bool, notes: list[str]) -> dict[str, Any]:
         """The verdict as the investigation's last step, and the run's result."""
@@ -807,7 +814,13 @@ class InvestigationRunner(Runner):
                                 "purpose": str(args.get("purpose", ""))[:500]}
         try:
             async with session_scope("tenant", self.run.tenant_id) as db:
-                records = await integration_instances.run(db, inst, c, operation, params)
+                # As it is now: one turned off or deleted since the run started is not asked.
+                current = next((x for x in await integration_instances.usable(db, self.run.organization_id)
+                                if x[0].id == inst.id), None)
+                if current is None:
+                    raise integration_instances.IntegrationFailed(
+                        f"{c.manifest.label} ({inst.name}) is turned off", "turned off during the run")
+                records = await integration_instances.run(db, *current, operation, params)
         except integration_instances.IntegrationFailed as exc:
             seq = await self.add_step("lookup", {**step, "error": exc.public}, "failed")
             return {"step": seq, "error": exc.public}
@@ -920,8 +933,10 @@ class InvestigationRunner(Runner):
         end = _when(args.get("end"), min(now(), (alarm.last_event_at or first) + DEFAULT_LOOKBACK))
         start = _when(args.get("start"), first - DEFAULT_LOOKBACK)
         key = (" ".join(text.split()).lower(), start.isoformat(), end.isoformat())
-        if key in self.asked:  # the same query again: the earlier answer, not another run on the source
-            return {**self.asked[key], "note": f"Same query and window as step {self.asked[key].get('step')}: "
+        # The window as asked too: one left out ends now, which is never the same moment twice.
+        given = (key[0], *(w.isoformat() if (w := _when(args.get(k), None)) else "" for k in ("start", "end")))
+        if before := self.asked.get(key) or self.asked.get(given):  # the same query again: the earlier answer
+            return {**before, "note": f"Same query and window as step {before.get('step')}: "
                     "its result is above. Change the query or the approach."}
         used = await self._queries_used()
         await run_control.set_activity(self.run.id, "query", str(args.get("purpose", ""))[:200])
@@ -973,7 +988,7 @@ class InvestigationRunner(Runner):
         else:
             out["top_values"] = summarize_rows(res.columns, res.rows)
             out["note"] = "Raw rows are not shared with the model for this organization: most frequent values only."
-        self.asked[key] = out
+        self.asked[key] = self.asked[given] = out
         return out
 
     def _query_guardrail(self, outcome: QueryOutcome) -> str | None:
@@ -1123,7 +1138,7 @@ class InvestigationRunner(Runner):
                     [self.prompts.tool(TOOLS["report_check"])],
                     force="report_check", max_tokens=1500, activity="check")
                 call = next((c for c in reply.tool_calls if c["name"] == "report_check"), None)
-                if call is None:
+                if call is None or reply.truncated:  # cut, its report is not whole: what it found may be missing
                     judge = "unavailable"
                 else:
                     found, minor = verdict_check.judge_issues(call["arguments"])

@@ -12,14 +12,15 @@ detection has its audit record and a journal entry on the alarm, in the ingestio
 """
 
 import uuid
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai import settings as ai_settings
-from app.cases.keys import MAX_FANOUT, joinable, sharing
+from app.cases.keys import MAX_FANOUT, ROW_CAP, having, joinable, keys, sharing
 from app.cases.timing import EVENT_AT, event_at
+from app.connectors.base import NormalizedAlarm
 from app.core.logging import emit
 from app.domain.alarm_states import OPEN_STATES
 from app.guardrails import rules as guardrail_rules
@@ -30,7 +31,7 @@ from app.services.context import system_actor
 WINDOW = timedelta(hours=24)  # the default of `duplicate_window_hours`
 
 
-def detection(alarm: Alarm) -> str:
+def detection(alarm: Alarm | NormalizedAlarm) -> str:
     return (alarm.rule_name or alarm.title or "").strip().lower()
 
 
@@ -68,6 +69,41 @@ async def detect(db: AsyncSession, connector: Connector, alarm_ids: list[uuid.UU
         if await mark(db, alarm, original, rules["duplicate_window_hours"]):
             found += 1
     return found
+
+
+async def may_repeat(db: AsyncSession, connector: Connector, new: list[NormalizedAlarm]) -> set[uuid.UUID]:
+    """The open alarms that these new ones may turn out to repeat: for the import to lock them with the other alarms of
+    the page, in one order, before `detect` decides. Only those: every other alarm stays free for the analysts. For each
+    value of a new alarm, the first of the series within the window (`_original` takes the first of all)."""
+    conf = await ai_settings.resolve(db, connector.tenant_id, connector.organization_id)
+    rules = conf.values["correlation"]
+    asked = [(detection(a), a.first_event_at or datetime.now(UTC), {k for e in a.entities for k in keys(e.type, e.value)})
+             for a in new]
+    mine = {k for _, _, own in asked for k in own}
+    if not rules["enabled"] or not mine:
+        return set()
+    window = timedelta(hours=rules["duplicate_window_hours"])
+    name = func.lower(func.btrim(func.coalesce(func.nullif(Alarm.rule_name, ""), Alarm.title)))
+    rows = (await db.execute(
+        select(name, AlarmEntity.type, AlarmEntity.value, EVENT_AT, Alarm.created_at, Alarm.id,
+               func.coalesce(Alarm.duplicate_of, Alarm.id)).join(AlarmEntity, AlarmEntity.alarm_id == Alarm.id)
+        .where(Alarm.organization_id == connector.organization_id, Alarm.state.in_(OPEN_STATES),
+               name.in_({d for d, _, _ in asked}), EVENT_AT >= min(at for _, at, _ in asked) - window,
+               EVENT_AT <= max(at for _, at, _ in asked) + window, having(mine)).limit(ROW_CAP))).all()
+    known: dict[tuple[str, str], set[tuple[str, str, str]]] = {}
+    stored: dict[tuple[str, tuple[str, str, str]], list[tuple[datetime, datetime, uuid.UUID, uuid.UUID]]] = {}
+    for what, type_, value, *alarm in rows:
+        if (type_, value) not in known:
+            known[type_, value] = keys(type_, value) & mine
+        for k in known[type_, value]:
+            stored.setdefault((what, k), []).append(tuple(alarm))
+    out: set[uuid.UUID] = set()
+    for what, at, own in asked:
+        for k in own:
+            near = [x for x in stored.get((what, k), ()) if abs(x[0] - at) <= window]
+            if near and len({series for *_, series in near}) <= rules["hub_threshold"]:
+                out.add(min(near, key=lambda x: (x[1], x[2]))[3])
+    return out
 
 
 async def _original(db: AsyncSession, alarm: Alarm, window: timedelta = WINDOW, hub: int = MAX_FANOUT) -> Alarm | None:

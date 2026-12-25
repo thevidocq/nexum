@@ -5,7 +5,7 @@ from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
 
 from redis.exceptions import RedisError
-from sqlalchemy import exists, or_, select, tuple_
+from sqlalchemy import exists, or_, select, tuple_, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -40,12 +40,29 @@ async def enqueue(run_id: uuid.UUID) -> None:
         emit_error("system.dependency.unavailable", exc, dependency="redis")
 
 
+async def _gives_way(db: AsyncSession, actor: Actor, alarm: Alarm, run: AiRun) -> bool:
+    """An automatic run that waits because its organization is turned off (app.services.working) ends here when an
+    analyst asks for an investigation, which runs all the same: it would hold the alarm's one place until then."""
+    if run.trigger != "automatic" or run.status != "queued" or await working.organization_works(alarm.organization_id):
+        return False
+    ended = await db.execute(update(AiRun).where(AiRun.id == run.id, AiRun.status == "queued").values(
+        status="failed", error_code="stopped", error_message=(actor.name or actor.label or "user")[:500],
+        finished_at=now(), review_state=None))
+    if ended.rowcount != 1:
+        return False
+    await audit.record(db, actor, "investigation.stopped", tenant_id=alarm.tenant_id, target_type="alarm",
+                       target_id=alarm.id, target_label=((alarm.external_ref or "") + " " + alarm.title[:200]).strip(),
+                       changes={"run_id": str(run.id), "state": "queued", "reason": "requested_by_analyst"})
+    history.record(db, alarm.tenant_id, alarm.id, "investigation_stopped", actor=actor, run_id=str(run.id))
+    return True
+
+
 async def request(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, question: str | None = None) -> AiRun:
     """An investigation of the alarm by the agent, or (with `question`) an analyst's follow-up request on it."""
     kind = "investigation"
     alarm = await get_alarm(db, actor, alarm_id)
-    busy = await db.scalar(select(AiRun.id).where(AiRun.alarm_id == alarm.id, AiRun.status.in_(("queued", "running"))))
-    if busy:
+    busy = await db.scalar(select(AiRun).where(AiRun.alarm_id == alarm.id, AiRun.status.in_(("queued", "running"))))
+    if busy and not await _gives_way(db, actor, alarm, busy):
         raise Conflict("ai_analysis_running", "An AI analysis of this alarm is already running.")
     conf = await ai_settings.resolve(db, alarm.tenant_id, alarm.organization_id)
     # A follow-up continues the alarm's current investigation; without a question, or with the reason of a rejection, a
@@ -134,8 +151,9 @@ async def queue_automatic(db: AsyncSession) -> dict:
         created.append(run.id)
         if len(created) >= AUTO_BATCH:
             break
-    stale = list((await db.scalars(select(AiRun.id).where(AiRun.status == "queued",
-                                                          AiRun.created_at < now() - REQUEUE_AFTER).limit(100))).all())
+    stale = list((await db.scalars(select(AiRun.id).where(
+        AiRun.status == "queued", AiRun.created_at < now() - REQUEUE_AFTER,
+        or_(AiRun.trigger != "automatic", AiRun.organization_id.in_(working.organizations()))).limit(100))).all())
     await db.commit()
     for rid in created + stale:
         await enqueue(rid)

@@ -19,6 +19,7 @@ from sqlalchemy import delete, func, literal_column, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.cases import duplicates
 from app.cases.locks import cases_of, lock_cases, lock_rows
 from app.cases.membership import refresh
 from app.connectors.base import NormalizedAlarm
@@ -113,8 +114,10 @@ async def store_page(db: AsyncSession, connector: Connector, default_map: dict[s
     # The stored alarms of the page, with their cases, in the one lock order (app/cases/locks.py): an analyst who
     # approves or closes them meanwhile waits, never a deadlock.
     stored = [existing[a.external_id].id for a in alarms if a.external_id in existing]
-    await lock_cases(db, await cases_of(db, stored))
-    await lock_rows(db, stored)
+    # And those the new alarms may repeat (app.cases.duplicates locks them when it marks one, which joins their case).
+    repeated = await duplicates.may_repeat(db, connector, [a for a in alarms if a.external_id not in existing])
+    await lock_cases(db, await cases_of(db, [*stored, *repeated]))
+    await lock_rows(db, [*stored, *repeated])
     changed_cases: set[uuid.UUID] = set()
     for a in alarms:
         mapped = map_severity(connector, a.source_severity, default_map)
@@ -190,9 +193,12 @@ async def store_page(db: AsyncSession, connector: Connector, default_map: dict[s
         if case is not None:
             await refresh(db, case)
     if cursor is not None:
+        # Never ahead of now: a change dated in the future (a wrong clock at the source) would hide those that follow.
+        limit = now.strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+        cursor = min(cursor, limit)
         await db.execute(update(ConnectorState).where(
             ConnectorState.connector_id == connector.id,
-            or_(ConnectorState.cursor.is_(None), ConnectorState.cursor < cursor),
+            or_(ConnectorState.cursor.is_(None), ConnectorState.cursor < cursor, ConnectorState.cursor > limit),
         ).values(cursor=cursor))
 
 

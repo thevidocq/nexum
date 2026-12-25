@@ -32,6 +32,7 @@ const WORK: CaseView[] = ["to_verify", "open", "mine"];
 const REST: CaseView[] = ["all"];
 /** Rows shown at first, and more at each request, as in the alarm queue. */
 const PAGE = 50;
+const READ = 500; // cases read at a time
 const REFRESH_MS = 30_000;
 
 /** Cases: the alarms of one threat, grouped at arrival or linked by the investigation, by view (to verify; what waits
@@ -88,8 +89,12 @@ export function Cases() {
     if (b.to) out.set("to", b.to);
     return out.toString();
   };
-  const list = useQuery({ queryKey: ["cases", query.toString(), severity.join(","), sort, time], enabled: pools.ready, refetchInterval: REFRESH_MS,
-    queryFn: () => api.get<CaseItem[]>(`/api/v1/cases?${at([["sort", sort], ...severity.map((x): [string, string] => ["severity", x])])}`) });
+  const read = Math.ceil(shown / READ) * READ;
+  const listed = [query.toString(), severity.join(","), sort, time];
+  const list = useQuery({ queryKey: ["cases", ...listed, read], enabled: pools.ready, refetchInterval: REFRESH_MS,
+    // More of the same list: its rows stay while the next ones are read.
+    placeholderData: (previous: CaseItem[] | undefined, q) => (listed.every((v, i) => q?.queryKey[i + 1] === v) ? previous : undefined),
+    queryFn: () => api.get<CaseItem[]>(`/api/v1/cases?${at([["sort", sort], ["limit", String(read)], ...severity.map((x): [string, string] => ["severity", x])])}`) });
   // Counts for the severity menu: every filter but severity.
   const sevCounts = useQuery({ queryKey: ["cases", "severity-counts", query.toString(), time], enabled: pools.ready, refetchInterval: REFRESH_MS,
     queryFn: () => api.get<Record<Severity, number>>(`/api/v1/cases/severity-counts?${at()}`) });
@@ -101,6 +106,8 @@ export function Cases() {
   const totals = useQuery({ queryKey: ["case-counts"], queryFn: () => api.get<Record<string, number>>("/api/v1/cases/counts"), refetchInterval: REFRESH_MS });
   const filtered = severity.length > 0 || !!organization || !!poolId || !!connector || !!q || !!time;
   const found = list.data ?? [];
+  // All the cases of the view: a list that was not read whole says how many it is of.
+  const total = found.length < read && !list.isPlaceholderData ? found.length : Math.max(found.length, counts.data?.[view] ?? 0);
   const rows = found.slice(0, shown);
   const picked = found.filter((c) => selection.selected.has(c.id));
   // The one organization of the selected cases: who can be assigned.
@@ -139,7 +146,7 @@ export function Cases() {
           <TimeRangePicker value={time} onChange={(v) => update({ time: v || null })} />
         </div>
         {filtered && (
-          <FiltersApplied text={t("cases.filtered", { shown: found.length, total: totals.data?.[view] ?? found.length })}
+          <FiltersApplied text={t("cases.filtered", { shown: total, total: totals.data?.[view] ?? total })}
             onClear={() => { setSearch(""); update({ severity: [], organization_id: null, pool: null, connector_id: null, q: null, time: null }); }} />
         )}
         <ErrorAlert error={list.error ?? pools.error} />
@@ -184,7 +191,7 @@ export function Cases() {
           </table>
           {!list.isPending && rows.length === 0 && <div className="empty">{t(view === "all" ? "cases.empty_all" : "cases.empty")}</div>}
         </div>
-        <ListFooter shown={rows.length} total={found.length} onMore={found.length > shown ? () => setShown((n) => n + PAGE) : undefined} />
+        <ListFooter shown={rows.length} total={total} onMore={total > shown ? () => setShown((n) => n + PAGE) : undefined} />
       </section>
       <PoolManager edit={poolEdit} activeId={poolId} organizations={organizations.data ?? []} onClose={() => setPoolEdit(null)}
         onSelect={(id) => update({ pool: id, organization_id: null })} />

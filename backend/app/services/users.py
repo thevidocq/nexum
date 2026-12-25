@@ -13,6 +13,7 @@ from app.core.errors import AppError, Conflict, Forbidden, Invalid, NotFound
 from app.core.permissions import TENANT_ROLES, Perm, Role, is_tenant_wide
 from app.models import Organization, User, UserOrganization
 from app.services import audit, auth, tokens
+from app.services.alarms import release_alarms_of
 from app.services.context import Actor
 
 
@@ -168,6 +169,7 @@ async def delete_user(db: AsyncSession, actor: Actor, tenant_id: uuid.UUID, user
     user = await get_tenant_user(db, tenant_id, user_id)
     if user.id == actor.user_id:
         raise Forbidden("cannot_change_self", "You cannot delete your own account.")
+    await release_alarms_of(db, actor, user)
     await audit.record(db, actor, "user.deleted", tenant_id=tenant_id, target_type="user", target_id=user.id,
                        target_label=user.email)
     await db.delete(user)

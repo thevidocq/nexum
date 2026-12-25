@@ -13,7 +13,7 @@ from app.connectors.base import InvalidQuery
 from app.core import crypto, outbound
 from app.integrations import http as guard
 from app.models import AiSettings, LlmProvider
-from tests.conftest import sign_in
+from tests.conftest import owner_conn, sign_in
 from tests.test_alarms import world
 
 
@@ -157,3 +157,31 @@ def test_internal_services_are_named_by_their_own_aliases():
     names = set(guard.INTERNAL_NAMES) - {"localhost"}
     assert names <= aliases and all(n.startswith("nexum-") for n in names)
     assert {"nexum-api", "nexum-postgres", "nexum-redis", "nexum-worker", "nexum-scheduler", "nexum-web"} <= names
+
+
+async def test_the_audit_export_holds_no_formula(client):
+    """A spreadsheet runs a cell that starts with one of = + - @: an organization's name or an alarm's title is a text."""
+    import csv
+    import io
+
+    w = world()
+    with owner_conn() as c:
+        c.execute("UPDATE users SET role = 'tenant_admin' WHERE email = 'lead@acme.test'")
+    await sign_in(client, "lead@acme.test")
+    names = ['=HYPERLINK("http://x.example","y")', "+1", "-1", "@SUM(A1)", "\t=1", "Plain = name"]
+    for i, name in enumerate(names):
+        r = await client.post("/api/v1/organizations", json={"name": name, "code": f"C{i}"})
+        assert r.status_code == 201, r.text
+    r = await client.get("/api/v1/audit/export.csv", params={"action": "organization.created"})
+    rows = list(csv.DictReader(io.StringIO(r.text)))
+    assert len(rows) == len(names) and w["tid"]
+    assert not [x for row in rows for x in row.values() if x[:1] in "=+-@\t\r" and x]
+    assert "Plain = name" in {x["target"] for x in rows} and "'+1" in {x["target"] for x in rows}
+
+
+def test_a_clouds_metadata_service_is_refused_whatever_its_address():
+    """Not all of them are link-local: AWS over IPv6, Alibaba Cloud and Azure's host have addresses of other ranges."""
+    for ip in ("169.254.169.254", "::ffff:169.254.169.254", "fe80::a9fe:a9fe", "64:ff9b::a9fe:a9fe",
+               "fd00:ec2::254", "100.100.100.200", "168.63.129.16"):
+        assert guard.destination_problem(ip, True), ip
+    assert guard.destination_problem("fd00:1::5", True) is None and guard.destination_problem("100.100.1.1", True) is None

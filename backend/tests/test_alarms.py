@@ -453,6 +453,30 @@ async def test_a_double_click_gets_the_first_answer(client):
     assert len((await client.get(url)).json()) == 1
 
 
+async def test_a_key_used_again_with_other_content_is_refused(client):
+    """The first answer would say that the second text is stored."""
+    w = world()
+    await sign_in(client, "ana@acme.test")
+    url, key = f"/api/v1/alarms/{w['a1']}/journal", {"Idempotency-Key": "k-other-content-01"}
+    assert (await client.post(url, json={"type": "note", "body": "First"}, headers=key)).status_code == 201
+    r = await client.post(url, json={"type": "note", "body": "Second"}, headers=key)
+    assert r.status_code == 422 and r.json()["error"]["code"] == "idempotency_key_reused"
+    assert (await client.post(url, json={"type": "note", "body": "First"}, headers=key)).status_code == 201
+    with owner_conn() as c:
+        c.execute("UPDATE users SET role = 'tenant_admin' WHERE email = 'lead@acme.test'")
+    async with browser() as admin:
+        await sign_in(admin, "lead@acme.test")
+        body = {"type": "sentinel", "organization_id": str(w["bo"]), "name": "NEW", "settings": {
+            "cloud": "public", "tenant_id": "t", "client_id": "c", "client_secret": "top-secret-value",
+            "subscription_id": "s", "resource_group": "g", "workspace_name": "w", "workspace_id": "i"}}
+        first, again = [await admin.post("/api/v1/connectors", json=body, headers=key) for _ in range(2)]
+        assert first.status_code == again.status_code == 201 and first.json()["id"] == again.json()["id"], first.text
+        r = await admin.post("/api/v1/connectors", json={**body, "name": "OTHER"}, headers=key)
+        assert r.status_code == 422 and r.json()["error"]["code"] == "idempotency_key_reused"
+    with owner_conn() as c:
+        assert "top-secret" not in str(c.execute("SELECT request, response FROM idempotency_keys").fetchall())
+
+
 async def test_a_long_reference_and_title_do_not_stop_the_work(client):
     """The audit record names the alarm in at most the characters its column holds."""
     w = world()

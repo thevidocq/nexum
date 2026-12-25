@@ -21,7 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.ai import settings as ai_settings
 from app.cases import assessed as already
 from app.cases.keys import sharing
-from app.cases.locks import cases_of, lock_alarms, lock_cases
+from app.cases.locks import alarms_in, cases_of, lock_alarms, lock_cases, lock_series
 from app.cases.membership import (
     alarm_label,
     case_label,
@@ -98,14 +98,14 @@ async def propose(db: AsyncSession, alarm_id: uuid.UUID, verdict: dict[str, Any]
     ids = [uuid.UUID(x["alarm_id"]) for x in links]
     # Cases first, then the alarms (app/cases/locks.py); an alarm that moved to an unlocked case meanwhile waits.
     held = await lock_cases(db, await cases_of(db, [alarm_id, *ids]))
-    locked = {i: a for i, a in (await lock_alarms(db, [alarm_id, *ids])).items()
+    locked = {i: a for i, a in (await lock_alarms(db, [alarm_id, *ids, *await alarms_in(db, held)])).items()
               if a.case_id is None or a.case_id in held}
     alarm = locked.get(alarm_id)
     if alarm is None or alarm.duplicate_of is not None:
         return None
     conf = await ai_settings.resolve(db, alarm.tenant_id, alarm.organization_id)
     cap = conf.values["correlation"]["max_alarms"]
-    linked = {i: a for i, a in locked.items() if i != alarm_id and a.organization_id == alarm.organization_id
+    linked = {i: a for i, a in locked.items() if i in ids and i != alarm_id and a.organization_id == alarm.organization_id
               and a.tenant_id == alarm.tenant_id and a.duplicate_of is None and a.state in OPEN_STATES}
     if not linked:
         return None
@@ -153,8 +153,10 @@ async def confirm(db: AsyncSession, alarm: Alarm, verdict: dict[str, Any], label
     did not see (the page was older than the verdict) follows the verdict. Returns the alarms newly confirmed, the
     lead aside. Nothing for an alarm that is not the lead of a case."""
     if alarm.case_id is None:
+        await lock_series(db, [alarm.id])  # those that repeat it are closed by the approval
         return []
     case = await db.scalar(select(Case).where(Case.id == alarm.case_id).with_for_update())
+    await lock_series(db, [alarm.id, *await alarms_in(db, [alarm.case_id])])
     if case is None or case.lead_alarm_id != alarm.id:
         return []
     chain = verdict.get("chain") or {}
