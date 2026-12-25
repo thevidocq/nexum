@@ -8,6 +8,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Added
 
+- **Purge** (*Settings › Data*): a tenant admin deletes all the alarms with their investigations and cases, or the cases only, of the whole tenant or of some organizations. Settings, organizations, users, sources and the audit log stay. Refused while an investigation runs; audited (`data.purged`). Migration **0045**.
 - **`sim clear`:** empties the simulated tenant of its alarms, investigations and cases and imports the recent alarms again, keeping organizations, users, integrations and every setting (`sim reset` deletes them all). For alarms older than a change of the simulated data, whose addresses no longer match the logs.
 - **The agent follows the threat it finds:** the guidance was chosen once, from the classification. When the logs or the related alarms show another kind of threat, the agent asks for its guidance (`threat_guidance`) and goes on with it; a verdict on a threat it was not guided for gets that guidance and goes back to the queries before it is accepted. Shown among the steps of the investigation.
 - **The guidance of each threat says what tells an attack from a normal activity,** and what the logs rarely hold: that a document is missing is a doubt, never a sign of an attack.

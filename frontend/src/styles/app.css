@@ -247,6 +247,11 @@ textarea.input { height: auto; padding: 10px 12px; resize: vertical; line-height
 .input:focus, .btn:focus-visible, a:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 1px; }
 .check { display: flex; align-items: center; gap: 10px; }
 .check input { width: 18px; height: 18px; accent-color: var(--accent-strong); }
+/* Settings › Data: the organizations to empty, with what each one holds. */
+.data-orgs { display: flex; flex-direction: column; gap: 8px; margin-left: 28px; }
+.data-orgs-list { display: flex; flex-direction: column; gap: 8px; max-height: 260px; overflow-y: auto; }
+.data-orgs-n { margin-left: auto; font-size: 12px; white-space: nowrap; }
+@media (max-width: 760px) { .data-orgs { margin-left: 0; } }
 .segmented { display: flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
 .segmented button { height: 28px; padding: 0 12px; border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
 .segmented button[aria-pressed="true"] { background: var(--selected); color: var(--text-strong); }

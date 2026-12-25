@@ -12,9 +12,10 @@ import { LanguageOptions } from "../components/LanguageOptions";
 import { useSearchParams } from "react-router-dom";
 import { IntInput } from "./ai/IntInput";
 import { TenantAi } from "./ai/TenantAi";
+import { DataSettings } from "./DataSettings";
 import { Guardrails } from "./guardrails/Guardrails";
 
-const TABS = ["general", "ai", "guardrails"] as const;
+const TABS = ["general", "ai", "guardrails", "data"] as const;
 
 /** Settings of the Tenant Admin's own tenant: defaults for users who have not chosen their own. */
 export function TenantSettingsPage() {
@@ -33,6 +34,7 @@ export function TenantSettingsPage() {
       {tab === "general" && <GeneralSettings />}
       {tab === "ai" && <TenantAi />}
       {tab === "guardrails" && <Guardrails level="tenant" endpoint="/api/v1/guardrails" />}
+      {tab === "data" && <DataSettings />}
     </>
   );
 }

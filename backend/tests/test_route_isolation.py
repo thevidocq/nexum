@@ -56,6 +56,7 @@ PERMISSIONS: dict[Perm | tuple[Perm, ...], str] = {
         POST /api/v1/ai/prompts/{{key}}/versions | POST /api/v1/ai/prompts/{{key}}/activate
         POST /api/v1/ai/prompts/{{key}}/preview | GET /api/v1/guardrails | GET /api/v1/guardrails/{{key}}
         PATCH /api/v1/guardrails/{{key}} | GET {ORG}/guardrails | GET {ORG}/guardrails/{{key}}
+        GET /api/v1/settings/data | POST /api/v1/settings/data/purge
         PATCH {ORG}/guardrails/{{key}} | POST {ORG}/guardrail-rules | POST {ORG}/guardrail-rules/preview
         GET {ORG}/guardrail-rules/{{rule_id}} | PATCH {ORG}/guardrail-rules/{{rule_id}}
         DELETE {ORG}/guardrail-rules/{{rule_id}}""",
@@ -125,6 +126,8 @@ IN_BODY: dict[str, tuple[dict, set[str]]] = {
                                                     {"organization_out_of_scope"}),
     "PATCH /api/v1/account/pools/{pool_id} organization_ids": (
         {"version": 1, "organization_ids": ["{organization_id}"]}, {"organization_out_of_scope"}),
+    "POST /api/v1/settings/data/purge organization_ids": (
+        {"organization_ids": ["{organization_id}"], "alarms": True}, {"organization_not_found"}),
     "POST /api/v1/users organization_ids": (
         {"email": "n@a.test", "display_name": "N", "role": "analyst", "organization_ids": ["{organization_id}"]},
         {"unknown_organization"}),

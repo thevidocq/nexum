@@ -28,6 +28,7 @@ class OutboxItem(Base):
         Index("ix_outbox_due", "status", "next_attempt_at"),
         Index("ix_outbox_alarm", "alarm_id", "created_at"),
         Index("ix_outbox_integration", "integration_id", "status"),
+        Index("ix_outbox_run", "run_id", postgresql_where="run_id IS NOT NULL"),
     )
 
     id: Mapped[uuid.UUID] = uuid_pk()
