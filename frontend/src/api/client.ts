@@ -54,15 +54,29 @@ async function request<T>(method: Method, path: string, body?: unknown, extraHea
   return data as T;
 }
 
+// Writes on their way, by what they ask for.
+const writing = new Map<string, Promise<unknown>>();
+
+/** The same write asked again before its answer (a double click faster than the button is disabled) is sent once: both
+ *  callers get the one answer. Else the second is refused, or does the thing twice. */
+function write<T>(method: Method, path: string, body?: unknown, headers?: Record<string, string>): Promise<T> {
+  const key = JSON.stringify([method, path, body ?? null]);
+  const going = writing.get(key);
+  if (going) return going as Promise<T>;
+  const sent = request<T>(method, path, body, headers).finally(() => writing.delete(key));
+  writing.set(key, sent);
+  return sent;
+}
+
 export const api = {
   get: <T>(path: string) => request<T>("GET", path),
-  post: <T>(path: string, body?: unknown) => request<T>("POST", path, body ?? {}),
+  post: <T>(path: string, body?: unknown) => write<T>("POST", path, body ?? {}),
   /** A creating POST that is safe to resend: the server returns the first result for the same key. */
   create: <T>(path: string, body: unknown, idempotencyKey: string) =>
-    request<T>("POST", path, body, { "Idempotency-Key": idempotencyKey }),
-  patch: <T>(path: string, body: unknown) => request<T>("PATCH", path, body),
-  put: <T = void>(path: string, body: unknown) => request<T>("PUT", path, body),
-  del: <T = void>(path: string) => request<T>("DELETE", path),
+    write<T>("POST", path, body, { "Idempotency-Key": idempotencyKey }),
+  patch: <T>(path: string, body: unknown) => write<T>("PATCH", path, body),
+  put: <T = void>(path: string, body: unknown) => write<T>("PUT", path, body),
+  del: <T = void>(path: string) => write<T>("DELETE", path),
 };
 
 /** Report a frontend error (error boundary, failed request) to the server log. Never throws. */
