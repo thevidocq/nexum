@@ -178,7 +178,7 @@ class IdempotencyKey(Base):
     user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"),
                                                primary_key=True)
     tenant_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("tenants.id", ondelete="CASCADE"))
-    request: Mapped[str] = mapped_column(String(200), nullable=False)  # method + route, to refuse a key reused elsewhere
+    request: Mapped[str] = mapped_column(String(200), nullable=False)  # app/services/idempotency.py, signature
     status_code: Mapped[int] = mapped_column(Integer, nullable=False)
     response: Mapped[dict | None] = mapped_column(JSONB)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now(),

@@ -80,7 +80,8 @@ function ConfigForm({ organizationId, connector, readOnly }: { organizationId: s
   const [form, setForm] = useState<FormState | null>(null);
   const [testRun, setTestRun] = useState<ConnectorRun | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const keyRef = useRef(newKey());
+  // One key per content, as for a note: sent again as it was, never stored twice; changed, it is another request.
+  const keyRef = useRef({ key: newKey(), content: "" });
 
   useEffect(() => {
     if (!type && types.data?.length === 1) setType(types.data[0].type);
@@ -100,7 +101,9 @@ function ConfigForm({ organizationId, connector, readOnly }: { organizationId: s
     mutationFn: async () => {
       const body = { ...form!, settings: form!.settings };
       if (connector) return api.patch<Connector>(`/api/v1/connectors/${connector.id}`, { version: connector.version, ...body });
-      return api.create<Connector>("/api/v1/connectors", { type, ...body }, keyRef.current);
+      const content = JSON.stringify({ type, ...body });
+      if (keyRef.current.content !== content) keyRef.current = { key: newKey(), content };
+      return api.create<Connector>("/api/v1/connectors", { type, ...body }, keyRef.current.key);
     },
     onSuccess: (saved) => {
       void qc.invalidateQueries({ queryKey: ["connectors"] });

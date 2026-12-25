@@ -2,17 +2,22 @@
 
 A client sends `Idempotency-Key: <uuid>` on a creating POST. The first request stores its result in the
 same transaction as what it created; a replay (network retry, double click) gets the stored result back
-instead of creating a second object. Keys are kept 24 hours.
+instead of creating a second object. The same key with other content is refused (422): the answer would be about
+something else. Keys are kept 24 hours.
 """
 
+import hashlib
+import hmac
 import json
 import re
 import uuid
 from typing import Any
 
+from pydantic import BaseModel
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import get_settings
 from app.core.errors import Invalid
 from app.models import IdempotencyKey
 
@@ -25,6 +30,13 @@ def check_key(key: str | None) -> str | None:
     if not _KEY.match(key):
         raise Invalid("invalid_idempotency_key", "The Idempotency-Key header is not valid.")
     return key
+
+
+def signature(method: str, path: str, body: BaseModel) -> str:
+    """What a key belongs to: the route and the content, as a keyed digest (a connector's holds its secrets)."""
+    digest = hmac.new(("nexum-idempotency:" + get_settings().secret_key).encode(), body.model_dump_json().encode(),
+                      hashlib.sha256).hexdigest()
+    return f"{method} {path} {digest[:32]}"
 
 
 async def lookup(db: AsyncSession, user_id: uuid.UUID, key: str, request: str) -> tuple[int, Any] | None:

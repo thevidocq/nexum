@@ -87,7 +87,7 @@ async def get_one(connector_id: uuid.UUID, s: Signed = Depends(READ)) -> Connect
 async def create(body: ConnectorIn, request: Request, s: Signed = Depends(MANAGE),
                  idempotency_key: str | None = Header(None, alias="Idempotency-Key")) -> Response:
     key = idempotency.check_key(idempotency_key)
-    sig = f"POST {request.url.path}"
+    sig = idempotency.signature("POST", request.url.path, body)
     if key and (stored := await idempotency.lookup(s.db, s.user.id, key, sig)):
         return JSONResponse(stored[1], status_code=stored[0])
     c = await connectors.create(s.db, s.actor, tenant_of(s), **body.model_dump())
