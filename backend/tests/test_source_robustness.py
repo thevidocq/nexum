@@ -2,6 +2,7 @@
 answer is lost. None of them stops the import, and a comment is written once."""
 
 import json
+import random
 
 import httpx
 import pytest
@@ -15,7 +16,7 @@ from app.connectors.base import InvalidRecord
 from app.connectors.http import ConnectorError, SourceHttp, new_client
 from app.ingestion import runner
 from tests.conftest import make_connector, make_organization, make_tenant, owner_conn
-from tests.sentinel_fake import FakeAzure, incident
+from tests.sentinel_fake import ENTITIES, FakeAzure, incident
 
 
 def q(sql, *args):
@@ -182,3 +183,18 @@ def test_the_address_of_a_console_is_an_address(plugin, field):
     for wrong in ("javascript:alert(1)", "splunk.example.com"):
         with pytest.raises(Invalid):
             validate_settings(plugin, {**values, field: wrong}, creating=True, secrets_set=set())
+
+
+async def test_an_entity_too_long_for_the_index_does_not_stop_the_import():
+    """A value of 1000 characters of three bytes each: PostgreSQL indexes at most 2704 bytes, and the page failed at every
+    run."""
+    tid = make_tenant("SOC")
+    cid = make_connector(tid, make_organization(tid, "Banca"))
+    fake = FakeAzure([incident("a1", 1), incident("a2", 2)])
+    letters = random.Random(1)
+    name = "".join(chr(letters.randint(0x4E00, 0x9FFF)) for _ in range(1000))
+    fake.entities = [{"kind": "Url", "properties": {"url": name}}, *ENTITIES]
+    out = await runner.run_fetch(cid, transport=fake.transport())
+    assert (out.status, out.result.created) == ("succeeded", 2)
+    [(value,)] = q("SELECT DISTINCT value FROM alarm_entities WHERE length(value) > 500")
+    assert name.startswith(value)
