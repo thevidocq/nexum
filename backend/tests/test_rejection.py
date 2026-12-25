@@ -6,7 +6,9 @@ import uuid
 
 import httpx
 
-from app.ai import engine
+from app.ai import engine, run_control
+from app.core.db import session_scope
+from tests.conftest import owner_conn
 from tests.test_investigation import simulated  # noqa: F401  (fixture)
 from tests.test_investigation_stages import Model, _setup
 
@@ -122,3 +124,26 @@ async def test_a_verdict_whose_queries_all_wait_says_so(client, simulated):  # n
     assert await engine.run_analysis(uuid.UUID(run_id), transport=Model()) == "succeeded"
     issues = (await client.get(url)).json()[0]["result"]["verdict"]["check"]["issues"]
     assert issues[0] == {"level": 1, "code": "queries_waiting"}
+
+
+async def test_a_rejection_whose_worker_stopped_waits_for_an_analyst(client, simulated):  # noqa: F811
+    """No verdict stands and nobody asked to stop it: it is listed as any other failure, not hidden."""
+    url, first = await _investigated(client)
+    run_id = await _reject(client, url, first)
+    with owner_conn() as c:
+        c.execute("UPDATE ai_runs SET status = 'running', started_at = now() - interval '10 minutes' WHERE id = %s", (run_id,))
+    async with session_scope("platform") as db:
+        assert await run_control.recover_lost(db) == {"interrupted": 1}
+    lost = (await client.get(url)).json()[0]
+    assert (lost["error_code"], lost["review_state"]) == ("interrupted", "needs_analyst")
+
+
+async def test_a_request_whose_worker_stopped_leaves_the_verdict_before_it(client, simulated):  # noqa: F811
+    url, first = await _investigated(client)
+    run_id = (await client.post(url, json={"request": "Check the VPN."})).json()["id"]
+    with owner_conn() as c:
+        c.execute("UPDATE ai_runs SET status = 'running', started_at = now() - interval '10 minutes' WHERE id = %s", (run_id,))
+    async with session_scope("platform") as db:
+        assert await run_control.recover_lost(db) == {"interrupted": 1}
+    lost, before = (await client.get(url)).json()
+    assert lost["review_state"] is None and before["review_state"] == first["review_state"]
