@@ -1722,7 +1722,7 @@
     "assess_linked": "Nella catena: {{role}}",
     "assess_linked_norole": "collegato dall'indagine",
     "assess_not_linked": "Non collegato secondo l'indagine",
-    "assess_later": "Arrivato dopo l'indagine: resta da verificare se non lo selezioni",
+    "assess_later": "Non valutato dall'indagine: resta da verificare se non lo selezioni",
     "composition_note": "L'approvazione conferma gli allarmi selezionati e invia loro il verdetto; gli altri valutati escono dal caso e non vi rientrano in automatico.",
     "on_approval_to_verify": "Verdetto inviato agli allarmi confermati ({{refs}}) e a quelli che confermi nel verdetto; gli altri escono dal caso",
     "merge_title": "Proposta di unione",
