@@ -29,7 +29,7 @@ def _process(t: datetime, v: dict[str, str], account: str, name: str, command: s
             "FileName": name, "ProcessCommandLine": command, "InitiatingProcessFileName": parent, "SHA256": v["hash"]}
 
 
-def _scan(t0: datetime, v: dict[str, str], ports: int, open_ports: tuple[int, ...]) -> list[Row]:
+def scan(t0: datetime, v: dict[str, str], ports: int, open_ports: tuple[int, ...]) -> list[Row]:
     """One connection for each port the alarm counts, spread over its hosts and its five minutes."""
     own = ipaddress.ip_address(v["ip_internal"])
     net = ipaddress.ip_network(f"{own}/24", strict=False)
@@ -47,11 +47,11 @@ def port_scan(t0: datetime, v: dict[str, str], rng: Random, what: str | None) ->
     ports = int(v["count"])
     if what == truth.AUTHORIZED:
         days = [t0 - timedelta(days=d) for d in range(3)]
-        return {CONNECTIONS: [r for t in days for r in _scan(t, v, ports, SERVICES)],
+        return {CONNECTIONS: [r for t in days for r in scan(t, v, ports, SERVICES)],
                 "DeviceProcessEvents": [_process(t - timedelta(seconds=20), v, "svc_vulnscan", "nessusd.exe",
                                                  "nessusd.exe --scheduled-scan internal-weekday", "services.exe") for t in days]}
     command = f"C:\\Users\\{v['user']}\\AppData\\Local\\Temp\\{v['process']} -sS -T4 --top-ports {ports}"
-    return {CONNECTIONS: _scan(t0, v, ports, (445, 3389)),
+    return {CONNECTIONS: scan(t0, v, ports, (445, 3389)),
             "DeviceProcessEvents": [_process(t0 - timedelta(seconds=20), v, v["user"], v["process"], command, "cmd.exe")]}
 
 

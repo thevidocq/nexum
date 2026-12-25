@@ -1,4 +1,4 @@
-"""The evaluation of the investigations: ten simulated alarms whose truth is known, investigated by the real agent with
+"""The evaluation of the investigations: simulated alarms whose truth is known, investigated by the real agent with
 the organization's model, and their verdicts compared with it (docs/SIMULATOR.md, *Evaluation*).
 
 `start` adds to the simulated tenant an organization of its own, with a source of the simulator beside the scenario,
@@ -36,6 +36,7 @@ class Line:
     title: str
     expected: str
     why: str
+    hard: bool
     result: str
     outcome: str | None = None
     confidence: int | None = None
@@ -78,9 +79,11 @@ async def start() -> tuple[str, int, dict[str, str]]:
     if await source_schema.refresh(connector.id, transport=sim.transport) != "ok":
         raise sim.SimError("The tables of the evaluation's source could not be read: rebuild and restart the simulator.")
     await runner.run_fetch(connector.id, job_id="evaluation", transport=sim.transport)
+    judged = [a["incident"] for a in await sim.call("GET", f"/_sim/evaluation/{source['key']}")]
     who = Actor(user_id=None, tenant_id=tenant.id, role="tenant_admin", label="evaluation", name="Evaluation")
     async with session_scope("tenant", tenant.id) as db:
-        ids = list((await db.scalars(select(Alarm.id).where(Alarm.connector_id == connector.id)
+        ids = list((await db.scalars(select(Alarm.id).where(Alarm.connector_id == connector.id,
+                                                              Alarm.external_id.in_(judged))
                                      .order_by(Alarm.external_ref))).all())
         started, refused = await investigations.start_many(db, who, ids)
         await db.commit()
@@ -90,8 +93,8 @@ async def start() -> tuple[str, int, dict[str, str]]:
     return organization.name, len(started), refused
 
 
-def _line(alarm: Alarm, answer: dict[str, str], run: AiRun | None) -> Line:
-    out = Line(alarm.external_ref or "", alarm.title, answer["expected"], answer["why"], WAITING)
+def _line(alarm: Alarm, answer: dict[str, Any], run: AiRun | None) -> Line:
+    out = Line(alarm.external_ref or "", alarm.title, answer["expected"], answer["why"], answer["hard"], WAITING)
     if run is None or run.status in ("queued", "running"):
         return out
     verdict: dict[str, Any] = (run.result or {}).get("verdict") or {}

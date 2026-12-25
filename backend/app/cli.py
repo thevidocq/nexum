@@ -153,10 +153,13 @@ async def eval_command(command: str) -> int:
         for x in lines:
             verdict = x.error or ("-" if x.result == "waiting" else x.outcome or "undetermined")
             numbers = f"{x.confidence}%  answers {x.answered}  {x.minutes} min" if x.confidence is not None else ""
-            out(f"{RESULTS[x.result]:<10} {x.ref:<6} {x.title}\n{'':<10} expected {x.expected}, verdict {verdict}  {numbers}\n")
+            out(f"{RESULTS[x.result]:<10} {x.ref:<6} {x.title}{'   (harder)' if x.hard else ''}\n")
+            out(f"{'':<10} expected {x.expected}, verdict {verdict}  {numbers}\n")
             if x.result in ("wrong", "undecided"):
                 out(f"{'':<10} what decides: {x.why}\n")
         count = {r: sum(x.result == r for x in lines) for r in RESULTS}
+        for kind, group in (("Plain", [x for x in lines if not x.hard]), ("Harder", [x for x in lines if x.hard])):
+            out(f"\n{kind} cases: {sum(x.result == 'right' for x in group)} of {len(group)} right.")
         out(f"\nRight {count['right']} of {len(lines)}. Wrong {count['wrong']}, undecided {count['undecided']}, "
             f"failed {count['failed']}, still to finish {count['waiting']}.\n")
         return 0
