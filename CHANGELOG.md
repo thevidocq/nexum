@@ -34,6 +34,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Fixed
 
+- An import holds only the alarms its new ones may repeat (at most a few for each), not every open alarm of the same detection with a value in common: with thousands of them, an analyst who closed any waited for the page to be stored.
 - An import whose new alarm repeats one of a case, and an analyst acting on that case at the same moment, no longer end in a deadlock (the analyst's action was refused): the import takes the case before its alarms.
 - Creating a source with a setting that cannot be encoded (half a surrogate pair) is refused with its reason again; the fingerprint of the request, taken for its `Idempotency-Key`, made it a server error.
 - **Outbound requests:** the metadata services of AWS over IPv6, Alibaba Cloud and Azure (addresses outside the link-local range) could be given as the address of a model, Mentis or, with private addresses allowed, an integration. They are refused as the others.

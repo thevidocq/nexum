@@ -94,6 +94,18 @@ def written_as(value: str):
     return or_(*match)
 
 
+def having(mine: set[tuple[str, str, str]]):
+    """The entities with one of these keys (not empty), in SQL."""
+    fulls = sorted({k for t, _, k in mine if t == "full"})
+    shorts = {kind: sorted({k for t, kd, k in mine if t == "short" and kd == kind}) for kind in ("identity", "machine")}
+    match = [AlarmEntity.key_full.in_(fulls)]
+    if shorts["identity"]:
+        match.append(and_(AlarmEntity.type.in_(IDENTITY), AlarmEntity.key_short.in_(shorts["identity"])))
+    if shorts["machine"]:
+        match.append(and_(AlarmEntity.type.in_(MACHINE), AlarmEntity.key_short.in_(shorts["machine"])))
+    return or_(*match)
+
+
 async def sharing(db: AsyncSession, entities: Iterable[tuple[str, str]], *where: Any,
                   types: tuple[str, ...] | None = MATCH_TYPES, hub: int = MAX_FANOUT,
                   hub_between: tuple[datetime, datetime] | None = None) -> dict[uuid.UUID, list[str]]:
@@ -108,17 +120,10 @@ async def sharing(db: AsyncSession, entities: Iterable[tuple[str, str]], *where:
             mine |= keys(type_, value)
     if not mine:
         return {}
-    fulls = sorted({k for t, _, k in mine if t == "full"})
-    shorts = {kind: sorted({k for t, kd, k in mine if t == "short" and kd == kind}) for kind in ("identity", "machine")}
-    match = [AlarmEntity.key_full.in_(fulls)]
-    if shorts["identity"]:
-        match.append(and_(AlarmEntity.type.in_(IDENTITY), AlarmEntity.key_short.in_(shorts["identity"])))
-    if shorts["machine"]:
-        match.append(and_(AlarmEntity.type.in_(MACHINE), AlarmEntity.key_short.in_(shorts["machine"])))
     rows = (await db.execute(
         select(Alarm.id, func.coalesce(Alarm.duplicate_of, Alarm.id), AlarmEntity.type, AlarmEntity.value,
                EVENT_AT).join(AlarmEntity, AlarmEntity.alarm_id == Alarm.id)
-        .where(*where, *([AlarmEntity.type.in_(types)] if types is not None else []), or_(*match))
+        .where(*where, *([AlarmEntity.type.in_(types)] if types is not None else []), having(mine))
         .limit(ROW_CAP))).all()
     by_key: dict[tuple[str, str, str], set[uuid.UUID]] = {}
     hits: list[tuple[uuid.UUID, str, str, set[tuple[str, str, str]]]] = []
@@ -142,4 +147,4 @@ async def sharing(db: AsyncSession, entities: Iterable[tuple[str, str]], *where:
     return out
 
 
-__all__ = ["joinable", "keys", "full_key", "short_key", "sharing", "written_as", "MAX_FANOUT", "MATCH_TYPES"]
+__all__ = ["joinable", "keys", "full_key", "short_key", "having", "sharing", "written_as", "MAX_FANOUT", "MATCH_TYPES"]

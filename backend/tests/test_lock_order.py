@@ -140,3 +140,24 @@ async def test_an_import_that_repeats_an_alarm_of_a_case(client):
         await db.commit()
     r = await taking_out
     assert r.status_code == 200, r.text
+
+
+async def test_an_import_holds_only_the_alarms_it_may_repeat(client):
+    """Every open alarm of the same detection with a value in common was held until the page was stored, however old or
+    many: an analyst who closed one waited for the import."""
+    w = _world()
+    await sign_in(client, "admin@acme.test")
+    old = _alarm(w, "Inbox rule", hours_ago=24 * 30, account="a.ferri")
+    shared = [_alarm(w, "Port scan", hours_ago=1, host="scanner-01") for _ in range(17)]  # more than `hub_threshold`
+    at = dt.datetime.now(dt.UTC)
+    page = [NormalizedAlarm(external_id=f"s-{title}", title=title, source_severity="High", source_created_at=at,
+                            source_updated_at=at, first_event_at=at, entities=[Entity(type=kind, value=value)])
+            for title, kind, value in (("Inbox rule", "account", "a.ferri"), ("Port scan", "host", "scanner-01"))]
+    async with session_scope("tenant", w["tid"]) as db:
+        k, out = await db.get(Connector, w["k"]), PageResult()
+        await store_page(db, k, {}, page, {}, None, out)
+        for alarm in (old, shared[0]):
+            r = await asyncio.wait_for(client.post(f"/api/v1/alarms/{alarm}/take", json={"version": _row(alarm, "version")}), 3)
+            assert r.status_code == 200, r.text
+        assert await duplicates.detect(db, k, out.created_ids) == 0
+        await db.commit()
