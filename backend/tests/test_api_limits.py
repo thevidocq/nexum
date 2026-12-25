@@ -56,3 +56,15 @@ async def test_a_provider_that_is_not_an_id_is_refused(client):
     make_user("root@nexum.test", "super_admin", mfa_required=False)
     await sign_in(client, "root@nexum.test")
     assert (await client.patch("/api/v1/platform/ai", json=body)).status_code == 422
+
+
+async def test_a_source_setting_that_cannot_be_encoded_is_refused_not_an_error(client):
+    """The fingerprint of the request, taken for its Idempotency-Key, failed on half a surrogate pair: a server error."""
+    tid = make_tenant("T")
+    org = make_organization(tid, "Org")
+    make_user("admin@t.test", "tenant_admin", tid)
+    await sign_in(client, "admin@t.test")
+    r = await client.post("/api/v1/connectors", content=json.dumps({
+        "type": "sentinel", "organization_id": str(org), "name": "S", "settings": {"region": "\ud800"}}),
+        headers={"content-type": "application/json"})
+    assert (r.status_code, r.json()["error"]["code"]) == (422, "unknown_setting")

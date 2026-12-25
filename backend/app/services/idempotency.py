@@ -34,7 +34,8 @@ def check_key(key: str | None) -> str | None:
 
 def signature(method: str, path: str, body: BaseModel) -> str:
     """What a key belongs to: the route and the content, as a keyed digest (a connector's holds its secrets)."""
-    digest = hmac.new(("nexum-idempotency:" + get_settings().secret_key).encode(), body.model_dump_json().encode(),
+    content = json.dumps(body.model_dump(), default=str)  # ASCII: a text that cannot be stored is refused later, in words
+    digest = hmac.new(("nexum-idempotency:" + get_settings().secret_key).encode(), content.encode(),
                       hashlib.sha256).hexdigest()
     return f"{method} {path} {digest[:32]}"
 

@@ -34,6 +34,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Fixed
 
+- Creating a source with a setting that cannot be encoded (half a surrogate pair) is refused with its reason again; the fingerprint of the request, taken for its `Idempotency-Key`, made it a server error.
 - **Outbound requests:** the metadata services of AWS over IPv6, Alibaba Cloud and Azure (addresses outside the link-local range) could be given as the address of a model, Mentis or, with private addresses allowed, an integration. They are refused as the others.
 - **Audit log, CSV export:** a name or a title that starts with `=`, `+`, `-` or `@` was a formula for the spreadsheet that opens the file. Such a text has a quote before it.
 - **An `Idempotency-Key` sent again with other content** got the first answer, as if the new content were stored; it is refused now (422, `idempotency_key_reused`). The form of a new source takes a new key when its fields change.
