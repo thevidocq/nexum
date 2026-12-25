@@ -69,6 +69,13 @@ async def list_audit(
     return AuditPage(items=[_out(r) for r in rows], next_before_id=rows[-1].id if more and rows else None)
 
 
+def _cell(value: str | None) -> str:
+    """A text for a spreadsheet, which runs a cell that starts with one of these as a formula (a quote before it makes
+    it a text): names and titles are written by others, attackers included."""
+    value = value or ""
+    return "'" + value if value.startswith(("=", "+", "-", "@", "\t", "\r")) else value
+
+
 @router.get("/export.csv")
 async def export_audit(
     action: str | None = Query(None, max_length=64), actor: str | None = Query(None, max_length=120),
@@ -84,8 +91,8 @@ async def export_audit(
     w.writerow(["id", "ts", "tenant_id", "actor_type", "actor", "actor_ip", "action", "target_type", "target",
                 "outcome", "changes", "request_id", "hash"])
     for r in rows:
-        w.writerow([r.id, r.ts.isoformat(), r.tenant_id or "", r.actor_type, r.actor_label or "", r.actor_ip or "",
-                    r.action, r.target_type or "", r.target_label or "", r.outcome,
-                    "" if r.changes is None else json.dumps(r.changes), r.request_id or "", r.hash])
+        w.writerow([r.id, r.ts.isoformat(), r.tenant_id or "", r.actor_type, _cell(r.actor_label), r.actor_ip or "",
+                    r.action, r.target_type or "", _cell(r.target_label), r.outcome,
+                    "" if r.changes is None else json.dumps(r.changes), _cell(r.request_id), r.hash])
     return StreamingResponse(iter([buf.getvalue()]), media_type="text/csv",
                              headers={"Content-Disposition": 'attachment; filename="nexum-audit.csv"'})
