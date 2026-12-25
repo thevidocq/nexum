@@ -56,7 +56,9 @@ export function Modal({ title, onClose, children, footer }: {
     };
   }, []);
   return createPortal(
-    <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}
+    // The second press of a double click never closes: the button pressed has just opened this dialog, or put a one-time
+    // link in place of the form.
+    <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && e.detail < 2 && onClose()}
       onSubmit={(e) => e.stopPropagation()}>
       <div className="modal" role="dialog" aria-modal="true" aria-label={title} ref={ref}>
         <div className="modal-head">

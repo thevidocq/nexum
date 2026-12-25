@@ -50,3 +50,15 @@ it("closes with Escape wherever the focus is, the dialog in front first, and kee
   expect(outer).toHaveBeenCalledOnce();
   act(() => root.unmount());
 });
+
+it("closes with a click outside, not with the second press of a double click", () => {
+  const close = vi.fn();
+  const root = createRoot(document.body.appendChild(document.createElement("div")));
+  act(() => root.render(<Modal title="Link" onClose={close}>text</Modal>));
+  const press = (detail: number) => document.querySelector(".modal-backdrop")!.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, detail }));
+  press(2);
+  expect(close).not.toHaveBeenCalled();
+  press(1);
+  expect(close).toHaveBeenCalledOnce();
+  act(() => root.unmount());
+});
