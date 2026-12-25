@@ -6,9 +6,11 @@ import { api } from "../../api/client";
 import type { Connector, ConnectorRun, ConnectorType, Organization, Severity } from "../../api/types";
 import { useAuth } from "../../auth/AuthContext";
 import { HealthLabel, newKey, SEVERITIES } from "../../components/AlarmBits";
+import { readAgainOnConflict } from "../../components/conflict";
 import { ErrorAlert, useToast } from "../../components/Feedback";
 import { formatDateTime } from "../../i18n";
 import { PageHead } from "../../layouts/Shell";
+import { rebase } from "../ai/draft";
 import { IntInput } from "../ai/IntInput";
 import { health } from "./health";
 import { SecretInput } from "../../components/SecretInput";
@@ -27,6 +29,24 @@ interface FormState {
   severity_map: Record<string, Severity>;
   import_closed: boolean;
   initial_lookback_hours: number;
+}
+
+/** The form of a source as the server has it; a secret is never read back. */
+function formOf(spec: ConnectorType, connector: Connector | null, organizationId: string): FormState {
+  return {
+    name: connector?.name ?? "", organization_id: organizationId, enabled: connector?.enabled ?? true,
+    settings: Object.fromEntries(spec.fields.map((f) => [f.name, f.kind === "secret" ? "" : String(connector?.settings[f.name] ?? f.default ?? "")])),
+    poll_interval_s: connector?.poll_interval_s ?? 60, min_severity: connector?.min_severity ?? "low",
+    severity_map: connector?.severity_map ?? spec.default_severity_map, import_closed: connector?.import_closed ?? false,
+    initial_lookback_hours: connector?.initial_lookback_hours ?? 24,
+  };
+}
+
+/** What is being written, field by field (each setting and each severity on its own), over the new values. */
+function rebaseForm(form: FormState, before: FormState, now: FormState): FormState {
+  const parts = ({ settings, severity_map, ...general }: FormState) => ({ general, settings, severity_map });
+  const { general, settings, severity_map } = rebase(parts(form), parts(before), parts(now));
+  return { ...general, settings, severity_map };
 }
 
 export function ConnectorEditor() {
@@ -86,15 +106,14 @@ function ConfigForm({ organizationId, connector, readOnly }: { organizationId: s
   useEffect(() => {
     if (!type && types.data?.length === 1) setType(types.data[0].type);
   }, [types.data, type]);
+  // Changed meanwhile by someone else: the form takes the new values and keeps the ones being written.
+  const from = useRef<{ type: string; form: FormState } | null>(null);
   useEffect(() => {
     if (!spec) return;
-    setForm({
-      name: connector?.name ?? "", organization_id: organizationId, enabled: connector?.enabled ?? true,
-      settings: Object.fromEntries(spec.fields.map((f) => [f.name, f.kind === "secret" ? "" : String(connector?.settings[f.name] ?? f.default ?? "")])),
-      poll_interval_s: connector?.poll_interval_s ?? 60, min_severity: connector?.min_severity ?? "low",
-      severity_map: connector?.severity_map ?? spec.default_severity_map, import_closed: connector?.import_closed ?? false,
-      initial_lookback_hours: connector?.initial_lookback_hours ?? 24,
-    });
+    const now = formOf(spec, connector, organizationId);
+    const before = from.current?.type === spec.type ? from.current.form : null;
+    from.current = { type: spec.type, form: now };
+    setForm((f) => (f && before ? rebaseForm(f, before, now) : now));
   }, [spec?.type, connector?.version]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const save = useMutation({
@@ -106,11 +125,17 @@ function ConfigForm({ organizationId, connector, readOnly }: { organizationId: s
       return api.create<Connector>("/api/v1/connectors", { type, ...body }, keyRef.current.key);
     },
     onSuccess: (saved) => {
+      if (spec) { // saved: nothing is being written any more, the secrets least of all
+        const now = formOf(spec, saved, organizationId);
+        from.current = { type: spec.type, form: now };
+        setForm(now);
+      }
       void qc.invalidateQueries({ queryKey: ["connectors"] });
       qc.setQueryData(["connector", saved.id], saved);
       toast.success(t("common.saved"));
       if (!connector) navigate(`/organizations/${organizationId}/sources/${saved.id}`, { replace: true });
     },
+    onError: readAgainOnConflict(qc, ["connector", connector?.id]),
   });
   const test = useMutation({
     mutationFn: () => api.post<ConnectorRun>(`/api/v1/connectors/${connector!.id}/test`),
