@@ -28,6 +28,8 @@ class Case(Base):
         CheckConstraint("status IN ('to_verify', 'confirmed')", name="status"),
         CheckConstraint("severity IN ('critical', 'high', 'medium', 'low')", name="severity"),
         Index("ix_cases_tenant_updated", "tenant_id", "updated_at"),
+        Index("ix_cases_lead_alarm", "lead_alarm_id", postgresql_where="lead_alarm_id IS NOT NULL"),
+        Index("ix_cases_continues", "continues_case_id", postgresql_where="continues_case_id IS NOT NULL"),
     )
 
     id: Mapped[uuid.UUID] = uuid_pk()
@@ -83,6 +85,8 @@ class CaseMergeProposal(Base):
     __table_args__ = (
         CheckConstraint("status IN ('open', 'merged', 'dismissed')", name="status"),
         Index("uq_case_merge_open", "case_id", "other_case_id", unique=True, postgresql_where="status = 'open'"),
+        Index("ix_case_merge_case", "case_id", postgresql_where="case_id IS NOT NULL"),
+        Index("ix_case_merge_alarm", "alarm_id", postgresql_where="alarm_id IS NOT NULL"),
     )
 
     id: Mapped[uuid.UUID] = uuid_pk()

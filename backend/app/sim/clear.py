@@ -5,8 +5,6 @@ the source) and the cases left without alarms. Kept: tenant, organizations, user
 prompts, guardrails, settings, audit records; and the evaluations, which `eval remove` deletes. Each source is then
 read again from its first import's hours back."""
 
-import asyncio
-import secrets
 import uuid
 from dataclasses import dataclass
 
@@ -16,15 +14,14 @@ from sqlalchemy.ext.asyncio import create_async_engine
 from app.core.config import get_settings
 from app.core.db import session_scope
 from app.core.logging import emit
-from app.core.redis import get_redis
-from app.ingestion import queue
+from app.ingestion.hold import ImportRunning, imports_held
 from app.models import AiRun, Alarm, Connector, Organization, Tenant
 from app.services import audit
 from app.services.context import system_actor
 from app.sim import evaluation
 from app.sim import service as sim
 
-IMPORT_WAIT_S = 60  # for an import already running to end
+IMPORT_WAIT_S = 60  # for the imports already running to end
 
 
 @dataclass
@@ -51,20 +48,6 @@ async def _running(ids: list[uuid.UUID]) -> int:
             Alarm.connector_id.in_(ids), AiRun.status.in_(("queued", "running")))) or 0
 
 
-async def _hold(ids: list[uuid.UUID], name: str, held: list[str]) -> None:
-    """Take the import lock of every connector (the workers' own): an import under way would store its old cursor."""
-    r = get_redis()
-    for cid in ids:
-        key = queue.lock_key(cid)
-        for _ in range(IMPORT_WAIT_S):
-            if await r.set(key, name, nx=True, ex=queue.LOCK_TTL):
-                held.append(key)
-                break
-            await asyncio.sleep(1)
-        else:
-            raise sim.SimError("An import is still running: try again in a minute.")
-
-
 async def _delete(sources: list[Connector]) -> tuple[int, int]:
     """With the owner role, in one transaction: the application role cannot delete journal entries."""
     params = {"c": [c.id for c in sources], "o": list({c.organization_id for c in sources})}
@@ -88,15 +71,14 @@ async def clear() -> ClearResult:
     sources = await _sources()
     if not sources:
         raise sim.SimError("No simulated tenant: run `sim load` first (see docs/SIMULATOR.md).")
-    ids, name, held = [c.id for c in sources], f"sim-clear-{secrets.token_hex(4)}", []
+    ids = [c.id for c in sources]
     try:
-        await _hold(ids, name, held)
-        if n := await _running(ids):
-            raise sim.SimError(f"{n} investigations are queued or running: wait for them, or stop them, and try again.")
-        alarms, cases = await _delete(sources)
-    finally:
-        for key in held:
-            await get_redis().delete(key)
+        async with imports_held(ids, IMPORT_WAIT_S):
+            if n := await _running(ids):
+                raise sim.SimError(f"{n} investigations are queued or running: wait for them, or stop them, and try again.")
+            alarms, cases = await _delete(sources)
+    except ImportRunning:
+        raise sim.SimError("An import is still running: try again in a minute.") from None
     async with session_scope("platform") as db:
         for tid in {c.tenant_id for c in sources}:
             await audit.record(db, system_actor(), "simulator.cleared", tenant_id=tid, target_type="tenant", target_id=tid,

@@ -148,6 +148,7 @@ class JournalEntry(Base):
         CheckConstraint("type IN ('note', 'action', 'organization_communication', 'state_change', 'assignment', "
                         "'enrichment', 'mentis', 'ingestion', 'sync')", name="type"),
         Index("ix_journal_alarm_created", "alarm_id", "created_at"),
+        Index("ix_journal_refers_to", "refers_to", postgresql_where="refers_to IS NOT NULL"),
     )
 
     id: Mapped[uuid.UUID] = uuid_pk()

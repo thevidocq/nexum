@@ -221,6 +221,7 @@ The catalogue lives in `backend/app/core/events.py`; `backend/tests/test_event_c
 | `tenant.suspended` | info | yes | Tenant suspended |
 | `organization.created` | info | yes | Organization created |
 | `organization.updated` | info | yes | Organization updated |
+| `data.purged` | warning | yes | All the alarms, or the cases, of a tenant or of some organizations deleted by an admin |
 | `organization.deleted` | info | yes | Organization deleted |
 | `user.invited` | info | yes | User invited |
 | `user.updated` | info | yes | User updated |

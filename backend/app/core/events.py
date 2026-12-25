@@ -34,6 +34,7 @@ _DEFS: list[tuple[str, str, bool, str]] = [
     ("tenant.suspended", "info", True, "Tenant suspended"),
     ("organization.created", "info", True, "Organization created"),
     ("organization.updated", "info", True, "Organization updated"),
+    ("data.purged", "warning", True, "All the alarms, or the cases, of a tenant or of some organizations deleted by an admin"),
     ("organization.deleted", "info", True, "Organization deleted"),
     ("user.invited", "info", True, "User invited"),
     ("user.updated", "info", True, "User updated"),
