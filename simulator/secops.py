@@ -214,7 +214,7 @@ def _events(tl: engine.Timeline, customer: str, now: datetime) -> list[dict[str,
             "target": {"user": {"emailAddresses": [r["UserPrincipalName"]], "userid": r["UserPrincipalName"]},
                        "application": r["AppDisplayName"]},
             "securityResult": [{"action": ["ALLOW" if r["ResultType"] == "0" else "BLOCK"],
-                                "description": r["AuthenticationRequirement"]}],
+                                "description": f"{r['AuthenticationRequirement']}; {r['DeviceDetail']}"}],
             "extensions": {"auth": {"type": "SSO"}}}, "Azure AD"))
     for r in t.get("DeviceLogonEvents", []):
         out.append(("USER_LOGIN", r["TimeGenerated"], {
@@ -240,6 +240,11 @@ def _events(tl: engine.Timeline, customer: str, now: datetime) -> list[dict[str,
             "principal": {"ip": [r["ClientIP"]], "user": {"emailAddresses": [r["UserId"]]}},
             "target": {"resource": {"name": r["Operation"]}},
             "additionalDetails": r["Parameters"]}, "Office 365"))
+    for r in t.get("AuditLogs", []):
+        out.append(("USER_UNCATEGORIZED", r["TimeGenerated"], {
+            "principal": {"ip": [r["IPAddress"]], "user": {"emailAddresses": [r["InitiatedBy"]]}},
+            "target": {"user": {"emailAddresses": [r["TargetResources"]]}, "resource": {"name": r["OperationName"]}},
+            "additionalDetails": r["AdditionalDetails"]}, "Azure AD Directory Audit"))
     for r in t.get("CommonSecurityLog", []):
         out.append(("NETWORK_CONNECTION", r["TimeGenerated"], {
             "principal": {"ip": [r["SourceIP"]], "hostname": r["SourceHostName"]},

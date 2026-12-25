@@ -162,7 +162,7 @@ async def test_an_undetermined_verdict_is_always_an_analysts(client, simulated, 
     offered = next(t["function"]["parameters"] for b in model.sent for t in b["tools"]
                    if t["function"]["name"] == "propose_verdict")
     assert "undetermined" in offered["properties"]["outcome"]["enum"]
-    assert "Never choose true_positive_malicious out of caution" in offered["properties"]["outcome"]["description"]
+    assert "only when the logs that would show the activity are missing" in offered["properties"]["outcome"]["description"]
     url = f"/api/v1/alarms/{w['alarm']}/investigations"
     inv = (await client.get(url)).json()[0]
     verdict = inv["result"]["verdict"]

@@ -20,6 +20,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Changed
 
+- **The outcome of a verdict is the most probable explanation,** with the doubt in the confidence: *Undetermined* was chosen whenever a person's confirmation was missing, so nearly always. It stays for missing logs and for evidence that weighs the same. *Benign* and *authorized* still need evidence of their own. The checker follows the same rule.
+- **Questions of an investigation:** one thing each, about data that the source or the integrations hold (the classification is given the source's tables); one with several points is answered when its main one is.
+- **Simulator:** suspicious sign-ins can be decided (mailbox and MFA changes after an attack, VPN and registered device of a legitimate one), table `AuditLogs`, column `DeviceDetail`; what really happened is in `simulator/truth.py`.
 - **The severity of a verdict declares the related alarms that raise it:** an investigation could raise an alarm to critical for the ransomware of another alarm it did not link. Only alarms linked by the verdict, or confirmed in the case, raise it, and they are listed under the reason.
 - **Shorter comment for the source:** at most about 220 words and five actions, with the linked incidents only; those assessed and not linked stay in the analysis.
 - **Simulator: firewall and DNS logs** behind the port scans and the DNS beacons, whose investigations could not conclude: the alarm was their only trace. Splunk indexes `network` and `dns`, UDM events `NETWORK_CONNECTION` and `NETWORK_DNS`.

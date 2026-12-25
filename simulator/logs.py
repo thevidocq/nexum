@@ -6,7 +6,7 @@ investigation finds both the anomaly and what is normal. Deterministic: the same
 same rows.
 
 Tables: SigninLogs, DeviceProcessEvents, DeviceFileEvents, DeviceLogonEvents, OfficeActivity, SecurityAlert,
-CommonSecurityLog and DnsEvents (`network_logs.py`), and Usage (one row per table and day with data). `SCHEMAS` is the workspace schema the metadata API answers: it also
+CommonSecurityLog and DnsEvents (`network_logs.py`), AuditLogs (`identity_logs.py`), and Usage (one row per table and day with data). `SCHEMAS` is the workspace schema the metadata API answers: it also
 lists a table that exists but receives no data (Syslog), as in a real workspace. `tables()`
 returns every table of `SCHEMAS`, the ones without data empty, so a query on them answers no rows.
 """
@@ -14,19 +14,19 @@ returns every table of `SCHEMAS`, the ones without data empty, so a query on the
 from datetime import datetime, timedelta
 from typing import Any
 
-from simulator import engine, network_logs
+from simulator import engine, identity_logs, network_logs, truth
 from simulator.templates import APPS
 
 WINDOW_DAYS = 14
 Row = dict[str, Any]
 TABLES = ("SigninLogs", "DeviceProcessEvents", "DeviceFileEvents", "DeviceLogonEvents", "OfficeActivity",
-          "SecurityAlert", *network_logs.SCHEMAS)
+          "SecurityAlert", *network_logs.SCHEMAS, *identity_logs.SCHEMAS)
 _DEVICE = [("TimeGenerated", "datetime"), ("Timestamp", "datetime"), ("DeviceName", "string"), ("AccountName", "string"),
            ("ActionType", "string")]
 SCHEMAS: dict[str, list[tuple[str, str]]] = {
     "SigninLogs": [("TimeGenerated", "datetime"), ("UserPrincipalName", "string"), ("IPAddress", "string"),
                    ("Location", "string"), ("City", "string"), ("AppDisplayName", "string"), ("ResultType", "string"),
-                   ("AuthenticationRequirement", "string")],
+                   ("AuthenticationRequirement", "string"), ("DeviceDetail", "string")],
     "DeviceProcessEvents": [*_DEVICE, ("FileName", "string"), ("ProcessCommandLine", "string"),
                             ("InitiatingProcessFileName", "string"), ("SHA256", "string")],
     "DeviceFileEvents": [*_DEVICE, ("FileName", "string"), ("PreviousFileName", "string"),
@@ -40,13 +40,15 @@ SCHEMAS: dict[str, list[tuple[str, str]]] = {
     "Syslog": [("TimeGenerated", "datetime"), ("Computer", "string"), ("Facility", "string"),
                ("SeverityLevel", "string"), ("SyslogMessage", "string")],
     **network_logs.SCHEMAS,
+    **identity_logs.SCHEMAS,
 }
 
 
 def _signin(t: datetime, upn: str, ip: str, country: str, city: str, app: str, result: str = "0",
             mfa: str = "multiFactorAuthentication") -> Row:
     return {"TimeGenerated": t, "UserPrincipalName": upn, "IPAddress": ip, "Location": country,
-            "City": city, "AppDisplayName": app, "ResultType": result, "AuthenticationRequirement": mfa}
+            "City": city, "AppDisplayName": app, "ResultType": result, "AuthenticationRequirement": mfa,
+            "DeviceDetail": identity_logs.known_device(upn.split("@")[0])}
 
 
 def _device(t: datetime, host: str, **cols: Any) -> Row:
@@ -60,6 +62,7 @@ def tables(tl: engine.Timeline, source_key: str, now: datetime) -> dict[str, lis
         if inc.created < since:
             continue
         v, key, t0 = inc.values, inc.template.key, inc.created - timedelta(minutes=12)
+        what = truth.of(tl.scenario.seed, inc)
         rng = engine._rng(tl.scenario.seed, "logs", inc.name)  # noqa: SLF001 - same reproducible generator
         out["SecurityAlert"].append({"TimeGenerated": inc.created, "AlertName": engine.render(inc.template.title, v),
                                      "AlertSeverity": inc.severity, "ProductName": ", ".join(inc.template.products),
@@ -71,7 +74,11 @@ def tables(tl: engine.Timeline, source_key: str, now: datetime) -> dict[str, lis
             out["DeviceLogonEvents"].append(_device(t + timedelta(minutes=3), v["host"], AccountName=v["user"],
                                                     LogonType="Interactive", ActionType="LogonSuccess",
                                                     RemoteIP=v["ip_internal"]))
-        if key in ("impossible_travel", "anonymous_ip", "mass_download"):
+        if key in identity_logs.KEYS:
+            out["SigninLogs"].append(identity_logs.signin(t0, v, str(what), v["app"], "singleFactorAuthentication"))
+            for table, rows in identity_logs.around(t0, v, str(what)).items():
+                out[table] += rows
+        if key == "mass_download":
             out["SigninLogs"].append(_signin(t0, v["upn"], v["ip"], v["country"], v["city"], v["app"],
                                              mfa="singleFactorAuthentication"))
         if key == "brute_force":
@@ -102,7 +109,7 @@ def tables(tl: engine.Timeline, source_key: str, now: datetime) -> dict[str, lis
                                           "ClientIP": v["ip"], "Parameters": f"ForwardTo=archive@{v['domain_bad']}",
                                           "OfficeWorkload": "Exchange"})
         if network := network_logs.ROWS.get(key):
-            for table, rows in network(t0, v, rng).items():
+            for table, rows in network(t0, v, rng, what).items():
                 out[table] += rows
     for name in out:
         out[name] = [r for r in out[name] if since <= r["TimeGenerated"] <= now]

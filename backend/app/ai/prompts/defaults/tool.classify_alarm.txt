@@ -11,4 +11,4 @@ The working hypothesis: what may have happened, in 1-3 sentences.
 Why: the elements of the alarm that point there.
 
 [questions]
-What the investigation must verify to confirm or rule out the hypothesis.
+What the investigation must verify to confirm or rule out the hypothesis: from 3 to 8 questions, the most decisive first. Each asks one thing, in one short sentence that a query can answer with yes, no or a value ("Did the sign-in use MFA?", "Did the account create forwarding rules after it?"): never several joined together. Ask only what the available data can show, never what only a person can confirm.

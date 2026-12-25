@@ -259,7 +259,7 @@ def test_spl_where_still_uses_the_kql_condition():
 def test_logs_create_every_schema_table():
     assert set(logs.SCHEMAS) == {"SigninLogs", "DeviceProcessEvents", "DeviceFileEvents", "DeviceLogonEvents",
                                  "OfficeActivity", "SecurityAlert", "Usage", "Syslog", "CommonSecurityLog",
-                                 "DnsEvents"}
+                                 "DnsEvents", "AuditLogs"}
 
     class Empty:
         def incidents(self, *_):

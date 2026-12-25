@@ -27,7 +27,7 @@ PREFIX = "/splunk/api/services"
 # The simulated log tables as Splunk indexes.
 INDEXES = {"azure_signin": "SigninLogs", "edr_process": "DeviceProcessEvents", "edr_file": "DeviceFileEvents",
            "edr_logon": "DeviceLogonEvents", "o365": "OfficeActivity", "alerts": "SecurityAlert",
-           "network": "CommonSecurityLog", "dns": "DnsEvents", "linux": "Syslog"}  # linux: exists, receives no data
+           "network": "CommonSecurityLog", "dns": "DnsEvents", "azure_audit": "AuditLogs", "linux": "Syslog"}  # linux: exists, receives no data
 NOTABLE_SEARCH = "search `notable` | eval nexum_updated=max(_time, coalesce(review_time, _time))"
 URGENCY = {"High": "high", "Medium": "medium", "Low": "low", "Informational": "informational"}
 STATUS = {"New": ("1", "New", "false"), "Active": ("2", "In Progress", "false"), "Closed": ("5", "Closed", "true")}
