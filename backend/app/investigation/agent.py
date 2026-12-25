@@ -602,11 +602,14 @@ class InvestigationRunner(Runner):
                                          force="propose_verdict" if closing else None, max_tokens=REPLY_TOKENS,
                                          purpose="verdict" if closing else None)
             except AnalysisFailed as exc:
-                if self.checked is None:
+                if self.checked is None and self.last_proposal is None:
                     raise
                 # The model failed while correcting a verdict already checked: that verdict stands, with its issues.
                 emit("ai.verdict.correction_failed", run_id=str(self.run.id), error_code=exc.code)
-                return await self._conclude(self.checked, with_context, notes)
+                if self.checked is not None:
+                    return await self._conclude(self.checked, with_context, notes)
+                # Or while completing one: it stands as it is, for an analyst to decide.
+                return await self._conclude_last(with_context, notes, needs_analyst=True)
             if reply.truncated:
                 # Cut at the length limit: a tool call in it is incomplete. Said as such, not as a missing field.
                 messages += [{"role": "assistant", "content": reply.text or ""},
@@ -734,13 +737,17 @@ class InvestigationRunner(Runner):
         if self.last_proposal is not None:
             # The turns ran out after a verdict was proposed (sent back incomplete, or a turn lost to a cut reply):
             # that verdict is taken as it is, never thrown away.
-            self.stage = "verdict"
-            self.proven = await self._proven_steps()
-            verdict = self._verdict(self.last_proposal)
-            check = await self._check_verdict(verdict)
-            verdict["check"] = {**check, "retried": self.check_retried}
-            return await self._conclude(verdict, with_context, notes)
+            return await self._conclude_last(with_context, notes)
         raise AnalysisFailed("no_result", "The model did not propose a verdict within the step limit.")
+
+    async def _conclude_last(self, with_context: bool, notes: list[str], needs_analyst: bool = False) -> dict[str, Any]:
+        """The run's result from the last verdict proposed, as it is."""
+        self.stage = "verdict"
+        self.proven = await self._proven_steps()
+        verdict = self._verdict(self.last_proposal or {})
+        verdict["needs_analyst"] = verdict["needs_analyst"] or needs_analyst
+        verdict["check"] = {**await self._check_verdict(verdict), "retried": self.check_retried}
+        return await self._conclude(verdict, with_context, notes)
 
     async def _conclude(self, verdict: dict[str, Any], with_context: bool, notes: list[str]) -> dict[str, Any]:
         """The verdict as the investigation's last step, and the run's result."""

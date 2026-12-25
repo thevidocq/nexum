@@ -295,3 +295,41 @@ async def test_a_report_that_cannot_be_read_is_no_passed_check(client, simulated
     assert await engine.run_analysis(uuid.UUID(run_id), transport=OddChecker(choice)) == "succeeded"
     check = (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[0]["result"]["verdict"]["check"]
     assert check["judge"] == "unavailable"
+
+
+class DownAfterIncomplete(Fakes):
+    """The model proposes a verdict without its severity and its events, then its server goes down."""
+
+    proposed = False
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        if request.url.host != "llm.local":
+            return await super().handle_async_request(request)
+        if self.proposed:
+            return httpx.Response(523, text="origin unreachable")
+        got = await super().handle_async_request(request)
+        data = got.json()
+        call = data["choices"][0]["message"]["tool_calls"][0]["function"]
+        if call["name"] == "propose_verdict":
+            self.proposed = True
+            args = json.loads(call["arguments"])
+            call["arguments"] = json.dumps({**{k: v for k, v in args.items() if k not in ("severity", "events")},
+                                            "outcome": "benign", "confidence": 0.99, "questions": [
+                                                {**args["questions"][0], "status": "ruled_out"}]})
+        return httpx.Response(200, json=data)
+
+
+async def test_an_incomplete_verdict_is_not_lost_when_the_model_goes_down(client, simulated, monkeypatch):  # noqa: F811
+    """It is an analyst's to decide, also where the policy approves benign verdicts on its own."""
+    monkeypatch.setattr(engine, "RETRY_AFTER_S", 0)
+    w, run_id = await _start(client, "warn")
+    t = (await client.get("/api/v1/ai/settings")).json()
+    r = await client.patch("/api/v1/ai/settings", json={"version": t["version"], "sections": {"approval": {
+        **t["effective"]["approval"], "source_updates": "automatic", "auto_min_confidence": 50}}})
+    assert r.status_code == 200, r.text
+    assert await engine.run_analysis(uuid.UUID(run_id), transport=DownAfterIncomplete()) == "succeeded"
+    inv = (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[0]
+    verdict = inv["result"]["verdict"]
+    assert verdict["outcome"] == "benign" and verdict["source_update"]["comment"] and verdict["severity"] is None
+    assert verdict["check"]["judge"] == "unavailable"
+    assert verdict["needs_analyst"] and inv["review_state"] == "needs_analyst"
