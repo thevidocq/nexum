@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { api } from "../../api/client";
 import type { Organization } from "../../api/types";
+import { readAgainOnConflict } from "../../components/conflict";
 import { ErrorAlert, useToast } from "../../components/Feedback";
 import { Modal } from "../../components/Modal";
 
@@ -13,6 +14,9 @@ export function OrganizationForm({ organization, onClose }: { organization: Orga
   const qc = useQueryClient();
   const toast = useToast();
   const navigate = useNavigate();
+  // The version the form started from: the page behind is read again while someone writes, and a save on the newer
+  // version would undo a colleague's change without a word.
+  const [version] = useState(organization?.version);
   const [name, setName] = useState(organization?.name ?? "");
   const [code, setCode] = useState(organization?.code ?? "");
   const [description, setDescription] = useState(organization?.description ?? "");
@@ -22,7 +26,7 @@ export function OrganizationForm({ organization, onClose }: { organization: Orga
   const save = useMutation({
     mutationFn: () =>
       organization
-        ? api.patch<Organization>(`/api/v1/organizations/${organization.id}`, { version: organization.version, name, code, description, active })
+        ? api.patch<Organization>(`/api/v1/organizations/${organization.id}`, { version, name, code, description, active })
         : api.post<Organization>("/api/v1/organizations", { name, code, description: description || null }),
     onSuccess: (saved) => {
       void qc.invalidateQueries({ queryKey: ["organizations"] });
@@ -31,6 +35,7 @@ export function OrganizationForm({ organization, onClose }: { organization: Orga
       onClose();
       if (!organization && saved) navigate(`/organizations/${saved.id}`);
     },
+    onError: readAgainOnConflict(qc, ["organization", organization?.id], ["organizations"]),
   });
   const remove = useMutation({
     mutationFn: () => api.del(`/api/v1/organizations/${organization!.id}`),

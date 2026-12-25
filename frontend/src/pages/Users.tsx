@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { api } from "../api/client";
 import type { Organization, Link, TenantRole, User } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
+import { readAgainOnConflict } from "../components/conflict";
 import { ErrorAlert, useToast } from "../components/Feedback";
 import { Icon } from "../components/Icon";
 import { LinkBox, Modal } from "../components/Modal";
@@ -103,6 +104,7 @@ function UserForm({ user, organizations, onClose }: { user: User | null; organiz
     toast.success(msg);
   };
 
+  const stale = readAgainOnConflict(qc, ["users"]);
   const save = useMutation({
     mutationFn: async () => {
       if (!user) {
@@ -122,6 +124,7 @@ function UserForm({ user, organizations, onClose }: { user: User | null; organiz
       if (inv) setLink(inv);
       else onClose();
     },
+    onError: stale,
   });
 
   const action = useMutation({
@@ -142,6 +145,7 @@ function UserForm({ user, organizations, onClose }: { user: User | null; organiz
       if (res) setLink(res);
       else onClose();
     },
+    onError: stale,
   });
 
   const submit = (e: FormEvent) => {

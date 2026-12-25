@@ -3,6 +3,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../../api/client";
 import type { AiProvider, ModelLimits, ProviderKind, ProviderKindInfo, Reasoning } from "../../api/types";
+import { readAgainOnConflict } from "../../components/conflict";
 import { ErrorAlert, useToast } from "../../components/Feedback";
 import { Icon } from "../../components/Icon";
 import { Modal } from "../../components/Modal";
@@ -81,6 +82,7 @@ function ProviderForm({ base, provider, platform, queryKey, onClose }: {
       return provider ? api.patch(`${base}/${provider.id}`, { ...body, version: provider.version }) : api.post(base, body);
     },
     onSuccess: done,
+    onError: readAgainOnConflict(qc, queryKey),
   });
   const remove = useMutation({ mutationFn: () => api.del(`${base}/${provider!.id}`), onSuccess: done });
   const [confirmDelete, setConfirmDelete] = useState(false);
