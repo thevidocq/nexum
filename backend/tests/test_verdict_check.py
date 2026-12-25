@@ -6,6 +6,7 @@ import time
 import uuid
 
 import httpx
+import pytest
 
 from app.ai import engine
 from app.ai.settings import GUARDRAIL_BOUNDS
@@ -267,3 +268,30 @@ async def test_a_model_that_fails_while_correcting_does_not_lose_the_verdict(cli
     assert await engine.run_analysis(uuid.UUID(run_id), transport=Checker(down_after_check=True)) == "succeeded"
     verdict = (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[0]["result"]["verdict"]
     assert verdict["summary"] and verdict["check"]["status"] == "issues" and not verdict["check"]["retried"]
+
+
+class OddChecker(Checker):
+    """A checker whose report cannot be read: cut at its length limit, or in a shape no reply has."""
+
+    def __init__(self, choice: dict):
+        super().__init__()
+        self.choice = choice
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        if request.url.host == "llm.local":
+            tools = json.loads(request.content).get("tools") or []
+            if [t["function"]["name"] for t in tools] == ["report_check"]:
+                return httpx.Response(200, json={"choices": [self.choice]})
+        return await super().handle_async_request(request)
+
+
+@pytest.mark.parametrize("choice", [
+    {"finish_reason": "length", "message": {"content": None, "tool_calls": [{"id": "k", "function": {
+        "name": "report_check", "arguments": '{"about_main_alarm": false, "unsupported": [{"statement": "Clo'}}]}},
+    {"message": {"content": None, "tool_calls": [{"id": "k", "type": "function"}]}},
+    {"message": None}], ids=["cut", "no function", "no message"])
+async def test_a_report_that_cannot_be_read_is_no_passed_check(client, simulated, choice):  # noqa: F811
+    w, run_id = await _start(client, "warn")
+    assert await engine.run_analysis(uuid.UUID(run_id), transport=OddChecker(choice)) == "succeeded"
+    check = (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[0]["result"]["verdict"]["check"]
+    assert check["judge"] == "unavailable"

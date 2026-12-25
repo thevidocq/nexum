@@ -1123,7 +1123,7 @@ class InvestigationRunner(Runner):
                     [self.prompts.tool(TOOLS["report_check"])],
                     force="report_check", max_tokens=1500, activity="check")
                 call = next((c for c in reply.tool_calls if c["name"] == "report_check"), None)
-                if call is None:
+                if call is None or reply.truncated:  # cut, its report is not whole: what it found may be missing
                     judge = "unavailable"
                 else:
                     found, minor = verdict_check.judge_issues(call["arguments"])
