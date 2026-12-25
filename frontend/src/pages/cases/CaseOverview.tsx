@@ -4,6 +4,7 @@ import type { Alarm, Investigation } from "../../api/types";
 import { formatDateTime } from "../../i18n";
 import { type CaseAlarm, type CaseDetail, tacticLabel } from "./api";
 import { CaseAlarmTree } from "./CaseAlarmTree";
+import { alreadyConfirmed } from "./CaseComposition";
 import { CaseEntityTree } from "./CaseEntityTree";
 import { formatSpan } from "./name";
 import { MergeProposals } from "./MergeProposals";
@@ -25,9 +26,9 @@ export function CaseOverview({ kase, lead, canWrite, runs }: {
     return all.length <= REFS + 1 ? all.join(", ") : t("cases.refs_more", { refs: all.slice(0, REFS).join(", "), count: all.length - REFS });
   };
   const span = formatSpan(kase.first_event_at, kase.last_event_at);
-  const refs = refsOf(chain);
+  const updates = new Set([kase.lead_alarm_id, ...alreadyConfirmed(kase).map((a) => a.id)]);
+  const refs = refsOf(chain.filter((a) => updates.has(a.id)));
   const dupRefs = refsOf(kase.alarms.filter((a) => a.duplicate_of));
-  const confirmedRefs = refsOf(chain.filter((a) => a.case_status !== "to_verify" || a.id === kase.lead_alarm_id));
   return (
     <section className="panel overview-card">
       {kase.merge_proposals.length > 0 && <MergeProposals kase={kase} canWrite={canWrite} />}
@@ -45,7 +46,7 @@ export function CaseOverview({ kase, lead, canWrite, runs }: {
             {span && <span className="muted"> · {span}</span>}
           </Row>
           {kase.products.length > 0 && <Row label={t("alarm.products")}>{kase.products.join(", ")}</Row>}
-          <Row label={t("cases.on_approval")}>{kase.to_verify > 0 ? t("cases.on_approval_to_verify", { refs: confirmedRefs })
+          <Row label={t("cases.on_approval")}>{kase.to_verify > 0 ? t("cases.on_approval_to_verify", { refs })
             : dupRefs ? t("cases.on_approval_text_dups", { refs, dups: dupRefs }) : t("cases.on_approval_text", { refs })}</Row>
         </div>
       </div>

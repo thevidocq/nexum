@@ -4,7 +4,8 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from fastapi import APIRouter, Depends, Query, Response
+from fastapi import APIRouter, Depends, Header, Query, Request, Response
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
@@ -16,10 +17,12 @@ from app.cases import bulk as case_bulk
 from app.cases import service
 from app.core.errors import Forbidden, Invalid
 from app.core.permissions import Perm
+from app.investigation import service as investigations
 from app.investigation.service import summaries
 from app.models import Alarm, AlarmEntity, Case, Organization, User
-from app.services import list_order
+from app.services import idempotency, list_order
 from app.services.alarms import MAX_BULK
+from app.sync import outbox
 
 router = APIRouter(prefix="/api/v1", tags=["cases"])
 READ = require(Perm.ALARM_READ)
@@ -41,15 +44,25 @@ class AddIn(BaseModel):
     alarm_id: uuid.UUID
 
 
+class CaseIn(BaseModel):
+    alarm_ids: list[uuid.UUID] = Field(min_length=1, max_length=MAX_BULK)
+    lead_alarm_id: uuid.UUID
+    name: str = Field(default="", max_length=200)
+    owner_id: uuid.UUID | None = None
+    note: str = Field(default="", max_length=4000)
+    investigate: bool = False
+
+
 class BulkCasesIn(BulkAction):
     case_ids: list[uuid.UUID] = Field(min_length=1, max_length=MAX_BULK)
 
 
-def _alarm(a: Alarm, inv: dict | None, refs: dict[uuid.UUID, str | None]) -> dict[str, Any]:
+def _alarm(a: Alarm, inv: dict | None, refs: dict[uuid.UUID, str | None], updated: bool) -> dict[str, Any]:
     return {"id": str(a.id), "ref": a.external_ref, "title": a.title, "severity": a.severity, "state": a.state,
             "outcome": a.outcome, "rule_name": a.rule_name, "role": a.case_role, "mitre_tactics": a.mitre_tactics,
             "products": a.products, "first_event_at": a.first_event_at or a.created_at,
             "created_at": a.created_at, "investigation": inv, "case_status": a.case_status,
+            "source_updated": updated,  # had its update: the approval of the case sends it no other
             "duplicate_of": {"id": str(a.duplicate_of), "ref": refs.get(a.duplicate_of)} if a.duplicate_of else None}
 
 
@@ -100,6 +113,29 @@ async def list_cases(view: str = Depends(_view), sort: str = Query(list_order.DE
     return [{**service.view(case, org, alarms), "lead": await _lead(s, case, alarms, found)} for case, org, alarms in rows]
 
 
+@router.post("/cases", status_code=201)
+async def create(body: CaseIn, request: Request, s: Signed = Depends(HANDLE),
+                 idempotency_key: str | None = Header(None, alias="Idempotency-Key")) -> Response:
+    """A case built by hand from open alarms of one organization that are in no case. With `investigate`, the
+    investigation of its lead starts; when it cannot (`investigation_refused`, its code), the case is created all the same."""
+    if body.investigate and not s.actor.can(Perm.AI_USE):
+        raise Forbidden("forbidden", "You cannot start investigations.")
+    key = idempotency.check_key(idempotency_key)
+    sig = idempotency.signature("POST", request.url.path, body)
+    if key and (stored := await idempotency.lookup(s.db, s.user.id, key, sig)):
+        return JSONResponse(stored[1], status_code=stored[0])
+    case = await service.create(s.db, s.actor, body.alarm_ids, body.lead_alarm_id, name=body.name,
+                                owner_id=body.owner_id, note=body.note)
+    started, refused = await investigations.start_many(s.db, s.actor, [body.lead_alarm_id]) if body.investigate else ([], {})
+    out = {"id": str(case.id), "ref": service.case_label(case), "investigation_refused": next(iter(refused.values()), None)}
+    if key:
+        await idempotency.store(s.db, s.user.id, s.actor.tenant_id, key, sig, 201, out)
+    await s.db.commit()
+    for run in started:
+        await inv_runs.enqueue(run.id)
+    return JSONResponse(out, status_code=201)
+
+
 @router.get("/cases/severity-counts")
 async def severity_counts(view: str = Depends(_view), filters: dict = Depends(_filters),
                           s: Signed = Depends(READ)) -> dict[str, int]:
@@ -142,6 +178,7 @@ async def _detail(s: Signed, case: Case) -> dict[str, Any]:
     alarms = await service.case_alarms(s.db, case.id)
     found = await summaries(s.db, [a.id for a in alarms]) if s.actor.can(Perm.AI_USE) else {}
     refs = {a.id: a.external_ref for a in alarms}
+    updated = await outbox.updated(s.db, [a.id for a in alarms])
     ents: dict[tuple[str, str], dict[str, Any]] = {}
     for e in (await s.db.scalars(select(AlarmEntity).where(AlarmEntity.alarm_id.in_([a.id for a in alarms]))
                                  .order_by(AlarmEntity.type, AlarmEntity.value))).all():
@@ -162,7 +199,7 @@ async def _detail(s: Signed, case: Case) -> dict[str, Any]:
             "applies_verdict": conf.values["correlation"]["apply_verdict_to_case"],
             "drops_left_out": conf.values["guardrails"]["case_left_out"],
             "one_source": len({a.connector_id for a in alarms}) <= 1,
-            "alarms": [_alarm(a, found.get(a.id), refs) for a in sorted(
+            "alarms": [_alarm(a, found.get(a.id), refs, a.id in updated) for a in sorted(
                 alarms, key=lambda x: x.first_event_at or x.created_at)]}
 
 

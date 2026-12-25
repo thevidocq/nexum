@@ -86,7 +86,7 @@ PERMISSIONS: dict[Perm | tuple[Perm, ...], str] = {
         POST /api/v1/alarms/bulk | POST {ALARM}/take | POST {ALARM}/separate | POST {ALARM}/release | POST {ALARM}/state
         POST {ALARM}/journal | POST {RUN}/approve | POST {RUN}/reject | POST {RUN}/steps/{{seq}}/run
         POST {RUN}/steps/{{seq}}/dismiss | POST {ALARM}/source-updates/{{item_id}}/resend | POST /api/v1/cases/bulk
-        POST {CASE}/alarms/{{alarm_id}}/detach | POST {CASE}/alarms | POST {CASE}/merge
+        POST /api/v1/cases | POST {CASE}/alarms/{{alarm_id}}/detach | POST {CASE}/alarms | POST {CASE}/merge
         POST {CASE}/merge-proposals/{{proposal_id}}/dismiss | POST /api/v1/tuning/{{proposal_id}}/decision""",
     Perm.ALARM_ASSIGN_ANY: f"GET /api/v1/alarms/assignable | POST {ALARM}/assign | GET {ALARM}/assignees",
     Perm.ALARM_CLOSE: f"POST {ALARM}/close",
@@ -156,6 +156,12 @@ IN_BODY: dict[str, tuple[dict, set[str]]] = {
                                           "case_ids": ["{case_id}"]}, {"none"}),
     "POST /api/v1/cases/bulk user_id": ({"action": "assign", "user_id": "{user_id}", "case_ids": ["{own:case_id}"]},
                                         {"none"}),
+    "POST /api/v1/cases alarm_ids": ({"alarm_ids": ["{alarm_id}", "{own:alarm_id}"], "lead_alarm_id": "{own:alarm_id}"},
+                                     {"alarm_not_found"}),
+    "POST /api/v1/cases lead_alarm_id": ({"alarm_ids": ["{alarm_id}", "{own:alarm_id}"], "lead_alarm_id": "{alarm_id}"},
+                                         {"alarm_not_found"}),
+    "POST /api/v1/cases owner_id": ({"alarm_ids": ["{own:single}", "{own:free}"], "lead_alarm_id": "{own:single}",
+                                     "owner_id": "{user_id}"}, {"invalid_assignee", "forbidden"}),
     f"POST {CASE}/alarms alarm_id": ({"version": 1, "alarm_id": "{alarm_id}"}, {"alarm_not_found"}),
     f"POST {CASE}/merge other_id": ({"version": 1, "other_id": "{case_id}", "other_version": 1}, {"case_not_found"}),
     # Display preferences: an id the user cannot see is saved as none.
@@ -207,7 +213,7 @@ def body_ids(op: dict) -> list[str]:
 async def objects(tid: uuid.UUID, org: uuid.UUID, tag: str) -> dict[str, str]:
     """One of everything that has an id, of one organization."""
     connector = make_connector(tid, org, f"K-{tag}")
-    a1, a2, single = (make_alarm(tid, org, connector, f"{tag} {n}") for n in ("one", "two", "single"))
+    a1, a2, single, free = (make_alarm(tid, org, connector, f"{tag} {n}") for n in ("one", "two", "single", "free"))
     user = make_user(f"member-{tag}@x.test".lower(), "analyst", tid)
     with owner_conn() as c:
         c.execute("INSERT INTO user_organizations (user_id, organization_id, tenant_id) VALUES (%s,%s,%s)", (user, org, tid))
@@ -240,7 +246,7 @@ async def objects(tid: uuid.UUID, org: uuid.UUID, tag: str) -> dict[str, str]:
                                       data={"query": "SigninLogs", "start": "2026-01-01T00:00:00+00:00",
                                             "end": "2026-01-01T01:00:00+00:00"})])
         await db.flush()
-        ids = {"organization_id": org, "connector_id": connector, "alarm_id": a1, "single": single, "user_id": user,
+        ids = {"organization_id": org, "connector_id": connector, "alarm_id": a1, "single": single, "free": free, "user_id": user,
                "case_id": case.id, "run_id": rid, "integration_id": inst.id, "rule_id": rule.id, "session_id": session,
                "provider_id": provider.id, "pool_id": pool.id, "proposal_id": tuning.id, "merge": merge.id,
                "item_id": item.id, "playbook": playbook.id}
@@ -400,7 +406,7 @@ async def test_ids_of_others_in_a_body_or_a_query_are_refused(client, world, rol
         elif expected == {"none"}:
             ok = r.status_code == 200 and nothing(r.json())
         else:
-            ok = r.status_code in (404, 422) and r.json()["error"]["code"] in expected
+            ok = r.status_code in (403, 404, 422) and r.json()["error"]["code"] in expected
         if not ok or theirs["tag"] in r.text:
             wrong.append((route, body or query, r.status_code, r.text[:300]))
     assert wrong == []
@@ -426,4 +432,4 @@ async def test_lists_and_searches_show_nothing_of_others(client, world, role, hi
             shown += [(path, q)] if q in r.text else []
     assert shown == []
     counts = (await client.get("/api/v1/alarms/counts")).json()
-    assert counts["all"] == (3 if "SIBLING" in hidden else 6)
+    assert counts["all"] == (4 if "SIBLING" in hidden else 8)

@@ -1,4 +1,4 @@
-"""Cases for analysts: list, read, take an alarm out of its case (it never rejoins it automatically), add one
+"""Cases for analysts: list, read, create, take an alarm out of its case (it never rejoins it automatically), add one
 (confirmed), merge two cases of one organization, dismiss a merge proposal. Every change is a conditional update on
 the case's `version`, with its audit record and journal entries, in one transaction. A case's verdict, state and
 owner are those of its lead alarm (the one whose investigation is the case's)."""
@@ -14,13 +14,13 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
-from app.cases.locks import alarms_in, lock_series
-from app.cases.membership import case_label, refresh, relead, tactics, take_out
-from app.core.errors import Conflict, Invalid, NotFound
+from app.cases.locks import alarms_in, lock_alarms, lock_series
+from app.cases.membership import alarm_label, case_label, join, new_case, refresh, relead, tactics, take_out
+from app.core.errors import Conflict, Forbidden, Invalid, NotFound
 from app.core.permissions import Perm
 from app.domain.alarm_states import OPEN_STATES
 from app.models import AiRun, Alarm, AlarmEntity, Case, CaseExclusion, CaseMergeProposal, JournalEntry, Organization, User
-from app.services import audit, list_order
+from app.services import alarms, audit, list_order
 from app.services.alarm_queries import latest_run, like_pattern
 from app.services.context import Actor
 from app.services.list_order import Key
@@ -29,6 +29,7 @@ from app.services.timespan import position
 SEVERITIES = ("critical", "high", "medium", "low")
 PAGE_LISTED = 500  # cases in one answer of the list, unless it asks for more
 MAX_LISTED = 10_000
+MIN_ALARMS = 2  # a case left with one alarm is dissolved
 VIEWS = ("to_verify", "awaiting", "needs_analyst", "failed", "running", "open", "mine", "all")
 TREND_HOURS = 24
 CASE_NUMBER = re.compile(r"(?:case-?|#)?\s*(\d{1,18})", re.IGNORECASE | re.ASCII)
@@ -47,7 +48,8 @@ def view(case: Case, organization: str | None, alarms: list[Alarm]) -> dict[str,
     times = [t for a in chain for t in (a.first_event_at or a.created_at, a.last_event_at or a.first_event_at
                                          or a.created_at)]
     return {"id": str(case.id), "number": case.number, "ref": case_label(case), "title": case.title,
-            "subjects": case.subjects or [], "reason": case.reason, "severity": case.severity, "status": case.status,
+            "name": case.name, "subjects": case.subjects or [], "reason": case.reason, "severity": case.severity,
+            "status": case.status,
             # the alarms to decide (the lead's verdict decides them; the lead itself is not one of them)
             "to_verify": sum(a.case_status == "to_verify" and a.id != case.lead_alarm_id for a in chain),
             "alarm_count": len(chain), "duplicate_count": len(alarms) - len(chain),
@@ -67,8 +69,9 @@ def _order(sort: str) -> list[Key]:
         keys = [Key(case_expression(rank, value=Case.severity, else_=0), desc)]
     elif column == "id":
         keys = [Key(Case.number, desc)]
-    elif column == "title":  # the name is built from the subjects
-        first, second = Case.subjects[0].astext, Case.subjects[1].astext
+    elif column == "title":  # the name given, else the one built from the subjects
+        first = func.coalesce(Case.name, Case.subjects[0].astext)
+        second = case_expression((Case.name.is_(None), Case.subjects[1].astext))
         keys = [*list_order.values(list_order.text(first), desc), Key(list_order.text(func.coalesce(second, "")), desc)]
     elif column == "composition":
         to_verify = (select(func.count(Alarm.id)).where(Alarm.case_id == Case.id, Alarm.case_status == "to_verify",
@@ -287,6 +290,53 @@ async def _carry_over(db: AsyncSession, actor: Actor, case: Case, other: Case) -
             p.other_case_id = case.id
     await db.flush()
 
+async def create(db: AsyncSession, actor: Actor, alarm_ids: list[uuid.UUID], lead_id: uuid.UUID, *, name: str = "",
+                 owner_id: uuid.UUID | None = None, note: str = "") -> Case:
+    """A case an analyst builds: at least two open alarms of one organization, in no case, confirmed (their choice). It
+    is to verify until the lead's verdict is approved, as every case. `owner_id`: who is in charge of it, so of its lead
+    and of its other alarms; without the permission to assign, those a colleague has keep their owner."""
+    wanted = set(alarm_ids)
+    if len(wanted) < MIN_ALARMS:
+        raise Invalid("case_too_small", "A case needs at least two alarms.")
+    if lead_id not in wanted:
+        raise Invalid("case_lead_missing", "The lead is one of the case's alarms.")
+    scope = actor.organization_scope()
+    found = await lock_alarms(db, wanted)
+    chosen = [a for a in found.values() if a.tenant_id == actor.tenant_id and (scope is None or a.organization_id in scope)]
+    if len(chosen) != len(wanted):
+        raise NotFound("alarm_not_found", "Alarm not found.")
+    if len({a.organization_id for a in chosen}) > 1:
+        raise Invalid("case_alarms_organizations", "The alarms of a case are of one organization.")
+    for alarm in chosen:
+        ref = alarm_label(alarm)  # which of the selection it is
+        if alarm.case_id is not None:
+            raise Conflict("case_alarm_taken", f"The alarm {ref} is already in a case.", ref=ref)
+        if alarm.duplicate_of is not None:
+            raise Invalid("case_alarm_duplicate", f"The alarm {ref} follows the one it repeats: add that one.", ref=ref)
+        if alarm.state not in OPEN_STATES:
+            raise Invalid("case_alarm_closed", f"The alarm {ref} is closed.", ref=ref)
+    lead = found[lead_id]
+    if owner_id is not None:
+        for alarm in sorted(chosen, key=lambda a: a.id != lead_id):
+            if alarm.owner_id == owner_id:
+                continue
+            if actor.can(Perm.ALARM_ASSIGN_ANY):
+                await alarms.assign(db, actor, alarm.id, owner_id, alarm.version)
+            elif owner_id != actor.user_id:
+                raise Forbidden("forbidden", "You cannot assign alarms to others.")
+            elif alarm.owner_id is None or alarm.id == lead_id:  # a colleague's lead is refused, as when it is taken
+                await alarms.take(db, actor, alarm.id)
+    case = await new_case(db, lead, reason="manual", name=name.strip() or None, actor=actor)
+    for alarm in [lead, *(a for a in chosen if a.id != lead_id)]:
+        if not await join(db, case, alarm, status="confirmed", reason="manual", by=actor.name or actor.label or "",
+                          actor=actor, takes_owner=False):
+            raise Conflict("case_alarm_taken", "The alarm is already in a case.", ref=alarm_label(alarm))
+    await refresh(db, case)
+    if note.strip():
+        await alarms.add_entry(db, actor, lead_id, "note", note, False)
+    return case
+
+
 async def add_alarm(db: AsyncSession, actor: Actor, case_id: uuid.UUID, alarm_id: uuid.UUID, version: int) -> Case:
     """Put an alarm of the same organization, not in another case, into the case, confirmed (the analyst's choice:
     an exclusion from this case is lifted)."""
@@ -330,7 +380,7 @@ async def merge_proposals(db: AsyncSession, case: Case) -> list[dict[str, Any]]:
         other = others.get(p.other_case_id if p.case_id == case.id else p.case_id)
         if other is not None:
             out.append({"id": str(p.id), "case_id": str(other.id), "ref": case_label(other), "title": other.title,
-                        "subjects": other.subjects or [],
+                        "name": other.name, "subjects": other.subjects or [],
                         "version": other.version, "alarm_ref": refs.get(p.alarm_id), "created_at": p.created_at})
     return out
 

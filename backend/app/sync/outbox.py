@@ -269,6 +269,14 @@ async def resend(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, item_id: u
     return item
 
 
+async def updated(db: AsyncSession, alarm_ids: list[uuid.UUID]) -> set[uuid.UUID]:
+    """Those whose source incident already had an update (or has one on its way)."""
+    if not alarm_ids:
+        return set()
+    return set((await db.scalars(select(OutboxItem.alarm_id).where(OutboxItem.alarm_id.in_(alarm_ids),
+                                                                   OutboxItem.kind == "source_update"))).all())
+
+
 async def for_runs(db: AsyncSession, run_ids: list[uuid.UUID]) -> dict[uuid.UUID, OutboxItem]:
     """The latest update of each investigation run."""
     out: dict[uuid.UUID, OutboxItem] = {}

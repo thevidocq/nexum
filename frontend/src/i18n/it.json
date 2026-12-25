@@ -437,7 +437,13 @@
     "guardrail_rule_action": "Scegli cosa fa la regola, una volta per azione.",
     "guardrail_rule_outcome": "Una condizione sull'esito del verdetto va solo con \"Decide sempre l'analista\".",
     "guardrail_rule_limit": "Massimo {{max}} regole per organizzazione.",
-    "guardrail_rule_ip": "«{{value}}» non è un indirizzo IP né una rete."
+    "guardrail_rule_ip": "«{{value}}» non è un indirizzo IP né una rete.",
+    "case_too_small": "Un caso ha bisogno di almeno due allarmi.",
+    "case_lead_missing": "Il capofila deve essere uno degli allarmi del caso.",
+    "case_alarms_organizations": "Gli allarmi di un caso sono di una sola organizzazione.",
+    "case_alarm_taken": "L'allarme {{ref}} è già in un caso: toglilo dalla selezione.",
+    "case_alarm_duplicate": "L'allarme {{ref}} è un'occorrenza di un altro: scegli quello.",
+    "case_alarm_closed": "L'allarme {{ref}} è stato chiuso: toglilo dalla selezione."
   },
   "severity": {
     "critical": "Critica",
@@ -1678,6 +1684,31 @@
     "send_again": "Avvia di nuovo"
   },
   "cases": {
+    "wizard": {
+      "title": "Nuovo caso",
+      "step_data": "Dati del caso",
+      "step_alarms": "Allarmi",
+      "step_review": "Riepilogo",
+      "next": "Avanti",
+      "create": "Crea caso",
+      "choose_organization": "Scegli l'organizzazione",
+      "organization_hint": "Un caso contiene allarmi di una sola organizzazione",
+      "name_auto": "Automatico, dagli account e dagli host coinvolti",
+      "name_hint": "Facoltativo",
+      "note": "Nota",
+      "note_hint": "Facoltativa: resta nella cronologia del caso",
+      "selected_one": "{{count}} selezionato",
+      "selected_other": "{{count}} selezionati",
+      "clear": "Annulla selezione",
+      "in_case": "Già nel caso {{ref}}: va prima tolto da lì",
+      "no_alarms": "Nessun allarme aperto con questi filtri.",
+      "lead_hint": "Dal capofila parte l'indagine, e il suo verdetto vale per il caso.",
+      "investigate": "Avvia l'indagine dopo la creazione",
+      "at_least_two": "Servono almeno due allarmi",
+      "owner_keep": "Come negli allarmi",
+      "created": "Caso {{ref}} creato",
+      "created_no_investigation": "Caso {{ref}} creato, ma l'indagine non è partita: {{reason}}"
+    },
     "title": "Casi",
     "filtered": "{{shown}} di {{total}} casi",
     "col_case": "Nome caso",

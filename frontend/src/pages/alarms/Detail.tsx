@@ -145,7 +145,7 @@ export function AlarmPage({ id, kase, caseError }: { id: string; kase?: CaseDeta
       <PageHead
         crumb={kase ? <><Link to={listAddress("/cases")}>{t("cases.title")}</Link> / <span className="mono">{kase.ref}</span></>
           : <><Link to={listAddress("/alarms")}>{t("alarms.title")}</Link>{a.external_ref && <> / <span className="mono">{a.external_ref}</span></>}</>}
-        title={kase ? caseName(kase.subjects) : a.title} titleClass={`sev-mark ${kase?.severity ?? a.severity}`}
+        title={kase ? caseName(kase) : a.title} titleClass={`sev-mark ${kase?.severity ?? a.severity}`}
         sub={<div className="meta-line">
         <span>{a.organization.name}</span>
         {kase ? <span>{source}</span> : <span title={a.connector.name}>{source}{a.external_ref && <> {a.external_url

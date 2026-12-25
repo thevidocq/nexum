@@ -1,10 +1,11 @@
 import { useTranslation } from "react-i18next";
 import i18n from "../../i18n";
 
-/** The case's name from its subjects (accounts first, then hosts): "Alarms correlated on a and b" (and N more). */
-export function useCaseName(): (subjects: string[]) => string {
+/** The name an analyst gave the case, or else one from its subjects (accounts first, then hosts): "Alarms correlated on a and b" (and N more). */
+export function useCaseName(): (of: { name: string | null; subjects: string[] }) => string {
   const { t } = useTranslation();
-  return (subjects) => {
+  return ({ name, subjects }) => {
+    if (name) return name;
     if (!subjects.length) return t("cases.name_none");
     if (subjects.length === 1) return t("cases.name_one", { a: subjects[0] });
     if (subjects.length === 2) return t("cases.name_two", { a: subjects[0], b: subjects[1] });

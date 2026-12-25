@@ -1,5 +1,6 @@
 import { CaseDetail } from "./pages/cases/CaseDetail";
 import { Cases } from "./pages/cases/Cases";
+import { NewCase } from "./pages/cases/NewCase";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { AuthProvider, useAuth } from "./auth/AuthContext";
@@ -66,6 +67,7 @@ function Routed() {
           <Route path="/alarms/:id" element={<Guard perm="alarm.read"><AlarmDetail /></Guard>} />
           <Route path="/alarms/:id/analysis" element={<Guard perm="ai.use"><AnalysisPage /></Guard>} />
           <Route path="/cases" element={<Guard perm="alarm.read"><Cases /></Guard>} />
+          <Route path="/cases/new" element={<Guard perm="alarm.handle"><NewCase /></Guard>} />
           <Route path="/cases/:id" element={<Guard perm="alarm.read"><CaseDetail /></Guard>} />
           <Route path="/tuning" element={<Navigate to="/alarms" replace />} />
           <Route path="/status" element={<Guard perm="connector.read"><SystemStatus /></Guard>} />

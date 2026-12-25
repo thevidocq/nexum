@@ -46,7 +46,7 @@ function Proposal({ kase, p, canWrite }: { kase: CaseDetail; p: MergeProposal; c
   });
   return (
     <div className="merge-row">
-      <span><Link className="mono" to={`/cases/${p.case_id}`}>{p.ref}</Link> · {caseName(p.subjects)}
+      <span><Link className="mono" to={`/cases/${p.case_id}`}>{p.ref}</Link> · {caseName(p)}
         {p.alarm_ref && <> — {t("cases.merge_because", { ref: p.alarm_ref })}</>}</span>
       {canWrite && (
         <span className="merge-actions">

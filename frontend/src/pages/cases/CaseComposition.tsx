@@ -13,6 +13,11 @@ export function pendingOf(kase: CaseDetail, verdict: Verdict): Pending[] {
       assessed: assessed.has(a.id) }));
 }
 
+/** The alarms an analyst put in the case, confirmed from the start: the approval updates them too, unless they had their own. */
+export function alreadyConfirmed(kase: CaseDetail) {
+  return kase.alarms.filter((a) => !a.duplicate_of && a.case_status === "confirmed" && a.id !== kase.lead_alarm_id && a.state !== "closed" && !a.source_updated);
+}
+
 /** What the approval does to the case: one line per alarm to verify, checked as the investigation proposes (linked
  *  to the chain). Approving confirms the checked ones; the assessed ones left unchecked leave the case and never rejoin
  *  it automatically (`dropsLeftOut`; else only those the analyst unchecks); the ones it did not assess (arrived later, or more than it is given) stay to verify unless checked. */
