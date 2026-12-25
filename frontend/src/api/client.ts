@@ -57,17 +57,24 @@ async function request<T>(method: Method, path: string, body?: unknown, extraHea
   return data as T;
 }
 
-// Writes on their way, by what they ask for.
+// Writes on their way, by what they ask for, and the last one asked for each address.
 const writing = new Map<string, Promise<unknown>>();
+const last = new Map<string, string>();
 
 /** The same write asked again before its answer (a double click faster than the button is disabled) is sent once: both
- *  callers get the one answer. Else the second is refused, or does the thing twice. */
+ *  callers get the one answer. Else the second is refused, or does the thing twice. Not when another write to the same
+ *  address came between: a choice changed and changed back (the theme, the queue's view) is sent, or the other one stays. */
 function write<T>(method: Method, path: string, body?: unknown, headers?: Record<string, string>): Promise<T> {
   const key = JSON.stringify([method, path, body ?? null]);
-  const going = writing.get(key);
+  const going = last.get(path) === key ? writing.get(key) : undefined;
   if (going) return going as Promise<T>;
-  const sent = request<T>(method, path, body, headers).finally(() => writing.delete(key));
+  const sent: Promise<T> = request<T>(method, path, body, headers).finally(() => {
+    if (writing.get(key) !== sent) return; // sent again since
+    writing.delete(key);
+    if (last.get(path) === key) last.delete(path);
+  });
   writing.set(key, sent);
+  last.set(path, key);
   return sent;
 }
 

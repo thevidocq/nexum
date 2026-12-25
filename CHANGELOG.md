@@ -34,6 +34,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Fixed
 
+- A choice changed and changed back at once (theme, language, the queue's view) is saved as it is on the page: the last write, the same as the first one still on its way, was not sent, and the one between them stayed.
 - An import holds only the alarms its new ones may repeat (at most a few for each), not every open alarm of the same detection with a value in common: with thousands of them, an analyst who closed any waited for the page to be stored.
 - An import whose new alarm repeats one of a case, and an analyst acting on that case at the same moment, no longer end in a deadlock (the analyst's action was refused): the import takes the case before its alarms.
 - Creating a source with a setting that cannot be encoded (half a surrogate pair) is refused with its reason again; the fingerprint of the request, taken for its `Idempotency-Key`, made it a server error.

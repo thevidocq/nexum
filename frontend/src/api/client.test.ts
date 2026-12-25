@@ -29,3 +29,10 @@ it("says in words what a proxy answers in place of the API", async () => {
   expect(await answer(502)).toBe(i18n.t("errors.service_unavailable"));
   expect(await answer(413)).toBe(i18n.t("errors.http_error"));
 });
+
+it("sends a choice changed and changed back, even while the first one is on its way", () => {
+  const fetch = vi.fn(() => new Promise<Response>(() => undefined));
+  vi.stubGlobal("fetch", fetch);
+  for (const theme of ["dark", "light", "dark", "dark"]) void api.patch("/api/v1/account", { theme });
+  expect(fetch).toHaveBeenCalledTimes(3); // the last two are one double click
+});
