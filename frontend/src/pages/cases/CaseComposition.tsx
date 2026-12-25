@@ -23,10 +23,13 @@ export function caseHead(kase: CaseDetail, others: { ref: string | null; title: 
   return `**Nexum ${kase.ref}** · ${[...(lead ? [name(lead)] : []), ...rest].join(", ")}`;
 }
 
-/** The alarms an analyst put in the case, confirmed from the start: the approval updates them too, unless they had their own. */
-export function alreadyConfirmed(kase: CaseDetail) {
-  return kase.alarms.filter((a) => !a.duplicate_of && a.case_status === "confirmed" && a.id !== kase.lead_alarm_id && a.state !== "closed" && !a.source_updated);
+/** The case's other alarms already confirmed and still open: the approval closes them with it. */
+export function confirmedOpen(kase: CaseDetail) {
+  return kase.alarms.filter((a) => !a.duplicate_of && a.case_status === "confirmed" && a.id !== kase.lead_alarm_id && a.state !== "closed");
 }
+
+/** Those an analyst put in the case, confirmed from the start: the approval updates them too, unless they had their own. */
+export const alreadyConfirmed = (kase: CaseDetail) => confirmedOpen(kase).filter((a) => !a.source_updated);
 
 /** What the approval does to the case: one line per alarm to verify, checked as the investigation proposes (linked
  *  to the chain). Approving confirms the checked ones; the assessed ones left unchecked leave the case and never rejoin

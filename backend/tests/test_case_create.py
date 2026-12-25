@@ -200,7 +200,13 @@ async def test_the_approval_updates_the_alarms_put_in_by_hand(client):
     r = await client.post(f"/api/v1/alarms/{lead}/investigations/{rid}/approve", json={"version": 1})
     assert r.status_code < 300, r.text
     with owner_conn() as c:
-        sent = c.execute("SELECT alarm_id, payload->>'comment' FROM outbox").fetchall()
+        assert c.execute("SELECT DISTINCT state, outcome FROM alarms WHERE id = ANY(%s)", (
+            [uuid.UUID(x) for x in (lead, plain, had, later)],)).fetchall() == [("closed", "benign")]
+        # The one that had its comment is closed in the source too, without another comment.
+        closures = c.execute("SELECT payload->>'outcome', payload->>'comment' FROM outbox WHERE alarm_id = %s "
+                             "AND payload ? 'close'", (uuid.UUID(had),)).fetchall()
+        assert closures == [("benign", None)]
+        sent = c.execute("SELECT alarm_id, payload->>'comment' FROM outbox WHERE payload->>'comment' IS NOT NULL").fetchall()
     texts = {str(a): text for a, text in sent}
     assert len(sent) == 4 and texts.pop(had) == "Its own" and set(texts) == {lead, plain, later}
     [comment] = set(texts.values())  # the same for all, with the incidents it is sent to

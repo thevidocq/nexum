@@ -137,7 +137,7 @@ class SecOpsConnector(Connector):
         return cases.normalize(record, self.config.get("console_url"))
 
     async def update_incident(self, external_id: str, *, comment: str | None, comment_id: str,
-                              labels: list[str], close: str | None = None) -> None:
+                              labels: list[str], close: str | None = None, outcome: str | None = None) -> None:
         """A case comment (ending with its Nexum reference, so a repeated delivery is recognized) and, with `close`,
         the case closed. Tags are not written."""
         case = f"{self._api}/cases/{quote(external_id)}"
@@ -154,7 +154,8 @@ class SecOpsConnector(Connector):
             except ValueError as exc:
                 raise ConnectorError("invalid_response", f"case id {external_id!r} is not a number") from exc
             await self.http.post_json(f"{self._api}/cases:executeBulkClose", operation="close_case", once=True,
-                                      json={"casesIds": [number], "closeReason": "NOT_MALICIOUS",
+                                      json={"casesIds": [number], "closeReason": "MALICIOUS" if outcome == "true_positive_malicious"
+                                            else "NOT_MALICIOUS",
                                             "rootCause": close[:500], "closeComment": f"{close[:9000]}\n\n{marker}"},
                                       headers=await self._auth())
 

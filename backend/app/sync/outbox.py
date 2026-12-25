@@ -60,12 +60,12 @@ def _label(alarm: Alarm) -> str:
 
 
 async def add(db: AsyncSession, alarm: Alarm, *, comment: str | None, created_label: str, labels: tuple[str, ...] = (),
-              run_id: uuid.UUID | None = None, close: str | None = None) -> OutboxItem:
+              run_id: uuid.UUID | None = None, close: str | None = None, outcome: str | None = None) -> OutboxItem:
     """An update of the alarm's source incident, in the caller's transaction. `close`: the reason the incident is
-    closed (a duplicate), for sources that accept it."""
+    closed, for sources that accept it; `outcome`: as what (none: a duplicate)."""
     payload: dict = {"comment": comment or None, "labels": list(labels)}
     if close:
-        payload["close"] = close[:1000]
+        payload |= {"close": close[:1000], **({"outcome": outcome} if outcome else {})}
     item = OutboxItem(tenant_id=alarm.tenant_id, alarm_id=alarm.id, connector_id=alarm.connector_id, run_id=run_id,
                       kind="source_update", payload=payload,
                       status="pending", next_attempt_at=now(), created_label=created_label)
@@ -158,7 +158,7 @@ async def deliver(item_id: uuid.UUID, transport: httpx.AsyncBaseTransport | None
             raise ConnectorError("not_supported", "This source does not accept these updates.")
         if close:
             await source.update_incident(alarm.external_id, comment=comment, comment_id=str(item.id), labels=labels,
-                                         close=close)
+                                         close=close, outcome=item.payload.get("outcome"))
         else:
             await source.update_incident(alarm.external_id, comment=comment, comment_id=str(item.id), labels=labels)
     except ConnectorError as exc:

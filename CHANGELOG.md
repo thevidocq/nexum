@@ -8,6 +8,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Added
 
+- **Approving closes:** an approved verdict closes its alarm or, for a case, the confirmed alarms, with the verdict's outcome, in Nexum and in the source (Sentinel with its classification, SecOps, Splunk). It stayed the analyst's to do, one by one. Guardrail *Closing on approval* (`close_on_approval`: in Nexum and in the source, the default; in Nexum only; not). A verdict without an outcome closes nothing; an alarm that arrived after the investigation stays open and leads the case. The button says *Approve and close*, the line under it what is closed and where.
 - **Every source cited opens its passage:** of several together (`[1][2][3]`) only the last did, and none before a colon.
 - **The comment of a case tells the whole attack:** the same comment goes to every incident of the case, but it was written from the investigated alarm's side and never gave that alarm's number, which the agent was not told. It now tells the attack from the first event to the last and names every incident, the investigated one included; its first line, put by Nexum, lists the incidents it is sent to and follows the alarms chosen at the approval.
 - **Why each alarm of a case is in or out:** the investigation gives a reason for each alarm, shown beside it before the approval; one left out without a reason is asked for once. A customized prompt `tool.propose_verdict` keeps its text: add the sections `chain.alarms.reason` and `chain.left_out` to it.

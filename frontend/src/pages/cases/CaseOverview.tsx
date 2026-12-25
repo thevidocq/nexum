@@ -26,7 +26,9 @@ export function CaseOverview({ kase, lead, canWrite, runs }: {
     return all.length <= REFS + 1 ? all.join(", ") : t("cases.refs_more", { refs: all.slice(0, REFS).join(", "), count: all.length - REFS });
   };
   const span = formatSpan(kase.first_event_at, kase.last_event_at);
-  const updates = new Set([kase.lead_alarm_id, ...alreadyConfirmed(kase).map((a) => a.id)]);
+  const updates = new Set([kase.lead_alarm_id, ...(kase.alarms.some((a) => a.state !== "closed") ? alreadyConfirmed(kase)
+    // Closed with the approval: every alarm confirmed in it had the verdict.
+    : kase.alarms.filter((a) => !a.duplicate_of && a.case_status === "confirmed")).map((a) => a.id)]);
   const refs = refsOf(chain.filter((a) => updates.has(a.id)));
   const dupRefs = refsOf(kase.alarms.filter((a) => a.duplicate_of));
   return (

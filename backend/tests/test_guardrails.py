@@ -147,6 +147,7 @@ async def test_duplicates_close_as_the_guardrail_says(client, simulated, choice,
         c.execute("UPDATE alarms SET duplicate_of = %s WHERE id = %s", (w["alarm"], dup))
     url = f"/api/v1/organizations/{w['bo']}/guardrails"
     await _set(client, url, "close_duplicates", value=choice)
+    await _set(client, url, "close_on_approval", value="off")  # an original that is closed takes them with it
     run = await _investigate(client, w, _verdict_model("benign", 0.9))
     r = await client.post(f"/api/v1/alarms/{w['alarm']}/investigations/{run['id']}/approve", json={"version": run["version"]})
     assert r.status_code == 204, r.text

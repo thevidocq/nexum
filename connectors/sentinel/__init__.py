@@ -44,6 +44,11 @@ from app.connectors.http import ConnectorError
 from connectors.sentinel import kql
 
 API_VERSION = "2024-03-01"
+# How an incident is closed for each outcome of a verdict: classification and reason.
+CLASSIFICATIONS = {"true_positive_malicious": ("TruePositive", "SuspiciousActivity"),
+                   "true_positive_authorized": ("BenignPositive", "SuspiciousButExpected"),
+                   "benign": ("BenignPositive", "SuspiciousButExpected"),
+                   "false_positive": ("FalsePositive", "IncorrectAlertLogic")}
 PAGE_SIZE = 100
 
 CLOUDS = {
@@ -232,7 +237,7 @@ class SentinelConnector(Connector):
 
 
     async def update_incident(self, external_id: str, *, comment: str | None, comment_id: str,
-                              labels: list[str], close: str | None = None) -> None:
+                              labels: list[str], close: str | None = None, outcome: str | None = None) -> None:
         url = f"{self._workspace}/incidents/{quote(external_id)}"
         params = {"api-version": API_VERSION}
         if labels or close:
@@ -251,9 +256,11 @@ class SentinelConnector(Connector):
                     | {"labels": [{"labelName": x["labelName"], "labelType": x.get("labelType", "User")} for x in have] + new}}
                 if closing:
                     # A duplicate: Sentinel has no such classification; Undetermined, with the reason in the comment.
-                    body["properties"] |= {"status": "Closed", "classification": "Undetermined",
-                                           "classificationComment": close[:1000]}
+                    classification, reason = CLASSIFICATIONS.get(outcome or "", ("Undetermined", None))
                     body["properties"].pop("classificationReason", None)
+                    body["properties"] |= {"status": "Closed", "classification": classification,
+                                           "classificationComment": close[:1000],
+                                           **({"classificationReason": reason} if reason else {})}
                 await self.http.put_json(url, operation="update_incident", params=params, json=body,
                                          headers=await self._auth())
         if comment:

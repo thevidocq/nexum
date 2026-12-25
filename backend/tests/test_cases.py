@@ -193,7 +193,9 @@ async def test_investigation_builds_the_case_and_approval_closes_duplicates(clie
                           json={"version": inv["version"]})
     assert r.status_code == 204, r.text
     assert _row(dup, "state") == "closed" and _row(dup, "outcome") == "duplicate"
-    assert _row(step, "state") == "new"  # the verdict goes to the source; closing it stays the analyst's
+    # The approval closes the case: its confirmed alarms, with the verdict's outcome, here and in the source.
+    assert _row(step, "state") == _row(w["alarm"], "state") == "closed"
+    assert _row(step, "outcome") == _row(w["alarm"], "outcome") == inv["result"]["verdict"]["outcome"]
     with owner_conn() as c:
         items = {a: (i, p) for i, a, p in c.execute("SELECT id, alarm_id, payload FROM outbox").fetchall()}
         assert c.execute("SELECT count(*) FROM audit_log WHERE action = 'alarm.duplicate.closed'").fetchone()[0] == 1

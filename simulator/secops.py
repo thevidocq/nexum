@@ -82,7 +82,7 @@ def _case(base: str, inc: engine.Incident, state: dict[str, Any]) -> dict[str, A
         "products": [{"displayName": p} for p in t.products], "tags": [],
     }
     if closed:
-        case["closureDetails"] = {"reason": "NOT_MALICIOUS" if w.get("closed") else "UNKNOWN"}
+        case["closureDetails"] = {"reason": (w.get("closed") or {}).get("classification") or "UNKNOWN"}
     if inc.malformed:
         case.pop("priority")  # a record the connector cannot normalise: it goes to quarantine
     return case

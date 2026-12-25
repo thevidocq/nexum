@@ -57,7 +57,6 @@ DEFAULTS: dict[str, dict[str, Any]] = {
     # approval), "automatic" (also sent without one for benign or false-positive verdicts with confidence at least
     # `auto_min_confidence` %), "never" (the analyst updates the source; approval only records the verdict).
     # queries: "within_limits" (run on their own inside the limits) or "approval" (every query waits).
-    # Closing the incident is always the analyst's: not a setting.
     "approval": {"source_updates": "approval", "auto_min_confidence": 90, "queries": "within_limits"},
     # Duplicates and cases (app.cases; docs/DESIGN.md, *Cases: grouped at arrival*). `enabled`: duplicates are
     # detected at ingestion (same detection, same entity, within `duplicate_window_hours`) and closed with the
@@ -84,12 +83,15 @@ DEFAULTS: dict[str, dict[str, Any]] = {
     "verdict_check": {"mode": "warn", "provider_id": None, "correct": True},
     # The guardrails with no other section (app/guardrails/catalog.py). The first three: the rules of the verdict check.
     # `confidence_check`, `open_questions`: an analyst takes over below `min_confidence` %, or with a question left open.
+    # `close_on_approval`: an approved verdict closes its alarm, and the case's confirmed ones for a case, with its outcome:
+    # also in the source, only in Nexum, or not.
     # `close_duplicates`: at an approval, the alarms that repeat the approved one are closed also in the source, only in
     # Nexum, or not. `case_left_out`: the case alarms the verdict assessed and left out leave the case at the approval.
     # `auto_needs_data`, `auto_needs_check`: no automatic approval of a verdict reached without reading any log, or whose
     # check by the checker model could not run.
     "guardrails": {"invented_values": True, "main_alarm": True, "evidence_steps": True, "confidence_check": True,
-                   "min_confidence": 50, "open_questions": True, "close_duplicates": "source", "case_left_out": True,
+                   "min_confidence": 50, "open_questions": True, "close_on_approval": "source", "close_duplicates": "source",
+                   "case_left_out": True,
                    "auto_needs_data": True, "auto_needs_check": True,
                    "model_rows": 50, "max_turns": 40, "related_days": 30, "known_fp_days": 90, "common_share": 60},
     # Platform only. max_tokens_per_day 0: no maximum. max_parallel_runs: AI investigations running at the same time
@@ -194,8 +196,9 @@ def _check(section: str, value: dict[str, Any]) -> dict[str, Any]:
         for key, (low, high) in GUARDRAIL_BOUNDS.items():
             if not low <= out[key] <= high:
                 raise Invalid("invalid_ai_setting", f"From {low} to {high}.", section=section, field=key)
-        if out["close_duplicates"] not in ("source", "nexum", "off"):
-            raise Invalid("invalid_ai_setting", "Value not valid.", section=section, field="close_duplicates")
+        for key in ("close_on_approval", "close_duplicates"):
+            if out[key] not in ("source", "nexum", "off"):
+                raise Invalid("invalid_ai_setting", "Value not valid.", section=section, field=key)
     if section == "automatic":
         if out["min_severity"] not in SEVERITIES:
             raise Invalid("invalid_ai_setting", "Value not valid.", section=section, field="min_severity")
