@@ -152,7 +152,7 @@ type T = (key: string, opts?: Record<string, unknown>) => string;
 
 function action(s: InvestigationStep): string {
   return s.kind === "query" ? "query" : s.kind === "lookup" ? "lookup" : s.kind === "context" ? "mentis"
-    : s.kind === "related" ? "correlation" : "other";
+    : s.kind === "related" ? "correlation" : s.data.guidance ? "guidance" : "other";
 }
 
 function sourceOf(s: InvestigationStep, source: string, t: T): string {
@@ -160,7 +160,7 @@ function sourceOf(s: InvestigationStep, source: string, t: T): string {
   if (s.kind === "query") return d.tables?.[0] ?? source;
   if (s.kind === "lookup") return d.product ?? d.integration ?? "";
   if (s.kind === "context") return t("investigation.source_mentis");
-  if (s.kind === "related") return "Nexum";
+  if (s.kind === "related" || s.data.guidance) return "Nexum";
   return "";
 }
 
@@ -170,6 +170,7 @@ export function objective(s: InvestigationStep, t: T): string {
   if (s.kind === "context") return d.final ? t("investigation.mentis_final")
     : d.request ? t("investigation.mentis_request") : d.about_step ? t("investigation.mentis_about", { n: d.about_step }) : d.question ?? "";
   if (s.kind === "related") return t("investigation.related_objective", { value: d.value });
+  if (d.guidance) return t(`category.${d.guidance}`);
   return d.purpose ?? firstLine(d.query ?? d.text ?? "");
 }
 

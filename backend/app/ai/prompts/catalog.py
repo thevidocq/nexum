@@ -56,6 +56,7 @@ _ALL = (
     Prompt("tool.describe_table", "tools", tool="describe_table"),
     Prompt("tool.integration_lookup", "tools", ("integrations",), required=("integrations",), tool="integration_lookup"),
     Prompt("tool.related_alarms", "tools", tool="related_alarms"),
+    Prompt("tool.threat_guidance", "tools", tool="threat_guidance"),
     Prompt("tool.classify_alarm", "tools", tool="classify_alarm"),
     Prompt("tool.propose_verdict", "tools", tool="propose_verdict"),
     Prompt("tool.report_check", "tools", tool="report_check"),

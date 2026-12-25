@@ -42,6 +42,7 @@ TOOLS: dict[str, dict[str, Any]] = {name: {"name": name, "parameters": parameter
     "integration_lookup": _object(["integration", "operation", "args"], integration=TEXT, operation=TEXT,
                                   args={"type": "object"}, purpose=TEXT),
     "related_alarms": _object(["value"], value=TEXT),
+    "threat_guidance": _object(["category", "reason"], category=_one_of(CATEGORIES), reason=TEXT),
     "classify_alarm": _object(["category", "hypothesis", "questions"], category=_one_of(CATEGORIES), hypothesis=TEXT,
                               rationale=TEXT, questions=_list(TEXT, maxItems=8)),
     "propose_verdict": _object(

@@ -1,3 +1,14 @@
+What to verify:
 - Volume and destinations of outbound data from the account or host, compared with its usual activity.
 - File access and downloads before the transfer; mailbox forwarding and external sharing.
 - Whether the destinations are known to the organization.
+
+Signs of an attack:
+- A volume far above the usual one toward a destination never seen, right after many files were read, or after a suspicious sign-in.
+- A forwarding rule or a share to an outside address, at unusual hours, from a device never seen.
+
+Signs of a normal activity:
+- A synchronization client on a registered device, a new computer that fills up, a backup or a supplier's service already used on other days.
+- Internal destinations, or a volume in line with the account's past.
+
+Rarely in the logs: the content of the files, an agreement with who receives them. That it is missing is a doubt, never a sign of an attack.
