@@ -243,12 +243,15 @@ def _values(rng: random.Random, c: Organization) -> dict[str, str]:
     country, city = rng.choice(COUNTRIES)
     hosts = list(c.hosts)
     net = c.network
-    internal = net.network_address + rng.randrange(10, max(11, min(net.num_addresses - 2, 60000)))
+    # An address was drawn here: drawn still, so that the other values of the known scenarios stay as they are.
+    rng.randrange(10, max(11, min(net.num_addresses - 2, 60000)))
+    host = rng.choice(hosts)
     return {
-        "user": user, "upn": f"{user}@{c.domain}", "host": rng.choice(hosts), "country": country, "city": city,
+        "user": user, "upn": f"{user}@{c.domain}", "host": host, "country": country, "city": city,
         "ip": f"{rng.choice((185, 45, 91, 102, 193))}.{rng.randrange(1, 255)}.{rng.randrange(1, 255)}."
               f"{rng.randrange(1, 255)}",
-        "ip_internal": str(internal), "app": rng.choice(APPS), "domain_bad": rng.choice(BAD_DOMAINS),
+        "ip_internal": str(net.network_address + 11 + hosts.index(host)),  # always the same for a host
+        "app": rng.choice(APPS), "domain_bad": rng.choice(BAD_DOMAINS),
         "url": f"https://{rng.choice(BAD_DOMAINS)}/{rng.randrange(10**5, 10**6)}/payload",
         "process": rng.choice(PROCESSES), "hash": hashlib.sha256(str(rng.random()).encode()).hexdigest(),
         "count": str(rng.randrange(40, 900)), "domain": c.domain,

@@ -39,6 +39,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Fixed
 
+- **Answers lost from a verdict:** corrected after its check, a verdict often gave back only the answers it changed, and the others became *Not verified*. They are kept, and the questions without an answer are asked for once before the verdict is accepted.
+- **The check of a verdict was skipped when the checker's report was cut:** the limit was 1,500 tokens and nothing was logged. More room, a second try, and the reason in `ai.verdict.check_unavailable`.
+- **Severity raised by a doubt:** the prompt of the verdict says that what is not known lowers the confidence and never raises the severity.
+- **Simulator:** a host has one internal address (each alarm gave it a new one, and investigations looked into the difference).
 - **The approval of a case left out the alarms an analyst had put in it:** they are confirmed from the start, and the update went to the source only for those the approval confirmed, while the page listed them all. They get it too, unless they already had one; the page lists exactly those that get it.
 - **Client's address:** a client on the private network could write another one in `X-Forwarded-For`, and the sign-in limit and the audit log believed it. Only the address the reverse proxy saw counts. With two proxies in a row see INSTALL, *Reverse proxy*.
 - An analyst can start an investigation in an organization that is turned off even when an automatic one was still queued: that one waits for the organization, and every request was refused as "already running". It now gives way (ended as stopped, with its audit record).

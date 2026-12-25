@@ -44,7 +44,7 @@ from app.core.db import session_scope
 from app.core.logging import emit
 from app.guardrails import rules as guardrail_rules
 from app.integrations import instances as integration_instances
-from app.investigation import mentis_questions, verdict_check, verdict_text
+from app.investigation import mentis_questions, questions, verdict_check, verdict_text
 from app.investigation import schema as source_schema
 from app.investigation.linked import LinkedAlarms
 from app.investigation.review import result_data
@@ -77,6 +77,7 @@ MENTIS_ATTEMPTS = 4  # a question refused for too many requests is asked again, 
 MENTIS_BACKOFF_S = 15.0
 MENTIS_VERDICT_WAIT_S = 600  # at the verdict, the longest wait for the knowledge base's answers still due
 TOOL_RESULT_CHARS = 8000  # one tool result in the conversation: every later turn sends it again
+CHECK_TOKENS = (4000, 8000)  # room for the checker's report: at first, then when it was cut or could not be read
 VERDICT_TURNS = 4  # turns reserved for the verdict: draft, revision with Mentis, completion, correction (see _screen)
 VOID_STATUSES = ("refused", "failed", "held")  # a step with this status showed nothing
 REPLY_TOKENS = 8000  # one reply of the model: a full verdict (evidence, questions, chain, comment) fits; billed as used
@@ -185,6 +186,7 @@ class InvestigationRunner(Runner):
         self.integrations: list[tuple[Integration, Any]] = []  # the organization's usable integrations
         self.candidates: list[dict[str, Any]] = []  # alarms the verdict may link into a case (app.cases.chains)
         self.linked = LinkedAlarms([], False)  # these, and those found while investigating
+        self.answers_asked = False  # the verdict was sent back once for the questions it does not answer
         self.raising_asked = False  # the severity was sent back once for incidents it is raised by and does not link
         self.names_asked = False  # the comment was sent back once for the linked incidents it does not name
 
@@ -664,7 +666,10 @@ class InvestigationRunner(Runner):
                     # Sent back (a missing part, the issues of the check), the model may give a part alone or drop
                     # another one: what the verdict had stays. On the last turn, what any earlier one had.
                     had = self.sent_back or (self.last_proposal or {} if final_turn else {})
+                    answers_now = (call["arguments"] or {}).get("questions")
                     call["arguments"] = _completed(had, call["arguments"] or {})
+                    if had:
+                        call["arguments"]["questions"] = questions.kept(self._questions(), had.get("questions"), answers_now)
                     call["arguments"] = self.linked.named(call["arguments"])
                     self.sent_back = {}
                     self.last_proposal = call["arguments"] or {}  # kept: never lost if the turns run out
@@ -922,6 +927,9 @@ class InvestigationRunner(Runner):
         return [{"question": q, "source": "classification", "by": None}
                 for q in (self.triage or {}).get("questions") or []] + self.analyst_questions
 
+    def _questions(self) -> list[str]:
+        return [item["question"] for item in self._asked()]
+
     async def _emerged(self, entities: list[AlarmEntity]) -> dict[str, list[str]]:
         """Accounts, addresses and hosts that the queries brought up and the alarm did not have (bounded)."""
         async with session_scope("tenant", self.run.tenant_id) as db:
@@ -1050,10 +1058,10 @@ class InvestigationRunner(Runner):
             field = field.get("properties", {}).get(name, {})
         return field.get("description") or "Required."
 
-    def _missing(self, args: dict[str, Any] | None) -> dict[str, str]:
+    def _missing(self, args: dict[str, Any] | None) -> dict[str, Any]:
         """What a proposed verdict lacks, with what to give, in the words of the verdict's prompt: the comment for the
-        source, the severity, and the events (each citing steps of the investigation; none only when nothing suspicious
-        happened)."""
+        source, the severity, the events (each citing steps of the investigation; none only when nothing suspicious
+        happened) and, asked for once, the answers to the investigation's questions."""
         args = args or {}
         out = {}
         if not _comment_of(args):
@@ -1071,6 +1079,10 @@ class InvestigationRunner(Runner):
             self.raising_asked = True
             out["severity"] = (f"Raised by incidents that are not related: {', '.join(other)[:300]}. Link them in `chain` "
                                "if they belong to the same threat, saying how; else give the severity without them.")
+        if not self.answers_asked and (left := questions.unanswered(self._questions(), args.get("questions"))):
+            self.answers_asked = True
+            out["questions"] = [self._wanted("questions"), "Without an answer (copy each question as it is; inconclusive when "
+                                "the data does not answer it):", *left]
         events = args.get("events")
         if not isinstance(events, list):
             out["events"] = self._wanted("events")
@@ -1147,16 +1159,13 @@ class InvestigationRunner(Runner):
         judge, checker = "off", None
         if self.check_mode != "off":
             try:
-                reply = await self._chat(self.checker, verdict_check.judge_messages(
+                report = await self._report(verdict_check.judge_messages(
                     verdict, self.alarm_context, steps, self.check_language, self.raw_logs, self.prompts,
-                    self.checker.context_window, self.rules["model_rows"]),
-                    [self.prompts.tool(TOOLS["report_check"])],
-                    force="report_check", max_tokens=1500, activity="check")
-                call = next((c for c in reply.tool_calls if c["name"] == "report_check"), None)
-                if call is None or reply.truncated:  # cut, its report is not whole: what it found may be missing
+                    self.checker.context_window, self.rules["model_rows"]))
+                if report is None:
                     judge = "unavailable"
                 else:
-                    found, minor = verdict_check.judge_issues(call["arguments"])
+                    found, minor = verdict_check.judge_issues(report)
                     issues += found
                     judge = "ok"
             except AnalysisFailed as exc:
@@ -1168,6 +1177,20 @@ class InvestigationRunner(Runner):
              issues=len(issues), minor=len(minor))
         return {"mode": self.check_mode, "status": status, "judge": judge, "issues": issues[:verdict_check.MAX_ISSUES],
                 "minor": minor, "checker": checker}
+
+    async def _report(self, messages: list[dict[str, Any]]) -> dict[str, Any] | None:
+        """The checker's report; one that cannot be read (cut at the reply's limit, so what it found may be missing, or
+        no report at all) is asked for once more, with more room. None, with its reason in the log, when neither can."""
+        reason = ""
+        for max_tokens in CHECK_TOKENS:
+            reply = await self._chat(self.checker, messages, [self.prompts.tool(TOOLS["report_check"])],
+                                     force="report_check", max_tokens=max_tokens, activity="check")
+            call = next((c for c in reply.tool_calls if c["name"] == "report_check"), None)
+            if call is not None and not reply.truncated:
+                return call["arguments"]
+            reason = "reply_truncated" if reply.truncated else "no_report"
+        emit("ai.verdict.check_unavailable", run_id=str(self.run.id), error_code=reason)
+        return None
 
     def _nothing_read(self) -> bool:
         """A request or a rejection whose queries were all refused or failed: no answer to it, only the earlier verdict
@@ -1185,26 +1208,15 @@ class InvestigationRunner(Runner):
                 or (kind == "context" and (d or {}).get("answer"))}
 
     def _answers(self, given: Any) -> list[dict[str, Any]]:
-        """The classification's questions and the analysts' requests with the model's answers, in their order
-        (matched by text, then by position). A question the model left out is marked 'unverified'."""
-        asked = self._asked()
-        answers = [a for a in _items(given) if isinstance(a, dict)][:20]
-        by_text = {str(a.get("question", "")).strip().lower(): n for n, a in enumerate(answers)}
-        # An answer serves one question: those matched by text first, then the rest by position, never twice.
-        matched = [by_text.get(item["question"].strip().lower()) for item in asked]
-        used = {n for n in matched if n is not None}
+        """The classification's questions and the analysts' requests with the model's answers, in their order. A question
+        the model left out is marked 'unverified'."""
         out = []
-        for i, item in enumerate(asked):
-            q = item["question"]
-            n = matched[i]
-            if n is None and i < len(answers) and i not in used:
-                n = i
-                used.add(i)
-            a = answers[n] if n is not None else None
-            status = a.get("status") if a and a.get("status") in ("confirmed", "ruled_out", "inconclusive") else None
-            out.append({"question": q, "source": item["source"], "by": item["by"], "status": status or "unverified",
-                        "answer": str(a.get("answer") or "")[:1000] if a and status else None,
-                        "steps": self._shown(a.get("steps")) if a and status else []})
+        for item, a in zip(self._asked(), questions.matched(self._questions(), given), strict=True):
+            ok = questions.is_answered(a)
+            out.append({"question": item["question"], "source": item["source"], "by": item["by"],
+                        "status": a["status"] if ok else "unverified",
+                        "answer": str(a.get("answer") or "")[:1000] if ok else None,
+                        "steps": self._shown(a.get("steps")) if ok else []})
         return out
 
 

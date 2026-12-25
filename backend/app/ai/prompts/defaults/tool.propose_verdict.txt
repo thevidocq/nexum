@@ -43,7 +43,7 @@ One sentence.
 The category after the investigation (the classification's, or a new one).
 
 [severity]
-The severity the alarm should have after the investigation: the alarm's own (confirmed), higher or lower. It starts from what the investigation found about this alarm and, when given, the organization's knowledge (how critical the asset or account is). Related incidents (those you link in `chain`, and those `confirmed` in its case) can raise it, when together they are more serious than this alarm alone. An incident you do not link never raises it, however serious: its urgency is its own.
+The severity the alarm should have after the investigation: the alarm's own (confirmed), higher or lower. It starts from what the investigation found about this alarm and, when given, the organization's knowledge (how critical the asset or account is). Related incidents (those you link in `chain`, and those `confirmed` in its case) can raise it, when together they are more serious than this alarm alone. An incident you do not link never raises it, however serious: its urgency is its own. What is not known (an authorization, an owner, a log that is missing) never raises it: a doubt lowers the confidence. An activity that is probably legitimate keeps the alarm's severity or lowers it.
 
 [severity.reason]
 Why, in one or two sentences. When related incidents raise it, name each one by its number and say what in it makes this alarm more serious.

@@ -49,3 +49,11 @@ def test_the_network_alarms_have_their_logs_and_can_be_decided():
     assert out
     kinds = Counter(e["udm"]["metadata"]["eventType"] for e in secops._events(tl, source, now))  # noqa: SLF001
     assert kinds["NETWORK_CONNECTION"] == len(rows["CommonSecurityLog"]) and kinds["NETWORK_DNS"] == len(rows["DnsEvents"])
+
+
+def test_a_host_has_one_address():
+    now = engine.now()
+    tl = engine.Timeline(engine.load("mssp-demo"), now - timedelta(days=5))
+    for source in tl.scenario.sources:
+        pairs = {(i.values["host"], i.values["ip_internal"]) for i, _ in tl.incidents(source, now)}
+        assert len(pairs) == len({h for h, _ in pairs}) == len({ip for _, ip in pairs}) > 3

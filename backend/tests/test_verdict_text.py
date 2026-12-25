@@ -27,6 +27,7 @@ def test_a_long_text_ends_with_a_sentence_or_a_word():
 def test_a_missing_comment_is_asked_for_in_the_words_of_the_prompt():
     agent = InvestigationRunner.__new__(InvestigationRunner)
     agent.verdict_tool, agent.candidates, agent.seqs = ORIGINAL.tool(TOOLS["propose_verdict"]), {}, set()
+    agent.triage, agent.analyst_questions, agent.answers_asked = None, [], False
     missing = agent._missing({})
     assert set(missing) == {"source_update.comment", "severity", "events"}
     assert "in prose" in missing["source_update.comment"] and "critical" in missing["severity"]
