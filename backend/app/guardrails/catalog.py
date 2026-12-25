@@ -85,6 +85,8 @@ CATALOG: tuple[Guardrail, ...] = (
               options=("approval", "automatic", "never"), counted=False),
     _number("auto_min_confidence", "actions", "approval", "auto_min_confidence", (50, 100), "percent",
             active=lambda _, s: s["source_updates"] == "automatic"),
+    Guardrail("auto_needs_data", "actions", SWITCH, "guardrails", "auto_needs_data"),
+    Guardrail("auto_needs_check", "actions", SWITCH, "guardrails", "auto_needs_check"),
     Guardrail("automatic_scope", "actions", counted=False),
     Guardrail("close_duplicates", "actions", CHOICE, "guardrails", "close_duplicates", options=("source", "nexum", "off"),
               active=lambda v, _: v != "off"),

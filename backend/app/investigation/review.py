@@ -13,7 +13,7 @@ from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import Select, func, not_, select, update
+from sqlalchemy import Select, exists, func, not_, select, update
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -192,10 +192,29 @@ async def _analyst_decides(db: AsyncSession, run_id: uuid.UUID, proposed: str) -
     return before is not None and before != proposed
 
 
+async def _logs_read(db: AsyncSession, run_id: uuid.UUID) -> bool:
+    """Whether a query of the investigation (the run, or an earlier one it continues) returned rows from the source."""
+    same = select(AiRun.investigation_id).where(AiRun.id == run_id).scalar_subquery()
+    return bool(await db.scalar(select(exists().where(
+        InvestigationStep.run_id == AiRun.id, AiRun.investigation_id == same, InvestigationStep.kind == "query",
+        InvestigationStep.status == "ok", InvestigationStep.data["row_count"].as_integer() > 0))))
+
+
+async def _not_grounded(db: AsyncSession, alarm: Alarm, run_id: uuid.UUID, verdict: dict[str, Any]) -> str | None:
+    """The guardrail that leaves to an analyst a verdict nothing but the model's word supports: an alarm's own text could
+    have talked the model into it."""
+    rules = (await ai_settings.resolve(db, alarm.tenant_id, alarm.organization_id)).values["guardrails"]
+    if rules["auto_needs_data"] and not await _logs_read(db, run_id):
+        return "auto_needs_data"
+    if rules["auto_needs_check"] and (verdict.get("check") or {}).get("judge") not in ("ok", "off"):  # off: a choice
+        return "auto_needs_check"
+    return None
+
+
 async def auto_approve(db: AsyncSession, run_id: uuid.UUID, alarm_id: uuid.UUID, verdict: dict[str, Any]) -> bool:
     """At the end of an investigation: approve it on the organization's behalf when its approval policy allows it
-    (automatic updates, a benign or false-positive verdict, confidence at the threshold or above), except where an
-    analyst always decides (`_analyst_decides`). In the caller's transaction, which has just
+    (automatic updates, a benign or false-positive verdict, confidence at the threshold or above, logs read and the check
+    done), except where an analyst always decides (`_analyst_decides`). In the caller's transaction, which has just
     stored the run as awaiting approval."""
     alarm = await db.get(Alarm, alarm_id)
     if alarm is None or verdict.get("needs_analyst") or verdict.get("outcome") not in AUTO_OUTCOMES:
@@ -221,6 +240,10 @@ async def auto_approve(db: AsyncSession, run_id: uuid.UUID, alarm_id: uuid.UUID,
     if percent < policy["auto_min_confidence"]:
         guardrail_events.record(db, "auto_min_confidence", tenant_id=alarm.tenant_id, organization_id=alarm.organization_id,
                                 alarm_id=alarm.id, detail=f"{percent}%")
+        return False
+    if missing := await _not_grounded(db, alarm, run_id, verdict):
+        guardrail_events.record(db, missing, tenant_id=alarm.tenant_id, organization_id=alarm.organization_id,
+                                alarm_id=alarm.id)
         return False
     proposed = verdict.get("source_update") or {}
     final = {"comment": (proposed.get("comment") or "").strip(), "edited": False, "automatic": True}
