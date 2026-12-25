@@ -124,7 +124,7 @@ def summarize_rows(columns: list[str], rows: list[list[Any]]) -> dict[str, list[
     return out
 
 
-def _when(value: Any, default: datetime) -> datetime:
+def _when(value: Any, default: datetime | None) -> datetime | None:
     if not value:
         return default
     try:
@@ -933,8 +933,10 @@ class InvestigationRunner(Runner):
         end = _when(args.get("end"), min(now(), (alarm.last_event_at or first) + DEFAULT_LOOKBACK))
         start = _when(args.get("start"), first - DEFAULT_LOOKBACK)
         key = (" ".join(text.split()).lower(), start.isoformat(), end.isoformat())
-        if key in self.asked:  # the same query again: the earlier answer, not another run on the source
-            return {**self.asked[key], "note": f"Same query and window as step {self.asked[key].get('step')}: "
+        # The window as asked too: one left out ends now, which is never the same moment twice.
+        given = (key[0], *(w.isoformat() if (w := _when(args.get(k), None)) else "" for k in ("start", "end")))
+        if before := self.asked.get(key) or self.asked.get(given):  # the same query again: the earlier answer
+            return {**before, "note": f"Same query and window as step {before.get('step')}: "
                     "its result is above. Change the query or the approach."}
         used = await self._queries_used()
         await run_control.set_activity(self.run.id, "query", str(args.get("purpose", ""))[:200])
@@ -986,7 +988,7 @@ class InvestigationRunner(Runner):
         else:
             out["top_values"] = summarize_rows(res.columns, res.rows)
             out["note"] = "Raw rows are not shared with the model for this organization: most frequent values only."
-        self.asked[key] = out
+        self.asked[key] = self.asked[given] = out
         return out
 
     def _query_guardrail(self, outcome: QueryOutcome) -> str | None:
