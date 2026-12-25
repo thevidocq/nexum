@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
+import i18n from "../i18n";
 import { api } from "./client";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -18,4 +19,13 @@ it("sends the same write once while its answer is awaited, and again afterwards"
   expect(await second).toEqual(await first);
   void api.post("/api/v1/alarms/a/reopen", { version: 1 });
   expect(fetch).toHaveBeenCalledTimes(6);
+});
+
+it("says in words what a proxy answers in place of the API", async () => {
+  const answer = async (status: number) => {
+    vi.stubGlobal("fetch", async () => new Response("<html><h1>nginx</h1></html>", { status })); // no text of the status, as with HTTP/2
+    return api.get("/api/v1/alarms").catch((e) => i18n.exists(`errors.${e.code}`) && i18n.t(`errors.${e.code}`));
+  };
+  expect(await answer(502)).toBe(i18n.t("errors.service_unavailable"));
+  expect(await answer(413)).toBe(i18n.t("errors.http_error"));
 });

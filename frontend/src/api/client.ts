@@ -20,6 +20,9 @@ export function isPassing(e: unknown): boolean {
 
 type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
+/** The code of an answer that is not the API's: the proxy in front of it while the API restarts, or a limit of its own. */
+const codeOf = (status: number) => ([502, 503, 504].includes(status) ? "service_unavailable" : "http_error");
+
 async function request<T>(method: Method, path: string, body?: unknown, extraHeaders: Record<string, string> = {}): Promise<T> {
   let res: Response;
   try {
@@ -49,7 +52,7 @@ async function request<T>(method: Method, path: string, body?: unknown, extraHea
   if (!res.ok) {
     const err = (data as { error?: { code?: string; message?: string; details?: Record<string, unknown>; request_id?: string } })?.error;
     if (res.status === 401 && path !== "/api/v1/auth/me") window.dispatchEvent(new Event("nexum:unauthenticated"));
-    throw new ApiError(res.status, err?.code ?? `http_${res.status}`, err?.message ?? res.statusText, err?.request_id ?? requestId, err?.details ?? {});
+    throw new ApiError(res.status, err?.code ?? codeOf(res.status), err?.message ?? `HTTP ${res.status}`, err?.request_id ?? requestId, err?.details ?? {});
   }
   return data as T;
 }
