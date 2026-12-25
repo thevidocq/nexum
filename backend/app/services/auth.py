@@ -111,8 +111,9 @@ async def password_step(db: AsyncSession, email: str, password: str, actor: Acto
     if not user.mfa_required:
         return SignedIn(await _create_session(db, user, actor), user)
 
+    mark = security.password_mark(s.secret_key, user.password_hash)
     if user.totp_enabled:
-        challenge = security.sign_challenge(s.secret_key, str(user.id), "mfa", s.mfa_challenge_ttl_seconds)
+        challenge = security.sign_challenge(s.secret_key, str(user.id), "mfa", s.mfa_challenge_ttl_seconds, mark)
         return PasswordStep(challenge=challenge, enroll=False)
 
     # First sign-in: a new secret, stored encrypted, activated by the first valid code.
@@ -121,7 +122,7 @@ async def password_step(db: AsyncSession, email: str, password: str, actor: Acto
         totp_secret_enc=crypto.encrypt(secret), totp_last_step=None))
     await db.commit()
     uri = security.totp_uri(secret, user.email, s.totp_issuer)
-    challenge = security.sign_challenge(s.secret_key, str(user.id), "enroll", s.mfa_challenge_ttl_seconds)
+    challenge = security.sign_challenge(s.secret_key, str(user.id), "enroll", s.mfa_challenge_ttl_seconds, mark)
     return PasswordStep(challenge=challenge, enroll=True, otpauth_uri=uri, secret=secret, qr_svg=_qr_svg(uri))
 
 
@@ -130,8 +131,11 @@ async def mfa_step(db: AsyncSession, challenge: str, code: str, actor: Actor) ->
     payload = security.read_challenge(s.secret_key, challenge)
     if payload is None or payload.get("p") not in ("mfa", "enroll"):
         raise AppError("challenge_expired", "The sign-in step expired. Start again.", 401)
-    user = await db.get(User, uuid.UUID(payload["uid"]))
-    if user is None or user.status != "active" or user.totp_secret_enc is None:
+    # Locked: a password reset at the same moment ends before (the challenge is refused) or after (it ends the session).
+    # Without the key: records that name the user (a journal entry of theirs) do not wait on a sign-in.
+    user = await db.get(User, uuid.UUID(payload["uid"]), with_for_update={"key_share": True})
+    if (user is None or user.status != "active" or user.totp_secret_enc is None
+            or payload.get("k") != security.password_mark(s.secret_key, user.password_hash)):
         raise AppError("challenge_expired", "The sign-in step expired. Start again.", 401)
     if locked(user):
         raise AppError("account_locked", "Too many failed attempts. Try again later.", 423)

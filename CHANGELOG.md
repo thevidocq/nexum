@@ -34,6 +34,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Fixed
 
+- **A sign-in begun with the old password could be finished after its reset:** the second factor asked for in the five minutes before still opened a session. It ends with the password now.
 - Source simulator: a brute force and a ransomware alarm said more events than the logs held (841 against 60), and the investigation spent its time on the difference.
 - **A case closed from a selection keeps its lead:** the alarms were closed in any order and the last one led the closed case, which then showed that alarm's verdict (often none) and not its investigation's.
 - Closing cases from a selection, or an alarm with its series, while another analyst acts on one of those alarms no longer fails with *The database is not reachable* (a deadlock between the alarms and the audit chain).

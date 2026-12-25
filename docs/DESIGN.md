@@ -633,7 +633,7 @@ Same model as Mentis.
 
 - **Password + TOTP**, mandatory, enrolled at first sign-in (QR code + manual key). An admin can exempt a single user (`mfa_required = false`), logged.
 - TOTP secrets encrypted at rest; a code's time step can be used only once (`totp_last_step`).
-- After a correct password the server issues a short-lived signed MFA challenge; the session is created only after the TOTP step.
+- After a correct password the server issues a short-lived signed MFA challenge, valid only while that password is the user's; the session is created only after the TOTP step.
 - **Server-side sessions:** random token in an HttpOnly, Secure, SameSite=Strict cookie, stored hashed; 12 h lifetime; all sessions revoked on password change, role or scope change; users can see and revoke their sessions.
 - Lockout after repeated failures (configurable), rate limits on auth endpoints.
 - Invitations: single use, 72 h. Password reset: single use, 60 min, TOTP still required.

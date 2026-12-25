@@ -134,3 +134,44 @@ def test_app_role_cannot_rewrite_audit_log():
         for sql in ("UPDATE audit_log SET action = 'y'", "DELETE FROM audit_log"):
             with pytest.raises(psycopg.errors.InsufficientPrivilege):
                 app_conn.execute(sql)
+
+
+async def _reset_link(uid) -> str:
+    from app.core.db import session_scope
+    from app.models import User
+    from app.services import tokens
+
+    async with session_scope("platform") as db:
+        url, _ = await tokens.issue(db, await db.get(User, uid), "reset", None)
+        await db.commit()
+    return url.split("#token=")[1]
+
+
+async def test_a_sign_in_begun_with_the_old_password_ends_with_its_reset(client):
+    """Who knew the password and waits at the second factor does not get in after the reset; nor by enrolling a device."""
+    uid = make_user("old@nexum.test", "super_admin")
+    first = (await client.post("/api/v1/auth/login", json={"email": "old@nexum.test", "password": PASSWORD})).json()
+    token = await _reset_link(uid)
+    assert (await client.post("/api/v1/auth/password-reset",
+                              json={"token": token, "password": "Another-Secret-77"})).status_code == 204
+    r = await client.post("/api/v1/auth/mfa", json={"challenge": first["challenge"], "code": totp_code(first["secret"])})
+    assert r.status_code == 401 and r.json()["error"]["code"] == "challenge_expired"
+
+    secret = await sign_in(client, "old@nexum.test", "Another-Secret-77")
+    second = (await client.post("/api/v1/auth/login", json={"email": "old@nexum.test", "password": "Another-Secret-77"})).json()
+    assert (await client.post("/api/v1/auth/password-reset",
+                              json={"token": await _reset_link(uid), "password": "A-Third-Secret-78"})).status_code == 204
+    forget_totp_step("old@nexum.test")
+    r = await client.post("/api/v1/auth/mfa", json={"challenge": second["challenge"], "code": totp_code(secret)})
+    assert r.status_code == 401 and r.json()["error"]["code"] == "challenge_expired"
+    await sign_in(client, "old@nexum.test", "A-Third-Secret-78", secret=secret)  # the new password's own goes on
+
+
+async def test_links_work_once_even_when_used_at_the_same_time(client):
+    import asyncio
+
+    uid = make_user("race@nexum.test", "super_admin")
+    token = await _reset_link(uid)
+    codes = [r.status_code for r in await asyncio.gather(*(client.post(
+        "/api/v1/auth/password-reset", json={"token": token, "password": f"Parallel-Secret-{i}0"}) for i in range(4)))]
+    assert sorted(codes) == [204, 400, 400, 400]
