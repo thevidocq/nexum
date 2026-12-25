@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import type { Investigation } from "../../api/types";
@@ -130,6 +130,8 @@ export function VerdictCard({ run, inv, source, canDecide, scope, notice, failur
             <div className="vband-why">
               {v.reclassification_reason && <div><span className="k">{t("investigation.why_category")}</span> <CitedText text={v.reclassification_reason} /></div>}
               {v.severity?.reason && <div><span className="k">{t("investigation.why_severity")}</span> <CitedText text={v.severity.reason} /></div>}
+              {(v.severity?.incidents?.length ?? 0) > 0 && <div><span className="k">{t("investigation.raised_by")}</span> {v.severity!.incidents!.map((x, i) => (
+                <Fragment key={x.alarm_id}>{i > 0 && " · "}<Link to={`/alarms/${x.alarm_id}`}>{x.ref && <span className="mono">{x.ref}</span>} {x.title}</Link></Fragment>))}</div>}
             </div>
           )}
           {changed && <div className="vband-changed">{changed}</div>}

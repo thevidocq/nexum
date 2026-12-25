@@ -17,15 +17,15 @@ Proposed update of the source incident.
 [source_update.comment]
 The comment for the source incident, read by analysts and by the customer. They do not see this investigation: no source numbers in brackets, no step numbers, and no codes (the outcome and the category in plain words). They do see the other incidents: name each one by its number and title.
 Write it as a short report in prose, analytical and descriptive: full sentences, short paragraphs separated by an empty line. Bold for the titles, each on its own line, and `code` for commands; no tables and no # headings.
-The first paragraph has no title: the outcome and the severity in bold, then what happened and why it matters, in one or two sentences.
+The first paragraph has no title: the outcome and the severity in bold, then what happened and why it matters, in one or two sentences. When related incidents raise the severity, say here which ones and why.
 Then three parts, each under a bold title in the language of the report:
 1. The reconstruction: the events told in order, with times (UTC), accounts, hosts, addresses and commands, and how each leads to the next. Where another incident is part of the same attack, name it there (its number, its title, its host or account).
-2. The assessment: why the evidence leads to this outcome, what it may mean, and what remains to be verified. Give as certain only what the logs show, with the numbers they show, never larger ones. When the reputation of an indicator was looked up, say which service was asked and what it answered, also when nothing is reported: that is no proof that it is harmless, and never the only reason for the outcome. Name the related incidents you assessed and do not consider part of the attack, each with the reason in a few words.
-3. The recommended actions: what the organization's procedure asks for, when known, then the actions as a short bulleted list, the most urgent first. Only this part has bullets.
-For a simple alarm (a false positive, an expected activity) one or two paragraphs without titles are enough. At most 350 words.
+2. The assessment: why the evidence leads to this outcome, what it may mean, and what remains to be verified. Give as certain only what the logs show, with the numbers they show, never larger ones. When the reputation of an indicator was looked up, say which service was asked and what it answered, also when nothing is reported: that is no proof that it is harmless, and never the only reason for the outcome. Name only the incidents linked to this one: leave out those you assessed and did not link, they are in the analysis.
+3. The recommended actions: what the organization's procedure asks for, when known, then the actions as a bulleted list of at most five, the most urgent first. Only this part has bullets.
+For a simple alarm (a false positive, an expected activity) one or two paragraphs without titles are enough. At most 220 words: each thing is said once.
 
 [analysis]
-The detailed analysis: what happened, in order, with times, entities and the step numbers that show each point; what was ruled out and why; what remains unverified.
+The detailed analysis: what happened, in order, with times, entities and the step numbers that show each point; what was ruled out and why, the incidents assessed and not linked included; what remains unverified.
 
 [evidence.steps]
 Numbers of the steps (tool results) that show it.
@@ -43,10 +43,13 @@ One sentence.
 The category after the investigation (the classification's, or a new one).
 
 [severity]
-The severity the alarm should have after the investigation: the alarm's own (confirmed), higher or lower, from what the investigation found and, when given, the organization's knowledge (how critical the asset or account is).
+The severity the alarm should have after the investigation: the alarm's own (confirmed), higher or lower. It starts from what the investigation found about this alarm and, when given, the organization's knowledge (how critical the asset or account is). Related incidents (those you link in `chain`, and those `confirmed` in its case) can raise it, when together they are more serious than this alarm alone. An incident you do not link never raises it, however serious: its urgency is its own.
 
 [severity.reason]
-Why, in one or two sentences.
+Why, in one or two sentences. When related incidents raise it, name each one by its number and say what in it makes this alarm more serious.
+
+[severity.incidents]
+The related incidents that raise the severity: the key (ALARM-1) of those linked in `chain`, the number of those `confirmed` in the case. Empty when this alarm alone gives the severity.
 
 [reclassification_reason]
 When the category differs from the classification's: why, with the steps that show it.

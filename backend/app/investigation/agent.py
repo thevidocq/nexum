@@ -37,6 +37,7 @@ from app.ai.prompts.catalog import GUIDED
 from app.ai.providers import ProviderAccess, access
 from app.cases import chains
 from app.cases import service as case_service
+from app.cases.membership import members
 from app.connectors import registry
 from app.connectors.contract import SOAR
 from app.core.db import session_scope
@@ -184,6 +185,7 @@ class InvestigationRunner(Runner):
         self.integrations: list[tuple[Integration, Any]] = []  # the organization's usable integrations
         self.candidates: list[dict[str, Any]] = []  # alarms the verdict may link into a case (app.cases.chains)
         self.linked = LinkedAlarms([], False)  # these, and those found while investigating
+        self.raising_asked = False  # the severity was sent back once for incidents it is raised by and does not link
         self.names_asked = False  # the comment was sent back once for the linked incidents it does not name
 
     async def add_step(self, kind: str, data: dict[str, Any], status: str = "ok") -> int:
@@ -424,6 +426,9 @@ class InvestigationRunner(Runner):
                        if check_conf["provider_id"] and check_conf["mode"] != "off" else None)
             case_context = await case_service.context_for(db, alarm) if alarm else None
             self.candidates = await chains.candidates(db, alarm) if alarm and alarm.duplicate_of is None else []
+            confirmed = [{"alarm_id": str(a.id), "ref": a.external_ref, "title": a.title}
+                         for a in (await members(db, alarm.case_id) if alarm and alarm.case_id else [])
+                         if a.id != run.alarm_id and a.case_status == "confirmed"]
             rules = conf.values["guardrails"]
             known_fp = await tuning_service.known_false_positives(db, alarm, rules["known_fp_days"]) if alarm else []
             self.prompts = await prompt_texts.load(db, run.tenant_id)
@@ -467,7 +472,7 @@ class InvestigationRunner(Runner):
         source_values = {"source": source_label or "", "query_language": (query_language or "").upper()}
         correlation = conf.values["correlation"]
         self.linked = LinkedAlarms(self.candidates, bool(correlation["enabled"] and correlation["grouping"]
-                                                         and alarm.duplicate_of is None))
+                                                         and alarm.duplicate_of is None), confirmed)
         self.verdict_tool = with_chain(self.prompts.tool(TOOLS["propose_verdict"]), bool(self.candidates),
                                        optional=self.linked.allowed)
         tools = [*([self.prompts.tool(TOOLS["query_source"], source_values)] if query_language else []),
@@ -1024,7 +1029,7 @@ class InvestigationRunner(Runner):
             "source_update": {"comment": comment},
             "questions": questions,
             "category": category,
-            "severity": self._severity(r.get("severity")),
+            "severity": self._severity(r.get("severity"), r.get("chain")),
             "initial_category": initial,
             "sources": list(self.sources),
             "reclassification_reason": (verdict_text.text(r.get("reclassification_reason"), 2000) or None) if reclassified
@@ -1061,6 +1066,11 @@ class InvestigationRunner(Runner):
             out["chain"] = self._wanted("chain")
         if not (isinstance(args.get("severity"), dict) and args["severity"].get("value") in SEVERITIES):
             out["severity"] = f"{self._wanted('severity')} One of: {', '.join(SEVERITIES)}."
+        elif not self.raising_asked and self._raised(args["severity"]["value"]) \
+                and (other := self.linked.raising(args["severity"], args.get("chain"))[1]):
+            self.raising_asked = True
+            out["severity"] = (f"Raised by incidents that are not related: {', '.join(other)[:300]}. Link them in `chain` "
+                               "if they belong to the same threat, saying how; else give the severity without them.")
         events = args.get("events")
         if not isinstance(events, list):
             out["events"] = self._wanted("events")
@@ -1071,15 +1081,20 @@ class InvestigationRunner(Runner):
                              f"{', '.join(str(x) for x in sorted(self.seqs)[-30:])}).")
         return out
 
-    def _severity(self, given: Any) -> dict[str, Any] | None:
+    def _raised(self, value: str) -> bool:
+        return self.alarm_severity in SEVERITIES and SEVERITIES.index(value) > SEVERITIES.index(self.alarm_severity)
+
+    def _severity(self, given: Any, chain: Any) -> dict[str, Any] | None:
         """The severity the verdict gives the alarm, against the alarm's own: confirmed, raised or lowered (worked
-        out by Nexum). Shown with the verdict; the alarm's severity does not change."""
+        out by Nexum); raised, with the related incidents that raise it. Shown with the verdict;
+        the alarm's own does not change."""
         value = given.get("value") if isinstance(given, dict) else None
         if value not in SEVERITIES or self.alarm_severity not in SEVERITIES:
             return None
         before, after = SEVERITIES.index(self.alarm_severity), SEVERITIES.index(value)
         return {"from": self.alarm_severity, "to": value, "reason": verdict_text.text(given.get("reason"), 1000) or None,
-                "change": "confirmed" if after == before else "raised" if after > before else "lowered"}
+                "change": "confirmed" if after == before else "raised" if after > before else "lowered",
+                "incidents": self.linked.raising(given, chain)[0] if after > before else []}
 
     def _events(self, given: Any) -> list[dict[str, Any]]:
         """The events of the attack graph, kept only when they cite a step of this investigation; an event is

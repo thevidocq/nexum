@@ -1446,6 +1446,7 @@
     "severity_raised": "aumentata",
     "severity_lowered": "ridotta",
     "why_category": "Categoria cambiata",
+    "raised_by": "Aumentata per gli allarmi affini",
     "why_severity": "Motivo della severità",
     "context_shortened_one": "Contesto del modello in esaurimento (limite {{window}} token): il risultato del passo {{steps}} è stato sintetizzato.",
     "context_shortened_other": "Contesto del modello in esaurimento (limite {{window}} token): i risultati dei passi {{steps}} sono stati sintetizzati.",
