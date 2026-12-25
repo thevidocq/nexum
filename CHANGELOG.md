@@ -8,6 +8,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Added
 
+- **Every source cited opens its passage:** of several together (`[1][2][3]`) only the last did, and none before a colon.
 - **The comment of a case tells the whole attack:** the same comment goes to every incident of the case, but it was written from the investigated alarm's side and never gave that alarm's number, which the agent was not told. It now tells the attack from the first event to the last and names every incident, the investigated one included; its first line, put by Nexum, lists the incidents it is sent to and follows the alarms chosen at the approval.
 - **Why each alarm of a case is in or out:** the investigation gives a reason for each alarm, shown beside it before the approval; one left out without a reason is asked for once. A customized prompt `tool.propose_verdict` keeps its text: add the sections `chain.alarms.reason` and `chain.left_out` to it.
 - **Purge** (*Settings › Data*): a tenant admin deletes all the alarms with their investigations and cases, or the cases only, of the whole tenant or of some organizations. Settings, organizations, users, sources and the audit log stay. Refused while an investigation runs; audited (`data.purged`). Migration **0045**.
