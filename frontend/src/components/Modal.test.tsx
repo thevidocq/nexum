@@ -26,3 +26,27 @@ it("submits a dialog opened inside a form, and only the dialog", () => {
   act(() => root.unmount());
   host.remove();
 });
+
+it("closes with Escape wherever the focus is, the dialog in front first, and keeps Tab inside", () => {
+  const outer = vi.fn(), inner = vi.fn();
+  const root = createRoot(document.body.appendChild(document.createElement("div")));
+  const show = (both: boolean) => act(() => root.render(<>
+    <button id="behind">Behind</button>
+    <Modal title="Outer" onClose={outer}><input id="field" /><button id="last">Last</button></Modal>
+    {both && <Modal title="Inner" onClose={inner}><input /></Modal>}</>));
+  const key = (k: string, shiftKey = false) => (document.activeElement ?? document.body).dispatchEvent(
+    new KeyboardEvent("keydown", { key: k, shiftKey, bubbles: true, cancelable: true }));
+  show(true);
+  (document.activeElement as HTMLElement).blur(); // a click on the dialog's text
+  key("Escape");
+  expect([inner.mock.calls.length, outer.mock.calls.length]).toEqual([1, 0]);
+  show(false);
+  document.getElementById("last")!.focus();
+  key("Tab");
+  expect(document.activeElement!.getAttribute("aria-label")).toBeTruthy(); // the close button, first of the dialog
+  key("Tab", true);
+  expect(document.activeElement!.id).toBe("last");
+  key("Escape");
+  expect(outer).toHaveBeenCalledOnce();
+  act(() => root.unmount());
+});
