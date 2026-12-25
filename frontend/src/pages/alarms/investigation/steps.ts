@@ -18,6 +18,11 @@ export function screeningRows(run: Investigation): ScreeningRow[] {
   for (const step of run.steps) {
     if (step.kind === "request" || step.kind === "triage" || step.kind === "verdict") continue;
     if (step.kind === "context" && stageOf(step) === "classification") continue;
+    if (step.kind === "plan" && step.data.guidance) {  // the guidance of another threat, asked for on the way
+      rows.push({ step, reason: [...reason, step.data.text].filter(Boolean).join("\n\n") || null });
+      reason = [];
+      continue;
+    }
     if (step.kind === "plan") {
       if (step.data.text) reason.push(step.data.text);
       continue;

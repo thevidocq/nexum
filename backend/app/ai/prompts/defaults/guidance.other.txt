@@ -1,2 +1,11 @@
+What to verify:
 - Activity of the alarm's entities (accounts, hosts, addresses) before and after the alarm.
 - Whether the same entities appear in other alarms or events.
+
+Signs of an attack:
+- Something never seen for the account or the host, followed by changes, new processes or connections outside.
+
+Signs of a normal activity:
+- The same activity on other days, by the same service or administrator, with nothing unusual after it.
+
+Rarely in the logs: a person's confirmation, a ticket. That it is missing is a doubt, never a sign of an attack.

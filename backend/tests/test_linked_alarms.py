@@ -73,12 +73,12 @@ class Finder(Fakes):
             self.found = results[0]["alarms"]
             self.sent_back = [json.dumps(r) for r in results[1:]]
             keys = [a["key"] for a in self.found if "key" in a]
-            comment = "Ransomware on two hosts" + (f", see {keys[0]}." if self.sent_back else ".")
+            comment = "Ransomware on two hosts" + (f", see {keys[0]}." if len(self.sent_back) > 1 else ".")
             name, args = "propose_verdict", {
                 "outcome": "true_positive_malicious", "confidence": 0.9, "summary": f"Same attack as {keys[0]}.",
                 "analysis": "In order.", "evidence": [], "category": "ransomware_impact",
                 "severity": {"value": "critical", "reason": "It encrypted a second host.",
-                             "incidents": [keys[0] if self.sent_back else "#9999"]}, "questions": [],
+                             "incidents": [keys[0] if len(self.sent_back) > 1 else "#9999"]}, "questions": [],
                 "events": [{"title": "Rename", "status": "confirmed", "steps": [1, 2, 3]}],
                 "source_update": {"comment": comment},
                 "chain": {"role": "Impact", "alarms": [{"key": keys[0], "role": "Impact"}]}}
@@ -109,10 +109,12 @@ async def test_an_alarm_found_while_investigating_joins_the_case_to_verify(clien
     model = Finder()
     assert await engine.run_analysis(uuid.UUID(run_id), transport=model) == "succeeded"
     assert {a["reference"]: "key" in a for a in model.found} == {"#1198": True, "#1001": False}
-    assert len(model.sent_back) == 1 and "#1198 (Ransomware on OSL-WS-0087)" in model.sent_back[0]
+    # First the guidance of the threat it found, then what the verdict lacks.
+    assert len(model.sent_back) == 2 and "another_threat" in model.sent_back[0]
+    assert "#1198 (Ransomware on OSL-WS-0087)" in model.sent_back[1]
     verdict = (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[0]["result"]["verdict"]
     assert verdict["summary"] == "Same attack as #1198." and verdict["source_update"]["comment"].endswith("see #1198.")
-    assert "#9999" in model.sent_back[0]  # raised by an incident that is not related: sent back
+    assert "#9999" in model.sent_back[1]  # raised by an incident that is not related: sent back
     assert verdict["severity"]["change"] == "raised"
     assert verdict["severity"]["incidents"] == [{"alarm_id": str(other), "ref": "#1198", "title": "Ransomware on OSL-WS-0087"}]
     with owner_conn() as c:

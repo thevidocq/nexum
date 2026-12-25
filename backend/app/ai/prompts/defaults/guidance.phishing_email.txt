@@ -1,3 +1,14 @@
+What to verify:
 - Who else received the message (sender, subject, links, attachments) and who opened or clicked.
 - Sign-ins and mailbox activity of the recipients after delivery.
 - Whether the sender or the links appear elsewhere in the organization's logs.
+
+Signs of an attack:
+- A sender or a link domain that resembles a known one, or was never seen; a page that asks for credentials; an attachment that starts a program.
+- After a click: a sign-in from a new address or device, a mailbox rule, the same message sent on to others.
+
+Signs of a normal activity:
+- A sender the organization exchanges messages with, a newsletter or a service in use, a phishing simulation of its own.
+- No click, or a click with no sign-in and no process after it.
+
+Rarely in the logs: what the page looked like, what the user typed. That it is missing is a doubt, never a sign of an attack.

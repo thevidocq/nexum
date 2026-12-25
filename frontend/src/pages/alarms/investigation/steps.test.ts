@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Investigation } from "../../../api/types";
-import { evidenceByRow, questionsByRow, requestAnswer, screeningParts } from "./steps";
+import { evidenceByRow, questionsByRow, requestAnswer, screeningParts, screeningRows } from "./steps";
 
 // A failed or stopped run keeps what it did (`result: { steps }`) but has no verdict.
 describe("questionsByRow", () => {
@@ -51,5 +51,14 @@ describe("requestAnswer", () => {
   });
   it("ignores a classification question with the same text", () => {
     expect(requestAnswer(run, "Q from classification")).toBeNull();
+  });
+});
+
+describe("screeningRows", () => {
+  it("shows the guidance of another threat as an action, with why it was asked for", () => {
+    const step = (seq: number, kind: string, data: object) => ({ seq, kind, status: "ok", version: 1, created_at: "", data });
+    const run = { steps: [step(1, "plan", { text: "Look at the files." }), step(2, "query", {}),
+      step(3, "plan", { guidance: "ransomware_impact", text: "Files renamed (step 2)." })] } as unknown as Investigation;
+    expect(screeningRows(run).map((r) => [r.step.seq, r.reason])).toEqual([[2, "Look at the files."], [3, "Files renamed (step 2)."]]);
   });
 });

@@ -1,0 +1,8 @@
+[tool]
+What to verify for another kind of threat, with its signs of an attack and of a normal activity. Call it as soon as the queries, or the alarms related to this one, show a threat that the guidance you were given does not cover (for instance ransomware on the host of a suspicious sign-in), then go on with the queries it suggests. More than one kind can apply to an alarm.
+
+[category]
+The kind of threat that emerged.
+
+[reason]
+What shows it, in one sentence, with its step or its alarm.

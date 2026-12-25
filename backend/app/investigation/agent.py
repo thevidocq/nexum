@@ -186,6 +186,7 @@ class InvestigationRunner(Runner):
         self.integrations: list[tuple[Integration, Any]] = []  # the organization's usable integrations
         self.candidates: list[dict[str, Any]] = []  # alarms the verdict may link into a case (app.cases.chains)
         self.linked = LinkedAlarms([], False)  # these, and those found while investigating
+        self.guided: set[str] = set()  # the kinds of threat whose guidance the model was given
         self.answers_asked = False  # the verdict was sent back once for the questions it does not answer
         self.raising_asked = False  # the severity was sent back once for incidents it is raised by and does not link
         self.names_asked = False  # the comment was sent back once for the linked incidents it does not name
@@ -480,7 +481,7 @@ class InvestigationRunner(Runner):
         tools = [*([self.prompts.tool(TOOLS["query_source"], source_values)] if query_language else []),
                  *([self.prompts.tool(TOOLS["describe_table"])] if self.schema_tables else []),
                  *([self._lookup_tool()] if self.integrations else []),
-                 self.prompts.tool(TOOLS["related_alarms"]), self.verdict_tool]
+                 self.prompts.tool(TOOLS["related_alarms"]), self.prompts.tool(TOOLS["threat_guidance"]), self.verdict_tool]
         names = [t["name"] for t in tools]
         self.raw_logs = data["raw_logs"]  # also decides what the verdict checker may see
         context = _alarm_context(alarm, entities, data["raw_logs"])
@@ -580,6 +581,7 @@ class InvestigationRunner(Runner):
             await self.update_step(provisional, stored, "ok")
         triage = {"step": provisional or await self.add_step("triage", final), "data": final}
         self.triage = final
+        self.guided.add(_guide(final["category"]))
         knowledge = ", with the organization's knowledge from Mentis in it: `context`" if known else ""
         return {"role": "user", "content": f"First-stage classification (step {triage['step']}{knowledge}):\n"
                 + json.dumps(final, ensure_ascii=False)[:12000]
@@ -673,6 +675,17 @@ class InvestigationRunner(Runner):
                     call["arguments"] = self.linked.named(call["arguments"])
                     self.sent_back = {}
                     self.last_proposal = call["arguments"] or {}  # kept: never lost if the turns run out
+                if call["name"] == "propose_verdict" and closing_from is None and (threat := self._not_guided(call["arguments"])):
+                    # The verdict is about a threat the queries were not guided for: its guidance first, then the verdict.
+                    self.sent_back = dict(call["arguments"] or {})
+                    why = str((call["arguments"] or {}).get("reclassification_reason") or "")
+                    given = await self._threat_guidance(threat, why)
+                    messages.append({"role": "tool", "tool_call_id": call["id"], "name": call["name"],
+                                     "content": json.dumps({"status": "another_threat", **given, "note": "The verdict is about "
+                                                            "a kind of threat whose guidance you did not have. Query what it "
+                                                            "asks and is still open, then call propose_verdict again."},
+                                                           ensure_ascii=False)})
+                    continue
                 if call["name"] == "propose_verdict" and closing_from is None:
                     closing_from = i  # from here, the turns are the verdict's
                 if call["name"] == "propose_verdict" and with_context and not self.enriched and not final_turn:
@@ -795,6 +808,8 @@ class InvestigationRunner(Runner):
             return found or {"error": "unknown_table", "tables": source_schema.prompt_tables(self.schema_tables)}
         if call["name"] == "integration_lookup":
             return await self._lookup(args)
+        if call["name"] == "threat_guidance":
+            return await self._threat_guidance(str(args.get("category", "")), str(args.get("reason") or ""))
         output = await self._tool(call, alarm)
         if call["name"] == "related_alarms":
             seq = await self.add_step("related", {"value": str(args.get("value", ""))[:300], "days": self.related_days,
@@ -807,6 +822,23 @@ class InvestigationRunner(Runner):
                            **{k: v for k, v in x.items() if k != "id"}} for x in output]
             return {"step": seq, "alarms": output}
         return output
+
+    async def _threat_guidance(self, category: str, reason: str) -> dict[str, Any]:
+        """The guidance of another kind of threat, which emerged after the classification; each once."""
+        if category not in CATEGORIES:
+            return {"error": "unknown_category", "categories": list(CATEGORIES)}
+        guide = _guide(category)
+        if guide in self.guided:
+            return {"category": category, "note": "You already have its guidance: go on."}
+        self.guided.add(guide)
+        await self.add_step("plan", {"guidance": guide, "text": self.linked.named(reason)[:1000]})
+        return {"category": category, "guidance": self.prompts.render(f"guidance.{guide}")}
+
+    def _not_guided(self, verdict: dict[str, Any] | None) -> str | None:
+        """The category of a proposed verdict, when it is not the classification's and its guidance was never given."""
+        category = (verdict or {}).get("category")
+        known = category in GUIDED and category not in self.guided and category != (self.triage or {}).get("category")
+        return category if known else None
 
     async def _lookup(self, args: dict[str, Any]) -> dict[str, Any]:
         """One read operation on one of the organization's integrations (ticketing, EDR, identity, threat
@@ -1328,10 +1360,16 @@ def emerged_elements(steps: list[InvestigationStep], known: set[str]) -> dict[st
     return {k: v for k, v in found.items() if v}
 
 
+def _guide(category: str) -> str:
+    """The guidance of a category: its own, or the general one."""
+    return category if category in GUIDED else "other"
+
+
 def _guidance(category: str, instructions: str, prompts: Prompts) -> str:
-    """What to verify for the category, and the organization's own instructions."""
-    key = f"guidance.{category if category in GUIDED else 'other'}"
-    text = "\n\nGuidance for this category (what to verify; write the queries on the source's schema):\n" + prompts.render(key)
+    """What to verify for the category, its signs of an attack and of a normal activity, and the organization's own
+    instructions."""
+    text = ("\n\nGuidance for this category (write the queries on the source's schema; if another kind of threat emerges, "
+            "ask for its guidance with threat_guidance):\n" + prompts.render(f"guidance.{_guide(category)}"))
     if instructions.strip():
         text += "\n\nThe organization's instructions for investigations (follow them):\n" + instructions.strip()
     return text

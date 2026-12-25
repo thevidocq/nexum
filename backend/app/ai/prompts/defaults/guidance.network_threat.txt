@@ -1,3 +1,16 @@
-- Traffic of the source address: destinations, ports, volume, time pattern.
+What to verify:
+- Traffic of the source address: destinations, ports, volume, time pattern; what was allowed and what was blocked.
+- The process and the account behind it on the source host.
 - Hosts that talked to the same external address or domain.
 - Whether the source is internal, a known scanner or an asset of the organization.
+
+Signs of an attack:
+- A program in a user's folder behind the traffic, a scan run once, ports used to move to other hosts reached and then used.
+- Regular connections or name queries toward a domain that nothing else uses, started by an unknown process.
+- Few ports are not a sign of harmlessness: look at what followed on the hosts reached.
+
+Signs of a normal activity:
+- A vulnerability scanner or a monitoring service with its own account, the same traffic at the same time on other days.
+- An update, a cloud service or a content network that many hosts of the organization use.
+
+Rarely in the logs: the authorization of a scan, the owner of an address. That it is missing is a doubt, never a sign of an attack.

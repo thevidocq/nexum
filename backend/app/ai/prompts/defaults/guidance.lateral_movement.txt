@@ -1,3 +1,14 @@
+What to verify:
 - Logons of the account across hosts: types (network, remote interactive), sources, failures.
 - Remote execution tools and services created on the target hosts.
 - The first host involved and how the account got there.
+
+Signs of an attack:
+- An account on hosts it never used, one after another, from a workstation; a remote service, a scheduled task or a remote shell right after the logon.
+- A start from a host with another sign of compromise.
+
+Signs of a normal activity:
+- An administrator, or a management, backup or monitoring account, from its usual host to its usual targets.
+- The same logons at the same times on other days.
+
+Rarely in the logs: which hosts the account is allowed on. That it is missing is a doubt, never a sign of an attack.

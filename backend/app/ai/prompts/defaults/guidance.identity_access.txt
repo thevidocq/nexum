@@ -1,3 +1,17 @@
-- Sign-in history of the account in the days before and after: results, source addresses, countries, applications, MFA used or not.
+What to verify:
+- Sign-in history of the account in the days before and after: results, addresses, countries, applications, devices, MFA used or not, refused prompts before an accepted one.
 - Other accounts signing in from the same addresses.
-- What the account changed after the suspicious sign-in: mailbox rules and forwarding, MFA methods, application consents, role assignments.
+- What the account did after the suspicious sign-in: mailbox rules and forwarding, MFA methods, application consents, role assignments, files taken.
+
+Signs of an attack:
+- A device never seen for the account, an address or a network never seen for it, one factor only where it always uses two.
+- Many refused MFA prompts, or many failed passwords, before the one that succeeds.
+- After the sign-in: a forwarding rule, a new MFA method or device, a consent, a new privileged account.
+
+Signs of a normal activity:
+- The account's own registered or compliant device, the same as in its usual sign-ins.
+- The organization's VPN, or an address the account already used on other days: a VPN moves the sign-in to another country, and a session opened with MFA can show a single factor in the next applications.
+- Nothing changed after the sign-in, when the logs that would show it are there.
+Two of these together outweigh an unusual country. MFA alone does not: a stolen session or an accepted prompt passes it.
+
+Rarely in the logs: the user's confirmation, a travel, the owner of an address. That it is missing is a doubt, never a sign of an attack.
