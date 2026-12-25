@@ -191,10 +191,26 @@ async def test_an_entity_too_long_for_the_index_does_not_stop_the_import():
     tid = make_tenant("SOC")
     cid = make_connector(tid, make_organization(tid, "Banca"))
     fake = FakeAzure([incident("a1", 1), incident("a2", 2)])
-    letters = random.Random(1)
+    letters = random.Random(1)  # noqa: S311
     name = "".join(chr(letters.randint(0x4E00, 0x9FFF)) for _ in range(1000))
     fake.entities = [{"kind": "Url", "properties": {"url": name}}, *ENTITIES]
     out = await runner.run_fetch(cid, transport=fake.transport())
     assert (out.status, out.result.created) == ("succeeded", 2)
     [(value,)] = q("SELECT DISTINCT value FROM alarm_entities WHERE length(value) > 500")
     assert name.startswith(value)
+
+
+async def test_a_change_dated_in_the_future_does_not_hide_the_next_ones():
+    """A wrong clock at the source: the cursor followed it, and nothing was imported until that date."""
+    tid = make_tenant("SOC")
+    cid = make_connector(tid, make_organization(tid, "Banca"))
+    fake = FakeAzure([incident("ahead", 1, modified_ago=-60 * 24 * 365)])
+    assert (await runner.run_fetch(cid, transport=fake.transport())).result.created == 1
+    fake.incidents.append(incident("next", 2, modified_ago=0))
+    assert (await runner.run_fetch(cid, transport=fake.transport())).result.created == 1
+    # One that went ahead before this fix comes back.
+    with owner_conn() as c:
+        c.execute("UPDATE connector_state SET cursor = '2099-01-01T00:00:00.000000Z'")
+    fake.incidents.append(incident("last", 3, modified_ago=0))
+    assert (await runner.run_fetch(cid, transport=fake.transport())).result.created == 1
+    assert q("SELECT cursor FROM connector_state")[0][0] < "2099"

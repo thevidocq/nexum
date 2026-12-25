@@ -98,7 +98,7 @@ async def run_fetch(connector_id: uuid.UUID, job_id: str | None = None,
     http = SourceHttp(client=client, on_error=on_error)
     try:
         plugin, source = build_connector(connector, http)
-        since = (datetime.fromisoformat(state.cursor.replace("Z", "+00:00")) - OVERLAP if state.cursor
+        since = (min(datetime.fromisoformat(state.cursor.replace("Z", "+00:00")), now()) - OVERLAP if state.cursor
                  else now() - timedelta(hours=connector.initial_lookback_hours))
         async for page in source.fetch(since):
             total_fetched += len(page.records)

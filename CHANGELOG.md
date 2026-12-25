@@ -46,6 +46,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 - A list of linked alarms, or of the checker's findings, that the model gave as a number or as *true* ended the investigation with an internal error; it is read as an empty one.
 - *Show analysis:* a question to Mentis given up before its answer took the time and the result of the next one, which looked failed.
 - **The same query without a period ran again on the source at every repetition** while the alarm was less than a day old, and spent the investigation's queries: the period it was given ends now, so no two were the same. The earlier answer is given back, as for a query with its period.
+- **A change dated in the future** (a wrong clock at the source, an event time of Splunk) **hid the alarms that followed:** the source was read from that date on and imported nothing, with no error. The position never goes past the present, and one that did comes back.
 - **A very long entity in a script of three or four bytes a character** (a URL or a file name in Chinese, about 900 characters) **stopped a source's import for good:** the database cannot index it, and the page failed at every run. It is cut to what can be indexed.
 - A deadlock, a lock not given in time or a request over its time was reported, and logged as critical, as *The database is not reachable*. It says that others are working on the same data and to try again.
 - Deleting a source while its first alarms were being imported answered with an internal error.

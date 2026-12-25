@@ -194,9 +194,12 @@ async def store_page(db: AsyncSession, connector: Connector, default_map: dict[s
         if case is not None:
             await refresh(db, case)
     if cursor is not None:
+        # Never ahead of now: a change dated in the future (a wrong clock at the source) would hide those that follow.
+        limit = now.strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+        cursor = min(cursor, limit)
         await db.execute(update(ConnectorState).where(
             ConnectorState.connector_id == connector.id,
-            or_(ConnectorState.cursor.is_(None), ConnectorState.cursor < cursor),
+            or_(ConnectorState.cursor.is_(None), ConnectorState.cursor < cursor, ConnectorState.cursor > limit),
         ).values(cursor=cursor))
 
 
