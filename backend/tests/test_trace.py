@@ -108,3 +108,11 @@ async def test_the_trace_names_the_integrations_the_agent_can_ask_and_those_it_a
     with owner_conn() as c:
         c.execute("UPDATE ai_runs SET status = 'failed', finished_at = now() WHERE id = %s", (run_id,))
     assert [i["name"] for i in (await client.get(url)).json()["integrations"]] == ["vt"]
+
+
+def test_a_question_to_mentis_given_up_does_not_take_the_time_of_the_next():
+    steps = [_step(2, "context", 5, "failed", error_code="interrupted"), _step(3, "context", 20, answer="A"),
+             _step(4, "context", 31, "failed", error_code="mentis_timeout", error_detail="No answer.")]
+    requests = [_req(30, 8, "mentis", "context"), _req(60, 20, "mentis", "context", "failed")]
+    got = {e.seq: (e.status, (e.ended_at - T0).total_seconds()) for e in build(_at(0), steps, requests)}
+    assert got == {2: ("failed", 5), 3: ("ok", 30), 4: ("failed", 60)}
