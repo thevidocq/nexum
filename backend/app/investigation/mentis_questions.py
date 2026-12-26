@@ -12,7 +12,8 @@ CATEGORY_WORDS = {
     "it": {"identity_access": "identità e accessi", "phishing_email": "phishing ed email",
            "malware_execution": "esecuzione di malware", "ransomware_impact": "ransomware e impatto",
            "lateral_movement": "movimento laterale", "exfiltration": "esfiltrazione",
-           "network_threat": "minaccia di rete", "policy_violation": "violazione di policy", "other": "altro"},
+           "network_threat": "minaccia di rete", "defense_evasion": "elusione delle difese",
+           "policy_violation": "violazione di policy", "other": "altro"},
 }
 
 NONE_LISTED = {"en": "none listed", "it": "nessuna indicata"}

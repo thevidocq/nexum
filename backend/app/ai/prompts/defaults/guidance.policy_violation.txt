@@ -4,7 +4,6 @@ What to verify:
 - What happened between the change and its reversal, and whether it was reversed.
 
 Signs of an attack:
-- Logging, protection or controls switched off and left off, or right before other suspicious activity on the same host.
 - A change made by hand by an account that never does it.
 
 Signs of a normal activity:
