@@ -8,6 +8,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Added
 
+- **Attacks that a case's verdict leaves out are no longer scattered:** a case led by a failed brute force held the two alarms of a stolen account, which an approval would have sent away one by one. Those that share an account or a host now become a case of their own, with its verdict.
+- **The verdict warns when an approval leaves attacks out,** and each alarm to verify shows what its own investigation concluded.
 - **A case always has at least two alarms:** one that continued a closed, old or full case could have a single one. The alarm now stays an alarm, with *related to CASE-n* on its page, until another joins it. The open ones there are become alarms again (migration **0047**).
 - **Evaluation of the cases** (`eval start --cases`, `eval report --cases`): five cases of which it is known what each alarm is and which belong to the same attack. The report says how each alarm would end if the verdict were approved. See `docs/SIMULATOR.md`.
 - **Alarms of different accounts on one host are not one analysis** when their detections differ: a program of one user was assessed in passing with the macro of another, because both are *Execution*. Found by the evaluation of the cases.

@@ -168,7 +168,10 @@ async def confirm(db: AsyncSession, alarm: Alarm, verdict: dict[str, Any], label
     no = {str(x) for x in dropped or []} - yes
     conf = await ai_settings.resolve(db, alarm.tenant_id, alarm.organization_id)
     drop_left_out = conf.values["guardrails"]["case_left_out"]
+    from app.cases import left_out  # builds on the case's runs, which build on this module's
+    attacks = await left_out.attacks(db, alarm)
     confirmed: list[Alarm] = []
+    left: list[Alarm] = []
     for a in await members(db, case.id):
         if a.id == alarm.id or a.case_status != "to_verify":
             continue
@@ -184,6 +187,9 @@ async def confirm(db: AsyncSession, alarm: Alarm, verdict: dict[str, Any], label
                 guardrail_events.record(db, "case_left_out", tenant_id=a.tenant_id, organization_id=a.organization_id,
                                         alarm_id=a.id, detail=case_label(case))
             await take_out(db, case, a, by=label, actor=actor, why="verdict")
+            if a.id in attacks and a.state in OPEN_STATES:
+                left.append(a)
+    await left_out.regroup(db, case, left, actor)
     await db.execute(update(Alarm).where(Alarm.id == alarm.id).values(case_status="confirmed"))
     await db.execute(update(Alarm).where(Alarm.duplicate_of == alarm.id, Alarm.case_id == case.id)
                      .values(case_status="confirmed"))

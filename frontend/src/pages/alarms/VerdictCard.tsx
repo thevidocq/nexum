@@ -11,7 +11,7 @@ import { Markdown } from "../../components/Markdown";
 import { Modal } from "../../components/Modal";
 import { formatDateTime, formatDuration } from "../../i18n";
 import type { InvestigationApi } from "./useInvestigation";
-import { alreadyConfirmed, caseHead, confirmedOpen, CaseComposition, pendingOf } from "../cases/CaseComposition";
+import { alreadyConfirmed, attacksLeftOut, caseHead, confirmedOpen, CaseComposition, pendingOf } from "../cases/CaseComposition";
 import type { CaseDetail } from "../cases/api";
 import { useAuth } from "../../auth/AuthContext";
 
@@ -61,6 +61,7 @@ export function VerdictCard({ run, inv, source, canDecide, scope, notice, failur
   const [overrides, setOverrides] = useState<Map<string, boolean>>(() => new Map());
   const chosen = new Set(pending.filter((p) => overrides.get(p.id) ?? p.linked).map((p) => p.id));
   if (!v) return null;
+  const missed = attacksLeftOut(pending, chosen);
 
   const update = run.approved_update ?? v.source_update;
   const error = inv.approve.error ?? inv.reject.error ?? inv.resend.error;
@@ -168,6 +169,7 @@ export function VerdictCard({ run, inv, source, canDecide, scope, notice, failur
               {run.review_state !== "in_case" && <SendState run={run} source={source} />}
             </div>
           )}
+          {missed.length > 0 && <div className="vband-notice" role="status">{t("cases.attacks_left_out", { count: missed.length, refs: missed.map((p) => p.ref ?? p.title).join(", ") })}</div>}
         </div>
         <div className="vband-actions">
           {open && canDecide && mode === "view" && <>

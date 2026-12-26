@@ -1810,6 +1810,8 @@
     "assess_not_linked": "Not linked, according to the investigation",
     "assess_later": "Not assessed by the investigation: stays to verify unless checked",
     "composition_note": "Approving confirms the checked alarms and sends them the verdict; the others assessed leave the case and never rejoin it automatically.",
+    "attacks_left_out_one": "An attack is left out: {{refs}}. This verdict is not about it: it leaves the case with its own, to approve.",
+    "attacks_left_out_other": "{{count}} attacks are left out: {{refs}}. This verdict is not about them: they leave the case with their own and, when they share an account or a host, Nexum puts them in a new case.",
     "on_approval_to_verify": "Verdict sent to the confirmed alarms ({{refs}}) and to those you confirm in the verdict; the others leave the case",
     "merge_title": "Merge proposal",
     "merge_because": "alarm {{ref}} matches both cases",

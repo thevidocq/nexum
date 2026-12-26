@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 from app.ai import run_control, runs
 from app.api.deps import Signed, require
 from app.api.schemas import Out
-from app.cases import case_runs
+from app.cases import case_runs, left_out
 from app.connectors.contract import SOAR
 from app.core.errors import Forbidden, NotFound
 from app.core.permissions import Perm
@@ -192,9 +192,11 @@ async def approve(alarm_id: uuid.UUID, run_id: uuid.UUID, body: ApproveIn, s: Si
     await review.approve(s.db, s.actor, alarm_id, run_id, body.version, body.comment, body.acknowledge_check,
                          body.case_alarms, body.case_alarms_out)
     follow = await case_runs.after_decision(s.db, alarm_id, led)  # alarms that joined the case while the verdict waited
+    started = left_out.started(s.db)
     await s.db.commit()
-    if follow:
-        await runs.enqueue(follow)
+    for run_id_ in (follow, *started):
+        if run_id_:
+            await runs.enqueue(run_id_)
     return Response(status_code=204)
 
 

@@ -8,7 +8,7 @@ import httpx
 
 from app import cli
 from app.ai import engine, run_control, runs
-from app.cases import analyses
+from app.cases import analyses, left_out
 from app.cases.membership import take_out
 from app.core.db import session_scope
 from app.models import Alarm, Case
@@ -274,3 +274,63 @@ async def test_the_console_stops_every_investigation(client, simulated, capsys):
     [going] = _runs("r.status <> 'failed'")
     assert await run_control.stop_requested(going["id"]) == "console"
     assert {(x["error_code"], x["review_state"]) for x in _runs("r.status = 'failed'")} == {("stopped", None)}
+
+
+async def _left_out(client, automatic: bool):
+    """The case of `_mixed` approved with nothing linked; its rules are one account's, the ransomware of another host."""
+    w, a, case_id = await _mixed(client)
+    _set(a["Rule again"], mitre_tactics=["Exfiltration"])  # an investigation of its own
+    if automatic:
+        t = (await client.get("/api/v1/ai/settings")).json()
+        assert (await client.patch("/api/v1/ai/settings", headers=H, json={"version": t["version"], "sections": {
+            "automatic": {**t["effective"]["automatic"], "enabled": True, "min_severity": "low"}}})).status_code == 200
+    lead = await _start(client, a["Travel"])
+    await engine.run_analysis(lead, transport=Agent())
+    for p in _runs("r.trigger = 'case'"):
+        await engine.run_analysis(p["id"], transport=Agent())
+    assert await engine.run_analysis(lead, transport=Agent()) == "succeeded"
+    url = f"/api/v1/alarms/{a['Travel']}/investigations"
+    kase = (await client.get(f"/api/v1/cases/{case_id}")).json()  # what the page warns with
+    [shown] = [x for x in kase["alarms"] if x["title"] == "Ransomware"]
+    assert shown["investigation"]["outcome"] == "true_positive_malicious"
+    r = await client.post(f"{url}/{lead}/approve", json={"version": (await client.get(url)).json()[0]["version"]})
+    assert r.status_code == 204, r.text
+    return w, a, case_id
+
+
+async def test_attacks_left_out_together_become_a_case(client, simulated, monkeypatch):  # noqa: F811
+    handed = []
+
+    async def enqueue(run_id):
+        handed.append(run_id)
+    monkeypatch.setattr(runs, "enqueue", enqueue)
+    w, a, case_id = await _left_out(client, automatic=True)
+    new = _row(a["Rule"], "case_id")
+    assert new and new != case_id and _row(a["Rule again"], "case_id") == new
+    assert _case(new, "alarm_count") == 2 and _case(new, "status") == "to_verify"
+    assert _row(a["Ransomware"], "case_id") is None  # alone: it leaves with its own verdict, to approve
+    states = {x["title"]: x["review_state"] for x in _runs("r.trigger = 'case'")}
+    assert states == {"Rule": "awaiting", "Rule again": "in_case", "Ransomware": "awaiting"}  # the lead's stands meanwhile
+    [verdict] = _runs(f"r.trigger = 'automatic' AND a.case_id = '{new}'")  # its verdict starts, from what is known
+    assert verdict["question"] is None and verdict["id"] in handed
+    agent = Agent()
+    assert await engine.run_analysis(verdict["id"], transport=agent) == "succeeded"
+    assert len(agent.given) == 1 and len(next(iter(agent.given.values()))["analyses"]) == 1
+
+
+async def test_where_nothing_starts_on_its_own_the_new_case_waits_for_the_analyst(client, simulated):  # noqa: F811
+    w, a, case_id = await _left_out(client, automatic=False)
+    new = _row(a["Rule"], "case_id")
+    assert new and _row(a["Rule again"], "case_id") == new and not _runs("r.trigger = 'automatic'")
+    states = {x["title"]: x["review_state"] for x in _runs("r.trigger = 'case'")}
+    assert sorted((states["Rule"], states["Rule again"])) == ["awaiting", "in_case"]  # the lead's own can be decided
+
+
+async def test_attacks_left_out_that_share_nothing_stay_apart(client, simulated):  # noqa: F811
+    w, a, case_id = await _mixed(client)  # alike rules: one investigation, two alarms of one account
+    with owner_conn() as c:
+        c.execute("UPDATE alarm_entities SET value = 'b.neri' WHERE alarm_id = %s",
+                  (a["Rule"],))
+    async with session_scope("tenant", w["tid"]) as db:
+        rows = [await db.get(Alarm, a["Rule"]), await db.get(Alarm, a["Ransomware"])]
+        assert await left_out.regroup(db, await db.get(Case, case_id), rows, None) == []
