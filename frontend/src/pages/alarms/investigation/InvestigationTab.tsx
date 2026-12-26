@@ -12,6 +12,7 @@ import { Markdown } from "../../../components/Markdown";
 import { AnalysisLink } from "../analysis/AnalysisLink";
 import type { CaseDetail } from "../../cases/api";
 import type { InvestigationApi } from "../useInvestigation";
+import { waitsForAlarms } from "./CaseAnalyses";
 import { FollowUp } from "./FollowUp";
 import { StepTable } from "./StepTable";
 import { classificationContext, investigationsOf, isBusy, runsOf, screeningParts, standingRun } from "./steps";
@@ -70,6 +71,8 @@ export function InvestigationTab({ alarmId, runs, inv, source, canAct, focus, ka
             empty sections. */}
         {group.length === 1 && !isBusy(run) && run.steps.length === 0 ? (
           <section className="panel"><p className="muted inv-empty">{t("investigation.stopped_before_classification")}</p></section>
+        ) : waitsForAlarms(last) && !run.steps.length ? (
+          <section className="panel"><p className="muted inv-empty">{t("investigation.starts_after_alarms")}</p></section>
         ) : <>
           <Classification run={run} verdict={settled?.result?.verdict} checking={isBusy(last)} />
           <section className="panel inv-sec">

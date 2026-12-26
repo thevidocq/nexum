@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Link } from "react-router-dom";
 import type { Investigation, InvestigationStep } from "../../../api/types";
 import { ErrorAlert } from "../../../components/Feedback";
 import { Icon } from "../../../components/Icon";
@@ -46,25 +45,7 @@ export function StepDetail({ run, row, evidence = [], inv, source, canAct }: {
         </>
       )}
       {step.kind === "related" && <RelatedStep value={d.value} days={d.days} items={d.items ?? []} />}
-      {step.kind === "analysis" && <AnalysisStep d={d} />}
     </div>
-  );
-}
-
-/** The investigation of another alarm of the case, in short; in full on that alarm's page. */
-function AnalysisStep({ d }: { d: InvestigationStep["data"] }) {
-  const { t } = useTranslation();
-  const evidence: string[] = d.evidence ?? [];
-  const like: { ref: string | null; title: string; not_the_same?: string }[] = d.with ?? [];
-  return (
-    <>
-      <div className="step-reason"><Markdown text={d.summary ?? ""} /></div>
-      {evidence.length > 0 && <div className="step-evidence"><span className="step-label">{t("investigation.analysis_evidence")}</span>
-        <ul>{evidence.map((e, i) => <li key={i}><Markdown text={e} /></li>)}</ul></div>}
-      {like.length > 0 && <div className="step-evidence"><span className="step-label">{t("investigation.analysis_with")}</span>
-        <ul>{like.map((a, i) => <li key={i}><span className="mono">{a.ref}</span> {a.title}{a.not_the_same && <> · {a.not_the_same}</>}</li>)}</ul></div>}
-      <Link to={`/alarms/${d.alarm_id}`}>{t("investigation.analysis_open")}</Link>
-    </>
   );
 }
 

@@ -25,13 +25,19 @@ class Agent(Fakes):
     def __init__(self):
         super().__init__()
         self.given: dict[str, dict] = {}
+        self.classified: list[dict] = []  # what each classification was asked with
+        self.sent_back: list[str] = []
 
     async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
         if request.url.host != "llm.local":
             return await super().handle_async_request(request)
         body = json.loads(request.content)
         if triage := _triage(body):
+            if body["tools"][0]["function"]["name"] == "classify_alarm":
+                self.classified.append(json.loads(body["messages"][1]["content"].split("\n", 1)[1]))
+                self.sent_back += [m["content"] for m in body["messages"] if m["role"] == "tool"]
             return triage
+        self.sent_back += [m["content"] for m in body["messages"] if m["role"] == "tool"]
         context = json.loads(body["messages"][1]["content"].split("\n", 1)[1])
         said = [m["content"] for m in body["messages"][2:] if m["role"] == "user"]
         self.given.setdefault(context["title"], {
@@ -118,7 +124,17 @@ async def test_each_threat_of_a_case_is_investigated_then_the_case(client, simul
     assert [x["title"] for x in rule["with"]] == ["Rule again"] and ransomware["title"] == "Ransomware"
     page = (await client.get(f"/api/v1/alarms/{a['Travel']}/investigations")).json()[0]
     steps = [s for s in page["steps"] if s["kind"] == "analysis"]
-    assert [s["seq"] for s in steps] == [rule["step"], ransomware["step"]]
+    # Read before the classification, which is the case's: one, that says what each alarm is.
+    assert [s["seq"] for s in steps] == [rule["step"], ransomware["step"]] == [1, 2]
+    assert next(s["seq"] for s in page["steps"] if s["kind"] == "triage") == 3
+    told = [c["case_analyses"]["alarms"] for c in agent.classified if "case_analyses" in c]
+    assert [x["title"] for x in told[0]] == ["Rule", "Ransomware"] and "key" not in told[0][0]
+    # The model named none of them: the classification and the summary were sent back, once each.
+    refs = [_row(a["Rule"], "external_ref"), _row(a["Ransomware"], "external_ref")]
+    assert len(told) == 2
+    assert any('"missing"' in x and "classify_alarm" in x and all(r in x for r in refs)
+               for x in agent.sent_back)
+    assert any("The same summary" in x and all(r in x for r in refs) for x in agent.sent_back)
     assert page["review_state"] == "awaiting"
 
     # Started again: the verdicts there are stand, nothing is repeated.

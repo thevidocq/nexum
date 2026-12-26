@@ -1,22 +1,54 @@
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
-import type { CaseAnalysis } from "../../../api/types";
+import type { CaseAnalysis, Investigation } from "../../../api/types";
 import { analysisOutcome } from "./StepTable";
 
 /** The investigations of the case's other alarms, made before the case's own: where each one is, with a link to it. */
 export function CaseAnalyses({ analyses }: { analyses: CaseAnalysis[] }) {
-  const { t } = useTranslation();
-  const state = (a: CaseAnalysis) => a.status === "succeeded" ? analysisOutcome(a, t)
-    : a.status === "queued" ? t("investigation.out_queued") : a.status === "running" ? t("investigation.out_running")
-      : t(a.error_code === "stopped" ? "investigation.out_stopped" : "investigation.out_failed");
   return (
     <ul className="case-analyses">
       {analyses.map((a) => (
-        <li key={a.run_id}>
-          <Link to={`/alarms/${a.alarm_id}`}>{a.ref && <span className="mono">{a.ref}</span>} {a.title}</Link>
-          <span className={a.status === "failed" ? "danger-text" : a.status === "succeeded" ? undefined : "muted"}>{state(a)}</span>
-        </li>
+        <li key={a.run_id}><Link to={`/alarms/${a.alarm_id}`}><Name a={a} /></Link><State a={a} /></li>
       ))}
     </ul>
   );
+}
+
+/** The same list on the analysis page, the case's own investigation last: the one chosen is shown under it. */
+export function CaseAnalysisPicker({ analyses, lead, chosen, onChoose }: {
+  analyses: CaseAnalysis[]; lead: CaseAnalysis; chosen: string; onChoose: (runId: string) => void;
+}) {
+  return (
+    <section className="panel case-picker">
+      {[...analyses, lead].map((a) => (
+        <button key={a.run_id} type="button" aria-pressed={a.run_id === chosen} onClick={() => onChoose(a.run_id)}>
+          <span><Name a={a} /></span><State a={a} />
+        </button>
+      ))}
+    </section>
+  );
+}
+
+/** Whether a case's investigation still waits for those of its other alarms. */
+export function waitsForAlarms(run: Investigation): boolean {
+  return run.status === "queued" && (run.analyses ?? []).some((a) => a.status === "queued" || a.status === "running");
+}
+
+/** The investigation the analysis page of a case shows by itself: the one going on. */
+export function currentAnalysis(run: Investigation): string {
+  if (!waitsForAlarms(run)) return run.id;
+  const going = run.analyses!.find((a) => a.status === "running") ?? run.analyses!.find((a) => a.status === "queued");
+  return going!.run_id;
+}
+
+function Name({ a }: { a: CaseAnalysis }) {
+  return <>{a.ref && <span className="mono">{a.ref}</span>} {a.title}</>;
+}
+
+function State({ a }: { a: CaseAnalysis }) {
+  const { t } = useTranslation();
+  if (a.status === "running") return <span className="with-spinner accent-text"><span className="spinner" aria-hidden="true" />{t("investigation.out_running")}</span>;
+  if (a.status === "queued") return <span className="muted">{t("investigation.out_queued")}</span>;
+  if (a.status === "succeeded") return <span>{analysisOutcome(a, t)}</span>;
+  return <span className="danger-text">{t(a.error_code === "stopped" ? "investigation.out_stopped" : "investigation.out_failed")}</span>;
 }
