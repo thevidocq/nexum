@@ -3,9 +3,10 @@ the investigations of its other alarms, each as full as if the alarm were alone:
 belongs to the case's (`case_run_id`). The case's run waits, queued, until they end; then it investigates its own alarm
 and gives the verdict of the case with theirs in hand.
 
-Alarms of the same threat (the same account or host, and a MITRE tactic in common) are one analysis: the first of them
-is investigated and the others are assessed with it; those like the case's lead, with the lead's. An alarm that already
-has a verdict that was not rejected is not investigated again. At most `case_analyses` start for one run (0: none)."""
+Alarms of the same threat (the same detection, or a MITRE tactic in common, on the same account or host) are one
+analysis: the first of them is investigated and the others are assessed with it; those like the case's lead, with the
+lead's. An alarm that already has a verdict that was not rejected is not investigated again, unless the whole case is. At
+most `case_analyses` start for one run (0: none)."""
 
 import uuid
 from dataclasses import dataclass, field
@@ -44,24 +45,29 @@ class Group:
         return [self.first, *self.others]
 
 
-def _alike(a: Alarm, b: Alarm, subjects: dict[uuid.UUID, set]) -> bool:
-    if not subjects.get(a.id, set()) & subjects.get(b.id, set()):
+def _alike(a: Alarm, b: Alarm, accounts: dict[uuid.UUID, set], hosts: dict[uuid.UUID, set]) -> bool:
+    """The same detection on the same account or host; or another detection of the same tactic on them, unless it is about
+    another account: two people on one server are two stories."""
+    mine, theirs = accounts.get(a.id, set()), accounts.get(b.id, set())
+    if not (mine & theirs or hosts.get(a.id, set()) & hosts.get(b.id, set())):
         return False
-    mine, theirs = set(a.mitre_tactics or []), set(b.mitre_tactics or [])
-    return bool(mine & theirs) if mine and theirs else bool(a.rule_name) and a.rule_name == b.rule_name
+    if a.rule_name and a.rule_name == b.rule_name:
+        return True
+    return bool(set(a.mitre_tactics or []) & set(b.mitre_tactics or [])) and not (mine and theirs and not mine & theirs)
 
 
 async def groups(db: AsyncSession, lead: Alarm) -> list[Group]:
     """The open alarms of the lead's case by threat, in time order: the lead's own group first."""
     others = [a for a in await members(db, lead.case_id) if a.id != lead.id and a.state in OPEN_STATES] if lead.case_id else []
-    subjects: dict[uuid.UUID, set] = {}
+    accounts: dict[uuid.UUID, set] = {}
+    hosts: dict[uuid.UUID, set] = {}
     for e in (await db.scalars(select(AlarmEntity).where(AlarmEntity.alarm_id.in_([a.id for a in [lead, *others]]),
                                                          AlarmEntity.type.in_((*IDENTITY, *MACHINE))))).all():
-        subjects.setdefault(e.alarm_id, set()).update(keys(e.type, e.value))
+        (accounts if e.type in IDENTITY else hosts).setdefault(e.alarm_id, set()).update(keys(e.type, e.value))
     out = [Group(lead)]
     for a in sorted(others, key=lambda x: (event_at(x), str(x.id))):
         # Compared with the one investigated for the group, never with one it was only put beside.
-        home = next((g for g in out if _alike(g.first, a, subjects)), None)
+        home = next((g for g in out if _alike(g.first, a, accounts, hosts)), None)
         if home is not None:
             home.others.append(a)
         else:
@@ -94,8 +100,19 @@ async def _case_of(db: AsyncSession, run: AiRun) -> tuple[Alarm, Case] | None:
     return alarm, case
 
 
-async def _plan(db: AsyncSession, run: AiRun) -> list[uuid.UUID]:
-    """Create the analyses the run waits for (in the caller's transaction, the run locked)."""
+async def plan(db: AsyncSession, run: AiRun, again: bool = False) -> list[uuid.UUID]:
+    """Create the analyses the run waits for (in the caller's transaction, the run locked or not committed yet), once.
+    `again`: of every alarm, those with a verdict included. Returns the new ones, to hand to the workers."""
+    created = await _create(db, run, again)
+    await db.flush()
+    n = len((await db.scalars(select(AiRun.id).where(AiRun.case_run_id == run.id))).all())
+    await db.execute(update(AiRun).where(AiRun.id == run.id).values(case_analyses=n))
+    if created:
+        emit("case.analyses.started", run_id=str(run.id), analyses=len(created))
+    return created
+
+
+async def _create(db: AsyncSession, run: AiRun, again: bool) -> list[uuid.UUID]:
     found = await _case_of(db, run)
     if found is None:
         return []
@@ -106,7 +123,7 @@ async def _plan(db: AsyncSession, run: AiRun) -> list[uuid.UUID]:
     if not limit:
         return []
     rest = (await groups(db, alarm))[1:]
-    known = await _verdicts(db, [a for g in rest for a in g.alarms])
+    known = {} if again else await _verdicts(db, [a for g in rest for a in g.alarms])
     todo = [g for g in rest if not any(a.id in known for a in g.alarms)]
     todo.sort(key=lambda g: min(SEVERITIES.index(a.severity) for a in g.alarms))  # the most severe first
     for g in todo[limit:]:
@@ -159,12 +176,7 @@ async def waits(run_id: uuid.UUID) -> bool:
             if run is None or run.status != "queued":
                 return False
             if run.case_analyses is None:
-                created = await _plan(db, run)
-                await db.flush()
-                n = len((await db.scalars(select(AiRun.id).where(AiRun.case_run_id == run_id))).all())
-                await db.execute(update(AiRun).where(AiRun.id == run_id).values(case_analyses=n))
-                if created:
-                    emit("case.analyses.started", run_id=str(run_id), analyses=len(created))
+                created = await plan(db, run)
             waiting = await _waiting(db, run_id)
             await db.commit()
     except Exception as exc:  # noqa: BLE001 - the case is investigated as before, its alarms assessed with it

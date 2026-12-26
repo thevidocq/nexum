@@ -122,6 +122,8 @@ export function AlarmPage({ id, kase, caseError }: { id: string; kase?: CaseDeta
   // failed or never ran, the band has the action).
   const canRestart = withAi && !occurrence && can("alarm.handle") && open && !isBusy(runs[0])
     && standingRun(runs)?.status === "succeeded";
+  // A case of several alarms: only its verdict, from what is known of the others, or every alarm from the beginning.
+  const several = (kase?.alarms.filter((x) => !x.duplicate_of).length ?? 0) > 1;
   const gState = t("alarm.state"), gOwner = t("alarm.assignment"), gAi = t("investigation.band_title"),
     gSeries = t("alarm.series_title");
   const more: MenuItem[] = [
@@ -130,8 +132,10 @@ export function AlarmPage({ id, kase, caseError }: { id: string; kase?: CaseDeta
     ...(handled && lead ? [{ group: gOwner, label: t("alarm.assign"), onSelect: () => setDialog("assign") }] : []),
     ...(handled && a.owner && canAct ? [{ group: gOwner, label: t("alarm.release"), disabled: act.isPending,
       onSelect: () => act.mutate({ path: "release", body: { version: a.version } }) }] : []),
-    ...(canRestart ? [{ group: gAi, label: t("investigation.menu_start_again"), disabled: inv.start.isPending,
-      onSelect: () => inv.start.mutate(undefined) }] : []),
+    ...(canRestart ? [{ group: gAi, label: t(several ? "investigation.menu_case_verdict" : "investigation.menu_start_again"),
+      disabled: inv.start.isPending, onSelect: () => inv.start.mutate(undefined) }] : []),
+    ...(canRestart && several ? [{ group: gAi, label: t("investigation.menu_case_whole"), disabled: inv.start.isPending,
+      onSelect: () => inv.start.mutate({ wholeCase: true }) }] : []),
     ...(occurrence && open && can("alarm.handle") ? [{ group: gSeries, label: t("alarm.separate"), disabled: act.isPending,
       onSelect: () => act.mutate({ path: "separate", body: { version: a.version } },
         { onSuccess: () => toast.success(t("alarm.separated")) }) }] : []),

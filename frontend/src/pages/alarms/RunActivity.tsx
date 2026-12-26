@@ -14,8 +14,7 @@ export function RunActivity({ run, waiting, stopping, onStop }: { run: Investiga
     return () => window.clearInterval(id);
   }, []);
   const a = run.activity;
-  const label = waiting ? t("investigation.activity_case_analyses") : run.status === "queued" ? t("investigation.activity_queued")
-    : a ? t(`investigation.activity_${a.kind}`, { detail: a.detail ?? "" }) : t("investigation.running");
+  const label = waiting ? t("investigation.activity_case_analyses") : activityText(run, t);
   const since = a ? a.since * 1000 : run.started_at ? Date.parse(run.started_at) : Date.parse(run.created_at);
   return (
     <div className="run-activity">
@@ -24,6 +23,12 @@ export function RunActivity({ run, waiting, stopping, onStop }: { run: Investiga
       <button className="btn small" type="button" disabled={stopping} onClick={onStop}>{t("investigation.stop")}</button>
     </div>
   );
+}
+
+/** What the run is doing now. */
+export function activityText(run: Investigation, t: (key: string, opts?: Record<string, unknown>) => string): string {
+  return run.status === "queued" ? t("investigation.activity_queued")
+    : run.activity ? t(`investigation.activity_${run.activity.kind}`, { detail: run.activity.detail ?? "" }) : t("investigation.running");
 }
 
 function elapsed(ms: number): string {

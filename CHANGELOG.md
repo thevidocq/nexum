@@ -8,6 +8,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Added
 
+- **Evaluation of the cases** (`eval start --cases`, `eval report --cases`): five cases of which it is known what each alarm is and which belong to the same attack. The report says how each alarm would end if the verdict were approved. See `docs/SIMULATOR.md`.
+- **Alarms of different accounts on one host are not one analysis** when their detections differ: a program of one user was assessed in passing with the macro of another, because both are *Execution*. Found by the evaluation of the cases.
+- **A case can be redone in two ways** (*More*): its verdict only, or every alarm and the verdict.
+- **`stop-analyses`** (console): stops every investigation queued or running.
+- The classification says, with a spinner, what is going on until it is there: which alarms the case waits for, then what the run does.
 - **The classification of a case has one line per alarm,** made by Nexum with its number and outcome; the model gives only the reason. Asked for in words, it wrote one block of text.
 - **Category *Defense evasion*** (audit, logging or protection switched off), with its guidance: such alarms were *Other* or *Policy violation*.
 - **The comment names every account that did the same on the same hosts** and says whether it is one campaign; the same uncommon technique on the same host is a reason to link two alarms even when the account or the file differs. After a rejection that leaves the outcome as it was, the comment no longer speaks of the rejected verdict. Customized prompts keep their text (`rejection`, `tool.propose_verdict`, `tool.classify_alarm`, `guidance.policy_violation`).

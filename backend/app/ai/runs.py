@@ -9,8 +9,9 @@ from sqlalchemy import exists, or_, select, tuple_, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.ai import run_control, standing
 from app.ai import settings as ai_settings
-from app.ai import standing
+from app.core.db import session_scope
 from app.core.errors import Conflict
 from app.core.logging import emit_error
 from app.core.redis import get_redis
@@ -55,6 +56,29 @@ async def _gives_way(db: AsyncSession, actor: Actor, alarm: Alarm, run: AiRun) -
                        changes={"run_id": str(run.id), "state": "queued", "reason": "requested_by_analyst"})
     history.record(db, alarm.tenant_id, alarm.id, "investigation_stopped", actor=actor, run_id=str(run.id))
     return True
+
+
+async def stop_all(by: str) -> tuple[int, int]:
+    """Console: every investigation ends, of every tenant. Those queued end here, those running within seconds, by their
+    worker. Returns how many were queued and running."""
+    async with session_scope("platform") as db:
+        rows = (await db.scalars(select(AiRun).where(AiRun.status.in_(("queued", "running")))
+                                 .order_by(AiRun.id).with_for_update())).all()
+        alarms = {a.id: a for a in (await db.scalars(select(Alarm).where(Alarm.id.in_([r.alarm_id for r in rows])))).all()}
+        running = [r.id for r in rows if r.status == "running"]
+        for r in rows:
+            alarm, state = alarms[r.alarm_id], r.status
+            if state == "queued":
+                r.status, r.error_code, r.error_message = "failed", "stopped", by[:500]
+                r.finished_at, r.review_state = now(), None
+            await audit.record(db, system_actor(), "investigation.stopped", tenant_id=r.tenant_id, target_type="alarm",
+                               target_id=alarm.id, target_label=((alarm.external_ref or "") + " " + alarm.title[:200]).strip(),
+                               changes={"run_id": str(r.id), "state": state, "reason": by})
+            history.record(db, r.tenant_id, alarm.id, "investigation_stopped", run_id=str(r.id))
+        await db.commit()
+    for run_id in running:
+        await run_control.request_stop(run_id, by)
+    return len(rows) - len(running), len(running)
 
 
 async def request(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, question: str | None = None) -> AiRun:

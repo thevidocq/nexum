@@ -34,6 +34,11 @@ export function waitsForAlarms(run: Investigation): boolean {
   return run.status === "queued" && (run.analyses ?? []).some((a) => a.status === "queued" || a.status === "running");
 }
 
+/** The alarms it waits for, by their number. */
+export function waitedFor(run: Investigation): string[] {
+  return (run.analyses ?? []).filter((a) => a.status === "queued" || a.status === "running").map((a) => a.ref ?? a.title);
+}
+
 /** The investigation the analysis page of a case shows by itself: the one going on. */
 export function currentAnalysis(run: Investigation): string {
   if (!waitsForAlarms(run)) return run.id;

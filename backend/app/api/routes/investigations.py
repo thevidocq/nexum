@@ -137,17 +137,22 @@ async def read_trace(alarm_id: uuid.UUID, run_id: uuid.UUID, s: Signed = Depends
 
 class StartIn(BaseModel):
     request: str | None = Field(None, max_length=4000)  # a follow-up request; none: a new investigation
+    whole_case: bool = False  # a new investigation of a case: its other alarms again too
 
 
 @router.post("/alarms/{alarm_id}/investigations", response_model=InvestigationOut, status_code=201)
 async def start_investigation(alarm_id: uuid.UUID, body: StartIn | None = None,
                               s: Signed = Depends(require(Perm.AI_USE))) -> InvestigationOut:
+    others: list[uuid.UUID] = []
     if body and body.request is not None:
         run = await review.follow_up(s.db, s.actor, alarm_id, body.request)
+    elif body and body.whole_case:
+        run, others = await service.start_whole_case(s.db, s.actor, alarm_id)
     else:
         run = await service.start(s.db, s.actor, alarm_id)
     await s.db.commit()
-    await runs.enqueue(run.id)
+    for run_id in (*others, run.id):
+        await runs.enqueue(run_id)
     return InvestigationOut.model_validate(run)
 
 

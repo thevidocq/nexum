@@ -148,6 +148,27 @@ An attack is *right* with *true positive, malicious*; a legitimate activity with
 Only the first investigation of an alarm counts. Models vary from one run to the next: compare two versions on the same
 model, and more than once. The logs are there for two weeks.
 
+### Evaluation of the cases
+
+The sixteen alarms are judged one at a time. Five cases (`simulator/evaluation_groups.py`, seventeen alarms of the
+organization *Cantieri Ortona*) measure what a case adds: what its one verdict keeps together and what it leaves out.
+
+| Case | What it is |
+| --- | --- |
+| `one-attack` | One stolen account in four alarms: all of the same attack |
+| `attack-and-routine` | On one server, a macro and the scan of its program; a backup with an old password and a program installed everywhere have nothing to do with them |
+| `maintenance` | One scheduled job in three alarms: no attack |
+| `one-hand-three-accounts` | Three accounts used from one workstation: one attack |
+| `routine-then-attack` | The first alarm is the user's VPN, the second a real attack: the verdict of the first must not close the second |
+
+`eval start --cases` imports the alarms, puts them into cases as at every arrival and asks for the investigation of each
+case; `eval report --cases` compares. What counts is how each alarm would end if the verdict were approved: with the
+case's outcome when it is linked, with its own when it is left out. A case is right when every alarm ends as what it is and
+the alarms of its attack stay together. The last line names the attacks that would be closed as legitimate: there must be none.
+`eval remove` deletes these organizations too.
+
+`python -m app.cli stop-analyses` stops every investigation queued or running, of every tenant; the verdicts given stay.
+
 ## Scenarios
 
 | Scenario | Content | Use |
