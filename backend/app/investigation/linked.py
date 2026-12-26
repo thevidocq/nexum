@@ -17,7 +17,7 @@ REASON_CHARS = 300
 KEYS = re.compile(rf"\b{KEY}(\d+)\b", re.IGNORECASE)
 
 
-def _names(text: str, name: str) -> bool:
+def names_incident(text: str, name: str) -> bool:
     """Whether the text names an incident, by its number (with or without #) or its key."""
     return bool(re.search(rf"(?<!\w){re.escape(name.lstrip('#'))}(?!\w)", text, re.IGNORECASE))
 
@@ -106,9 +106,9 @@ class LinkedAlarms:
         found, known = [], set()
         for alarm_id, a in related.items():
             names = [n for n in (keys.get(alarm_id), a["ref"] or a["title"]) if n]
-            hits = {x for x in said if any(_names(x, n) for n in names)}
+            hits = {x for x in said if any(names_incident(x, n) for n in names)}
             known |= hits
-            if hits or any(_names(reason, n) for n in names):
+            if hits or any(names_incident(reason, n) for n in names):
                 found.append({"alarm_id": alarm_id, "ref": a["ref"], "title": a["title"]})
         return found, [x for x in said if x not in known]
 
@@ -133,5 +133,5 @@ class LinkedAlarms:
         """The incidents the comment does not name, with their titles: those the verdict links and, as the comment goes to
         each of them, the one investigated."""
         linked = (self.chain(given) or {}).get("alarms", [])
-        own = [self.own] if linked and self.own and not _names(comment, self.own.split(" ", 1)[0]) else []
-        return own + [f"{a['ref']} ({a['title']})" for a in linked if a["ref"] and not _names(comment, a["ref"])]
+        own = [self.own] if linked and self.own and not names_incident(comment, self.own.split(" ", 1)[0]) else []
+        return own + [f"{a['ref']} ({a['title']})" for a in linked if a["ref"] and not names_incident(comment, a["ref"])]

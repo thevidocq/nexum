@@ -9,6 +9,7 @@ import { ErrorAlert } from "../../../components/Feedback";
 import { Icon } from "../../../components/Icon";
 import { formatDateTime, formatNumber } from "../../../i18n";
 import type { CaseDetail } from "../../cases/api";
+import { CaseAnalysisPicker, currentAnalysis, waitsForAlarms } from "../investigation/CaseAnalyses";
 import { isBusy, runsOf, standingRun } from "../investigation/steps";
 import { useInvestigations } from "../useInvestigation";
 import { ExchangeDetail } from "./ExchangeDetail";
@@ -30,6 +31,7 @@ export function AnalysisPage() {
   const alarm = useQuery({ queryKey: ["alarm", id], queryFn: () => api.get<Alarm>(`/api/v1/alarms/${id}`) });
   const kase = useQuery({ queryKey: ["case", caseId], enabled: !!caseId, queryFn: () => api.get<CaseDetail>(`/api/v1/cases/${caseId}`) });
   const inv = useInvestigations(id);
+  const [chosen, choose] = useState<string>();
   const runs = inv.list.data ?? [];
   const run = runs.find((r) => r.id === params.get("run")) ?? standingRun(runs);
   const error = alarm.error ?? inv.list.error;
@@ -38,13 +40,18 @@ export function AnalysisPage() {
   // Back to where the link is: the band while the investigation runs, else the Investigation tab.
   const back = `${caseId ? `/cases/${caseId}` : `/alarms/${id}`}${run && !isBusy(run) ? "?tab=investigation" : ""}`;
   const ref = caseId ? kase.data?.ref ?? "" : alarm.data.external_ref ?? alarm.data.title;
+  // A case's investigation comes after those of its other alarms: all of them are here, and the one going on is shown.
+  const several = !!run?.analyses?.length;
+  const all = run && several ? [...run.analyses!, { ...run, run_id: run.id, alarm_id: id, ref: alarm.data.external_ref, title: alarm.data.title,
+    outcome: run.result?.verdict?.outcome ?? null, confidence: run.result?.verdict?.confidence ?? null }] : [];
+  const shown = all.find((a) => a.run_id === chosen) ?? all.find((a) => run && a.run_id === currentAnalysis(run));
   return (
     <div className="analysis">
       <div className="analysis-head">
         <div className="analysis-title">
           <div className="crumb">{caseId ? t("cases.title") : t("alarms.title")} / <Link className="mono" to={back}>{ref}</Link> / {t("analysis.crumb")}</div>
           <h1>{t("analysis.title", { ref })}</h1>
-          <div className="muted">{alarm.data.title} · {alarm.data.organization.name}</div>
+          <div className="muted">{!several && `${alarm.data.title} · `}{alarm.data.organization.name}</div>
         </div>
         {runs.length > 1 && run && (
           <select className="input analysis-run" aria-label={t("analysis.run")} value={run.id}
@@ -55,11 +62,29 @@ export function AnalysisPage() {
         <Link className="btn analysis-back" to={back}><Icon name="arrow-left" size={15} /> {t(caseId ? "analysis.back_case" : "analysis.back")}</Link>
       </div>
       <ErrorAlert error={error} />
+      {run && several && <CaseAnalysisPicker analyses={run.analyses!} lead={all.at(-1)!} chosen={shown!.run_id} onChoose={choose} />}
       {!run ? <div className="empty">{t("investigation.none")}</div>
-        : <CitationsProvider citations={citationsOf(runsOf(runs, run.investigation_id))}>
-          <RunAnalysis key={run.id} alarmId={id} run={run} inv={inv} source={t(`connector_types.${alarm.data.source_type}`, { defaultValue: alarm.data.connector.name })}
-            alarmRef={alarm.data.external_ref ?? ""} /></CitationsProvider>}
+        : <AlarmAnalysis key={shown?.run_id ?? run.id} alarmId={shown?.alarm_id ?? id} runId={shown?.run_id ?? run.id} />}
     </div>
+  );
+}
+
+/** One run of an alarm: the page's own, or that of another alarm of its case. */
+function AlarmAnalysis({ alarmId, runId }: { alarmId: string; runId: string }) {
+  const { t } = useTranslation();
+  const alarm = useQuery({ queryKey: ["alarm", alarmId], queryFn: () => api.get<Alarm>(`/api/v1/alarms/${alarmId}`) });
+  const inv = useInvestigations(alarmId);
+  const runs = inv.list.data ?? [];
+  const run = runs.find((r) => r.id === runId);
+  const error = alarm.error ?? inv.list.error;
+  if (error && !(alarm.data && run && isPassing(error))) return <ErrorAlert error={error} />;
+  if (!alarm.data || !inv.list.data) return <div className="muted">{t("common.loading")}</div>;
+  if (!run) return <div className="empty">{t("investigation.none")}</div>;
+  return (
+    <CitationsProvider citations={citationsOf(runsOf(runs, run.investigation_id))}>
+      <RunAnalysis alarmId={alarmId} run={run} inv={inv} alarmRef={alarm.data.external_ref ?? ""}
+        source={t(`connector_types.${alarm.data.source_type}`, { defaultValue: alarm.data.connector.name })} />
+    </CitationsProvider>
   );
 }
 
@@ -85,7 +110,7 @@ function RunAnalysis({ alarmId, run, inv, source, alarmRef }: {
   const at = useMoment(running, () => Math.max(0, Date.now() + (q.data?.skew ?? 0) - start), end);
   if (q.error && !(q.data && isPassing(q.error))) return <ErrorAlert error={q.error} />;
   if (!q.data) return <div className="muted">{t("common.loading")}</div>;
-  if (run.status === "queued") return <div className="empty">{t("investigation.activity_queued")}</div>;
+  if (run.status === "queued") return <div className="empty">{t(waitsForAlarms(run) ? "investigation.starts_after_alarms" : "investigation.activity_queued")}</div>;
   if (exchanges.length === 0) return <div className="empty">{t("analysis.empty")}</div>;
 
   const begun = begunAt(exchanges, at);

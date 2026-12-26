@@ -2,7 +2,11 @@ import type { Investigation, InvestigationStep, Verdict } from "../../../api/typ
 
 /** A row of the screening: an action of the agent (query, lookup, Mentis consultation, correlation) with the
  *  reasoning that led to it (the plan text the model wrote just before, if any; for Mentis, the question). */
-export interface ScreeningRow { step: InvestigationStep; reason: string | null }
+export interface ScreeningRow {
+  step: InvestigationStep; reason: string | null;
+  /** The plans that led to it, by step number: what is cited of them shows here. */
+  plans?: number[];
+}
 
 /** The stage of the investigation a step belongs to (recorded on the step by the agent). */
 function stageOf(step: InvestigationStep): string {
@@ -15,28 +19,35 @@ function stageOf(step: InvestigationStep): string {
 export function screeningRows(run: Investigation): ScreeningRow[] {
   const rows: ScreeningRow[] = [];
   let reason: string[] = [];
+  let plans: number[] = [];
   for (const step of run.steps) {
     if (step.kind === "request" || step.kind === "triage" || step.kind === "verdict") continue;
+    // What the case's other alarms turned out to be: read before the classification, which tells it.
+    if (step.kind === "analysis") continue;
     if (step.kind === "context" && stageOf(step) === "classification") continue;
     if (step.kind === "plan" && step.data.guidance) {  // the guidance of another threat, asked for on the way
-      rows.push({ step, reason: [...reason, step.data.text].filter(Boolean).join("\n\n") || null });
+      rows.push({ step, reason: [...reason, step.data.text].filter(Boolean).join("\n\n") || null, plans });
       reason = [];
+      plans = [];
       continue;
     }
     if (step.kind === "plan") {
+      plans.push(step.seq);
       if (step.data.text) reason.push(step.data.text);
       continue;
     }
     // A consultation of Mentis has its own reason: the question asked (the model's text before it is not shown).
-    rows.push({ step, reason: step.kind === "context" ? null : reason.length ? reason.join("\n\n") : null });
+    rows.push({ step, reason: step.kind === "context" ? null : reason.length ? reason.join("\n\n") : null, plans });
     reason = [];
+    plans = [];
   }
   return rows;
 }
 
-/** The row that shows a step: the step's own, or for a step that is not a row (a plan) the action it led to. */
+/** The row that shows a step: the step's own, or for a plan the action it led to. None for what is shown elsewhere (the
+ *  classification, what the case's other alarms turned out to be). */
 export function rowSeq(rows: ScreeningRow[], seq: number): number | undefined {
-  return (rows.find((r) => r.step.seq === seq) ?? rows.find((r) => r.step.seq > seq))?.step.seq;
+  return rows.find((r) => r.step.seq === seq || r.plans?.includes(seq))?.step.seq;
 }
 
 /** The verdict's questions each row answers, as their ids (Q1, Q2, …), by row step number. */

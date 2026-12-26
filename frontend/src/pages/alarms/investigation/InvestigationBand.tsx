@@ -9,7 +9,7 @@ import type { InvestigationApi } from "../useInvestigation";
 import type { CaseDetail } from "../../cases/api";
 import { VerdictCard } from "../VerdictCard";
 import { AnalysisLink } from "../analysis/AnalysisLink";
-import { CaseAnalyses } from "./CaseAnalyses";
+import { CaseAnalyses, waitsForAlarms } from "./CaseAnalyses";
 import { PlaybooksPanel } from "./PlaybooksPanel";
 import { isBusy, runsOf, standingRun } from "./steps";
 import { failureText, verdictLabel } from "./StepTable";
@@ -50,7 +50,7 @@ export function InvestigationBand({ alarmId, runs, inv, source, canDecide, canSt
   if (isBusy(latest)) {
     const analyses = latest.analyses ?? [];
     const ended = analyses.filter((a) => a.status === "succeeded" || a.status === "failed").length;
-    const waiting = latest.status === "queued" && ended < analyses.length;
+    const waiting = waitsForAlarms(latest);
     const phase = phaseOf(latest);
     // Asked once: the worker takes some seconds to stop it, and a second request would be a second entry in the timeline.
     const stopping = !inv.stop.isError && inv.stop.variables?.id === latest.id;

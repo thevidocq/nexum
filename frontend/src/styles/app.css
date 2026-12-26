@@ -905,6 +905,7 @@ pre.query { margin: 8px 0 0; padding: 10px 12px; border-radius: 6px; background:
 .panel-note { margin: 0; padding: 10px 16px; border-bottom: 1px solid var(--row-border); }
 .row-actions { display: flex; gap: 6px; justify-content: flex-end; white-space: nowrap; }
 .warn-text { color: var(--warn); }
+.accent-text { color: var(--accent-text); }
 
 /* The provider's own error text under a connection test. */
 .test-detail { flex-basis: 100%; margin: 0; word-break: break-word; }
@@ -946,6 +947,7 @@ pre.query { margin: 8px 0 0; padding: 10px 12px; border-radius: 6px; background:
 /* Alarm page: verdict and screening tabs */
 .step-table .step-src { font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .warn-text { color: var(--warn); }
+.accent-text { color: var(--accent-text); }
 .danger-text { color: var(--danger-text); }
 .step-reason { margin-bottom: 8px; color: var(--text-2); }
 .step-reason .step-label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 2px; }
@@ -1286,6 +1288,14 @@ textarea.input.prompts-text { field-sizing: content; min-height: 200px; max-heig
 .case-analyses li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 16px; padding: 6px 16px; border-bottom: 1px solid var(--border); }
 .case-analyses li:last-child { border-bottom: 0; }
 .case-analyses a { min-width: 0; overflow-wrap: anywhere; }
+.case-picker { padding: 0; overflow: hidden; }
+.case-picker button { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 16px; width: 100%; padding: 9px 16px; border: 0; border-top: 1px solid var(--row-border);
+  background: none; color: var(--text-2); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.case-picker button:first-child { border-top: 0; }
+.case-picker button > span:first-child { min-width: 0; overflow-wrap: anywhere; color: var(--text-strong); }
+.case-picker button:hover { background: var(--hover); }
+.case-picker button[aria-pressed="true"] { background: var(--selected); box-shadow: inset 3px 0 0 var(--accent); }
+.case-picker button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 /* On a phone the verdict's third fact (the case) goes under the first two, aligned with them. */
 @media (max-width: 760px) {
   .vband-facts > .fact-case { flex-basis: 100%; padding-left: 0; border-left: 0; }
