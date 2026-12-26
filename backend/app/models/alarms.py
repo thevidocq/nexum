@@ -40,6 +40,7 @@ class Alarm(Base):
         CheckConstraint("outcome IS NULL OR outcome IN ('true_positive_malicious', 'true_positive_authorized', "
                         "'benign', 'false_positive', 'duplicate')", name="outcome"),
         CheckConstraint("case_status IS NULL OR case_status IN ('to_verify', 'confirmed')", name="case_status"),
+        Index("ix_alarms_follows_case", "follows_case_id", postgresql_where="follows_case_id IS NOT NULL"),
         # The alarms the grouping has not looked at yet (migration 0028).
         Index("ix_alarms_grouping_pending", "created_at", postgresql_where="grouping_checked_at IS NULL"),
         # A closed alarm always has an outcome; an open one never does.
@@ -91,6 +92,8 @@ class Alarm(Base):
     # The case the alarm belongs to (app.cases), if any, and its role in the case's chain (from the investigation).
     case_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("cases.id", ondelete="SET NULL"),
                                                       index=True)
+    # In no case, the closed, old or full one it would have joined: a case needs two alarms (app.cases.grouping).
+    follows_case_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("cases.id", ondelete="SET NULL"))
     case_role: Mapped[str | None] = mapped_column(String(500))
     # In its case: `to_verify` (grouped at arrival or linked by an investigation, not yet approved) or `confirmed`
     # (approved by the analyst, or added by hand).

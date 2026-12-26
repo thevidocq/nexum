@@ -222,6 +222,10 @@ async def detach(db: AsyncSession, actor: Actor, case_id: uuid.UUID, alarm_id: u
 
 
 async def dissolve(db: AsyncSession, actor: Actor, case: Case, rest: list[Alarm]) -> None:
+    if case.continues_case_id:  # what is left of it still follows that case
+        await db.execute(update(Alarm).where(Alarm.case_id == case.id, Alarm.duplicate_of.is_(None))
+                         .values(follows_case_id=case.continues_case_id))
+        await db.execute(update(Case).where(Case.continues_case_id == case.id).values(continues_case_id=case.continues_case_id))
     await db.execute(update(Alarm).where(Alarm.case_id == case.id).values(case_id=None, case_role=None,
                                                                           case_status=None))
     await standing.release(db, [a.id for a in rest])

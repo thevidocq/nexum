@@ -57,6 +57,7 @@ function SystemText({ e }: { e: JournalEntry }) {
       reason: t(`errors.${String(d.error_code)}`, { defaultValue: String(d.error_code) }) })}</>;
     case "case_joined": return <>{t("journal.ev_case_joined", { case: d.case, reason: t(`cases.reason_${String(d.reason)}`) })}
       {d.shared ? <> · <span className="mono">{String(d.shared)}</span></> : null}</>;
+    case "case_follows": return <>{t("journal.ev_case_follows", { case: d.case })}</>;
     case "case_left": return <>{t("journal.ev_case_left", { case: d.case })}</>;
     case "case_verdict": return <>{t("journal.ev_case_verdict", { from: d.from })}</>;
     case "playbook_started": return <>{t("journal.ev_playbook_started", { playbook: d.playbook, product: d.product })}

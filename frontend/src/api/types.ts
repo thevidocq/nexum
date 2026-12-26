@@ -161,6 +161,8 @@ export interface AlarmListItem {
   /** The first alarm of a series: how many occurrences it has, and when the latest came. */
   occurrences?: number;
   last_occurrence_at?: string | null;
+  /** In no case: the closed, old or full one it is related to (alarm page only). */
+  follows?: { id: string; ref: string } | null;
   /** Its role in its case's chain (alarm page only). */
   case_role?: string | null;
 }
