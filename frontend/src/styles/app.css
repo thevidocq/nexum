@@ -1281,6 +1281,11 @@ textarea.input.prompts-text { field-sizing: content; min-height: 200px; max-heig
 .vband-lost > div:first-child { flex: 1 1 240px; min-width: 0; }
 .vband-lost b { color: var(--warn); font-weight: 600; }
 .vband-lost .sep { margin: 0 6px; }
+/* The investigations a case's own waits for: one line each. */
+.case-analyses { list-style: none; margin: 10px 0 0; padding: 0; border-top: 1px solid var(--border); font-size: 13px; }
+.case-analyses li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 16px; padding: 6px 16px; border-bottom: 1px solid var(--border); }
+.case-analyses li:last-child { border-bottom: 0; }
+.case-analyses a { min-width: 0; overflow-wrap: anywhere; }
 /* On a phone the verdict's third fact (the case) goes under the first two, aligned with them. */
 @media (max-width: 760px) {
   .vband-facts > .fact-case { flex-basis: 100%; padding-left: 0; border-left: 0; }

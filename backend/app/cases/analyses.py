@@ -1,0 +1,255 @@
+"""The analyses of a case (docs/DESIGN.md, *A case: every alarm investigated*). The investigation of a case starts from
+the investigations of its other alarms, each as full as if the alarm were alone: a run of its own, on that alarm, that
+belongs to the case's (`case_run_id`). The case's run waits, queued, until they end; then it investigates its own alarm
+and gives the verdict of the case with theirs in hand.
+
+Alarms of the same threat (the same account or host, and a MITRE tactic in common) are one analysis: the first of them
+is investigated and the others are assessed with it; those like the case's lead, with the lead's. An alarm that already
+has a verdict that was not rejected is not investigated again. At most `case_analyses` start for one run (0: none)."""
+
+import uuid
+from dataclasses import dataclass, field
+from typing import Any
+
+from sqlalchemy import select, update
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.ai import runs, standing
+from app.ai import settings as ai_settings
+from app.cases.keys import IDENTITY, MACHINE, keys
+from app.cases.membership import alarm_label, case_label, members
+from app.cases.timing import event_at
+from app.core.db import session_scope
+from app.core.logging import emit, emit_error
+from app.domain.alarm_states import OPEN_STATES
+from app.guardrails import events as guardrail_events
+from app.models import AiRun, Alarm, AlarmEntity, Case
+from app.models.connectors import SEVERITIES
+from app.services import audit, history, working
+from app.services.context import system_actor
+
+TRIGGER = "case"  # AiRun.trigger of an analysis started for a case
+ACTIVE = ("queued", "running")
+
+
+@dataclass
+class Group:
+    """Alarms of one threat: the first one is investigated for all."""
+    first: Alarm
+    others: list[Alarm] = field(default_factory=list)
+
+    @property
+    def alarms(self) -> list[Alarm]:
+        return [self.first, *self.others]
+
+
+def _alike(a: Alarm, b: Alarm, subjects: dict[uuid.UUID, set]) -> bool:
+    if not subjects.get(a.id, set()) & subjects.get(b.id, set()):
+        return False
+    mine, theirs = set(a.mitre_tactics or []), set(b.mitre_tactics or [])
+    return bool(mine & theirs) if mine and theirs else bool(a.rule_name) and a.rule_name == b.rule_name
+
+
+async def groups(db: AsyncSession, lead: Alarm) -> list[Group]:
+    """The open alarms of the lead's case by threat, in time order: the lead's own group first."""
+    others = [a for a in await members(db, lead.case_id) if a.id != lead.id and a.state in OPEN_STATES] if lead.case_id else []
+    subjects: dict[uuid.UUID, set] = {}
+    for e in (await db.scalars(select(AlarmEntity).where(AlarmEntity.alarm_id.in_([a.id for a in [lead, *others]]),
+                                                         AlarmEntity.type.in_((*IDENTITY, *MACHINE))))).all():
+        subjects.setdefault(e.alarm_id, set()).update(keys(e.type, e.value))
+    out = [Group(lead)]
+    for a in sorted(others, key=lambda x: (event_at(x), str(x.id))):
+        # Compared with the one investigated for the group, never with one it was only put beside.
+        home = next((g for g in out if _alike(g.first, a, subjects)), None)
+        if home is not None:
+            home.others.append(a)
+        else:
+            out.append(Group(a))
+    return out
+
+
+async def _verdicts(db: AsyncSession, alarms: list[Alarm]) -> dict[uuid.UUID, AiRun]:
+    """The verdict that stands of each alarm: its latest investigation that ended with one, unless it was rejected."""
+    out: dict[uuid.UUID, AiRun] = {}
+    for run in (await db.scalars(select(AiRun).where(
+            AiRun.alarm_id.in_([a.id for a in alarms]), AiRun.kind == "investigation", AiRun.status == "succeeded")
+            .order_by(AiRun.created_at.desc()))).all():
+        out.setdefault(run.alarm_id, run)
+    return {k: r for k, r in out.items() if r.review_state != "rejected" and (r.result or {}).get("verdict")}
+
+
+async def _case_of(db: AsyncSession, run: AiRun) -> tuple[Alarm, Case] | None:
+    """The alarm and the case of a run that decides a case, when its alarms are to be analysed first."""
+    alarm = await db.get(Alarm, run.alarm_id)
+    if run.kind != "investigation" or run.trigger == TRIGGER or alarm is None or alarm.case_id is None:
+        return None
+    case = await db.get(Case, alarm.case_id)
+    if case is None or case.lead_alarm_id != alarm.id:
+        return None
+    # A request on the verdict is answered at once; one that Nexum makes says which alarms joined the case.
+    if run.question and run.trigger == "manual" and await standing.rejected_for(
+            db, alarm.id, run.question, run.created_at) is None:
+        return None
+    return alarm, case
+
+
+async def _plan(db: AsyncSession, run: AiRun) -> list[uuid.UUID]:
+    """Create the analyses the run waits for (in the caller's transaction, the run locked)."""
+    found = await _case_of(db, run)
+    if found is None:
+        return []
+    alarm, case = found
+    conf = await ai_settings.resolve(db, run.tenant_id, run.organization_id)
+    rules = conf.values["correlation"]
+    limit = rules["case_analyses"] if rules["enabled"] and rules["grouping"] else 0
+    if not limit:
+        return []
+    rest = (await groups(db, alarm))[1:]
+    known = await _verdicts(db, [a for g in rest for a in g.alarms])
+    todo = [g for g in rest if not any(a.id in known for a in g.alarms)]
+    todo.sort(key=lambda g: min(SEVERITIES.index(a.severity) for a in g.alarms))  # the most severe first
+    for g in todo[limit:]:
+        guardrail_events.record(db, "case_analyses", tenant_id=run.tenant_id, organization_id=run.organization_id,
+                                alarm_id=g.first.id, detail=case_label(case))
+    created: list[uuid.UUID] = []
+    for g in todo[:limit]:
+        busy = await db.scalar(select(AiRun.id).where(AiRun.alarm_id == g.first.id, AiRun.status.in_(ACTIVE)))
+        if busy:  # already going on (an analyst's, or one of a case's run that was stopped): the case waits for it
+            await db.execute(update(AiRun).where(AiRun.id == busy).values(case_run_id=run.id))
+            continue
+        new = uuid.uuid4()
+        try:
+            async with db.begin_nested():
+                db.add(AiRun(id=new, investigation_id=new, tenant_id=run.tenant_id, organization_id=run.organization_id,
+                             alarm_id=g.first.id, mode=conf.mode, trigger=TRIGGER, status="queued", kind="investigation",
+                             requested_by=run.requested_by, requested_label=run.requested_label, case_run_id=run.id))
+                await db.flush()
+        except IntegrityError:
+            continue  # started meanwhile
+        created.append(new)
+        await audit.record(db, system_actor(), "ai.analysis.requested", tenant_id=run.tenant_id, target_type="alarm",
+                           target_id=g.first.id, target_label=f"{alarm_label(g.first)} {g.first.title[:200]}".strip(),
+                           changes={"mode": conf.mode, "run_id": str(new), "kind": "investigation", "trigger": TRIGGER,
+                                    "case_id": str(case.id)})
+        history.record(db, run.tenant_id, g.first.id, "investigation_requested", run_id=str(new), automatic=True,
+                       case=case_label(case))
+    return created
+
+
+async def _waiting(db: AsyncSession, run_id: uuid.UUID) -> bool:
+    return await db.scalar(select(AiRun.id).where(AiRun.case_run_id == run_id, AiRun.status.in_(ACTIVE)).limit(1)) is not None
+
+
+async def waits(run_id: uuid.UUID) -> bool:
+    """Before a queued run is taken: starts the analyses of its case, once, and says whether some are still going on. The
+    run stays queued meanwhile and is handed to the workers again when the last one ends (`ended`). A failure here never
+    stops the case's investigation: it goes on without them."""
+    async with session_scope("platform") as pdb:
+        run = await pdb.get(AiRun, run_id)
+        if run is None or run.status != "queued" or run.kind != "investigation" or run.trigger == TRIGGER:
+            return False
+        if run.trigger == "automatic" and not await working.organization_works(run.organization_id):
+            return False
+        tenant_id = run.tenant_id
+    created: list[uuid.UUID] = []
+    try:
+        async with session_scope("tenant", tenant_id) as db:
+            run = await db.scalar(select(AiRun).where(AiRun.id == run_id).with_for_update())
+            if run is None or run.status != "queued":
+                return False
+            if run.case_analyses is None:
+                created = await _plan(db, run)
+                await db.flush()
+                n = len((await db.scalars(select(AiRun.id).where(AiRun.case_run_id == run_id))).all())
+                await db.execute(update(AiRun).where(AiRun.id == run_id).values(case_analyses=n))
+                if created:
+                    emit("case.analyses.started", run_id=str(run_id), analyses=len(created))
+            waiting = await _waiting(db, run_id)
+            await db.commit()
+    except Exception as exc:  # noqa: BLE001 - the case is investigated as before, its alarms assessed with it
+        emit_error("case.analyses.failed", exc, run_id=str(run_id))
+        async with session_scope("tenant", tenant_id) as db:
+            await db.execute(update(AiRun).where(AiRun.id == run_id, AiRun.case_analyses.is_(None)).values(case_analyses=0))
+            await db.commit()
+        return False
+    for rid in created:
+        await runs.enqueue(rid)
+    return waiting
+
+
+async def ended(run: AiRun) -> None:
+    """An analysis ended, however it did: the case's run goes on when it was the last."""
+    if run.case_run_id is None:
+        return
+    async with session_scope("tenant", run.tenant_id) as db:
+        waiting = await _waiting(db, run.case_run_id)
+    if not waiting:
+        await runs.enqueue(run.case_run_id)
+
+
+async def covered(db: AsyncSession, alarm: Alarm) -> set[str]:
+    """The alarms an analysis assesses with its own: those of its group."""
+    case = await db.get(Case, alarm.case_id) if alarm.case_id else None
+    lead = await db.get(Alarm, case.lead_alarm_id) if case is not None and case.lead_alarm_id else None
+    if lead is None:
+        return set()
+    group = next((g for g in await groups(db, lead) if any(a.id == alarm.id for a in g.alarms)), None)
+    return {str(a.id) for a in group.alarms if a.id != alarm.id} if group else set()
+
+
+FIELDS = ("outcome", "confidence", "category", "summary")
+
+
+async def results(db: AsyncSession, run: AiRun) -> list[dict[str, Any]]:
+    """What the investigations of the case's other alarms concluded, for the case's own: one per group, in time order."""
+    found = await _case_of(db, run) if run.case_analyses is not None else None
+    if found is None:
+        return []
+    alarm, _ = found
+    rest = (await groups(db, alarm))[1:]
+    known = await _verdicts(db, [a for g in rest for a in g.alarms])
+    out = []
+    for g in rest:
+        of = next((a for a in g.alarms if a.id in known), None)
+        if of is None:
+            continue
+        v = known[of.id].result["verdict"]
+        left_out = {x.get("alarm_id"): x.get("reason") for x in (v.get("chain") or {}).get("left_out") or []}
+        out.append({
+            "run_id": str(known[of.id].id), "alarm_id": str(of.id), "ref": of.external_ref, "title": of.title[:300],
+            **{k: v.get(k) for k in FIELDS}, "severity": (v.get("severity") or {}).get("value"),
+            "evidence": [str(e.get("finding") or "") for e in v.get("evidence") or []][:8],
+            "events": [{k: e.get(k) for k in ("title", "at", "status", "entities")} for e in v.get("events") or []][:10],
+            "open_questions": [q.get("question") for q in v.get("questions") or []
+                               if q.get("status") in ("inconclusive", "unverified")][:5],
+            # The group's other alarms, assessed with this one: with the reason of those found to be something else.
+            "with": [{"ref": a.external_ref, "title": a.title[:300],
+                      **({"not_the_same": left_out[str(a.id)]} if left_out.get(str(a.id)) else {})}
+                     for a in g.alarms if a.id != of.id]})
+    return out
+
+
+async def listed(db: AsyncSession, run_ids: list[uuid.UUID]) -> dict[uuid.UUID, list[dict[str, Any]]]:
+    """The analyses each run started or waited for, for its page."""
+    if not run_ids:
+        return {}
+    out: dict[uuid.UUID, list[dict[str, Any]]] = {}
+    for r, ref, title in (await db.execute(
+            select(AiRun, Alarm.external_ref, Alarm.title).join(Alarm, Alarm.id == AiRun.alarm_id)
+            .where(AiRun.case_run_id.in_(run_ids)).order_by(AiRun.created_at, Alarm.external_ref))).all():
+        v = (r.result or {}).get("verdict") or {} if r.status == "succeeded" else {}
+        out.setdefault(r.case_run_id, []).append({
+            "run_id": str(r.id), "alarm_id": str(r.alarm_id), "ref": ref, "title": title, "status": r.status,
+            "outcome": v.get("outcome"), "confidence": v.get("confidence"), "error_code": r.error_code,
+            "started_at": r.started_at, "finished_at": r.finished_at})
+    return out
+
+
+async def stop(db: AsyncSession, run_id: uuid.UUID, by: str) -> list[uuid.UUID]:
+    """The case's investigation is stopped: so are the analyses it started. Returns those running, for the caller to ask
+    their workers to stop."""
+    mine = (AiRun.case_run_id == run_id, AiRun.trigger == TRIGGER)
+    await db.execute(update(AiRun).where(*mine, AiRun.status == "queued").values(
+        status="failed", error_code="stopped", error_message=by[:500], finished_at=runs.now(), review_state=None))
+    return list((await db.scalars(select(AiRun.id).where(*mine, AiRun.status == "running"))).all())

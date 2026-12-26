@@ -253,7 +253,8 @@ async def _pipeline(db: AsyncSession, tenant_id: uuid.UUID, scope: frozenset[uui
                func.count().filter(AiRun.status == "failed", AiRun.finished_at >= since,
                                    or_(AiRun.error_code.is_(None), AiRun.error_code.not_in(NOT_COUNTED))),
                func.max(AiRun.finished_at).filter(AiRun.finished_at >= recent),
-               func.min(AiRun.created_at).filter(AiRun.status == "queued"))
+               # A case's investigation that waits for those of its alarms is not late.
+               func.min(AiRun.created_at).filter(AiRun.status == "queued", func.coalesce(AiRun.case_analyses, 0) == 0))
         .where(AiRun.tenant_id == tenant_id, *_in(AiRun.organization_id, scope),
                or_(AiRun.status.in_(("queued", "running")), AiRun.finished_at >= recent)))).one()
     out.append(_activity("analyses", now, oldest, failed, waiting=queued, running=running, last_at=last))

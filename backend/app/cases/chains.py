@@ -50,8 +50,9 @@ KEY = "ALARM-"  # never "C2" and the like, which means command and control in a 
 MAX_CANDIDATES = 15  # the default of `max_candidates`
 
 
-async def candidates(db: AsyncSession, alarm: Alarm) -> list[dict[str, Any]]:
-    """The alarms the investigation assesses with this one, in time order, each with a key (ALARM-1, ALARM-2, ...)."""
+async def candidates(db: AsyncSession, alarm: Alarm, only: set[str] | None = None) -> list[dict[str, Any]]:
+    """The alarms the investigation assesses with this one, in time order, each with a key (ALARM-1, ALARM-2, ...).
+    `only`: of an analysis made for a case (app.cases.analyses), the alarms of its group and no others."""
     conf = await ai_settings.resolve(db, alarm.tenant_id, alarm.organization_id)
     rules = conf.values["correlation"]
     if not rules["enabled"] or not rules["grouping"]:
@@ -76,7 +77,8 @@ async def candidates(db: AsyncSession, alarm: Alarm) -> list[dict[str, Any]]:
     others = list((await db.scalars(select(Alarm).where(Alarm.id.in_(list(shared))))).all()) if shared else []
     # More values in common first, then the closest in time.
     others.sort(key=lambda a: (-len(shared[a.id]), abs((event_at(a) - at).total_seconds()), str(a.id)))
-    chosen = pending[:limit] + others[:max(0, limit - len(pending))]
+    chosen = pending[:limit] + others[:max(0, limit - len(pending))] if only is None \
+        else [a for a in pending if str(a.id) in only][:limit]
     found = sorted(chosen, key=lambda a: (event_at(a), str(a.id)))
     cases = {c.id: case_label(c) for c in (await db.scalars(
         select(Case).where(Case.id.in_({a.case_id for a in found if a.case_id})))).all()} if found else {}

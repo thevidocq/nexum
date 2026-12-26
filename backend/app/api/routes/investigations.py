@@ -61,6 +61,7 @@ class InvestigationOut(Out):
     source_update_policy: str | None = None  # approval | automatic | never
     source_accepts_updates: bool | None = None
     closes_on_approval: str | None = None  # source | nexum | off
+    analyses: list[dict[str, Any]] = []  # a case's run: the investigations of its other alarms, and how they go
     activity: dict[str, Any] | None = None  # running: what the run is doing now {kind, detail, since}
 
 
@@ -79,7 +80,7 @@ async def list_investigations(alarm_id: uuid.UUID, s: Signed = Depends(require(P
         "steps": [StepOut.model_validate(x) for x in steps], "source_update": outbox.view(found.updates.get(run.id)),
         "source_update_policy": found.policy, "source_accepts_updates": found.source_accepts_updates,
         "closes_on_approval": found.closes,
-        "activity": live.get(run.id)})
+        "analyses": found.analyses.get(run.id, []), "activity": live.get(run.id)})
         for run, steps in found.runs]
 
 

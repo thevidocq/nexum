@@ -324,6 +324,8 @@ The catalogue lives in `backend/app/core/events.py`; `backend/tests/test_event_c
 | `case.alarm.removed` | info | yes | An alarm left its case (taken out by an analyst or by the approved verdict) |
 | `case.merged` | info | yes | An analyst merged two cases |
 | `case.dissolved` | info | yes | A case left with one alarm was dissolved |
+| `case.analyses.started` | info | no | The investigation of a case started those of its other alarms and waits for them |
+| `case.analyses.failed` | error | no | The investigations of a case's alarms failed to start; the case's goes on |
 | `case.chain.failed` | error | no | Turning an investigation's chain into a case failed; the verdict was stored |
 | `case.verdict.propagated` | info | yes | An approved verdict's source update was queued for the other alarms of the case |
 | `case.grouped` | info | no | Alarms that share an entity were grouped at arrival into a new case to verify |

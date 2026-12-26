@@ -174,6 +174,8 @@ def _item(s: dict[str, Any], raw_logs: bool, rows: int | None = None) -> dict[st
         if d.get(k) not in (None, "", []):
             limit = 4000 if k == "answer" else 800
             item[k] = str(d[k])[:limit] if isinstance(d[k], str) else d[k]
+    if s.get("kind") == "analysis":  # what the investigation of another alarm of the case concluded
+        item |= {k: d[k] for k in ("ref", "title", "outcome", "summary", "evidence", "events", "with") if d.get(k)}
     if d.get("start") and d.get("end"):
         item["period"] = {"from": d["start"], "to": d["end"]}
     if raw_logs and d.get("sample"):

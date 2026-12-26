@@ -1,0 +1,224 @@
+"""Every alarm of a case investigated before the case's verdict (app.cases.analyses; docs/DESIGN.md, *A case: every alarm
+investigated*)."""
+
+import json
+import uuid
+
+import httpx
+
+from app.ai import engine, runs
+from app.cases import analyses
+from app.cases.membership import take_out
+from app.core.db import session_scope
+from app.models import Alarm, Case
+from tests.conftest import owner_conn, sign_in
+from tests.test_ai import _provider
+from tests.test_case_grouping import _alarm, _case, _group, _row, _set, _world
+from tests.test_investigation import Fakes, _triage, simulated  # noqa: F401  (fixture)
+
+H = {"X-Nexum-Client": "web"}
+
+
+class Agent(Fakes):
+    """A model that concludes at once, and links nothing: what each run was given is kept, by the alarm's title."""
+
+    def __init__(self):
+        super().__init__()
+        self.given: dict[str, dict] = {}
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        if request.url.host != "llm.local":
+            return await super().handle_async_request(request)
+        body = json.loads(request.content)
+        if triage := _triage(body):
+            return triage
+        context = json.loads(body["messages"][1]["content"].split("\n", 1)[1])
+        said = [m["content"] for m in body["messages"][2:] if m["role"] == "user"]
+        self.given.setdefault(context["title"], {
+            "candidates": [c["title"] for c in (context.get("chain_candidates") or {}).get("alarms", [])],
+            "analyses": next((json.loads(x.split(":\n", 1)[1]) for x in said
+                              if x.startswith("The other alarms of the case")), [])})
+        args = {"outcome": "true_positive_malicious", "confidence": 0.85, "summary": f"About {context['title']}.",
+                "analysis": "In order.", "category": "identity_access", "severity": {"value": "high", "reason": "r"},
+                "evidence": [{"finding": f"Seen for {context['title']}", "steps": [1]}],
+                "events": [{"title": "Sign-in", "status": "confirmed", "steps": [1]}],
+                "questions": [{"question": "Did the sign-in succeed?", "status": "confirmed", "answer": "Yes."}],
+                "source_update": {"comment": "Nexum: true positive.", "tags": []},
+                "chain": {"role": None, "alarms": [], "left_out": []}}
+        msg = {"role": "assistant", "content": None, "tool_calls": [{"id": "v", "type": "function", "function": {
+            "name": "propose_verdict", "arguments": json.dumps(args)}}]}
+        return httpx.Response(200, json={"choices": [{"message": msg}], "usage": {"prompt_tokens": 1, "completion_tokens": 1}})
+
+
+async def _settings(client, **correlation):
+    pid = await _provider(client)
+    t = (await client.get("/api/v1/ai/settings")).json()
+    r = await client.patch("/api/v1/ai/settings", headers=H, json={"version": t["version"], "sections": {
+        "provider": {"provider_id": pid}, "correlation": {**t["effective"]["correlation"], **correlation}}})
+    assert r.status_code == 200, r.text
+
+
+async def _mixed(client, **correlation):
+    """A case led by an impossible travel, with another alarm like it, two inbox rules and a ransomware."""
+    w = _world()
+    _set(w["alarm"], title="Travel", rule_name="Travel", mitre_tactics=["InitialAccess"])
+    out = {"Travel": w["alarm"]}
+    for title, hours, tactic, entity in (("Travel again", -0.1, "InitialAccess", {"account": "a.ferri"}),
+                                         ("Rule", -0.2, "Persistence", {"account": "a.ferri"}),
+                                         ("Rule again", -0.3, "Persistence", {"account": "a.ferri"}),
+                                         ("Ransomware", -0.4, "Impact", {"host": "BO-WS-0114"})):
+        out[title] = _alarm(w, title, hours_ago=hours, **entity)
+        _set(out[title], rule_name=title, mitre_tactics=[tactic])
+    _set(out["Ransomware"], severity="critical")
+    await _group()
+    case_id = _row(w["alarm"], "case_id")
+    assert _case(case_id, "lead_alarm_id") == w["alarm"] and _case(case_id, "alarm_count") == 5
+    await sign_in(client, "admin@acme.test")
+    await _settings(client, **correlation)
+    return w, out, case_id
+
+
+def _runs(where="true"):
+    with owner_conn() as c:
+        cur = c.execute("SELECT r.*, a.title FROM ai_runs r JOIN alarms a ON a.id = r.alarm_id "  # noqa: S608
+                        f"WHERE {where} ORDER BY r.created_at")
+        return [dict(zip([d.name for d in cur.description], row, strict=True)) for row in cur.fetchall()]
+
+
+async def _start(client, alarm):
+    r = await client.post(f"/api/v1/alarms/{alarm}/investigations")
+    assert r.status_code == 201, r.text
+    return uuid.UUID(r.json()["id"])
+
+
+async def test_each_threat_of_a_case_is_investigated_then_the_case(client, simulated):  # noqa: F811
+    w, a, case_id = await _mixed(client)
+    agent = Agent()
+    lead = await _start(client, a["Travel"])
+    assert await engine.run_analysis(lead, transport=agent) == "waiting"
+    parts = _runs("r.trigger = 'case'")
+    # One for the two rules, one for the ransomware; none for the alarm like the lead.
+    assert sorted(p["title"] for p in parts) == ["Ransomware", "Rule"] and all(p["case_run_id"] == lead for p in parts)
+    assert await engine.run_analysis(lead, transport=agent) == "waiting" and len(_runs("r.trigger = 'case'")) == 2
+
+    page = (await client.get(f"/api/v1/alarms/{a['Travel']}/investigations")).json()[0]
+    assert page["status"] == "queued" and [x["status"] for x in page["analyses"]] == ["queued", "queued"]
+    for p in parts:
+        assert await engine.run_analysis(p["id"], transport=agent) == "succeeded"
+    assert agent.given["Rule"] == {"candidates": ["Rule again"], "analyses": []}  # its own group and no others
+    assert agent.given["Ransomware"]["candidates"] == []
+    assert {p["review_state"] for p in _runs("r.trigger = 'case'")} == {"in_case"}
+    assert _row(a["Rule"], "case_id") == case_id  # a part proposes nothing for the case
+
+    assert await engine.run_analysis(lead, transport=agent) == "succeeded"
+    given = agent.given["Travel"]
+    assert sorted(given["candidates"]) == ["Ransomware", "Rule", "Rule again", "Travel again"]
+    rule, ransomware = given["analyses"]  # in time order
+    assert rule["title"] == "Rule" and rule["summary"] == "About Rule." and rule["key"].startswith("ALARM-")
+    assert [x["title"] for x in rule["with"]] == ["Rule again"] and ransomware["title"] == "Ransomware"
+    page = (await client.get(f"/api/v1/alarms/{a['Travel']}/investigations")).json()[0]
+    steps = [s for s in page["steps"] if s["kind"] == "analysis"]
+    assert [s["seq"] for s in steps] == [rule["step"], ransomware["step"]]
+    assert page["review_state"] == "awaiting"
+
+    # Started again: the verdicts there are stand, nothing is repeated.
+    again = await _start(client, a["Travel"])
+    assert await engine.run_analysis(again, transport=Agent()) == "succeeded"
+    assert len(_runs("r.trigger = 'case'")) == 2
+
+
+async def test_the_verdict_of_an_alarm_that_leaves_the_case_is_its_own_to_decide(client, simulated):  # noqa: F811
+    w, a, case_id = await _mixed(client)
+    lead = await _start(client, a["Travel"])
+    await engine.run_analysis(lead, transport=Agent())
+    [part] = _runs("r.trigger = 'case' AND a.title = 'Ransomware'")
+    assert await engine.run_analysis(part["id"], transport=Agent()) == "succeeded"
+    url = f"/api/v1/alarms/{a['Ransomware']}/investigations"
+    r = await client.post(f"{url}/{part['id']}/approve", json={"version": (await client.get(url)).json()[0]["version"]})
+    assert r.status_code == 409  # in the case: decided there
+    async with session_scope("tenant", w["tid"]) as db:
+        await take_out(db, await db.get(Case, case_id), await db.get(Alarm, a["Ransomware"]), by="Ana")
+        await db.commit()
+    run = (await client.get(url)).json()[0]
+    assert run["review_state"] == "awaiting"
+    r = await client.post(f"{url}/{part['id']}/approve", json={"version": run["version"]})
+    assert r.status_code == 204, r.text
+
+
+async def test_an_analysis_that_fails_or_is_stopped_does_not_hold_the_case(client, simulated):  # noqa: F811
+    w, a, case_id = await _mixed(client)
+    lead = await _start(client, a["Travel"])
+    await engine.run_analysis(lead, transport=Agent())
+    with owner_conn() as c:
+        c.execute("UPDATE ai_runs SET status = 'failed', error_code = 'internal_error', finished_at = now() "
+                  "WHERE trigger = 'case'")
+    agent = Agent()
+    assert await engine.run_analysis(lead, transport=agent) == "succeeded"
+    assert agent.given["Travel"]["analyses"] == [] and len(agent.given["Travel"]["candidates"]) == 4
+
+
+async def test_stopping_the_case_stops_its_analyses(client, simulated):  # noqa: F811
+    w, a, case_id = await _mixed(client)
+    lead = await _start(client, a["Travel"])
+    await engine.run_analysis(lead, transport=Agent())
+    r = await client.post(f"/api/v1/alarms/{a['Travel']}/investigations/{lead}/stop")
+    assert r.status_code < 300, r.text
+    assert {(x["status"], x["error_code"], x["review_state"]) for x in _runs()} == {("failed", "stopped", None)}
+
+
+async def test_the_limit_takes_the_most_severe_first_and_zero_turns_it_off(client, simulated):  # noqa: F811
+    w, a, case_id = await _mixed(client, case_analyses=1)
+    lead = await _start(client, a["Travel"])
+    assert await engine.run_analysis(lead, transport=Agent()) == "waiting"
+    assert [x["title"] for x in _runs("r.trigger = 'case'")] == ["Ransomware"]
+    with owner_conn() as c:
+        assert c.execute("SELECT count(*) FROM guardrail_events WHERE guardrail = 'case_analyses'").fetchone()[0] == 1
+        c.execute("DELETE FROM ai_runs")
+    t = (await client.get("/api/v1/ai/settings")).json()
+    assert (await client.patch("/api/v1/ai/settings", headers=H, json={"version": t["version"], "sections": {
+        "correlation": {**t["effective"]["correlation"], "case_analyses": 0}}})).status_code == 200
+    lead = await _start(client, a["Travel"])
+    assert await engine.run_analysis(lead, transport=Agent()) == "succeeded" and len(_runs()) == 1
+
+
+async def test_an_alarm_that_joins_later_is_the_only_one_analysed(client, simulated):  # noqa: F811
+    w, a, case_id = await _mixed(client)
+    lead = await _start(client, a["Travel"])
+    await engine.run_analysis(lead, transport=Agent())
+    for p in _runs("r.trigger = 'case'"):
+        await engine.run_analysis(p["id"], transport=Agent())
+    await engine.run_analysis(lead, transport=Agent())
+    late = _alarm(w, "Export", hours_ago=-0.5, account="a.ferri")
+    _set(late, mitre_tactics=["Exfiltration"])
+    await _group()
+    assert _row(late, "case_id") == case_id
+    new = uuid.uuid4()
+    with owner_conn() as c:  # the follow-up Nexum makes for it (app.cases.case_runs)
+        c.execute("INSERT INTO ai_runs (id, tenant_id, organization_id, alarm_id, mode, trigger, status, kind, question, "
+                  "investigation_id, requested_label, input_tokens, output_tokens) SELECT %s, tenant_id, organization_id, "
+                  "alarm_id, mode, 'automatic', 'queued', kind, 'New alarms', investigation_id, 'automatic', 0, 0 "
+                  "FROM ai_runs WHERE id = %s", (new, lead))
+    agent = Agent()
+    assert await engine.run_analysis(new, transport=agent) == "waiting"
+    [part] = _runs(f"r.case_run_id = '{new}'")
+    assert part["title"] == "Export"
+    await engine.run_analysis(part["id"], transport=agent)
+    assert await engine.run_analysis(new, transport=agent) == "succeeded"
+    assert [x["title"] for x in agent.given["Travel"]["analyses"]] == ["Export"]  # the others are among its earlier steps
+
+
+async def test_the_last_analysis_hands_the_case_over(client, simulated, monkeypatch):  # noqa: F811
+    w, a, case_id = await _mixed(client)
+    lead = await _start(client, a["Travel"])
+    handed = []
+
+    async def enqueue(run_id):
+        handed.append(run_id)
+    monkeypatch.setattr(runs, "enqueue", enqueue)
+    await engine.run_analysis(lead, transport=Agent())
+    first, last = _runs("r.trigger = 'case'")
+    assert set(handed) == {first["id"], last["id"]}
+    await engine.run_analysis(first["id"], transport=Agent())
+    assert lead not in handed
+    await engine.run_analysis(last["id"], transport=Agent())
+    assert handed[-1] == lead and analyses.TRIGGER == "case"

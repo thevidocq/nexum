@@ -21,6 +21,9 @@ export function AiVerdictCell({ inv }: { inv?: InvestigationSummary | null }) {
   } else if (inv.review_state === "awaiting") {
     label = t("review.state_awaiting");
     sub = outcome ? outcome + pct : null;
+  } else if (inv.review_state === "in_case") {
+    label = t("review.state_in_case");
+    sub = outcome ? outcome + pct : null;
   } else {
     label = t(inv.review_state === "rejected" ? "review.state_rejected" : "review.state_approved");
     sub = outcome;

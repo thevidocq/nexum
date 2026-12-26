@@ -10,7 +10,7 @@ const SECTIONS: Record<string, string> = {
 const FIELDS: Record<string, string> = {
   duplicate_window_hours: "ai.correlation_duplicate_window", idle_hours: "ai.correlation_idle",
   max_age_days: "ai.correlation_max_age", ip_window_hours: "ai.correlation_ip_window",
-  max_candidates: "ai.correlation_max_candidates", group_entities: "ai.correlation_entities",
+  max_candidates: "ai.correlation_max_candidates", case_analyses: "ai.correlation_case_analyses", group_entities: "ai.correlation_entities",
   closed_case: "ai.correlation_closed_case", min_false_positives: "ai.tuning_min", window_days: "ai.tuning_days",
   min_severity: "ai.min_severity", mode: "ai.check_mode", provider_id: "ai.provider", answer_minutes: "ai.mentis_wait",
   max_consultations: "ai.mentis_consultations", url: "ai.endpoint", customer_id: "ai.kb",

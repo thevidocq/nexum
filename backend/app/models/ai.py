@@ -122,14 +122,15 @@ class AiRun(Base):
         # At most one queued or running run per alarm (migration 0029).
         Index("uq_ai_runs_one_active", "alarm_id", unique=True, postgresql_where="status IN ('queued', 'running')"),
         CheckConstraint("mode IN ('mentis', 'llm', 'hybrid')", name="mode"),
-        CheckConstraint("trigger IN ('manual', 'automatic')", name="trigger"),
+        CheckConstraint("trigger IN ('manual', 'automatic', 'case')", name="trigger"),
         CheckConstraint("kind IN ('analysis', 'question', 'investigation')", name="kind"),
         CheckConstraint("(kind <> 'question' OR question IS NOT NULL) AND (kind <> 'analysis' OR question IS NULL)",
                         name="question"),
-        CheckConstraint("review_state IN ('awaiting', 'needs_analyst', 'approved', 'rejected')", name="review_state"),
+        CheckConstraint("review_state IN ('awaiting', 'needs_analyst', 'approved', 'rejected', 'in_case')", name="review_state"),
         Index("ix_ai_runs_review", "tenant_id", "kind", "review_state", "created_at"),
         Index("ix_ai_runs_alarm", "alarm_id", "created_at"),
         CheckConstraint("kind <> 'investigation' OR investigation_id IS NOT NULL", name="investigation"),
+        Index("ix_ai_runs_case_run", "case_run_id", postgresql_where="case_run_id IS NOT NULL"),
     )
 
     id: Mapped[uuid.UUID] = uuid_pk()
@@ -150,6 +151,10 @@ class AiRun(Base):
     # follow-up (or a rejection investigated again) continues an investigation; starting again begins a new one.
     investigation_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("ai_runs.id", ondelete="CASCADE"), index=True)
+    # The investigation of a case this one is made for (app.cases.analyses): that run waits for it. And, on that run, how
+    # many it waits for (None: not decided yet).
+    case_run_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("ai_runs.id", ondelete="SET NULL"))
+    case_analyses: Mapped[int | None] = mapped_column(Integer)
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="queued")
     provider_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("llm_providers.id", ondelete="SET NULL"))
     model: Mapped[str | None] = mapped_column(String(120))
@@ -171,7 +176,8 @@ class AiRun(Base):
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Investigations only: the analyst's review of the proposed verdict. "awaiting" (a verdict to approve),
-    # "needs_analyst" (low confidence, no outcome, or the agent failed), "approved", "rejected".
+    # "needs_analyst" (low confidence, no outcome, or the agent failed), "approved", "rejected"; "in_case": made for the
+    # case the alarm is in, whose verdict decides it (back to one of the first two when the alarm leaves the case).
     review_state: Mapped[str | None] = mapped_column(String(16))
     reviewed_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"))
     reviewed_label: Mapped[str | None] = mapped_column(String(254))
