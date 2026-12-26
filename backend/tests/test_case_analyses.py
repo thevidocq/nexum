@@ -6,7 +6,8 @@ import uuid
 
 import httpx
 
-from app.ai import engine, runs
+from app import cli
+from app.ai import engine, run_control, runs
 from app.cases import analyses
 from app.cases.membership import take_out
 from app.core.db import session_scope
@@ -245,3 +246,31 @@ async def test_the_last_analysis_hands_the_case_over(client, simulated, monkeypa
     assert lead not in handed
     await engine.run_analysis(last["id"], transport=Agent())
     assert handed[-1] == lead and analyses.TRIGGER == "case"
+
+
+async def test_every_alarm_of_a_case_is_done_again_when_asked(client, simulated):  # noqa: F811
+    w, a, case_id = await _mixed(client)
+    lead = await _start(client, a["Travel"])
+    await engine.run_analysis(lead, transport=Agent())
+    for p in _runs("r.trigger = 'case'"):
+        await engine.run_analysis(p["id"], transport=Agent())
+    await engine.run_analysis(lead, transport=Agent())
+    r = await client.post(f"/api/v1/alarms/{a['Travel']}/investigations", json={"whole_case": True})
+    assert r.status_code == 201, r.text
+    again = uuid.UUID(r.json()["id"])
+    parts = _runs(f"r.case_run_id = '{again}'")
+    assert sorted(p["title"] for p in parts) == ["Ransomware", "Rule"]  # though both have a verdict
+    assert await engine.run_analysis(again, transport=Agent()) == "waiting"
+
+
+async def test_the_console_stops_every_investigation(client, simulated, capsys):  # noqa: F811
+    w, a, case_id = await _mixed(client)
+    lead = await _start(client, a["Travel"])
+    await engine.run_analysis(lead, transport=Agent())
+    with owner_conn() as c:
+        c.execute("UPDATE ai_runs SET status = 'running' WHERE id = (SELECT min(id::text)::uuid FROM ai_runs "
+                  "WHERE trigger = 'case')")
+    assert await cli.stop_analyses() == 0 and "2 queued, 1 running" in capsys.readouterr().out
+    [going] = _runs("r.status <> 'failed'")
+    assert await run_control.stop_requested(going["id"]) == "console"
+    assert {(x["error_code"], x["review_state"]) for x in _runs("r.status = 'failed'")} == {("stopped", None)}

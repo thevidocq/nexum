@@ -26,6 +26,13 @@ async def start(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID) -> AiRun:
     return await runs.request(db, actor, alarm_id)
 
 
+async def start_whole_case(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID) -> tuple[AiRun, list[uuid.UUID]]:
+    """The investigation of a case from the beginning: its other alarms are investigated again too, those that have a
+    verdict included (`start` keeps their verdicts). Returns its run and theirs, to hand to the workers."""
+    run = await start(db, actor, alarm_id)
+    return run, await analyses.plan(db, run, again=True)
+
+
 MAX_BULK = 100
 
 

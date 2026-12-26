@@ -3,7 +3,8 @@
     python -m app.cli create-admin --email admin@example.com --name "Platform Admin"
     python -m app.cli audit-verify
     python -m app.cli sim list | load <scenario> [--language it] | status | clear | reset   (docs/SIMULATOR.md)
-    python -m app.cli eval start | report | remove   (docs/SIMULATOR.md, Evaluation)
+    python -m app.cli eval start | report [--cases] | remove   (docs/SIMULATOR.md, Evaluation)
+    python -m app.cli stop-analyses                  (every investigation queued or running)
     python -m app.cli find-duplicates [--hours 48]   (duplicates among open alarms imported before 0.6)
 """
 
@@ -140,12 +141,49 @@ async def sim_command(args: argparse.Namespace) -> int:
 RESULTS = {"right": "RIGHT", "wrong": "WRONG", "undecided": "UNDECIDED", "failed": "FAILED", "waiting": "..."}
 
 
-async def eval_command(command: str) -> int:
+async def stop_analyses() -> int:
+    from app.ai import runs
+    queued, running = await runs.stop_all("console")
+    sys.stdout.write(f"Stopped: {queued} queued, {running} running (they end within seconds). The verdicts given stay.\n")
+    return 0
+
+
+async def eval_cases(command: str) -> None:
+    from app.sim import evaluation_cases
+    out = sys.stdout.write
+    if command == "start":
+        name, started = await evaluation_cases.start()
+        out(f"{name}: {started} cases under investigation. See how it goes with: eval report --cases\n")
+        return
+    name, models, lines = await evaluation_cases.report()
+    out(f"{name}   model: {models or '-'}\n\n")
+    for x in lines:
+        verdict = x.error or ("-" if x.result == "waiting" else x.outcome or "undetermined")
+        numbers = f"  {x.confidence}%  {x.minutes} min" if x.confidence is not None else ""
+        out(f"{RESULTS[x.result]:<10} {', '.join(x.cases) or '-':<9} {x.key}: {verdict}{numbers}\n")
+        for a in x.alarms:
+            out(f"{'':<10} {'ok ' if a.result == 'right' else 'NO '} {a.ref:<6} {'linked  ' if a.linked else 'left out'}  "
+                f"expected {a.expected}, ends {a.outcome or 'undetermined'}  {a.title}\n")
+        if x.apart:
+            out(f"{'':<10} of the same attack, left out: {', '.join(x.apart)}\n")
+        if x.result in ("wrong", "undecided"):
+            out(f"{'':<10} what decides: {x.why}\n")
+    count = {r: sum(x.result == r for x in lines) for r in RESULTS}
+    missed = [a.ref for x in lines for a in x.alarms if a.expected == "malicious" and a.result == "wrong"]
+    out(f"\nRight {count['right']} of {len(lines)}. Wrong {count['wrong']}, undecided {count['undecided']}, "
+        f"failed {count['failed']}, still to finish {count['waiting']}.\n"
+        f"Attacks that would be closed as legitimate: {', '.join(missed) or 'none'}.\n")
+
+
+async def eval_command(command: str, cases: bool = False) -> int:
     from app.sim import evaluation
     from app.sim.service import SimError
 
     out = sys.stdout.write
     try:
+        if cases and command != "remove":
+            await eval_cases(command)
+            return 0
         if command == "start":
             name, started, refused = await evaluation.start()
             out(f"{name}: {started} investigations started.\n")
@@ -195,8 +233,10 @@ def main() -> None:
     simsub.add_parser("status", help="Running scenario, incidents in the sources, alarms in Nexum")
     simsub.add_parser("clear", help="Delete the simulated alarms and cases, keep the configuration, import again")
     simsub.add_parser("reset", help="Stop the scenario and delete every simulated tenant")
+    sub.add_parser("stop-analyses", help="Stop every investigation queued or running, of every tenant")
     p = sub.add_parser("eval", help="Measure the investigations on simulated alarms whose truth is known")
     p.add_argument("eval_command", choices=("start", "report", "remove"))
+    p.add_argument("--cases", action="store_true", help="The cases (alarms that belong together or not), not the single alarms")
     args = parser.parse_args()
 
     async def run() -> int:
@@ -206,7 +246,9 @@ def main() -> None:
             if args.command == "sim":
                 return await sim_command(args)
             if args.command == "eval":
-                return await eval_command(args.eval_command)
+                return await eval_command(args.eval_command, args.cases)
+            if args.command == "stop-analyses":
+                return await stop_analyses()
             if args.command == "find-duplicates":
                 return await find_duplicates(args.hours)
             return await audit_verify()

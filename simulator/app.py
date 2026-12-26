@@ -71,9 +71,11 @@ async def stop() -> dict:
 
 
 @app.post("/_sim/evaluation")
-async def new_evaluation() -> dict:
-    """A source with the evaluation's alarms as of now, beside the running scenario (simulator/evaluation.py)."""
-    return {"key": evaluation.key_for(engine.now()), "organization": evaluation.ORGANIZATION}
+async def new_evaluation(cases: bool = False) -> dict:
+    """A source with the evaluation's alarms as of now (`cases`: those of its cases), beside the running scenario
+    (simulator/evaluation.py)."""
+    return {"key": evaluation.key_for(engine.now(), cases),
+            "organization": evaluation.GROUPS_ORGANIZATION if cases else evaluation.ORGANIZATION}
 
 
 @app.get("/_sim/evaluation/{key}")

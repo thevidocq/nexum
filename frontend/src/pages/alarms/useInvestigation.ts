@@ -45,7 +45,9 @@ export function useInvestigations(alarmId: string, enabled = true, onStarted?: (
   const stale = (e: Error) => { if (e instanceof ApiError && e.status === 409) void done(); };
   const base = `/api/v1/alarms/${alarmId}/investigations`;
   const start = useMutation({
-    mutationFn: (request?: string) => api.post<Investigation>(base, request ? { request } : {}),
+    // `wholeCase`: of a case, its other alarms are investigated again too.
+    mutationFn: (request?: string | { wholeCase: true }) =>
+      api.post<Investigation>(base, typeof request === "object" ? { whole_case: true } : request ? { request } : {}),
     onSuccess: () => { onStarted?.(); return done(); },
   });
   const approve = useMutation({

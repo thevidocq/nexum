@@ -11,9 +11,10 @@ import { CitationsProvider, CitedText, citationsOf } from "../../../components/C
 import { Markdown } from "../../../components/Markdown";
 import { AnalysisLink } from "../analysis/AnalysisLink";
 import type { CaseDetail } from "../../cases/api";
+import { activityText } from "../RunActivity";
 import type { InvestigationApi } from "../useInvestigation";
 import { CaseAlarmLines } from "./CaseAlarmLines";
-import { waitsForAlarms } from "./CaseAnalyses";
+import { waitedFor, waitsForAlarms } from "./CaseAnalyses";
 import { FollowUp } from "./FollowUp";
 import { StepTable } from "./StepTable";
 import { classificationContext, investigationsOf, isBusy, runsOf, screeningParts, standingRun } from "./steps";
@@ -72,8 +73,6 @@ export function InvestigationTab({ alarmId, runs, inv, source, canAct, focus, ka
             empty sections. */}
         {group.length === 1 && !isBusy(run) && run.steps.length === 0 ? (
           <section className="panel"><p className="muted inv-empty">{t("investigation.stopped_before_classification")}</p></section>
-        ) : waitsForAlarms(last) && !run.steps.length ? (
-          <section className="panel"><p className="muted inv-empty">{t("investigation.starts_after_alarms")}</p></section>
         ) : <>
           <Classification run={run} verdict={settled?.result?.verdict} checking={isBusy(last)} />
           <section className="panel inv-sec">
@@ -118,11 +117,12 @@ function Classification({ run, verdict, checking }: { run: Investigation; verdic
   const step = run.steps.find((s) => s.kind === "triage");
   const title = <b className="inv-phase">{t("investigation.phase_classification")}</b>;
   if (!step) {
-    // The model's first reading is on its way (seconds): the section is there from the start. What is going on
-    // now, and since when, is said once, in the AI band.
+    // The model's first reading is on its way, or waits for the case's other alarms: the section is there from the start.
     return isBusy(run) ? (
       <section className="panel inv-sec">
-        <h3 className="inv-h">{title}<span className="tag">{t("investigation.in_progress_tag")}</span></h3>
+        <h3 className="inv-h">{title}</h3>
+        <p className="muted with-spinner"><span className="spinner" aria-hidden="true" />{waitsForAlarms(run)
+          ? t("investigation.waits_for", { refs: waitedFor(run).join(", ") }) : activityText(run, t)}</p>
       </section>
     ) : null;
   }
