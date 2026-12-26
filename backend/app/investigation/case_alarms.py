@@ -8,20 +8,25 @@ from app.investigation.linked import names_incident
 from app.investigation.verdict_text import text
 
 WHY_CHARS = 600
-NOTE = ("The other alarms of the case, already investigated. Classify the case as a whole, once: the hypothesis says what "
-        "happened in the case and which alarms are part of it; `alarms` has one entry per alarm of the case, with why it is "
-        "what it is; the category is that of the main threat. The questions are only what is still open: this alarm, and "
-        "what links the alarms.")
+NOTE = ("The alarms of the case, each already investigated, `main` being this one: the most serious threat found. Classify "
+        "the case as a whole, once: the hypothesis tells what happened from the first alarm on, says what the main threat is "
+        "and which alarms are part of it; `alarms` has one entry per alarm of the case, with why it is what it is; the "
+        "category is that of the main threat. The questions are only what is still open: what links the alarms, and what "
+        "their investigations left open.")
 
 
 def listed(main: dict[str, Any], analysed: list[dict[str, Any]], others: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """The case's alarms: the one investigated here, those with an investigation of their own (each with the alike ones it
-    stands for), then the rest, which this investigation assesses."""
+    """The case's alarms: the one the verdict is about (with what its own investigation found, when it had one), those
+    with an investigation of their own (each with the alike ones it stands for), then the rest, which this one assesses."""
     out = [{"alarm_id": main["alarm_id"], "ref": main["ref"], "title": main["title"], "main": True, "analysed": False}]
-    covered: set[str] = set()
+    covered: set[str] = {main["alarm_id"]}
     for a in analysed:
         alike = [x["ref"] or x["title"] for x in a.get("with") or []]
         covered |= {a["alarm_id"], *alike}
+        if a.get("main"):
+            names = [n for n in (a["ref"] or a["title"], *alike) if n != (main["ref"] or main["title"])]
+            out[0] |= {"analysed": True, "outcome": a.get("outcome"), "with": names, "summary": a.get("summary")}
+            continue
         out.append({"alarm_id": a["alarm_id"], "ref": a["ref"], "title": a["title"], "main": False, "analysed": True,
                     "outcome": a.get("outcome"), "with": alike, "summary": a.get("summary")})
     out += [{"alarm_id": a["alarm_id"], "ref": a["ref"], "title": a["title"], "main": False, "analysed": False}

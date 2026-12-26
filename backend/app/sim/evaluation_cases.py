@@ -2,8 +2,8 @@
 is known what each one is and which belong to the same attack (simulator/evaluation_groups.py).
 
 What counts is how each alarm would end if the verdict were approved: with the case's outcome when the verdict links it,
-with its own when the verdict leaves it out. A case is right when every alarm ends as what it is and the alarms of its
-attack stay together."""
+with its own when the verdict leaves it out. A case is right when every alarm ends as what it is, the alarms of its attack
+stay together, and another attack in it, less serious, is not taken for the same."""
 
 import uuid
 from dataclasses import dataclass, field
@@ -48,6 +48,7 @@ class CaseLine:
     confidence: int | None = None
     minutes: float | None = None
     apart: list[str] = field(default_factory=list)   # alarms of the attack the verdict does not link
+    mixed: list[str] = field(default_factory=list)   # alarms of another attack that the verdict takes for the same
     alarms: list[AlarmLine] = field(default_factory=list)
     error: str | None = None
 
@@ -84,18 +85,7 @@ def _judge(expected: str, outcome: str | None) -> str:
     return ev.RIGHT if right else ev.WRONG
 
 
-async def _own_outcomes(db: AsyncSession, lead: Alarm) -> dict[uuid.UUID, str | None]:
-    """The outcome of each alarm investigated for the case; an alarm like another has that one's."""
-    out: dict[uuid.UUID, str | None] = {}
-    for g in (await analyses.groups(db, lead))[1:]:
-        ids = [a.id for a in g.alarms]
-        for run in await db.scalars(select(AiRun).where(AiRun.alarm_id.in_(ids), AiRun.trigger == analyses.TRIGGER,
-                                                        AiRun.status == "succeeded").order_by(AiRun.created_at)):
-            out.update(dict.fromkeys(ids, ((run.result or {}).get("verdict") or {}).get("outcome")))
-    return out
-
-
-async def _line(db: AsyncSession, key: str, why: str, alarms: list[Alarm], expected: dict[uuid.UUID, str]) -> CaseLine:
+async def _line(db: AsyncSession, key: str, why: str, alarms: list[Alarm], truth: dict[uuid.UUID, dict]) -> CaseLine:
     ids = {a.case_id for a in alarms}
     found = [await db.get(Case, i) for i in ids if i]
     line = CaseLine(key, why, sorted(case_label(c) for c in found if c), ev.WAITING)
@@ -115,15 +105,19 @@ async def _line(db: AsyncSession, key: str, why: str, alarms: list[Alarm], expec
     if run.finished_at:  # from the request: the investigations of the other alarms are part of it
         line.minutes = round((run.finished_at - run.created_at) / timedelta(minutes=1), 1)
     linked = {lead.id, *(uuid.UUID(x["alarm_id"]) for x in (verdict.get("chain") or {}).get("alarms") or [])}
-    own = await _own_outcomes(db, lead)
+    own = await analyses.outcomes(db, lead)
     for a in sorted(alarms, key=event_at):
         outcome = line.outcome if a.id in linked else own.get(a.id)
-        line.alarms.append(AlarmLine(a.external_ref or "", a.title, expected[a.id], outcome, a.id in linked,
-                                     _judge(expected[a.id], outcome)))
-    attack = [x for x in line.alarms if x.expected == "malicious"]
-    line.apart = [x.ref for x in attack if not x.linked] if any(x.linked for x in attack) else []
+        line.alarms.append(AlarmLine(a.external_ref or "", a.title, truth[a.id]["expected"], outcome, a.id in linked,
+                                     _judge(truth[a.id]["expected"], outcome)))
+    other = {a.external_ref for a in alarms if truth[a.id].get("apart")}
+    attacks = [x for x in line.alarms if x.expected == "malicious"]
+    if any(x.linked for x in attacks):
+        line.apart = [x.ref for x in attacks if not x.linked and x.ref not in other]
+        line.mixed = [x.ref for x in attacks if x.linked and x.ref in other]
     results = {x.result for x in line.alarms}
-    line.result = (ev.WRONG if ev.WRONG in results or line.apart else ev.UNDECIDED if ev.UNDECIDED in results else ev.RIGHT)
+    line.result = (ev.WRONG if ev.WRONG in results or line.apart or line.mixed
+                   else ev.UNDECIDED if ev.UNDECIDED in results else ev.RIGHT)
     return line
 
 
@@ -138,7 +132,7 @@ async def report() -> tuple[str, str, list[CaseLine]]:
         groups: dict[str, list[Alarm]] = {}
         for a in alarms:
             groups.setdefault(truth[a.external_id]["case"], []).append(a)
-        lines = [await _line(db, key, truth[of[0].external_id]["why"], of, {a.id: truth[a.external_id]["expected"] for a in of})
+        lines = [await _line(db, key, truth[of[0].external_id]["why"], of, {a.id: truth[a.external_id] for a in of})
                  for key, of in groups.items()]
     return organization.name, ", ".join(models), lines
 

@@ -61,8 +61,8 @@ async def settle(db: AsyncSession, investigation_id: uuid.UUID | None) -> None:
 
 
 async def release(db: AsyncSession, alarm_ids: list[uuid.UUID]) -> None:
-    """Alarms that leave their case, or now lead it: the verdict of the analysis made for the case (`in_case`) is theirs
-    to decide, if it is still their last."""
+    """Alarms that leave their case, or now lead it: the verdict they have of their own, held for the case's (`in_case`),
+    is theirs to decide, if it is still their last."""
     for alarm_id in alarm_ids:
         last = await db.scalar(select(AiRun).where(AiRun.alarm_id == alarm_id, AiRun.kind == "investigation", counts())
                                .order_by(AiRun.created_at.desc()).limit(1))
@@ -77,6 +77,6 @@ async def hold(db: AsyncSession, alarm_ids: list[uuid.UUID]) -> None:
     for alarm_id in alarm_ids:
         last = await db.scalar(select(AiRun).where(AiRun.alarm_id == alarm_id, AiRun.kind == "investigation", counts())
                                .order_by(AiRun.created_at.desc()).limit(1).execution_options(populate_existing=True))
-        if last is not None and last.trigger == "case":
+        if last is not None:
             await db.execute(update(AiRun).where(AiRun.id == last.id, AiRun.review_state.in_(("awaiting", "needs_analyst")))
                              .values(review_state="in_case", version=AiRun.version + 1))

@@ -120,7 +120,11 @@ class AiRun(Base):
     __table_args__ = (
         CheckConstraint("status IN ('queued', 'running', 'succeeded', 'failed')", name="status"),
         # At most one queued or running run per alarm (migration 0029).
-        Index("uq_ai_runs_one_active", "alarm_id", unique=True, postgresql_where="status IN ('queued', 'running')"),
+        # One at a time; the analysis made for a case goes on beside the case's own run on the same alarm.
+        Index("uq_ai_runs_one_active", "alarm_id", unique=True,
+              postgresql_where="status IN ('queued', 'running') AND trigger <> 'case'"),
+        Index("uq_ai_runs_one_active_case", "alarm_id", unique=True,
+              postgresql_where="status IN ('queued', 'running') AND trigger = 'case'"),
         CheckConstraint("mode IN ('mentis', 'llm', 'hybrid')", name="mode"),
         CheckConstraint("trigger IN ('manual', 'automatic', 'case')", name="trigger"),
         CheckConstraint("kind IN ('analysis', 'question', 'investigation')", name="kind"),
@@ -155,6 +159,8 @@ class AiRun(Base):
     # many it waits for (None: not decided yet).
     case_run_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("ai_runs.id", ondelete="SET NULL"))
     case_analyses: Mapped[int | None] = mapped_column(Integer)
+    # It gives the verdict of a case from the investigations of its alarms: never what its alarm alone was found to be.
+    of_case: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=text("false"))
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="queued")
     provider_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("llm_providers.id", ondelete="SET NULL"))
     model: Mapped[str | None] = mapped_column(String(120))

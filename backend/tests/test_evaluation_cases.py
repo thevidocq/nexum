@@ -18,7 +18,8 @@ from tests.test_ai import _provider
 from tests.test_investigation import Fakes, _triage
 from tests.test_simulator import simulator  # noqa: F401  (fixture)
 
-SIZES = {"one-attack": 4, "attack-and-routine": 4, "maintenance": 3, "one-hand-three-accounts": 4, "routine-then-attack": 2}
+SIZES = {"one-attack": 4, "attack-and-routine": 4, "maintenance": 3, "one-hand-three-accounts": 4, "routine-then-attack": 2,
+         "failed-then-stolen": 3}
 
 
 def test_the_alarms_and_their_logs():
@@ -26,7 +27,7 @@ def test_the_alarms_and_their_logs():
     key = source.key_for(now, groups=True)
     tl = source.timeline(key)
     answers = source.answers(key)
-    assert {k: sum(a["case"] == k for a in answers) for k in SIZES} == SIZES and len(tl.incidents(key, now)) == 17
+    assert {k: sum(a["case"] == k for a in answers) for k in SIZES} == SIZES and len(tl.incidents(key, now)) == 20
     assert "eval" not in key and source.timeline(source.key_for(now)).groups is False
     schemas = {name: {c for c, _ in cols} | {"Timestamp"} for name, cols in logs.SCHEMAS.items()}
     for table, rows in logs.tables(tl, key, now).items():
@@ -52,10 +53,11 @@ class Model(Fakes):
         attack = not self.right or mine["expected"] == "malicious"
         candidates = (context.get("chain_candidates") or {}).get("alarms", [])
         linked = [c for c in candidates if self.right and self.truth[c["ref"]]["case"] == mine["case"]
-                  and self.truth[c["ref"]]["expected"] == mine["expected"]]
+                  and all(self.truth[c["ref"]][k] == mine[k] for k in ("expected", "apart"))]
         args = {"outcome": "true_positive_malicious" if attack else "benign", "confidence": 0.9, "summary": "S.",
                 "analysis": "A.",
-                "category": "other", "severity": {"value": "high", "reason": "r"}, "evidence": [], "questions": [],
+                "category": "other", "severity": {"value": "medium" if self.right and mine["apart"] else "high", "reason": "r"},
+                "evidence": [], "questions": [],
                 "events": [{"title": "E", "status": "suspected", "steps": [1]}], "source_update": {"comment": "C.", "tags": []},
                 "chain": {"role": "R", "alarms": [{"key": c["key"], "role": "R", "reason": "Same."} for c in linked],
                           "left_out": [{"key": c["key"], "reason": "Other."} for c in candidates if c not in linked]}}
@@ -80,13 +82,13 @@ async def test_the_cases_are_started_and_compared(client, simulator, monkeypatch
         "provider": {"provider_id": pid}}})).status_code == 200
 
     assert await cli.eval_command("report", cases=True) == 1
-    assert await cli.eval_command("start", cases=True) == 0 and "5 cases under investigation" in capsys.readouterr().out
+    assert await cli.eval_command("start", cases=True) == 0 and "6 cases under investigation" in capsys.readouterr().out
     with owner_conn() as c:  # each group is one case, led by its first alarm; no alarm repeats another
         rows = c.execute("SELECT a.external_ref, a.case_id, a.duplicate_of, k.lead_alarm_id = a.id FROM alarms a "
                          "JOIN cases k ON k.id = a.case_id ORDER BY 1").fetchall()
-    assert len(rows) == 17 and not any(r[2] for r in rows)
-    assert [r[0] for r in rows if r[3]] == ["#2201", "#2205", "#2209", "#2212", "#2216"]
-    assert [x.result for x in (await evaluation_cases.report())[2]] == ["waiting"] * 5
+    assert len(rows) == 20 and not any(r[2] for r in rows)
+    assert [r[0] for r in rows if r[3]] == ["#2201", "#2205", "#2209", "#2212", "#2216", "#2218"]
+    assert [x.result for x in (await evaluation_cases.report())[2]] == ["waiting"] * 6
 
     model = Model(right)
     while queued:
@@ -97,10 +99,11 @@ async def test_the_cases_are_started_and_compared(client, simulator, monkeypatch
     out = capsys.readouterr().out
     if right:
         assert {x.result for x in lines.values()} == {"right"}, out
-        assert "Right 5 of 5." in out and "closed as legitimate: none" in out
+        assert "Right 6 of 6." in out and "closed as legitimate: none" in out
     else:
         assert {k for k, x in lines.items() if x.result == "wrong"} == set(SIZES)
         assert lines["one-attack"].apart and "of the same attack, left out" in out  # an attack everywhere, but nothing linked
+        assert lines["failed-then-stolen"].apart == ["#2219"]  # about the most severe, though not the first
         assert not lines["routine-then-attack"].apart  # the attack is one alarm: it is on its own
     assert await cli.eval_command("remove") == 0
     with owner_conn() as c:

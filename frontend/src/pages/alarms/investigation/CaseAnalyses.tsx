@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import type { CaseAnalysis, Investigation } from "../../../api/types";
 import { analysisOutcome } from "./StepTable";
 
-/** The investigations of the case's other alarms, made before the case's own: where each one is, with a link to it. */
+/** The investigations of the case's alarms, made before its verdict: where each one is, with a link to it. */
 export function CaseAnalyses({ analyses }: { analyses: CaseAnalysis[] }) {
   return (
     <ul className="case-analyses">
@@ -14,22 +14,23 @@ export function CaseAnalyses({ analyses }: { analyses: CaseAnalysis[] }) {
   );
 }
 
-/** The same list on the analysis page, the case's own investigation last: the one chosen is shown under it. */
+/** The same list on the analysis page, the verdict of the case last: the one chosen is shown under it. */
 export function CaseAnalysisPicker({ analyses, lead, chosen, onChoose }: {
   analyses: CaseAnalysis[]; lead: CaseAnalysis; chosen: string; onChoose: (runId: string) => void;
 }) {
+  const { t } = useTranslation();
   return (
     <section className="panel case-picker">
       {[...analyses, lead].map((a) => (
         <button key={a.run_id} type="button" aria-pressed={a.run_id === chosen} onClick={() => onChoose(a.run_id)}>
-          <span><Name a={a} /></span><State a={a} />
+          <span>{a === lead ? t("investigation.case_verdict") : <Name a={a} />}</span><State a={a} />
         </button>
       ))}
     </section>
   );
 }
 
-/** Whether a case's investigation still waits for those of its other alarms. */
+/** Whether a case's investigation still waits for those of its alarms. */
 export function waitsForAlarms(run: Investigation): boolean {
   return run.status === "queued" && (run.analyses ?? []).some((a) => a.status === "queued" || a.status === "running");
 }

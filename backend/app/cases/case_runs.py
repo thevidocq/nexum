@@ -53,7 +53,8 @@ async def request_assessment(db: AsyncSession, case: Case, new: bool = False) ->
     auto = conf.values["automatic"]
     if not auto["enabled"] or SEVERITIES.index(case.severity) > SEVERITIES.index(auto["min_severity"]):
         return None
-    busy = await db.scalar(select(AiRun.id).where(AiRun.alarm_id == lead.id, AiRun.status.in_(("queued", "running"))))
+    busy = await db.scalar(select(AiRun.id).where(AiRun.alarm_id == lead.id,
+                                                  AiRun.status.in_(("queued", "running"))).limit(1))
     if busy:
         return None  # it ends with after_run
     # Only the lead's latest investigation can be decided: an older one left open never blocks the case.
