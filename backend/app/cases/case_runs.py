@@ -28,7 +28,13 @@ from app.services.context import system_actor
 LABEL = "automatic"
 
 
-async def request_assessment(db: AsyncSession, case: Case) -> uuid.UUID | None:
+async def request_verdict(db: AsyncSession, case: Case) -> uuid.UUID | None:
+    """The verdict of a case made of alarms already investigated: a new investigation, whatever its lead has. As
+    `request_assessment`, only where the investigations start on their own."""
+    return await request_assessment(db, case, new=True)
+
+
+async def request_assessment(db: AsyncSession, case: Case, new: bool = False) -> uuid.UUID | None:
     """A run of the case's investigation for its alarms still to verify, if none is going on. Returns the run to hand
     to the workers once the caller commits, or None."""
     # The case row locked: the grouping, the end of a run and an analyst's decision never miss each other's alarms.
@@ -53,14 +59,14 @@ async def request_assessment(db: AsyncSession, case: Case) -> uuid.UUID | None:
     # Only the lead's latest investigation can be decided: an older one left open never blocks the case.
     latest = await db.scalar(select(AiRun).where(
         AiRun.alarm_id == lead.id, AiRun.kind == "investigation", standing.counts()).order_by(AiRun.created_at.desc()).limit(1))
-    if latest is not None and latest.review_state in ("awaiting", "needs_analyst"):
+    if not new and latest is not None and latest.review_state in ("awaiting", "needs_analyst"):
         return None  # the analyst decides first; after_decision assesses what arrived
     # Those the investigation was given are decided, linked or not: assessed again, they would start a run at every
     # approval.
     done = await assessed.seen(db, lead)
     pending = [a for a in await members(db, case.id)
                if a.id != lead.id and a.case_status == "to_verify" and str(a.id) not in done]
-    current = await db.scalar(select(AiRun.investigation_id).where(
+    current = None if new else await db.scalar(select(AiRun.investigation_id).where(
         AiRun.alarm_id == lead.id, AiRun.kind == "investigation").order_by(AiRun.created_at.desc()).limit(1))
     if current is not None and not pending:
         return None
@@ -131,4 +137,4 @@ async def after_decision(db: AsyncSession, alarm_id: uuid.UUID, led: bool = Fals
     return await request_assessment(db, case)
 
 
-__all__ = ["request_assessment", "after_run", "after_decision", "leads"]
+__all__ = ["request_assessment", "request_verdict", "after_run", "after_decision", "leads"]

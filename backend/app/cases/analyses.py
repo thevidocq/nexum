@@ -85,6 +85,20 @@ async def _verdicts(db: AsyncSession, alarms: list[Alarm]) -> dict[uuid.UUID, Ai
     return {k: r for k, r in out.items() if r.review_state != "rejected" and (r.result or {}).get("verdict")}
 
 
+async def outcomes(db: AsyncSession, lead: Alarm) -> dict[uuid.UUID, str | None]:
+    """What each other alarm of the lead's case was found to be by its own investigation; an alarm like another, by that
+    one's. Those like the lead, or not investigated, are not here."""
+    out: dict[uuid.UUID, str | None] = {}
+    rest = (await groups(db, lead))[1:]
+    known = await _verdicts(db, [a for g in rest for a in g.alarms])
+    for g in rest:
+        of = next((known[a.id] for a in g.alarms if a.id in known), None)
+        for a in g.alarms:
+            if run := known.get(a.id, of):
+                out[a.id] = run.result["verdict"].get("outcome")
+    return out
+
+
 async def _case_of(db: AsyncSession, run: AiRun) -> tuple[Alarm, Case] | None:
     """The alarm and the case of a run that decides a case, when its alarms are to be analysed first."""
     alarm = await db.get(Alarm, run.alarm_id)

@@ -1810,6 +1810,8 @@
     "assess_not_linked": "Non collegato secondo l'indagine",
     "assess_later": "Non valutato dall'indagine: resta da verificare se non lo selezioni",
     "composition_note": "L'approvazione conferma gli allarmi selezionati e invia loro il verdetto; gli altri valutati escono dal caso e non vi rientrano in automatico.",
+    "attacks_left_out_one": "Resta fuori un attacco: {{refs}}. Questo verdetto non lo riguarda: esce dal caso con il suo, da approvare.",
+    "attacks_left_out_other": "Restano fuori {{count}} attacchi: {{refs}}. Questo verdetto non li riguarda: escono dal caso con il loro e, se hanno in comune un account o un host, Nexum li mette in un caso nuovo.",
     "on_approval_to_verify": "Verdetto inviato agli allarmi confermati ({{refs}}) e a quelli che confermi nel verdetto; gli altri escono dal caso",
     "merge_title": "Proposta di unione",
     "merge_because": "l'allarme {{ref}} corrisponde a entrambi i casi",

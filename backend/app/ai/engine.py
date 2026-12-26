@@ -431,7 +431,13 @@ async def run_analysis(run_id: uuid.UUID, transport: httpx.AsyncBaseTransport | 
                     await auto_approve(db, run.id, run.alarm_id, values["result"]["verdict"])
             except Exception as exc:  # noqa: BLE001 - the verdict is stored; an analyst approves it
                 emit_error("ai.auto_approval.failed", exc, run_id=str(run.id))
+        from app.cases import left_out
+        started = left_out.started(db)
         await db.commit()
+    if started:
+        from app.ai import runs as ai_runs
+        for run_id_ in started:
+            await ai_runs.enqueue(run_id_)
     await run_control.clear(run.id)  # after the commit: the lease holds the run until its result is stored
     await _after_case_analysis(run)
     if values["status"] == "succeeded" and not for_case:

@@ -70,3 +70,13 @@ async def release(db: AsyncSession, alarm_ids: list[uuid.UUID]) -> None:
             verdict = (last.result or {}).get("verdict") or {}
             await db.execute(update(AiRun).where(AiRun.id == last.id, AiRun.review_state == "in_case").values(
                 review_state="needs_analyst" if verdict.get("needs_analyst", True) else "awaiting", version=AiRun.version + 1))
+
+
+async def hold(db: AsyncSession, alarm_ids: list[uuid.UUID]) -> None:
+    """The reverse of `release`: alarms in a case again, whose verdict decides them."""
+    for alarm_id in alarm_ids:
+        last = await db.scalar(select(AiRun).where(AiRun.alarm_id == alarm_id, AiRun.kind == "investigation", counts())
+                               .order_by(AiRun.created_at.desc()).limit(1).execution_options(populate_existing=True))
+        if last is not None and last.trigger == "case":
+            await db.execute(update(AiRun).where(AiRun.id == last.id, AiRun.review_state.in_(("awaiting", "needs_analyst")))
+                             .values(review_state="in_case", version=AiRun.version + 1))
