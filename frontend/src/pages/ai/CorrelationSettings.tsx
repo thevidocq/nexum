@@ -49,6 +49,7 @@ export function CorrelationSettings({ value, readOnly, status, onChange }: {
       {num("max_age_days", "ai.correlation_max_age", 1, 30, grouping, "ai.correlation_max_age_hint")}
       {num("ip_window_hours", "ai.correlation_ip_window", 1, value.idle_hours, grouping)}
       {num("max_candidates", "ai.correlation_max_candidates", 1, 50, grouping)}
+      {num("case_analyses", "ai.correlation_case_analyses", 0, 15, grouping, "ai.correlation_case_analyses_hint")}
       <Row label={t("ai.correlation_closed_case")}>
         <select className="input" disabled={grouping} value={value.closed_case}
           onChange={(e) => onChange({ closed_case: e.target.value as Correlation["closed_case"] })}>

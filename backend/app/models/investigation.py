@@ -23,7 +23,8 @@ class InvestigationStep(Base):
 
     __tablename__ = "investigation_steps"
     __table_args__ = (
-        CheckConstraint("kind IN ('request', 'triage', 'plan', 'query', 'context', 'lookup', 'related', 'verdict')",
+        CheckConstraint("kind IN ('request', 'triage', 'plan', 'query', 'context', 'lookup', 'related', 'verdict', "
+                        "'analysis')",
                         name="kind"),
         CheckConstraint("status IN ('ok', 'running', 'held', 'dismissed', 'refused', 'failed')", name="status"),
         UniqueConstraint("run_id", "seq"),

@@ -17,6 +17,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.ai import standing
 from app.cases.keys import full_key, joinable, short_key
 from app.cases.timing import event_at, last_event_at
 from app.domain.alarm_states import OPEN_STATES, state_after_take
@@ -147,6 +148,7 @@ async def take_out(db: AsyncSession, case: Case, alarm: Alarm, *, by: str, actor
     await db.execute(insert(CaseExclusion).values(id=uuid.uuid4(), tenant_id=case.tenant_id, case_id=case.id,
                                                   alarm_id=alarm.id, by_label=by[:254])
                      .on_conflict_do_nothing(index_elements=["case_id", "alarm_id"]))
+    await standing.release(db, [alarm.id])
     body = (f"Taken out of case {case_label(case)}: the approved verdict does not include it." if why == "verdict"
             else f"Removed from case {case_label(case)}.")
     db.add(JournalEntry(tenant_id=alarm.tenant_id, alarm_id=alarm.id, author_label=by,
@@ -173,6 +175,8 @@ async def relead(db: AsyncSession, case: Case, actor: Actor | None = None) -> Al
     before = case.lead_alarm_id
     await db.execute(update(Case).where(Case.id == case.id).values(lead_alarm_id=lead.id, version=Case.version + 1))
     await db.refresh(case)
+    if lead.state in OPEN_STATES:
+        await standing.release(db, [lead.id])
     await audit.record(db, actor or system_actor(), "case.lead.changed", tenant_id=case.tenant_id, target_type="case",
                        target_id=case.id, target_label=case_label(case),
                        changes={"lead_alarm_id": [str(before) if before else None, str(lead.id)]})

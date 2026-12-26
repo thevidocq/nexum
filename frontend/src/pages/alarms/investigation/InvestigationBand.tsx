@@ -9,6 +9,7 @@ import type { InvestigationApi } from "../useInvestigation";
 import type { CaseDetail } from "../../cases/api";
 import { VerdictCard } from "../VerdictCard";
 import { AnalysisLink } from "../analysis/AnalysisLink";
+import { CaseAnalyses } from "./CaseAnalyses";
 import { PlaybooksPanel } from "./PlaybooksPanel";
 import { isBusy, runsOf, standingRun } from "./steps";
 import { failureText, verdictLabel } from "./StepTable";
@@ -47,6 +48,9 @@ export function InvestigationBand({ alarmId, runs, inv, source, canDecide, canSt
     );
   }
   if (isBusy(latest)) {
+    const analyses = latest.analyses ?? [];
+    const ended = analyses.filter((a) => a.status === "succeeded" || a.status === "failed").length;
+    const waiting = latest.status === "queued" && ended < analyses.length;
     const phase = phaseOf(latest);
     // Asked once: the worker takes some seconds to stop it, and a second request would be a second entry in the timeline.
     const stopping = !inv.stop.isError && inv.stop.variables?.id === latest.id;
@@ -60,8 +64,10 @@ export function InvestigationBand({ alarmId, runs, inv, source, canDecide, canSt
             <div className="vband-label">{t("investigation.band_title")}
               <span className="sep">·</span>{t("investigation.started_by", { who: latest.requested_label, when: formatDateTime(latest.created_at) })}</div>
             <ol className="phases">
+              {analyses.length > 0 && <li className={waiting ? "now" : "done"}>{!waiting && <Icon name="check" size={14} />}
+                {t("investigation.phase_case_analyses", { done: ended, total: analyses.length })}</li>}
               {PHASES.map((p, i) => (
-                <li key={p} className={i < PHASES.indexOf(phase) ? "done" : p === phase ? "now" : "wait"}>
+                <li key={p} className={waiting ? "wait" : i < PHASES.indexOf(phase) ? "done" : p === phase ? "now" : "wait"}>
                   {i < PHASES.indexOf(phase) && <Icon name="check" size={14} />}
                   {label[p]}
                 </li>
@@ -70,9 +76,10 @@ export function InvestigationBand({ alarmId, runs, inv, source, canDecide, canSt
           </div>
           <div className="vband-actions">
             <AnalysisLink alarmId={alarmId} runId={latest.id} caseId={kase?.id} />
-            <RunActivity run={latest} stopping={stopping} onStop={() => inv.stop.mutate(latest)} />
+            <RunActivity run={latest} waiting={waiting} stopping={stopping} onStop={() => inv.stop.mutate(latest)} />
           </div>
         </div>
+        {analyses.length > 0 && <CaseAnalyses analyses={analyses} />}
         <ErrorAlert error={inv.stop.error} />
       </section>
     );

@@ -158,7 +158,8 @@ class Runner:
             day_start = now().replace(hour=0, minute=0, second=0, microsecond=0)
             tokens = await db.scalar(select(func.coalesce(func.sum(AiRequest.input_tokens + AiRequest.output_tokens), 0))
                                      .where(AiRequest.tenant_id == self.run.tenant_id, AiRequest.created_at >= day_start))
-        if hour >= limits["analyses_per_hour"]:
+        # A case whose alarms were analysed for it is never refused its verdict.
+        if hour >= limits["analyses_per_hour"] and not self.run.case_analyses:
             await self.intervened("analyses_per_hour", str(hour))
             raise AnalysisFailed("ai_limit_hourly", "Hourly analysis limit reached.")
         if limits["tokens_per_day"] and tokens >= limits["tokens_per_day"]:  # 0: no daily limit
@@ -358,9 +359,13 @@ async def _take(run_id: uuid.UUID) -> AiRun | str:
 
 async def run_analysis(run_id: uuid.UUID, transport: httpx.AsyncBaseTransport | None = None) -> str:
     """Run one queued investigation (worker). Returns the final status. Safe to call twice: a run is taken once."""
+    from app.cases import analyses  # cases build on the investigation's results
+    if await analyses.waits(run_id):
+        return "waiting"  # for the investigations of its case's other alarms; handed over again when they end
     run = await _take(run_id)
     if not isinstance(run, AiRun):
         return run
+    for_case = run.trigger == analyses.TRIGGER  # the case's verdict decides: nothing follows from this one alone
     bind_context(tenant_id=run.tenant_id, alarm_id=run.alarm_id, run_id=run.id)
     if run.kind != "investigation":  # an analysis or a question of the retired assistant, queued before 0.6
         async with session_scope("tenant", run.tenant_id) as db:
@@ -389,7 +394,9 @@ async def run_analysis(run_id: uuid.UUID, transport: httpx.AsyncBaseTransport | 
     verdict = (values.get("result") or {}).get("verdict") if values["status"] == "succeeded" else None
     async with session_scope("tenant", run.tenant_id) as db:
         if values["status"] == "failed":
-            values["review_state"] = await standing.state_when_failed(db, run, values.get("error_code"))
+            values["review_state"] = None if for_case else await standing.state_when_failed(db, run, values.get("error_code"))
+        elif for_case:
+            values["review_state"] = "in_case"
         else:
             values["review_state"] = "awaiting" if verdict and not verdict["needs_analyst"] else "needs_analyst"
         # Only a run still running is ended here: one already ended as interrupted (lease lost) is left as it is.
@@ -415,7 +422,7 @@ async def run_analysis(run_id: uuid.UUID, transport: httpx.AsyncBaseTransport | 
         db.add(JournalEntry(tenant_id=run.tenant_id, alarm_id=run.alarm_id, author_label="AI", type="mentis",
                             body=body, details=details, organization_visible=False))
         await db.flush()
-        if values["status"] == "succeeded":
+        if values["status"] == "succeeded" and not for_case:
             await _chain(db, run.alarm_id, values["result"]["verdict"])
         if values.get("review_state") == "awaiting":
             from app.investigation.review import auto_approve  # the investigation builds on this module
@@ -426,7 +433,8 @@ async def run_analysis(run_id: uuid.UUID, transport: httpx.AsyncBaseTransport | 
                 emit_error("ai.auto_approval.failed", exc, run_id=str(run.id))
         await db.commit()
     await run_control.clear(run.id)  # after the commit: the lease holds the run until its result is stored
-    if values["status"] == "succeeded":
+    await _after_case_analysis(run)
+    if values["status"] == "succeeded" and not for_case:
         await _case_follow_up(run)
     return values["status"]
 
@@ -442,6 +450,23 @@ async def _chain(db, alarm_id: uuid.UUID, verdict: dict[str, Any]) -> None:
             await chains.propose(db, alarm_id, verdict)
     except Exception as exc:  # noqa: BLE001 - the verdict is stored anyway; the case can be formed by an analyst
         emit_error("case.chain.failed", exc)
+
+
+async def _after_case_analysis(run: AiRun) -> None:
+    from app.cases import analyses
+    try:
+        async with session_scope("tenant", run.tenant_id) as db:  # a run already started may have become one meanwhile
+            now_run = await db.get(AiRun, run.id)
+            if now_run is None:
+                return
+            if now_run.trigger == analyses.TRIGGER:
+                alarm = await db.get(Alarm, run.alarm_id)
+                if alarm is not None and alarm.case_id is None:  # it left the case while it was analysed
+                    await standing.release(db, [alarm.id])
+                    await db.commit()
+        await analyses.ended(now_run)
+    except Exception as exc:  # noqa: BLE001 - the scheduler hands the case's run over again
+        emit_error("case.analyses.failed", exc, run_id=str(run.id))
 
 
 async def _case_follow_up(run: AiRun) -> None:

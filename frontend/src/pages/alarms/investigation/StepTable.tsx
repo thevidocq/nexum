@@ -148,11 +148,16 @@ export function verdictLabel(v: Verdict, t: T): string {
   return `${v.outcome ? t(`outcome.${v.outcome}`) : t("investigation.undetermined")} · ${Math.round(v.confidence * 100)}%`;
 }
 
+/** What the investigation of another alarm of the case concluded: outcome and confidence. */
+export function analysisOutcome(a: { outcome?: string | null; confidence?: number | null }, t: T): string {
+  return `${a.outcome ? t(`outcome.${a.outcome}`) : t("investigation.undetermined")} · ${Math.round((a.confidence ?? 0) * 100)}%`;
+}
+
 type T = (key: string, opts?: Record<string, unknown>) => string;
 
 function action(s: InvestigationStep): string {
   return s.kind === "query" ? "query" : s.kind === "lookup" ? "lookup" : s.kind === "context" ? "mentis"
-    : s.kind === "related" ? "correlation" : s.data.guidance ? "guidance" : "other";
+    : s.kind === "related" ? "correlation" : s.kind === "analysis" ? "analysis" : s.data.guidance ? "guidance" : "other";
 }
 
 function sourceOf(s: InvestigationStep, source: string, t: T): string {
@@ -160,6 +165,7 @@ function sourceOf(s: InvestigationStep, source: string, t: T): string {
   if (s.kind === "query") return d.tables?.[0] ?? source;
   if (s.kind === "lookup") return d.product ?? d.integration ?? "";
   if (s.kind === "context") return t("investigation.source_mentis");
+  if (s.kind === "analysis") return d.ref ?? "";
   if (s.kind === "related" || s.data.guidance) return "Nexum";
   return "";
 }
@@ -170,6 +176,7 @@ export function objective(s: InvestigationStep, t: T): string {
   if (s.kind === "context") return d.final ? t("investigation.mentis_final")
     : d.request ? t("investigation.mentis_request") : d.about_step ? t("investigation.mentis_about", { n: d.about_step }) : d.question ?? "";
   if (s.kind === "related") return t("investigation.related_objective", { value: d.value });
+  if (s.kind === "analysis") return d.title;
   if (d.guidance) return t(`category.${d.guidance}`);
   return d.purpose ?? firstLine(d.query ?? d.text ?? "");
 }
@@ -186,6 +193,7 @@ export function result(s: InvestigationStep, t: T) {
   if (s.kind === "lookup") return d.error ? <span className="danger-text">{t("investigation.out_failed")}</span>
     : <>{t("investigation.found", { count: d.records?.length ?? 0 })}</>;
   if (s.kind === "context") return <>{d.answer ? t("investigation.mentis_sources", { count: d.sources?.length ?? 0 }) : t("investigation.no_answer")}</>;
+  if (s.kind === "analysis") return <>{analysisOutcome(d, t)}</>;
   if (s.kind === "related") return <>{t("investigation.alarms_n", { count: d.count ?? 0 })}</>;
   return null;
 }

@@ -51,7 +51,8 @@ export function InvestigationTab({ alarmId, runs, inv, source, canAct, focus, ka
         <div className="inv-run-head">
           {isBusy(last) ? t("investigation.run_in_progress") : t("investigation.run_of", { when: formatDateTime(run.created_at) })}
           {!isBusy(last) && duration(group) !== null && <span className="muted inv-duration">{t("investigation.duration", { time: formatDuration(duration(group)) })}</span>}
-          <span className="muted inv-by">{run.trigger === "automatic" ? t("investigation.started_automatically") : run.requested_label}</span>
+          <span className="muted inv-by">{run.trigger === "automatic" ? t("investigation.started_automatically")
+            : run.trigger === "case" ? t("investigation.started_for_case") : run.requested_label}</span>
           <span className="ph-right">
             {investigations.length > 1 && (
               <select className="input run-select" value={run.id} onChange={(e) => setSelected(e.target.value)}

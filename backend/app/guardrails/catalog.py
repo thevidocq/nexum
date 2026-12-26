@@ -8,7 +8,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
-from app.ai.settings import DEFAULTS, GUARDRAIL_BOUNDS, LEVEL_SECTIONS, QUERY_BOUNDS
+from app.ai.settings import CORRELATION_BOUNDS, DEFAULTS, GUARDRAIL_BOUNDS, LEVEL_SECTIONS, QUERY_BOUNDS
 
 GROUPS = ("verdict", "queries", "actions", "cases", "usage")
 FIXED, SWITCH, NUMBER, CHOICE, TABLES = "fixed", "switch", "number", "choice", "tables"
@@ -97,6 +97,8 @@ CATALOG: tuple[Guardrail, ...] = (
 
     _number("hub_threshold", "cases", "correlation", "hub_threshold", (2, 100), "alarms", counted=False),
     _number("max_alarms", "cases", "correlation", "max_alarms", (2, 200), "alarms"),
+    _number("case_analyses", "cases", "correlation", "case_analyses", CORRELATION_BOUNDS["case_analyses"], "analyses",
+            active=lambda v, _: v > 0),
     Guardrail("case_left_out", "cases", SWITCH, "guardrails", "case_left_out"),
     _own("common_share", "cases", "percent", counted=False),
     Guardrail("private_addresses", "cases", counted=False),

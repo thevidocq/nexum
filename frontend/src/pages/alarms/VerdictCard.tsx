@@ -165,7 +165,7 @@ export function VerdictCard({ run, inv, source, canDecide, scope, notice, failur
                 <div ref={box} className={`comment-box md${full ? "" : " clamp"}${long && !full ? " faded" : ""}`}><Markdown text={head ? `${head}\n\n${update.comment}` : update.comment} /></div>
                 {(long || full) && <button type="button" className="link-btn" onClick={() => setFull((f) => !f)}>{t(full ? "common.show_less" : "common.show_all")}</button>}
               </> : <span className="warn-text">{t("investigation.comment_missing")}</span>}
-              <SendState run={run} source={source} />
+              {run.review_state !== "in_case" && <SendState run={run} source={source} />}
             </div>
           )}
         </div>
@@ -192,7 +192,8 @@ export function VerdictCard({ run, inv, source, canDecide, scope, notice, failur
         </Section>
       )}
       <div className="verdict-foot">
-        {open ? <span className="muted">{noteText} {closing}</span>
+        {run.review_state === "in_case" ? <span className="muted">{t("investigation.decided_in_case")}</span>
+          : open ? <span className="muted">{noteText} {closing}</span>
           : <span className="muted">{t(run.review_state === "approved" ? "investigation.approved_by" : "investigation.rejected_by",
               { who: run.approved_update?.automatic ? t("investigation.by_policy") : run.reviewed_label ?? "—", when: formatDateTime(run.reviewed_at) })}
             {run.review_state === "approved" && run.approved_update?.edited && <> · {t("investigation.edited")}</>}

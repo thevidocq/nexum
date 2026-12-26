@@ -167,7 +167,7 @@ export interface AlarmListItem {
 
 export interface InvestigationSummary {
   status: "queued" | "running" | "succeeded" | "failed";
-  review_state: "awaiting" | "needs_analyst" | "approved" | "rejected" | null;
+  review_state: ReviewState | null;
   error_code: string | null;
   outcome: Outcome | null;
   confidence: number | null;
@@ -361,7 +361,7 @@ export type AiValues = {
   correlation: {
     enabled: boolean; duplicate_window_hours: number; grouping: boolean;
     group_entities: ("account" | "host" | "ip" | "mailbox")[]; idle_hours: number; max_age_days: number;
-    ip_window_hours: number; max_alarms: number; hub_threshold: number; max_candidates: number;
+    ip_window_hours: number; max_alarms: number; hub_threshold: number; max_candidates: number; case_analyses: number;
     closed_case: "linked" | "reopen"; apply_verdict_to_case: boolean;
   };
   tuning: { enabled: boolean; min_false_positives: number; window_days: number };
@@ -496,9 +496,10 @@ export interface TenantStatus {
 
 // --- Investigation agent ------------------------------------------------------------------------------------
 
-export type ReviewState = "awaiting" | "needs_analyst" | "approved" | "rejected";
+/** `in_case`: made for the case the alarm is in, whose verdict decides it. */
+export type ReviewState = "awaiting" | "needs_analyst" | "approved" | "rejected" | "in_case";
 export type ReviewView = "awaiting" | "needs_analyst" | "running" | "approved_today" | "all";
-export type StepKind = "request" | "triage" | "plan" | "query" | "context" | "lookup" | "related" | "verdict";
+export type StepKind = "request" | "triage" | "plan" | "query" | "context" | "lookup" | "related" | "verdict" | "analysis";
 export type StepStatus = "ok" | "running" | "held" | "dismissed" | "refused" | "failed";
 
 /** The verdict check: rules (level 1) and the checker model (level 2). */
@@ -566,13 +567,14 @@ export interface InvestigationStep {
   created_at: string;
   // request: text, by; plan: text; query: query, purpose, start, end, tables, columns, row_count, truncated, sample,
   // open_url, reason, message, approved_by, edited, dismissed_by; context: question, answer, sources, error_code;
-  // related: value, count, items; verdict: the Verdict.
+  // related: value, count, items; verdict: the Verdict; analysis (of another alarm of the case): alarm_id, ref, title,
+  // outcome, confidence, category, severity, summary, evidence, with.
   data: Record<string, any>;
 }
 
 export interface Investigation {
   id: string;
-  trigger: "manual" | "automatic";
+  trigger: "manual" | "automatic" | "case";
   status: "queued" | "running" | "succeeded" | "failed";
   mode: string;
   question: string | null;
@@ -604,8 +606,23 @@ export interface Investigation {
   /** What an approval closes, and where. */
   closes_on_approval?: "source" | "nexum" | "off" | null;
   source_accepts_updates: boolean | null;
+  /** On a case's run: the investigations of its other alarms, which it waits for. */
+  analyses?: CaseAnalysis[];
   /** Running: what the run is doing now (since: epoch seconds). */
   activity?: { kind: "model" | "mentis" | "query"; detail: string | null; since: number } | null;
+}
+
+export interface CaseAnalysis {
+  run_id: string;
+  alarm_id: string;
+  ref: string | null;
+  title: string;
+  status: Investigation["status"];
+  outcome: Outcome | null;
+  confidence: number | null;
+  error_code: string | null;
+  started_at: string | null;
+  finished_at: string | null;
 }
 
 export interface SourceUpdate {

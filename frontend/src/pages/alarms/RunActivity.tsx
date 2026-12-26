@@ -4,7 +4,9 @@ import type { Investigation } from "../../api/types";
 
 /** The investigation in progress: what it is doing now and for how long (a wait on Mentis can last minutes), with
  *  the action that stops it. */
-export function RunActivity({ run, stopping, onStop }: { run: Investigation; stopping: boolean; onStop: () => void }) {
+export function RunActivity({ run, waiting, stopping, onStop }: { run: Investigation;
+  /** For the investigations of the case's other alarms. */
+  waiting?: boolean; stopping: boolean; onStop: () => void }) {
   const { t } = useTranslation();
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -12,7 +14,7 @@ export function RunActivity({ run, stopping, onStop }: { run: Investigation; sto
     return () => window.clearInterval(id);
   }, []);
   const a = run.activity;
-  const label = run.status === "queued" ? t("investigation.activity_queued")
+  const label = waiting ? t("investigation.activity_case_analyses") : run.status === "queued" ? t("investigation.activity_queued")
     : a ? t(`investigation.activity_${a.kind}`, { detail: a.detail ?? "" }) : t("investigation.running");
   const since = a ? a.since * 1000 : run.started_at ? Date.parse(run.started_at) : Date.parse(run.created_at);
   return (

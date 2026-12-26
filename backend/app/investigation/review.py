@@ -19,7 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai import run_control, runs, standing
 from app.ai import settings as ai_settings
-from app.cases import chains, closing, duplicates
+from app.cases import analyses, chains, closing, duplicates
 from app.connectors import registry
 from app.core.errors import Conflict, Invalid, NotFound
 from app.domain.alarm_states import OPEN_STATES
@@ -459,6 +459,8 @@ async def stop(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, run_id: uuid
         raise Conflict("investigation_not_running", "This investigation is no longer in progress.")
     if state == "running":
         await run_control.request_stop(run.id, by)
+    for analysis in await analyses.stop(db, run.id, by):  # those of the case's other alarms it waited for
+        await run_control.request_stop(analysis, by)
     await audit.record(db, actor, "investigation.stopped", tenant_id=alarm.tenant_id, target_type="alarm",
                        target_id=alarm.id, target_label=_label(alarm), changes={"run_id": str(run.id), "state": state})
     history.record(db, alarm.tenant_id, alarm.id, "investigation_stopped", actor=actor, run_id=str(run.id))

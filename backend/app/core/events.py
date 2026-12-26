@@ -141,6 +141,8 @@ _DEFS: list[tuple[str, str, bool, str]] = [
     ("case.alarm.removed", "info", True, "An alarm left its case (taken out by an analyst or by the approved verdict)"),
     ("case.merged", "info", True, "An analyst merged two cases"),
     ("case.dissolved", "info", True, "A case left with one alarm was dissolved"),
+    ("case.analyses.started", "info", False, "The investigation of a case started those of its other alarms and waits for them"),
+    ("case.analyses.failed", "error", False, "The investigations of a case's alarms failed to start; the case's goes on"),
     ("case.chain.failed", "error", False, "Turning an investigation's chain into a case failed; the verdict was stored"),
     ("case.verdict.propagated", "info", True, "An approved verdict's source update was queued for the other alarms of the case"),
     ("case.grouped", "info", False, "Alarms that share an entity were grouped at arrival into a new case to verify"),

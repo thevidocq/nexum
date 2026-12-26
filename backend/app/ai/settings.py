@@ -30,7 +30,7 @@ QUERY_BOUNDS = {"max_window_hours": (1, 24 * 90), "max_rows": (1, 50_000), "max_
                 "max_queries_follow_up": (1, 200)}
 CORRELATION_BOUNDS = {"duplicate_window_hours": (1, 168), "idle_hours": (1, 168), "max_age_days": (1, 30),
                       "ip_window_hours": (1, 168), "max_alarms": (2, 200), "hub_threshold": (2, 100),
-                      "max_candidates": (1, 50)}
+                      "max_candidates": (1, 50), "case_analyses": (0, 15)}
 GUARDRAIL_BOUNDS = {"min_confidence": (1, 100), "model_rows": (5, 50), "max_turns": (10, 100), "related_days": (1, 180),
                     "known_fp_days": (1, 365), "common_share": (30, 100)}
 GROUP_ENTITIES = ("account", "host", "ip", "mailbox")
@@ -64,12 +64,13 @@ DEFAULTS: dict[str, dict[str, Any]] = {
     # arrival (or form one) as to verify; times on the event time: a case accepts alarms within `idle_hours` of its
     # last alarm and while younger than `max_age_days`, public IPs only within `ip_window_hours`; at most
     # `max_alarms` per case; a value in more than `hub_threshold` alarms within `idle_hours` never groups; at most
-    # `max_candidates` chain candidates for the investigation. `closed_case`: an alarm for a closed, old or full case opens a case
-    # linked to it ("linked") or reopens a closed one ("reopen"). `apply_verdict_to_case`: an approved verdict's
-    # source update goes to the alarms the analyst confirmed in the case.
+    # `max_candidates` chain candidates for the investigation. `case_analyses`: the most investigations of the
+    # case's other alarms made before its own (0: none, they are only assessed with it). `closed_case`: an alarm for a
+    # closed, old or full case opens a case linked to it ("linked") or reopens a closed one ("reopen").
+    # `apply_verdict_to_case`: an approved verdict's source update goes to the alarms the analyst confirmed in the case.
     "correlation": {"enabled": True, "duplicate_window_hours": 24, "grouping": True,
                     "group_entities": ["account", "host", "ip"], "idle_hours": 24, "max_age_days": 7,
-                    "ip_window_hours": 6, "max_alarms": 30, "hub_threshold": 15, "max_candidates": 15,
+                    "ip_window_hours": 6, "max_alarms": 30, "hub_threshold": 15, "max_candidates": 15, "case_analyses": 8,
                     "closed_case": "linked", "apply_verdict_to_case": True},
     # Detection tuning (app.tuning): at least `min_false_positives` alarms of one rule closed as false positive in
     # `window_days` days give a proposal to exclude what they have in common.

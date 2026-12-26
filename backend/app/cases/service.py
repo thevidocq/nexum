@@ -14,6 +14,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased, defer
 
+from app.ai import standing
 from app.cases.locks import alarms_in, lock_alarms, lock_series
 from app.cases.membership import alarm_label, case_label, join, new_case, refresh, relead, tactics, take_out
 from app.core.errors import Conflict, Forbidden, Invalid, NotFound
@@ -223,6 +224,7 @@ async def detach(db: AsyncSession, actor: Actor, case_id: uuid.UUID, alarm_id: u
 async def dissolve(db: AsyncSession, actor: Actor, case: Case, rest: list[Alarm]) -> None:
     await db.execute(update(Alarm).where(Alarm.case_id == case.id).values(case_id=None, case_role=None,
                                                                           case_status=None))
+    await standing.release(db, [a.id for a in rest])
     for a in rest:
         db.add(_entry(a, actor, f"Case {case_label(case)} dissolved.", {"event": "case_left", "case": case_label(case)}))
     await audit.record(db, actor, "case.dissolved", tenant_id=case.tenant_id, target_type="case", target_id=case.id,
@@ -398,8 +400,9 @@ async def dismiss_merge(db: AsyncSession, actor: Actor, case_id: uuid.UUID, prop
                        target_id=case.id, target_label=case_label(case), changes={"proposal_id": str(proposal_id)})
 
 
-async def context_for(db: AsyncSession, alarm: Alarm, limit: int = 15) -> dict[str, Any] | None:
-    """For the investigation: the other alarms of the alarm's case, in time order, with their entities."""
+async def context_for(db: AsyncSession, alarm: Alarm, limit: int = 15, alone: bool = False) -> dict[str, Any] | None:
+    """For the investigation: the other alarms of the alarm's case, in time order, with their entities. `alone`: for an
+    analysis made for the case, which is about its own alarm (app.cases.analyses)."""
     if alarm.case_id is None:
         return None
     case = await db.get(Case, alarm.case_id)
@@ -412,8 +415,11 @@ async def context_for(db: AsyncSession, alarm: Alarm, limit: int = 15) -> dict[s
         for e in (await db.scalars(select(AlarmEntity).where(AlarmEntity.alarm_id.in_([a.id for a in others])))).all():
             ents.setdefault(e.alarm_id, []).append(f"{e.type}: {e.value[:200]}")
     return {"case": case_label(case),
-            "note": "The alarm is part of a case: investigate it with the other alarms as one story, in time order. "
-                    "Alarms `to_verify` are assessed through `chain_candidates`.",
+            "note": ("The alarm is part of a case. This investigation is about this alarm, and those in "
+                     "`chain_candidates` when there are any: the others have an investigation of their own, and another one "
+                     "then decides what links them. Use them as context, do not investigate them." if alone else
+                     "The alarm is part of a case: investigate it with the other alarms as one story, in time order. "
+                     "Alarms `to_verify` are assessed through `chain_candidates`."),
             "other_alarms": [{"ref": a.external_ref, "title": a.title[:300], "rule": a.rule_name, "severity": a.severity,
                               "state": a.state, "outcome": a.outcome, "role": a.case_role,
                               "in_case": a.case_status or "confirmed",

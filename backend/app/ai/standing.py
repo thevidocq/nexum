@@ -58,3 +58,15 @@ async def settle(db: AsyncSession, investigation_id: uuid.UUID | None) -> None:
     """An analyst decided on the verdict: the follow-ups that failed no longer wait for one."""
     await db.execute(update(AiRun).where(AiRun.investigation_id == investigation_id, failed_follow_up(),
                                          AiRun.review_state == "needs_analyst").values(review_state=None))
+
+
+async def release(db: AsyncSession, alarm_ids: list[uuid.UUID]) -> None:
+    """Alarms that leave their case, or now lead it: the verdict of the analysis made for the case (`in_case`) is theirs
+    to decide, if it is still their last."""
+    for alarm_id in alarm_ids:
+        last = await db.scalar(select(AiRun).where(AiRun.alarm_id == alarm_id, AiRun.kind == "investigation", counts())
+                               .order_by(AiRun.created_at.desc()).limit(1))
+        if last is not None and last.review_state == "in_case":
+            verdict = (last.result or {}).get("verdict") or {}
+            await db.execute(update(AiRun).where(AiRun.id == last.id, AiRun.review_state == "in_case").values(
+                review_state="needs_analyst" if verdict.get("needs_analyst", True) else "awaiting", version=AiRun.version + 1))
