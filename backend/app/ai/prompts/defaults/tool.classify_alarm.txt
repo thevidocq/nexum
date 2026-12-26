@@ -2,7 +2,7 @@
 Record the first-stage classification of the alarm.
 
 [category]
-What kind of threat this alarm is.
+What kind of threat this alarm is. defense_evasion: logging, audit or protection switched off or tampered with, logs deleted; policy_violation: a rule of the organization broken, with nothing that points to an attack; other: only when none of them fits.
 
 [hypothesis]
 The working hypothesis: what may have happened, in 1-3 sentences.
@@ -12,3 +12,12 @@ Why: the elements of the alarm that point there.
 
 [questions]
 What the investigation must verify to confirm or rule out the hypothesis: from 3 to 8 questions, the most decisive first. Each asks one thing, in one short sentence that a query can answer with yes, no or a value ("Did the sign-in use MFA?", "Did the account create forwarding rules after it?"): never several joined together. Ask only what the available data can show, never what only a person can confirm.
+
+[alarms]
+For a case, each of its alarms, this one included.
+
+[alarms.incident]
+The alarm's number, as given.
+
+[alarms.why]
+Why it is what it is: what the logs show, with its account and host, in one or two short sentences, in the language of the report, with what the organization's knowledge says of it when it matters. Not its outcome, which is written beside it.

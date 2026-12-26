@@ -1478,6 +1478,9 @@
     "mentis_question": "Question to Mentis",
     "out_running": "In progress",
     "kv_rationale": "Rationale",
+    "alarm_main": "main alarm",
+    "alarm_to_verify": "to verify",
+    "alarm_with": "with {{refs}}",
     "kv_sources": "Sources",
     "mentis_final": "The whole picture before the verdict",
     "mentis_request": "The analyst's request",
@@ -1566,6 +1569,7 @@
     "lateral_movement": "Lateral movement",
     "exfiltration": "Data exfiltration",
     "network_threat": "Network threat",
+    "defense_evasion": "Defense evasion",
     "policy_violation": "Policy violation",
     "other": "Other"
   },

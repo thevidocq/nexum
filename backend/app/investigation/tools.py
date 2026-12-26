@@ -7,7 +7,7 @@ from app.ai.engine import OUTCOMES
 
 # First stage: the classification of the alarm, before any query.
 CATEGORIES = ("identity_access", "phishing_email", "malware_execution", "ransomware_impact", "lateral_movement",
-              "exfiltration", "network_threat", "policy_violation", "other")
+              "exfiltration", "network_threat", "defense_evasion", "policy_violation", "other")
 # The alarm's severities, lowest first: the verdict confirms, raises or lowers the alarm's.
 SEVERITIES = ("low", "medium", "high", "critical")
 # MITRE ATT&CK tactics, as a label on the events of the attack graph.
@@ -44,7 +44,9 @@ TOOLS: dict[str, dict[str, Any]] = {name: {"name": name, "parameters": parameter
     "related_alarms": _object(["value"], value=TEXT),
     "threat_guidance": _object(["category", "reason"], category=_one_of(CATEGORIES), reason=TEXT),
     "classify_alarm": _object(["category", "hypothesis", "questions"], category=_one_of(CATEGORIES), hypothesis=TEXT,
-                              rationale=TEXT, questions=_list(TEXT, maxItems=8)),
+                              rationale=TEXT, questions=_list(TEXT, maxItems=8),
+                              # Only for a case, in place of `rationale` (case_alarms.tool)
+                              alarms=_list(_object(["incident", "why"], incident=TEXT, why=TEXT))),
     "propose_verdict": _object(
         ["outcome", "confidence", "summary", "analysis", "evidence", "questions", "category", "severity", "events",
          "source_update"],

@@ -12,6 +12,7 @@ import { Markdown } from "../../../components/Markdown";
 import { AnalysisLink } from "../analysis/AnalysisLink";
 import type { CaseDetail } from "../../cases/api";
 import type { InvestigationApi } from "../useInvestigation";
+import { CaseAlarmLines } from "./CaseAlarmLines";
 import { waitsForAlarms } from "./CaseAnalyses";
 import { FollowUp } from "./FollowUp";
 import { StepTable } from "./StepTable";
@@ -142,7 +143,8 @@ function Classification({ run, verdict, checking }: { run: Investigation; verdic
       )}
       <div className="kv-rows">
         {d.hypothesis && <div className="kv-row"><span className="k">{t("investigation.kv_hypothesis")}</span><span className="v md-inline"><Markdown text={d.hypothesis} /></span></div>}
-        {d.rationale && <div className="kv-row"><span className="k">{t("investigation.kv_rationale")}</span><span className="v md-inline"><Markdown text={d.rationale} /></span></div>}
+        {d.alarms?.length > 0 ? <div className="kv-row"><span className="k">{t("investigation.kv_rationale")}</span><span className="v md-inline"><CaseAlarmLines alarms={d.alarms} /></span></div>
+          : d.rationale && <div className="kv-row"><span className="k">{t("investigation.kv_rationale")}</span><span className="v md-inline"><Markdown text={d.rationale} /></span></div>}
         {questions.length > 0 && (
           <div className="kv-row"><span className="k">{t("investigation.kv_questions")}</span>
             <span className="v"><ol className="inv-questions">{questions.map((q, i) => {

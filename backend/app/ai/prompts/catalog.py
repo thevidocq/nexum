@@ -9,7 +9,7 @@ DEFAULTS = Path(__file__).parent / "defaults"
 MAX_CHARS = 20_000
 # The categories with a guidance of their own; every other alarm gets "guidance.other".
 GUIDED = ("identity_access", "phishing_email", "malware_execution", "ransomware_impact", "lateral_movement",
-          "exfiltration", "network_threat", "policy_violation")
+          "exfiltration", "network_threat", "defense_evasion", "policy_violation")
 MENTIS_LANGUAGES = ("it", "en")  # Mentis answers in the language it is asked in: one text per language
 
 

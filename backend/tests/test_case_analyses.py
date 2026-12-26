@@ -129,6 +129,13 @@ async def test_each_threat_of_a_case_is_investigated_then_the_case(client, simul
     assert next(s["seq"] for s in page["steps"] if s["kind"] == "triage") == 3
     told = [c["case_analyses"]["alarms"] for c in agent.classified if "case_analyses" in c]
     assert [x["title"] for x in told[0]] == ["Rule", "Ransomware"] and "key" not in told[0][0]
+    # The classification lists every alarm of the case, whatever the model writes: with no reason given, what the alarm's
+    # own investigation concluded.
+    lines = next(s for s in page["steps"] if s["kind"] == "triage")["data"]["alarms"]
+    assert [x["title"] for x in lines] == ["Travel", "Rule", "Ransomware", "Travel again"]
+    assert lines[0]["main"] and lines[0]["why"] is None and lines[1]["outcome"] == "true_positive_malicious"
+    assert lines[1]["why"] == "About Rule." and lines[1]["with"] == [_row(a["Rule again"], "external_ref")]
+    assert not lines[3]["analysed"]
     # The model named none of them: the classification and the summary were sent back, once each.
     refs = [_row(a["Rule"], "external_ref"), _row(a["Ransomware"], "external_ref")]
     assert len(told) == 2

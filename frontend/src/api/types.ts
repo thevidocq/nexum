@@ -612,6 +612,18 @@ export interface Investigation {
   activity?: { kind: "model" | "mentis" | "query"; detail: string | null; since: number } | null;
 }
 
+/** An alarm of a case in its classification (`data.alarms` of the step). */
+export interface CaseAlarmLine {
+  alarm_id: string;
+  ref: string | null;
+  title: string;
+  main: boolean;
+  analysed: boolean;
+  outcome?: Outcome | null;
+  with?: string[];
+  why: string | null;
+}
+
 export interface CaseAnalysis {
   run_id: string;
   alarm_id: string;

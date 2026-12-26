@@ -44,7 +44,7 @@ from app.core.db import session_scope
 from app.core.logging import emit
 from app.guardrails import rules as guardrail_rules
 from app.integrations import instances as integration_instances
-from app.investigation import mentis_questions, questions, verdict_check, verdict_text
+from app.investigation import case_alarms, mentis_questions, questions, verdict_check, verdict_text
 from app.investigation import schema as source_schema
 from app.investigation.linked import LinkedAlarms, names_incident
 from app.investigation.review import result_data
@@ -191,6 +191,7 @@ class InvestigationRunner(Runner):
         self.raising_asked = False  # the severity was sent back once for incidents it is raised by and does not link
         self.names_asked = False  # the comment was sent back once for the linked incidents it does not name
         self.case_analyses: list[dict[str, Any]] = []  # what the case's other alarms turned out to be
+        self.case_alarms: list[dict[str, Any]] = []  # every alarm of the case, as the classification lists them
         self.alarms_asked = False  # the summary was sent back once for the alarms of the case it does not speak of
         self.reasons_asked = False  # and once for why an alarm of the case is left out
 
@@ -533,6 +534,10 @@ class InvestigationRunner(Runner):
                      "The rejected investigation (its steps are not steps of this one: never cite them)")
             so_far = f"{title}:\n{await self._so_far(data['raw_logs'])}\n\n"
         await self._read_case_analyses(analysed)
+        if self.case_analyses:
+            self.case_alarms = case_alarms.listed(
+                {"alarm_id": str(alarm.id), "ref": alarm.external_ref, "title": alarm.title[:300]}, analysed,
+                [*(c for c in self.candidates if c["in_this_case"]), *confirmed])
         if not run.question or self.rejected is not None:
             # A rejection starts a new investigation, with the analyst's reason in it from the classification on.
             review = self._rejection_review(self.triage) if self.rejected is not None else ""
@@ -592,11 +597,7 @@ class InvestigationRunner(Runner):
         if not self.case_analyses:
             return context
         return {**context, "case_analyses": {
-            "note": "The other alarms of the case, already investigated. Classify the case as a whole, once: the hypothesis "
-                    "says what happened in the case and which alarms are part of it; the rationale has one bullet per alarm "
-                    "of the case, this one included, that begins with its number in bold and says what it is and why; the "
-                    "category is that of the main threat. The questions are only what is still open: this alarm, and what "
-                    "links the alarms.",
+            "note": case_alarms.NOTE,
             "alarms": [{k: v for k, v in a.items() if k != "key"} for a in self.case_analyses]}}
 
     def _unsaid(self, text: str) -> list[str]:
@@ -938,7 +939,8 @@ class InvestigationRunner(Runner):
         """The first stage: the model classifies the alarm from the alarm and its original event, before any query;
         given a first reading (`draft`) and what Mentis knows (`known`), it gives the final classification with that
         knowledge in it. A model that does not classify (twice) keeps the draft, or gets the category 'other'."""
-        tool, tables = self.prompts.tool(TOOLS["classify_alarm"]), source_schema.prompt_tables(self.schema_tables)
+        tool = case_alarms.tool(self.prompts.tool(TOOLS["classify_alarm"]), self.case_alarms)
+        tables = source_schema.prompt_tables(self.schema_tables)
         knowledge = ""
         if draft is not None and known:
             knowledge = ("\n\nYour first reading of the alarm:\n" + json.dumps(draft, ensure_ascii=False)
@@ -954,18 +956,23 @@ class InvestigationRunner(Runner):
              + json.dumps(context, ensure_ascii=False, indent=1) + knowledge + review},
         ]
         args: dict[str, Any] | None = None
+        # The reasons of the first reading stand for the alarms the final one leaves out.
+        earlier = {a["alarm_id"]: a["why"] for a in (draft or {}).get("alarms") or [] if a.get("why")}
+        told: dict[str, str] = {}
         for _ in range(2):
             reply = await self._chat(provider, messages, [tool], force="classify_alarm", purpose="classification")
             call = next((c for c in reply.tool_calls if c["name"] == "classify_alarm"), None)
             if call:
                 said, before = call["arguments"] or {}, args
                 args = {**(before or {}), **{k: v for k, v in said.items() if v}}
-                left = self._unsaid(f"{args.get('hypothesis')} {args.get('rationale')}") if before is None else []
+                told |= case_alarms.reasons(self.case_alarms, said.get("alarms"))
+                left = [f"{case_alarms.name(a)} ({a['title']})" for a in self.case_alarms if a["alarm_id"] not in told] \
+                    if before is None else []
                 if not left:
                     break
                 messages += [reply.message(), {"role": "tool", "tool_call_id": call["id"], "name": call["name"],
                               "content": json.dumps({
-                    "missing": f"Say in the rationale, one bullet each, what these alarms of the case are: {'; '.join(left)}. "
+                    "missing": f"In `alarms`, the reason for each of these: {'; '.join(left)}. "
                                "Call classify_alarm again with the whole classification."}, ensure_ascii=False)}]
                 continue
             messages += [reply.message(), {"role": "user", "content": "Call classify_alarm."}]
@@ -976,7 +983,8 @@ class InvestigationRunner(Runner):
         return {
             "category": category,
             "hypothesis": str(args.get("hypothesis") or "")[:2000],
-            "rationale": str(args.get("rationale") or "")[:2000 if not self.case_analyses else 6000] or None,
+            "rationale": str(args.get("rationale") or "")[:2000] or None,
+            **({"alarms": case_alarms.lines(self.case_alarms, {**earlier, **told})} if self.case_alarms else {}),
             "questions": [str(q)[:500] for q in (args.get("questions") or [])][:8],
             "classified": bool(args),
         }

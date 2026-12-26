@@ -5,6 +5,7 @@ import { Markdown } from "../../../components/Markdown";
 import { formatDuration, formatNumber } from "../../../i18n";
 import type { InvestigationApi } from "../useInvestigation";
 import { MentisFailure, StepDetail } from "../investigation/StepDetail";
+import { CaseAlarmLines } from "../investigation/CaseAlarmLines";
 import { screeningRows } from "../investigation/steps";
 import { CheckNotice } from "../investigation/VerdictCheck";
 import { Outcome } from "./Log";
@@ -68,6 +69,7 @@ function Classification({ data }: { data: Record<string, any> }) {
   return <>
     <div className="step-reason"><span className="step-label">{t("investigation.kv_category")}</span>{t(`category.${data.category}`, { defaultValue: data.category ?? "—" })}</div>
     {data.hypothesis && <div className="step-reason"><span className="step-label">{t("investigation.kv_hypothesis")}</span><Markdown text={data.hypothesis} /></div>}
+    {data.alarms?.length > 0 && <CaseAlarmLines alarms={data.alarms} />}
     {data.questions?.length > 0 && <div className="step-reason"><span className="step-label">{t("analysis.questions")}</span>
       <ul className="asked">{(data.questions as unknown[]).map((q, i) => <li key={i}>{typeof q === "string" ? q : String((q as { question?: string }).question ?? "")}</li>)}</ul></div>}
   </>;

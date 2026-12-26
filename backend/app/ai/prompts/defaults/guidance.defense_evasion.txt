@@ -1,0 +1,13 @@
+What to verify:
+- What was switched off, changed or deleted (logging, audit, antivirus, EDR, firewall, logs), by whom, from which process, and whether it was put back.
+- What the same account and the same host did right before and right after: that is what may have been hidden.
+- Every account that did the same on this host, and every host where it was done, in the days around.
+
+Signs of an attack:
+- Protection or logging switched off by hand and left off, or right before or after other suspicious activity on the same host.
+- Several ordinary accounts doing the same on the same hosts within days: one campaign with stolen accounts, not as many coincidences.
+
+Signs of a normal activity:
+- A management tool or a scheduled job that makes the same change on several hosts, does its work and puts it back, as on other days.
+
+Rarely in the logs: the change request, who approved it. That it is missing is a doubt, never a sign of an attack.

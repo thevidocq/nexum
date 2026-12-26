@@ -1478,6 +1478,9 @@
     "mentis_question": "Domanda a Mentis",
     "out_running": "In corso",
     "kv_rationale": "Motivazione",
+    "alarm_main": "principale",
+    "alarm_to_verify": "da verificare",
+    "alarm_with": "con {{refs}}",
     "kv_sources": "Fonti",
     "mentis_final": "Quadro completo prima del verdetto",
     "mentis_request": "La richiesta dell'analista",
@@ -1566,6 +1569,7 @@
     "lateral_movement": "Movimento laterale",
     "exfiltration": "Esfiltrazione di dati",
     "network_threat": "Minaccia di rete",
+    "defense_evasion": "Elusione delle difese",
     "policy_violation": "Violazione di policy",
     "other": "Altro"
   },
