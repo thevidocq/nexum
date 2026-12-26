@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Link, useParams, useSearchParams } from "react-router-dom";
+import { Link, Navigate, useParams, useSearchParams } from "react-router-dom";
 import { api, isPassing } from "../../../api/client";
 import type { Alarm, Investigation } from "../../../api/types";
 import { CitationsProvider, citationsOf } from "../../../components/Citations";
@@ -37,11 +37,17 @@ export function AnalysisPage() {
   const error = alarm.error ?? inv.list.error;
   if (error && !(alarm.data && inv.list.data && isPassing(error))) return <ErrorAlert error={error} />;
   if (!alarm.data || !inv.list.data) return <div className="muted">{t("common.loading")}</div>;
+  // The case's verdict moved to the alarm of its main threat, once every alarm was investigated: the page follows it.
+  const lead = kase.data?.lead_alarm_id;
+  if (lead && lead !== id && params.get("run") && !runs.some((r) => r.id === params.get("run"))) {
+    return <Navigate replace to={`/alarms/${lead}/analysis?${params}`} />;
+  }
   // Back to where the link is: the band while the investigation runs, else the Investigation tab.
   const back = `${caseId ? `/cases/${caseId}` : `/alarms/${id}`}${run && !isBusy(run) ? "?tab=investigation" : ""}`;
   const ref = caseId ? kase.data?.ref ?? "" : alarm.data.external_ref ?? alarm.data.title;
-  // A case's investigation comes after those of its other alarms: all of them are here, and the one going on is shown.
+  // A case's verdict comes after the investigations of its alarms: all of them are here, and the one going on is shown.
   const several = !!run?.analyses?.length;
+  const others = runs.filter((r) => !run?.analyses?.some((a) => a.run_id === r.id)); // the alarm's own analysis is in the list
   const all = run && several ? [...run.analyses!, { ...run, run_id: run.id, alarm_id: id, ref: alarm.data.external_ref, title: alarm.data.title,
     outcome: run.result?.verdict?.outcome ?? null, confidence: run.result?.verdict?.confidence ?? null }] : [];
   const shown = all.find((a) => a.run_id === chosen) ?? all.find((a) => run && a.run_id === currentAnalysis(run));
@@ -53,10 +59,10 @@ export function AnalysisPage() {
           <h1>{t("analysis.title", { ref })}</h1>
           <div className="muted">{!several && `${alarm.data.title} · `}{alarm.data.organization.name}</div>
         </div>
-        {runs.length > 1 && run && (
+        {others.length > 1 && run && (
           <select className="input analysis-run" aria-label={t("analysis.run")} value={run.id}
             onChange={(e) => setParams((p) => { p.set("run", e.target.value); return p; }, { replace: true })}>
-            {runs.map((r) => <option key={r.id} value={r.id}>{r.id === r.investigation_id ? t("analysis.run_of", { when: formatDateTime(r.created_at) }) : t("analysis.follow_up_of", { when: formatDateTime(r.created_at) })}</option>)}
+            {others.map((r) => <option key={r.id} value={r.id}>{r.id === r.investigation_id ? t("analysis.run_of", { when: formatDateTime(r.created_at) }) : t("analysis.follow_up_of", { when: formatDateTime(r.created_at) })}</option>)}
           </select>
         )}
         <Link className="btn analysis-back" to={back}><Icon name="arrow-left" size={15} /> {t(caseId ? "analysis.back_case" : "analysis.back")}</Link>

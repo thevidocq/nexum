@@ -35,16 +35,20 @@ class Agent(Fakes):
         body = json.loads(request.content)
         if triage := _triage(body):
             if body["tools"][0]["function"]["name"] == "classify_alarm":
-                self.classified.append(json.loads(body["messages"][1]["content"].split("\n", 1)[1]))
+                text = body["messages"][1]["content"].split("\n", 1)[1]
+                self.classified.append(json.JSONDecoder().raw_decode(text)[0])  # a rejection's reason follows
                 self.sent_back += [m["content"] for m in body["messages"] if m["role"] == "tool"]
             return triage
         self.sent_back += [m["content"] for m in body["messages"] if m["role"] == "tool"]
         context = json.loads(body["messages"][1]["content"].split("\n", 1)[1])
         said = [m["content"] for m in body["messages"][2:] if m["role"] == "user"]
-        self.given.setdefault(context["title"], {
+        # The case's verdict apart from the alarm's own: both may be on the same alarm.
+        of_case = any(x.startswith("The alarms of the case") for x in said)
+        self.given.setdefault("case" if of_case else context["title"], {
+            "alarm": context["title"],
             "candidates": [c["title"] for c in (context.get("chain_candidates") or {}).get("alarms", [])],
             "analyses": next((json.loads(x.split(":\n", 1)[1]) for x in said
-                              if x.startswith("The other alarms of the case")), [])})
+                              if x.startswith("The alarms of the case")), [])})
         args = {"outcome": "true_positive_malicious", "confidence": 0.85, "summary": f"About {context['title']}.",
                 "analysis": "In order.", "category": "identity_access", "severity": {"value": "high", "reason": "r"},
                 "evidence": [{"finding": f"Seen for {context['title']}", "steps": [1]}],
@@ -104,41 +108,46 @@ async def test_each_threat_of_a_case_is_investigated_then_the_case(client, simul
     lead = await _start(client, a["Travel"])
     assert await engine.run_analysis(lead, transport=agent) == "waiting"
     parts = _runs("r.trigger = 'case'")
-    # One for the two rules, one for the ransomware; none for the alarm like the lead.
-    assert sorted(p["title"] for p in parts) == ["Ransomware", "Rule"] and all(p["case_run_id"] == lead for p in parts)
-    assert await engine.run_analysis(lead, transport=agent) == "waiting" and len(_runs("r.trigger = 'case'")) == 2
+    # One for the lead, one for the two rules, one for the ransomware; none for the alarm like the lead.
+    assert sorted(p["title"] for p in parts) == ["Ransomware", "Rule", "Travel"] and all(p["case_run_id"] == lead for p in parts)
+    assert await engine.run_analysis(lead, transport=agent) == "waiting" and len(_runs("r.trigger = 'case'")) == 3
 
     page = (await client.get(f"/api/v1/alarms/{a['Travel']}/investigations")).json()[0]
-    assert page["status"] == "queued" and [x["status"] for x in page["analyses"]] == ["queued", "queued"]
+    assert page["id"] == str(lead) and page["status"] == "queued"  # the case's, not the lead's own
+    assert [x["status"] for x in page["analyses"]] == ["queued"] * 3
     for p in parts:
         assert await engine.run_analysis(p["id"], transport=agent) == "succeeded"
-    assert agent.given["Rule"] == {"candidates": ["Rule again"], "analyses": []}  # its own group and no others
+    assert agent.given["Rule"] == {"alarm": "Rule", "candidates": ["Rule again"], "analyses": []}  # its own group and no others
     assert agent.given["Ransomware"]["candidates"] == []
     assert {p["review_state"] for p in _runs("r.trigger = 'case'")} == {"in_case"}
     assert _row(a["Rule"], "case_id") == case_id  # a part proposes nothing for the case
 
     assert await engine.run_analysis(lead, transport=agent) == "succeeded"
-    given = agent.given["Travel"]
-    assert sorted(given["candidates"]) == ["Ransomware", "Rule", "Rule again", "Travel again"]
-    rule, ransomware = given["analyses"]  # in time order
+    given = agent.given["case"]
+    # The verdict is about the most serious threat, which leads the case; the story is that of all of them, in time order.
+    assert given["alarm"] == "Ransomware" and _case(case_id, "lead_alarm_id") == a["Ransomware"]
+    assert sorted(given["candidates"]) == ["Rule", "Rule again", "Travel", "Travel again"]
+    travel, rule, ransomware = given["analyses"]
     assert rule["title"] == "Rule" and rule["summary"] == "About Rule." and rule["key"].startswith("ALARM-")
-    assert [x["title"] for x in rule["with"]] == ["Rule again"] and ransomware["title"] == "Ransomware"
-    page = (await client.get(f"/api/v1/alarms/{a['Travel']}/investigations")).json()[0]
+    assert [x["title"] for x in rule["with"]] == ["Rule again"] and travel["title"] == "Travel"
+    assert ransomware["main"] and "main" not in rule
+    assert (await client.get(f"/api/v1/alarms/{a['Travel']}/investigations")).json()[0]["review_state"] == "in_case"
+    page = (await client.get(f"/api/v1/alarms/{a['Ransomware']}/investigations")).json()[0]
+    assert page["id"] == str(lead)
     steps = [s for s in page["steps"] if s["kind"] == "analysis"]
     # Read before the classification, which is the case's: one, that says what each alarm is.
-    assert [s["seq"] for s in steps] == [rule["step"], ransomware["step"]] == [1, 2]
-    assert next(s["seq"] for s in page["steps"] if s["kind"] == "triage") == 3
+    assert [s["seq"] for s in steps] == [x["step"] for x in given["analyses"]] == [1, 2, 3]
+    assert next(s["seq"] for s in page["steps"] if s["kind"] == "triage") == 4
     told = [c["case_analyses"]["alarms"] for c in agent.classified if "case_analyses" in c]
-    assert [x["title"] for x in told[0]] == ["Rule", "Ransomware"] and "key" not in told[0][0]
+    assert [x["title"] for x in told[0]] == ["Travel", "Rule", "Ransomware"] and "key" not in told[0][0]
     # The classification lists every alarm of the case, whatever the model writes: with no reason given, what the alarm's
     # own investigation concluded.
     lines = next(s for s in page["steps"] if s["kind"] == "triage")["data"]["alarms"]
-    assert [x["title"] for x in lines] == ["Travel", "Rule", "Ransomware", "Travel again"]
-    assert lines[0]["main"] and lines[0]["why"] is None and lines[1]["outcome"] == "true_positive_malicious"
-    assert lines[1]["why"] == "About Rule." and lines[1]["with"] == [_row(a["Rule again"], "external_ref")]
-    assert not lines[3]["analysed"]
+    assert [x["title"] for x in lines] == ["Ransomware", "Travel", "Rule"]
+    assert lines[0]["main"] and lines[0]["why"] == "About Ransomware." and lines[1]["outcome"] == "true_positive_malicious"
+    assert lines[2]["why"] == "About Rule." and lines[2]["with"] == [_row(a["Rule again"], "external_ref")]
     # The model named none of them: the classification and the summary were sent back, once each.
-    refs = [_row(a["Rule"], "external_ref"), _row(a["Ransomware"], "external_ref")]
+    refs = [_row(a["Rule"], "external_ref"), _row(a["Travel"], "external_ref")]
     assert len(told) == 2
     assert any('"missing"' in x and "classify_alarm" in x and all(r in x for r in refs)
                for x in agent.sent_back)
@@ -146,9 +155,9 @@ async def test_each_threat_of_a_case_is_investigated_then_the_case(client, simul
     assert page["review_state"] == "awaiting"
 
     # Started again: the verdicts there are stand, nothing is repeated.
-    again = await _start(client, a["Travel"])
+    again = await _start(client, a["Ransomware"])
     assert await engine.run_analysis(again, transport=Agent()) == "succeeded"
-    assert len(_runs("r.trigger = 'case'")) == 2
+    assert len(_runs("r.trigger = 'case'")) == 3
 
 
 async def test_the_verdict_of_an_alarm_that_leaves_the_case_is_its_own_to_decide(client, simulated):  # noqa: F811
@@ -194,7 +203,7 @@ async def test_the_limit_takes_the_most_severe_first_and_zero_turns_it_off(clien
     w, a, case_id = await _mixed(client, case_analyses=1)
     lead = await _start(client, a["Travel"])
     assert await engine.run_analysis(lead, transport=Agent()) == "waiting"
-    assert [x["title"] for x in _runs("r.trigger = 'case'")] == ["Ransomware"]
+    assert [x["title"] for x in _runs("r.trigger = 'case'")] == ["Travel", "Ransomware"]  # the lead's own is not counted
     with owner_conn() as c:
         assert c.execute("SELECT count(*) FROM guardrail_events WHERE guardrail = 'case_analyses'").fetchone()[0] == 1
         c.execute("DELETE FROM ai_runs")
@@ -228,7 +237,7 @@ async def test_an_alarm_that_joins_later_is_the_only_one_analysed(client, simula
     assert part["title"] == "Export"
     await engine.run_analysis(part["id"], transport=agent)
     assert await engine.run_analysis(new, transport=agent) == "succeeded"
-    assert [x["title"] for x in agent.given["Travel"]["analyses"]] == ["Export"]  # the others are among its earlier steps
+    assert [x["title"] for x in agent.given["case"]["analyses"]] == ["Export"]  # the others are among its earlier steps
 
 
 async def test_the_last_analysis_hands_the_case_over(client, simulated, monkeypatch):  # noqa: F811
@@ -240,9 +249,10 @@ async def test_the_last_analysis_hands_the_case_over(client, simulated, monkeypa
         handed.append(run_id)
     monkeypatch.setattr(runs, "enqueue", enqueue)
     await engine.run_analysis(lead, transport=Agent())
-    first, last = _runs("r.trigger = 'case'")
-    assert set(handed) == {first["id"], last["id"]}
+    first, second, last = _runs("r.trigger = 'case'")
+    assert set(handed) == {first["id"], second["id"], last["id"]}
     await engine.run_analysis(first["id"], transport=Agent())
+    await engine.run_analysis(second["id"], transport=Agent())
     assert lead not in handed
     await engine.run_analysis(last["id"], transport=Agent())
     assert handed[-1] == lead and analyses.TRIGGER == "case"
@@ -255,11 +265,11 @@ async def test_every_alarm_of_a_case_is_done_again_when_asked(client, simulated)
     for p in _runs("r.trigger = 'case'"):
         await engine.run_analysis(p["id"], transport=Agent())
     await engine.run_analysis(lead, transport=Agent())
-    r = await client.post(f"/api/v1/alarms/{a['Travel']}/investigations", json={"whole_case": True})
+    r = await client.post(f"/api/v1/alarms/{a['Ransomware']}/investigations", json={"whole_case": True})
     assert r.status_code == 201, r.text
     again = uuid.UUID(r.json()["id"])
     parts = _runs(f"r.case_run_id = '{again}'")
-    assert sorted(p["title"] for p in parts) == ["Ransomware", "Rule"]  # though both have a verdict
+    assert sorted(p["title"] for p in parts) == ["Ransomware", "Rule", "Travel"]  # though each has a verdict
     assert await engine.run_analysis(again, transport=Agent()) == "waiting"
 
 
@@ -270,7 +280,7 @@ async def test_the_console_stops_every_investigation(client, simulated, capsys):
     with owner_conn() as c:
         c.execute("UPDATE ai_runs SET status = 'running' WHERE id = (SELECT min(id::text)::uuid FROM ai_runs "
                   "WHERE trigger = 'case')")
-    assert await cli.stop_analyses() == 0 and "2 queued, 1 running" in capsys.readouterr().out
+    assert await cli.stop_analyses() == 0 and "3 queued, 1 running" in capsys.readouterr().out
     [going] = _runs("r.status <> 'failed'")
     assert await run_control.stop_requested(going["id"]) == "console"
     assert {(x["error_code"], x["review_state"]) for x in _runs("r.status = 'failed'")} == {("stopped", None)}
@@ -289,9 +299,9 @@ async def _left_out(client, automatic: bool):
     for p in _runs("r.trigger = 'case'"):
         await engine.run_analysis(p["id"], transport=Agent())
     assert await engine.run_analysis(lead, transport=Agent()) == "succeeded"
-    url = f"/api/v1/alarms/{a['Travel']}/investigations"
+    url = f"/api/v1/alarms/{a['Ransomware']}/investigations"
     kase = (await client.get(f"/api/v1/cases/{case_id}")).json()  # what the page warns with
-    [shown] = [x for x in kase["alarms"] if x["title"] == "Ransomware"]
+    [shown] = [x for x in kase["alarms"] if x["title"] == "Travel"]
     assert shown["investigation"]["outcome"] == "true_positive_malicious"
     r = await client.post(f"{url}/{lead}/approve", json={"version": (await client.get(url)).json()[0]["version"]})
     assert r.status_code == 204, r.text
@@ -306,24 +316,86 @@ async def test_attacks_left_out_together_become_a_case(client, simulated, monkey
     monkeypatch.setattr(runs, "enqueue", enqueue)
     w, a, case_id = await _left_out(client, automatic=True)
     new = _row(a["Rule"], "case_id")
-    assert new and new != case_id and _row(a["Rule again"], "case_id") == new
-    assert _case(new, "alarm_count") == 2 and _case(new, "status") == "to_verify"
-    assert _row(a["Ransomware"], "case_id") is None  # alone: it leaves with its own verdict, to approve
+    assert new and new != case_id and {_row(a[x], "case_id") for x in ("Rule again", "Travel", "Travel again")} == {new}
+    assert _case(new, "alarm_count") == 4 and _case(new, "status") == "to_verify" and _case(new, "lead_alarm_id") == a["Travel"]
     states = {x["title"]: x["review_state"] for x in _runs("r.trigger = 'case'")}
-    assert states == {"Rule": "awaiting", "Rule again": "in_case", "Ransomware": "awaiting"}  # the lead's stands meanwhile
+    assert states == {"Travel": "awaiting", "Rule": "in_case", "Rule again": "in_case",
+                      "Ransomware": "in_case"}  # the new lead's stands meanwhile; the ransomware's is the case's, approved
     [verdict] = _runs(f"r.trigger = 'automatic' AND a.case_id = '{new}'")  # its verdict starts, from what is known
     assert verdict["question"] is None and verdict["id"] in handed
     agent = Agent()
     assert await engine.run_analysis(verdict["id"], transport=agent) == "succeeded"
-    assert len(agent.given) == 1 and len(next(iter(agent.given.values()))["analyses"]) == 1
+    assert list(agent.given) == ["case"] and len(agent.given["case"]["analyses"]) == 3
+    assert agent.given["case"]["alarm"] == "Travel"  # as severe as the others: the verdict stays with the first
 
 
 async def test_where_nothing_starts_on_its_own_the_new_case_waits_for_the_analyst(client, simulated):  # noqa: F811
     w, a, case_id = await _left_out(client, automatic=False)
     new = _row(a["Rule"], "case_id")
-    assert new and _row(a["Rule again"], "case_id") == new and not _runs("r.trigger = 'automatic'")
+    assert new and _row(a["Travel"], "case_id") == new and not _runs("r.trigger = 'automatic'")
     states = {x["title"]: x["review_state"] for x in _runs("r.trigger = 'case'")}
-    assert sorted((states["Rule"], states["Rule again"])) == ["awaiting", "in_case"]  # the lead's own can be decided
+    assert (states["Travel"], states["Rule"], states["Rule again"]) == ("awaiting", "in_case", "in_case")  # the lead's own
+
+
+class Mixed(Agent):
+    """The same, with the outcome and severity given for some alarms."""
+
+    def __init__(self, **found):
+        super().__init__()
+        self.found = found
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        response = await super().handle_async_request(request)
+        if request.url.host != "llm.local" or b"propose_verdict" not in response.content:
+            return response
+        title = json.loads(json.loads(request.content)["messages"][1]["content"].split("\n", 1)[1])["title"]
+        data = response.json()
+        call = data["choices"][0]["message"]["tool_calls"][0]["function"]
+        outcome, severity = self.found.get(title.replace(" ", "_"), ("true_positive_malicious", "high"))
+        call["arguments"] = json.dumps({**json.loads(call["arguments"]), "outcome": outcome,
+                                        "severity": {"value": severity, "reason": "r"}})
+        return httpx.Response(200, json=data)
+
+
+async def _verdict_of(client, a, **found):
+    lead = await _start(client, a["Travel"])
+    await engine.run_analysis(lead, transport=Mixed(**found))
+    for p in _runs("r.trigger = 'case'"):
+        await engine.run_analysis(p["id"], transport=Mixed(**found))
+    agent = Mixed(**found)
+    assert await engine.run_analysis(lead, transport=agent) == "succeeded"
+    return lead, agent.given["case"]["alarm"]
+
+
+async def test_the_verdict_is_about_an_attack_before_what_is_more_severe_but_legitimate(client, simulated):  # noqa: F811
+    w, a, case_id = await _mixed(client)
+    lead, about = await _verdict_of(client, a, Travel=("benign", "low"), Ransomware=("benign", "critical"),
+                                    Rule=("true_positive_malicious", "medium"))
+    assert about == "Rule" and _case(case_id, "lead_alarm_id") == a["Rule"]
+
+
+async def test_the_verdict_stays_with_the_lead_when_nothing_is_an_attack(client, simulated):  # noqa: F811
+    w, a, case_id = await _mixed(client)
+    lead, about = await _verdict_of(client, a, Travel=("benign", "low"), Ransomware=("benign", "critical"),
+                                    Rule=("benign", "low"))
+    assert about == "Travel" and _case(case_id, "lead_alarm_id") == a["Travel"]
+    assert [x["of_case"] for x in _runs("r.trigger <> 'case'")] == [True]
+
+
+async def test_a_rejected_verdict_is_made_again_where_it_is(client, simulated):  # noqa: F811
+    w, a, case_id = await _mixed(client)
+    benign = {"Travel": ("benign", "low"), "Ransomware": ("benign", "low"), "Rule": ("benign", "low")}
+    lead, _ = await _verdict_of(client, a, **benign)
+    url = f"/api/v1/alarms/{a['Travel']}/investigations"
+    r = await client.post(f"{url}/{lead}/reject", json={"version": (await client.get(url)).json()[0]["version"],
+                                                        "reason": "Look at the sign-ins of the week.",
+                                                        "investigate_again": True})
+    assert r.status_code < 300, r.text
+    [new] = _runs("r.trigger <> 'case' AND r.status = 'queued'")
+    agent = Mixed(**benign)
+    assert await engine.run_analysis(new["id"], transport=agent) == "succeeded"
+    [new] = _runs(f"r.id = '{new['id']}'")
+    assert new["title"] == "Travel" and new["of_case"] and len(_runs("r.trigger = 'case'")) == 3
 
 
 async def test_attacks_left_out_that_share_nothing_stay_apart(client, simulated):  # noqa: F811

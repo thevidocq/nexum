@@ -8,6 +8,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Added
 
+- **The verdict of a case is about its most serious threat,** not about its first alarm: a failed brute force led a case where an account was then stolen, and the verdict spoke of the brute force. Every alarm is investigated on its own first, the first one too (one analysis more in a case of different alarms, none in one of alike alarms); then the verdict moves to the worst attack found, which leads the case, and still tells the story from the first alarm. Each alarm closes with its own outcome and comment (migration **0048**).
+- **Evaluation of the cases:** a sixth case, a failed brute force and then a stolen account on the same server; the report says when two attacks are taken for one.
 - **Attacks that a case's verdict leaves out are no longer scattered:** a case led by a failed brute force held the two alarms of a stolen account, which an approval would have sent away one by one. Those that share an account or a host now become a case of their own, with its verdict.
 - **The verdict warns when an approval leaves attacks out,** and each alarm to verify shows what its own investigation concluded.
 - **A case always has at least two alarms:** one that continued a closed, old or full case could have a single one. The alarm now stays an alarm, with *related to CASE-n* on its page, until another joins it. The open ones there are become alarms again (migration **0047**).

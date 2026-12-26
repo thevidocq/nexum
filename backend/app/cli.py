@@ -166,6 +166,8 @@ async def eval_cases(command: str) -> None:
                 f"expected {a.expected}, ends {a.outcome or 'undetermined'}  {a.title}\n")
         if x.apart:
             out(f"{'':<10} of the same attack, left out: {', '.join(x.apart)}\n")
+        if x.mixed:
+            out(f"{'':<10} of another attack, taken for the same: {', '.join(x.mixed)}\n")
         if x.result in ("wrong", "undecided"):
             out(f"{'':<10} what decides: {x.why}\n")
     count = {r: sum(x.result == r for x in lines) for r in RESULTS}

@@ -94,7 +94,8 @@ def answers(key: str) -> list[dict[str, Any]] | None:
     tl = timeline(key)
     if tl is not None and tl.groups:
         names = iter(tl.judged)
-        return [{"incident": next(names).name, "case": g.key, "expected": c.expected, "why": g.why, "hard": False}
+        return [{"incident": next(names).name, "case": g.key, "expected": c.expected, "why": g.why, "hard": False,
+                 "apart": c.key in g.apart}
                 for g in evaluation_groups.GROUPS for c, _ in g.alarms]
     return None if tl is None else [
         {"incident": inc.name, "case": c.key, "expected": c.expected, "why": c.why, "hard": c.hard}

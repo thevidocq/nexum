@@ -173,15 +173,19 @@ async def relead(db: AsyncSession, case: Case, actor: Actor | None = None) -> Al
     lead = next((a for a in rows if a.state in OPEN_STATES), current or rows[0])
     if lead.id == case.lead_alarm_id:
         return lead
+    await set_lead(db, case, lead, actor)
+    if lead.state in OPEN_STATES:
+        await standing.release(db, [lead.id])
+    return lead
+
+
+async def set_lead(db: AsyncSession, case: Case, lead: Alarm, actor: Actor | None = None) -> None:
     before = case.lead_alarm_id
     await db.execute(update(Case).where(Case.id == case.id).values(lead_alarm_id=lead.id, version=Case.version + 1))
     await db.refresh(case)
-    if lead.state in OPEN_STATES:
-        await standing.release(db, [lead.id])
     await audit.record(db, actor or system_actor(), "case.lead.changed", tenant_id=case.tenant_id, target_type="case",
                        target_id=case.id, target_label=case_label(case),
                        changes={"lead_alarm_id": [str(before) if before else None, str(lead.id)]})
-    return lead
 
 
 async def propose_merge(db: AsyncSession, case: Case, other: Case, alarm: Alarm | None) -> bool:
@@ -249,4 +253,4 @@ def tactics(alarms: list[Alarm]) -> list[str]:
 
 
 __all__ = ["case_label", "alarm_label", "case_title", "members", "is_open", "excluded_cases", "new_case", "join",
-           "take_out", "relead", "propose_merge", "subjects_of", "refresh", "tactics"]
+           "take_out", "relead", "set_lead", "propose_merge", "subjects_of", "refresh", "tactics"]

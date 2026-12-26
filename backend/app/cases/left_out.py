@@ -18,13 +18,12 @@ from app.cases.timing import event_at
 from app.models import Alarm, AlarmEntity, Case
 from app.services.context import Actor
 
-ATTACK = "true_positive_malicious"
 STARTED = "case_runs_started"  # in the session's `info`: the runs to hand to the workers after the commit
 
 
 async def attacks(db: AsyncSession, lead: Alarm) -> set[uuid.UUID]:
     """The case's other alarms that their own investigation found an attack: read before any leaves the case."""
-    return {k for k, outcome in (await analyses.outcomes(db, lead)).items() if outcome == ATTACK}
+    return {k for k, outcome in (await analyses.outcomes(db, lead)).items() if outcome == analyses.ATTACK and k != lead.id}
 
 
 async def _together(db: AsyncSession, alarms: list[Alarm]) -> list[list[Alarm]]:

@@ -85,7 +85,8 @@ async def request(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, question:
     """An investigation of the alarm by the agent, or (with `question`) an analyst's follow-up request on it."""
     kind = "investigation"
     alarm = await get_alarm(db, actor, alarm_id)
-    busy = await db.scalar(select(AiRun).where(AiRun.alarm_id == alarm.id, AiRun.status.in_(("queued", "running"))))
+    busy = await db.scalar(select(AiRun).where(AiRun.alarm_id == alarm.id, AiRun.status.in_(("queued", "running")))
+                           .order_by(AiRun.trigger == "case").limit(1))  # the case's before the analysis made for it
     if busy and not await _gives_way(db, actor, alarm, busy):
         raise Conflict("ai_analysis_running", "An AI analysis of this alarm is already running.")
     conf = await ai_settings.resolve(db, alarm.tenant_id, alarm.organization_id)

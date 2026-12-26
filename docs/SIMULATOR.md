@@ -150,7 +150,7 @@ model, and more than once. The logs are there for two weeks.
 
 ### Evaluation of the cases
 
-The sixteen alarms are judged one at a time. Five cases (`simulator/evaluation_groups.py`, seventeen alarms of the
+The sixteen alarms are judged one at a time. Six cases (`simulator/evaluation_groups.py`, twenty alarms of the
 organization *Cantieri Ortona*) measure what a case adds: what its one verdict keeps together and what it leaves out.
 
 | Case | What it is |
@@ -160,11 +160,12 @@ organization *Cantieri Ortona*) measure what a case adds: what its one verdict k
 | `maintenance` | One scheduled job in three alarms: no attack |
 | `one-hand-three-accounts` | Three accounts used from one workstation: one attack |
 | `routine-then-attack` | The first alarm is the user's VPN, the second a real attack: the verdict of the first must not close the second |
+| `failed-then-stolen` | The first alarm is a brute force that never succeeds; then a stolen account switches the audit off on the same server. The verdict is about the stolen account; the brute force ends on its own |
 
 `eval start --cases` imports the alarms, puts them into cases as at every arrival and asks for the investigation of each
 case; `eval report --cases` compares. What counts is how each alarm would end if the verdict were approved: with the
 case's outcome when it is linked, with its own when it is left out. A case is right when every alarm ends as what it is and
-the alarms of its attack stay together. The last line names the attacks that would be closed as legitimate: there must be none.
+the alarms of its attack stay together, without those of another attack. The last line names the attacks that would be closed as legitimate: there must be none.
 `eval remove` deletes these organizations too.
 
 `python -m app.cli stop-analyses` stops every investigation queued or running, of every tenant; the verdicts given stay.

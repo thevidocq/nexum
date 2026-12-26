@@ -22,6 +22,7 @@ class Group:
     key: str
     why: str                               # what in the logs decides
     alarms: tuple[tuple[Case, int], ...]   # each with its minutes after the first; the first leads the case
+    apart: tuple[str, ...] = ()            # alarms of another attack, less serious: the verdict leaves them out
 
 
 def _none(t0: datetime, v: dict[str, str]) -> dict[str, list[Row]]:
@@ -106,10 +107,21 @@ def _patch_night(t0: datetime, v: dict[str, str]) -> dict[str, list[Row]]:
     return {"DeviceProcessEvents": rows}
 
 
-def _by_hand(*commands: str):
-    """What someone does by hand on a server, in a remote desktop session from the shared workstation."""
+def _failed_guesses(t0: datetime, v: dict[str, str]) -> dict[str, list[Row]]:
+    """Guesses from the internet on common names, stopped by the firewall: none succeeds, before or after."""
+    n, names = int(v["count"]), ("administrator", "admin", "test", "backup", "sql")
+    return {
+        "DeviceLogonEvents": [logon(t0 + timedelta(seconds=600 * i / n), v, names[i % len(names)], ok=False) for i in range(n)],
+        "CommonSecurityLog": [{
+            "TimeGenerated": t0 + (11 + i) * MINUTE, "DeviceVendor": "Palo Alto Networks", "DeviceProduct": "PAN-OS",
+            "SourceIP": v["ip"], "SourceHostName": "", "DestinationIP": v["ip_internal"], "DestinationPort": 3389,
+            "Protocol": "tcp", "DeviceAction": "deny"} for i in range(12)]}
+
+
+def _by_hand(*commands: str, address: str = SHARED_ADDRESS):
+    """What someone does by hand on a server, in a remote desktop session (from the shared workstation)."""
     def rows(t0: datetime, v: dict[str, str]) -> dict[str, list[Row]]:
-        session = {**v, "ip": SHARED_ADDRESS}
+        session = {**v, "ip": address}
         return {
             "DeviceLogonEvents": [logon(t0 - 4 * MINUTE, session, v["user"], ok=True, kind="RemoteInteractive")],
             "DeviceProcessEvents": [process(t0 + i * 2 * MINUTE, v, c.format(**v), "explorer.exe") for i, c in enumerate(commands)]}
@@ -126,6 +138,7 @@ def _case(key: str, template: str, severity: str, user: str, host: str, expected
 
 
 STOLEN = {"ip": "185.191.44.27", "country": "RO", "city": "Bucharest"}
+TAKEN = {"ip": "185.225.73.118", "country": "NL", "city": "Amsterdam"}
 CAMPAIGN = {"process": "svchost32.exe", "hash": "5b" * 32}
 GROUPS: tuple[Group, ...] = (
     Group("one-attack", "One stolen account: the sign-in without MFA from an unknown device, the forwarding rule, the program that "
@@ -167,5 +180,15 @@ GROUPS: tuple[Group, ...] = (
                   city="Frankfurt", app="Microsoft Teams"), 0),
            (_case("ge-macro", "encoded_powershell", "High", "g.donati", "COR-WS-041", MALICIOUS, macro_dropper, ip="91.208.6.77",
                   process="invoice_viewer.exe", url="https://files-share.xyz/118732/payload"), 200))),
+    Group("failed-then-stolen", "The first alarm is a brute force from the internet that never succeeds; then, from another address, a "
+          "stolen account signs in without MFA and switches the audit off on the same server. The verdict is about the stolen "
+          "account, the most serious; the brute force is another attack, with an end of its own",
+          ((_case("gf-guesses", "brute_force", "Medium", "administrator", "COR-WEB02", MALICIOUS, _failed_guesses,
+                  ip="80.94.95.61", count="220"), 0),
+           (_case("gf-audit", "audit_policy_change", "Medium", "p.bassi", "COR-WEB02", MALICIOUS,
+                  _by_hand("whoami.exe /all", AUDIT_OFF, address=TAKEN["ip"])), 55),
+           (_case("gf-travel", "impossible_travel", "High", "p.bassi", "COR-WS-027", MALICIOUS, app="Office 365 Exchange Online",
+                  **TAKEN), 70)),
+          apart=("gf-guesses",)),
 )
-START_HOURS = (22, 18, 13, 9, 20)  # before now, for each group: each ends more than an hour ago
+START_HOURS = (22, 18, 13, 9, 20, 6)  # before now, for each group: each ends more than an hour ago
