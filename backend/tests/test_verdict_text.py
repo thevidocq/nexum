@@ -30,6 +30,7 @@ def test_a_missing_comment_is_asked_for_in_the_words_of_the_prompt():
     agent.verdict_tool, agent.candidates, agent.seqs = ORIGINAL.tool(TOOLS["propose_verdict"]), {}, set()
     agent.triage, agent.analyst_questions, agent.answers_asked = None, [], False
     agent.linked, agent.reasons_asked = LinkedAlarms([], False), False
+    agent.case_analyses, agent.alarms_asked = [], False
     missing = agent._missing({})
     assert set(missing) == {"source_update.comment", "severity", "events"}
     assert "in prose" in missing["source_update.comment"] and "critical" in missing["severity"]
