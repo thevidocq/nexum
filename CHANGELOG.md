@@ -8,6 +8,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Added
 
+- **A case always has at least two alarms:** one that continued a closed, old or full case could have a single one. The alarm now stays an alarm, with *related to CASE-n* on its page, until another joins it. The open ones there are become alarms again (migration **0047**).
 - **Evaluation of the cases** (`eval start --cases`, `eval report --cases`): five cases of which it is known what each alarm is and which belong to the same attack. The report says how each alarm would end if the verdict were approved. See `docs/SIMULATOR.md`.
 - **Alarms of different accounts on one host are not one analysis** when their detections differ: a program of one user was assessed in passing with the macro of another, because both are *Execution*. Found by the evaluation of the cases.
 - **A case can be redone in two ways** (*More*): its verdict only, or every alarm and the verdict.

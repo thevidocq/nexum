@@ -36,7 +36,7 @@ from app.cases.timing import EVENT_AT, event_at
 from app.core.logging import emit, emit_error
 from app.domain.alarm_states import OPEN_STATES
 from app.guardrails import events as guardrail_events
-from app.models import Alarm, AlarmEntity, Case
+from app.models import Alarm, AlarmEntity, Case, JournalEntry
 
 BATCH = 200
 MAX_SECONDS = 15.0  # then the other jobs of the scheduler have their turn (and its lock, 30 s, is renewed)
@@ -139,6 +139,7 @@ async def group(db: AsyncSession, alarm_id: uuid.UUID) -> dict[str, Any]:
             await propose_merge(db, case, other, alarm)
         await refresh(db, case)
         return {"case_id": case.id, "run_id": await case_runs.request_assessment(db, case)}
+    continues: Case | None = None
     if stale:
         stale.sort(key=lambda x: -x[0])
         _, previous, state = stale[0]
@@ -147,20 +148,19 @@ async def group(db: AsyncSession, alarm_id: uuid.UUID) -> dict[str, Any]:
         if state == "full":
             guardrail_events.record(db, "max_alarms", tenant_id=alarm.tenant_id, organization_id=alarm.organization_id,
                                     alarm_id=alarm.id, detail=case_label(previous))
-        await lock_cases(db, [previous.id])  # joined again, or continued (the new case refers to it)
+        await lock_cases(db, [previous.id])  # joined again, or continued (what follows refers to it)
         if not await _still_alone(db, alarm.id):
             return {}
         if state == "closed" and rules["closed_case"] == "reopen" and young and room:
             await join(db, previous, alarm, status="to_verify", reason="reopen")
             await refresh(db, previous)
             return {"case_id": previous.id, "run_id": await case_runs.request_assessment(db, previous)}
-        case = await new_case(db, alarm, reason="grouping", continues=previous)
-        await join(db, case, alarm, status="to_verify", reason="grouping")
-        await refresh(db, case)
-        return {"case_id": case.id, "run_id": await case_runs.request_assessment(db, case)}
+        continues = previous
     alone = [others[i] for i in near if others[i].case_id is None and others[i].state in OPEN_STATES
              and abs(event_at(others[i]) - at) <= idle]
     if not alone:
+        if continues is not None:
+            await _follow(db, alarm, continues)
         return {}
     alone.sort(key=lambda a: (-len(near[a.id]), abs((event_at(a) - at).total_seconds()), str(a.id)))
     picked = [alarm.id, *[a.id for a in alone[:rules["max_alarms"] - 1]]]
@@ -169,14 +169,28 @@ async def group(db: AsyncSession, alarm_id: uuid.UUID) -> dict[str, Any]:
     group_ = sorted([a for a in fresh if a.case_id is None and a.duplicate_of is None
                      and (a.id == alarm.id or a.state in OPEN_STATES)], key=lambda a: (event_at(a), str(a.id)))
     if len(group_) < 2:
+        if continues is not None and group_:
+            await _follow(db, alarm, continues)
         return {}
     lead = group_[0]
-    case = await new_case(db, lead, reason="grouping")
+    if continues is None:  # an alarm that was alone followed one
+        followed = next((a.follows_case_id for a in group_ if a.follows_case_id), None)
+        continues = await db.get(Case, followed) if followed else None
+    case = await new_case(db, lead, reason="grouping", continues=continues)
     for a in group_:
         await join(db, case, a, status="to_verify", reason="grouping")
     await refresh(db, case)
     emit("case.grouped", case_id=str(case.id), alarms=len(group_))
     return {"case_id": case.id, "run_id": await case_runs.request_assessment(db, case)}
+
+
+async def _follow(db: AsyncSession, alarm: Alarm, case: Case) -> None:
+    """The alarm belongs with a case that takes no more, and no other alarm is there to continue it: it stays an alarm,
+    with that case on its page; the next alarm that shares something with it makes the case that continues it."""
+    await db.execute(update(Alarm).where(Alarm.id == alarm.id).values(follows_case_id=case.id))
+    db.add(JournalEntry(tenant_id=alarm.tenant_id, alarm_id=alarm.id, author_label="Nexum", type="enrichment",
+                        body=f"Related to case {case_label(case)}, which takes no more alarms.",
+                        details={"event": "case_follows", "case_id": str(case.id), "case": case_label(case)}))
 
 
 async def _still_alone(db: AsyncSession, alarm_id: uuid.UUID) -> bool:

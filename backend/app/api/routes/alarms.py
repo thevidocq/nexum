@@ -37,6 +37,7 @@ from app.api.schemas import (
     StateIn,
     VersionIn,
 )
+from app.cases.membership import case_label
 from app.core.errors import Forbidden, Invalid
 from app.core.permissions import Perm
 from app.investigation import service as investigations
@@ -111,6 +112,8 @@ async def detail(s: Signed, a: Alarm) -> AlarmOut:
     base = item(a, organization.name, organization.code, connector.name, owner)
     base.case = (await case_refs(s, [a])).get(a.case_id) if a.case_id else None
     base.duplicate = (await duplicate_refs(s, [a])).get(a.duplicate_of) if a.duplicate_of else None
+    if a.follows_case_id and not a.case_id and (followed := await s.db.get(Case, a.follows_case_id)):
+        base.follows = CaseRef(id=followed.id, ref=case_label(followed))
     base.case_role = a.case_role
     series = await occurrences(s.db, a)
     base.occurrences = len(series)

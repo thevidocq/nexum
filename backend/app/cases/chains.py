@@ -190,7 +190,7 @@ async def confirm(db: AsyncSession, alarm: Alarm, verdict: dict[str, Any], label
     was = case.status
     await db.execute(update(Case).where(Case.id == case.id).values(status="confirmed"))
     rest = await members(db, case.id)
-    if len(rest) <= 1 and case.continues_case_id is None:
+    if len(rest) <= 1:
         from app.cases.service import dissolve  # the analyst's operations build on this module
         await dissolve(db, actor or system_actor(), case, await _all(db, case.id))
         return []

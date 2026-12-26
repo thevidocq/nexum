@@ -107,9 +107,19 @@ async def test_an_alarm_joins_an_open_case_or_a_case_continues_it(client):
     assert _row(first, "case_id") == case_id
     late = _alarm(w, "Token theft", hours_ago=-30, account="a.ferri")  # 30 hours after the case's last alarm
     await _group()
+    assert _row(late, "case_id") is None and _row(late, "follows_case_id") == case_id  # one alarm is no case
+    await sign_in(client, "admin@acme.test")
+    assert (await client.get(f"/api/v1/alarms/{late}")).json()["follows"]["id"] == str(case_id)
+    other = _alarm(w, "Mailbox export", hours_ago=-31, account="a.ferri")
+    await _group()
     linked = _row(late, "case_id")
-    assert linked and linked != case_id and _case(linked, "continues_case_id") == case_id
-    assert _case(linked, "status") == "to_verify"
+    assert linked and linked != case_id and _row(other, "case_id") == linked and _case(linked, "continues_case_id") == case_id
+    assert _case(linked, "status") == "to_verify" and _case(linked, "alarm_count") == 2
+    assert _row(late, "follows_case_id") is None
+    # Taken apart, what is left is an alarm again, and still follows the first case.
+    r = await client.post(f"/api/v1/cases/{linked}/alarms/{other}/detach", json={"version": _case(linked, "version")}, headers=H)
+    assert r.status_code == 200 and r.json() == {"dissolved": True}
+    assert _row(late, "case_id") is None and _row(late, "follows_case_id") == case_id
 
 
 async def test_the_case_says_what_an_approval_updates(client):
@@ -135,7 +145,7 @@ async def test_a_closed_case_is_continued_or_reopened(client):
         _set(a, state="closed", outcome="benign", closed_at=NOW)
     again = _alarm(w, "Sign-in again", hours_ago=-1, account="a.ferri")
     await _group()
-    assert _case(_row(again, "case_id"), "continues_case_id") == case_id
+    assert _row(again, "case_id") is None and _row(again, "follows_case_id") == case_id
 
     await sign_in(client, "admin@acme.test")
     t, sections = await _settings(client, closed_case="reopen")
@@ -144,7 +154,7 @@ async def test_a_closed_case_is_continued_or_reopened(client):
     _set(again, state="closed", outcome="benign", closed_at=NOW)
     third = _alarm(w, "Sign-in once more", hours_ago=-2, host="BO-WS-0114.corp.local")
     await _group()
-    assert _row(third, "case_id") in (case_id, _row(again, "case_id"))  # reopens the closed case it matches
+    assert _row(third, "case_id") == case_id  # reopens the closed case it matches
     assert _case(_row(third, "case_id"), "status") == "to_verify"
 
 
@@ -158,7 +168,7 @@ async def test_a_full_case_is_continued(client):
     case_id = _row(w["alarm"], "case_id")
     inside, outside = (second, third) if _row(second, "case_id") == case_id else (third, second)
     assert _row(inside, "case_id") == case_id and _case(case_id, "alarm_count") == 2
-    assert _case(_row(outside, "case_id"), "continues_case_id") == case_id
+    assert _row(outside, "case_id") is None and _row(outside, "follows_case_id") == case_id
 
 
 async def test_an_alarm_matching_two_cases_joins_one_and_merging_is_proposed(client):

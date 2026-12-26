@@ -96,7 +96,8 @@ async def join(db: AsyncSession, case: Case, alarm: Alarm, *, status: str, reaso
     lead = await db.get(Alarm, case.lead_alarm_id) if case.lead_alarm_id else None
     owner = lead.owner_id if takes_owner and lead is not None and lead.id != alarm.id else None
     previous = alarm.owner_id  # read before the update: the ORM writes the new values into `alarm`
-    values: dict = {"case_id": case.id, "case_status": status, "case_role": role, "version": Alarm.version + 1}
+    values: dict = {"case_id": case.id, "follows_case_id": None,
+                    "case_status": status, "case_role": role, "version": Alarm.version + 1}
     if owner is not None and owner != previous:
         values["owner_id"] = owner
         values["owner_active_at"] = func.now()  # the new owner's time starts now, not at the previous owner's last action

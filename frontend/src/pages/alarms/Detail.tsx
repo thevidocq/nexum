@@ -159,6 +159,7 @@ export function AlarmPage({ id, kase, caseError }: { id: string; kase?: CaseDeta
         <span>{kase ? t("alarm.opened_ago", { age: formatRelative(kase.created_at) }) : age}</span>
         {kase && <span>{t(`cases.status_${kase.status}`)}</span>}
         {kase?.continues && <span>{t("cases.continues")} <Link className="mono" to={`/cases/${kase.continues.id}`}>{kase.continues.ref}</Link></span>}
+        {!kase && !a.case && a.follows && <span>{t("alarms.follows_case")} <Link className="mono" to={`/cases/${a.follows.id}`} title={t("cases.open_case")}>{a.follows.ref}</Link></span>}
         {!kase && a.case && <span>{t("alarms.in_case")} <Link className="mono" to={`/cases/${a.case.id}`} title={t("cases.open_case")}>{a.case.ref}</Link></span>}
         </div>}>
         <div className="head-actions">

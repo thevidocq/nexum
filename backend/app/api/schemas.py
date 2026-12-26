@@ -376,6 +376,7 @@ class AlarmListItem(BaseModel):
     duplicate: AlarmRef | None = None  # the alarm this one repeats (the original of its series)
     occurrences: int = 0  # the alarms that repeat this one (its series)
     last_occurrence_at: datetime | None = None
+    follows: CaseRef | None = None  # in no case: the closed, old or full one it is related to (detail only)
     case_role: str | None = None  # the alarm's role in its case's chain (detail only)
     stalled_hours: int | None = None  # hours the owner has left it untouched, when past the tenant's threshold
 
