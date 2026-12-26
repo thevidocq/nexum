@@ -114,15 +114,21 @@ async def after_run(db: AsyncSession, run: AiRun) -> uuid.UUID | None:
     return await request_assessment(db, case)
 
 
-async def after_decision(db: AsyncSession, alarm_id: uuid.UUID) -> uuid.UUID | None:
-    """After the analyst approves or rejects the lead's verdict: the alarms that joined while it waited are assessed."""
+async def leads(db: AsyncSession, alarm_id: uuid.UUID) -> bool:
+    """Whether the alarm leads its case: asked before a decision, which may close it and hand the case to another."""
+    return await db.scalar(select(Case.id).where(Case.lead_alarm_id == alarm_id)) is not None
+
+
+async def after_decision(db: AsyncSession, alarm_id: uuid.UUID, led: bool = False) -> uuid.UUID | None:
+    """After the analyst approves or rejects the lead's verdict: the alarms that joined while it waited are assessed.
+    `led`: the alarm led its case before the decision, which closed it."""
     alarm = await db.get(Alarm, alarm_id)
     if alarm is None or alarm.case_id is None:
         return None
     case = await db.get(Case, alarm.case_id)
-    if case is None or case.lead_alarm_id != alarm.id:
+    if case is None or (case.lead_alarm_id != alarm.id and not led):
         return None
     return await request_assessment(db, case)
 
 
-__all__ = ["request_assessment", "after_run", "after_decision"]
+__all__ = ["request_assessment", "after_run", "after_decision", "leads"]

@@ -11,7 +11,7 @@ import { Markdown } from "../../components/Markdown";
 import { Modal } from "../../components/Modal";
 import { formatDateTime, formatDuration } from "../../i18n";
 import type { InvestigationApi } from "./useInvestigation";
-import { alreadyConfirmed, caseHead, CaseComposition, pendingOf } from "../cases/CaseComposition";
+import { alreadyConfirmed, caseHead, confirmedOpen, CaseComposition, pendingOf } from "../cases/CaseComposition";
 import type { CaseDetail } from "../cases/api";
 import { useAuth } from "../../auth/AuthContext";
 
@@ -76,6 +76,11 @@ export function VerdictCard({ run, inv, source, canDecide, scope, notice, failur
     ? t(decides.one_source ? "investigation.approve_note_case" : "investigation.approve_note_case_sources",
       { n: refs.length, source, refs: refs.join(", ") })
     : t(note, { source });
+  // What the approval closes: what it decides, with its outcome; nothing without one.
+  const closes = !v.outcome ? "undetermined" : run.closes_on_approval ?? "off";
+  const willClose = closes === "source" || closes === "nexum";
+  const closing = t(`investigation.approve_closes_${closes}`, { count: decides?.applies_verdict ? 1 + chosen.size + confirmedOpen(decides).length : 1 });
+  const approveLabel = t(willClose ? "investigation.approve_and_close" : "investigation.approve");
   const pct = Math.round(v.confidence * 100);
   // Block mode: a flagged verdict is approved only once the analyst confirms the issues were reviewed.
   const needsAck = v.check?.status === "issues" && v.check.mode === "block";
@@ -169,7 +174,7 @@ export function VerdictCard({ run, inv, source, canDecide, scope, notice, failur
             <button className="btn" type="button" onClick={() => setRejecting(true)}>{t("investigation.reject")}</button>
             <button className="btn" type="button" onClick={() => setMode("edit")}>{t("investigation.edit")}</button>
             <button className="btn primary" type="button" disabled={inv.approve.isPending}
-              onClick={() => (update.comment.trim() ? approveOrAsk() : setMode("edit"))}>{t("investigation.approve")}</button>
+              onClick={() => (update.comment.trim() ? approveOrAsk() : setMode("edit"))}>{approveLabel}</button>
           </>}
           {run.source_update?.status === "dead" && canResend && (
             <button className="btn" type="button" disabled={inv.resend.isPending}
@@ -187,7 +192,7 @@ export function VerdictCard({ run, inv, source, canDecide, scope, notice, failur
         </Section>
       )}
       <div className="verdict-foot">
-        {open ? <span className="muted">{noteText}</span>
+        {open ? <span className="muted">{noteText} {closing}</span>
           : <span className="muted">{t(run.review_state === "approved" ? "investigation.approved_by" : "investigation.rejected_by",
               { who: run.approved_update?.automatic ? t("investigation.by_policy") : run.reviewed_label ?? "—", when: formatDateTime(run.reviewed_at) })}
             {run.review_state === "approved" && run.approved_update?.edited && <> · {t("investigation.edited")}</>}
@@ -196,7 +201,7 @@ export function VerdictCard({ run, inv, source, canDecide, scope, notice, failur
           <div className="actions">
             <button className="btn" type="button" onClick={() => setMode("view")}>{t("common.cancel")}</button>
             <button className="btn primary" type="button" disabled={inv.approve.isPending || !comment.trim()} onClick={submitEdit}>
-              {t("investigation.approve")}</button>
+              {approveLabel}</button>
           </div>
         )}
       </div>

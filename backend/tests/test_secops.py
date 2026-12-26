@@ -87,7 +87,9 @@ async def test_queries_schema_and_updates(simulator):  # noqa: F811
     await conn.update_incident(number, comment="Benign: maintenance window.", comment_id="c-1", labels=[])
     await conn.update_incident(number, comment="Benign: maintenance window.", comment_id="c-1", labels=[])
     assert len(writes.of("enn-secops", inc.name)["comments"]) == 1
-    await conn.update_incident(number, comment=None, comment_id="c-2", labels=[], close="Duplicate of #1001.")
+    await conn.update_incident(number, comment=None, comment_id="c-2", labels=[], close="Approved.",
+                               outcome="true_positive_malicious")
+    assert writes.of("enn-secops", inc.name)["closed"]["classification"] == "MALICIOUS"
     record = next(r for p in [p async for p in conn.fetch(now - timedelta(days=3))] for r in p.records
                   if r["name"].endswith(f"/cases/{number}"))
     alarm = conn.normalize(record)

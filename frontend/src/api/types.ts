@@ -601,6 +601,8 @@ export interface Investigation {
   steps: InvestigationStep[];
   source_update: SourceUpdate | null;
   source_update_policy: "approval" | "automatic" | "never" | null;
+  /** What an approval closes, and where. */
+  closes_on_approval?: "source" | "nexum" | "off" | null;
   source_accepts_updates: boolean | null;
   /** Running: what the run is doing now (since: epoch seconds). */
   activity?: { kind: "model" | "mentis" | "query"; detail: string | null; since: number } | null;

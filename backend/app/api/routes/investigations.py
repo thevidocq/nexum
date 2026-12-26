@@ -60,6 +60,7 @@ class InvestigationOut(Out):
     source_update: dict[str, Any] | None = None  # the outbox item: status, attempts, sent_at, last_error_code
     source_update_policy: str | None = None  # approval | automatic | never
     source_accepts_updates: bool | None = None
+    closes_on_approval: str | None = None  # source | nexum | off
     activity: dict[str, Any] | None = None  # running: what the run is doing now {kind, detail, since}
 
 
@@ -77,6 +78,7 @@ async def list_investigations(alarm_id: uuid.UUID, s: Signed = Depends(require(P
     return [InvestigationOut.model_validate(run).model_copy(update={
         "steps": [StepOut.model_validate(x) for x in steps], "source_update": outbox.view(found.updates.get(run.id)),
         "source_update_policy": found.policy, "source_accepts_updates": found.source_accepts_updates,
+        "closes_on_approval": found.closes,
         "activity": live.get(run.id)})
         for run, steps in found.runs]
 
@@ -180,9 +182,10 @@ class ApproveIn(BaseModel):
 @router.post("/alarms/{alarm_id}/investigations/{run_id}/approve", status_code=204)
 async def approve(alarm_id: uuid.UUID, run_id: uuid.UUID, body: ApproveIn, s: Signed = Depends(HANDLE)) -> Response:
     _ai(s)
+    led = await case_runs.leads(s.db, alarm_id)
     await review.approve(s.db, s.actor, alarm_id, run_id, body.version, body.comment, body.acknowledge_check,
                          body.case_alarms, body.case_alarms_out)
-    follow = await case_runs.after_decision(s.db, alarm_id)  # alarms that joined the case while the verdict waited
+    follow = await case_runs.after_decision(s.db, alarm_id, led)  # alarms that joined the case while the verdict waited
     await s.db.commit()
     if follow:
         await runs.enqueue(follow)

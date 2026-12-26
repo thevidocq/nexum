@@ -5,13 +5,14 @@ import json
 import uuid
 
 import httpx
+import pytest
 from simulator import engine as sim_engine
 from simulator import state
 
 from app.ai import engine
 from app.investigation.source_query import check_limits
 from app.sync import outbox
-from tests.conftest import owner_conn, sign_in
+from tests.conftest import make_alarm, owner_conn, sign_in
 from tests.test_ai import _provider, world
 from tests.test_investigation import Fakes, _triage, simulated  # noqa: F401  (fixture)
 
@@ -255,3 +256,98 @@ async def test_after_a_request_or_a_changed_outcome_the_analyst_approves(client,
     assert (await _investigate(client, w, _verdict_model("undetermined", 0.99)))["review_state"] == "needs_analyst"
     inv = await _investigate(client, w, _verdict_model("benign", 0.99))
     assert inv["review_state"] == "awaiting" and inv["source_update"] is None
+
+
+async def _choose(client, w, key: str, value: str) -> None:
+    url = f"/api/v1/organizations/{w['bo']}/guardrails"
+    version = (await client.get(url)).json()["version"]
+    assert (await client.patch(f"{url}/{key}", json={"version": version, "value": value})).status_code == 200
+
+
+async def _incident(w) -> dict:
+    async with httpx.AsyncClient(transport=Fakes().sim, base_url="http://sim") as c:
+        r = await c.get("/sentinel/management/subscriptions/s/resourceGroups/r/providers/Microsoft.OperationalInsights/"
+                            f"workspaces/bo-sentinel/providers/Microsoft.SecurityInsights/incidents/{w['incident']}",
+                            params={"api-version": "2024-03-01"}, headers={"Authorization": "Bearer sim-token"})
+    return r.json()["properties"]
+
+
+def _alarm(alarm_id) -> tuple:
+    with owner_conn() as c:
+        return c.execute("SELECT state, outcome FROM alarms WHERE id = %s", (alarm_id,)).fetchone()
+
+
+@pytest.mark.parametrize(("outcome", "classification"), [("true_positive_malicious", "TruePositive"),
+                                                          ("true_positive_authorized", "BenignPositive"),
+                                                          ("false_positive", "FalsePositive")])
+async def test_approval_closes_the_alarm_here_and_in_the_source(client, simulated, outcome, classification):  # noqa: F811
+    w = await _setup(client)
+    dup = make_alarm(w["tid"], w["bo"], w["k"], "Again")
+    with owner_conn() as c:
+        c.execute("UPDATE alarms SET duplicate_of = %s WHERE id = %s", (w["alarm"], dup))
+    inv = await _investigate(client, w, _verdict_model(outcome, 0.9))
+    assert inv["closes_on_approval"] == "source"
+    r = await client.post(f"/api/v1/alarms/{w['alarm']}/investigations/{inv['id']}/approve", json={"version": inv["version"]})
+    assert r.status_code == 204 and _alarm(w["alarm"]) == ("closed", outcome) and _alarm(dup) == ("closed", "duplicate")
+    item = (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[0]["source_update"]
+    assert await outbox.deliver(uuid.UUID(item["id"]), transport=Source()) == "sent"
+    incident = await _incident(w)
+    assert (incident["status"], incident["classification"]) == ("Closed", classification)
+    journal = (await client.get(f"/api/v1/alarms/{w['alarm']}/journal")).json()
+    assert sum(e["details"].get("event") == "closed" for e in journal if e["details"]) == 1
+    with owner_conn() as c:
+        assert c.execute("SELECT count(*) FROM audit_log WHERE action = 'alarm.closed'").fetchone()[0] == 1
+    # Reopened by an analyst, as any closed alarm.
+    a = (await client.get(f"/api/v1/alarms/{w['alarm']}")).json()
+    r = await client.post(f"/api/v1/alarms/{w['alarm']}/reopen", json={"version": a["version"], "note": "New facts."})
+    assert r.status_code == 200, r.text
+
+
+@pytest.mark.parametrize(("choice", "state"), [("nexum", "closed"), ("off", "new")])
+async def test_the_setting_says_what_an_approval_closes(client, simulated, choice, state):  # noqa: F811
+    w = await _setup(client)
+    await _choose(client, w, "close_on_approval", choice)
+    before = (await _incident(w))["status"]
+    inv = await _investigate(client, w, _verdict_model("benign", 0.9))
+    assert inv["closes_on_approval"] == choice
+    await client.post(f"/api/v1/alarms/{w['alarm']}/investigations/{inv['id']}/approve", json={"version": inv["version"]})
+    assert _alarm(w["alarm"])[0] == state
+    item = (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[0]["source_update"]
+    assert await outbox.deliver(uuid.UUID(item["id"]), transport=Source()) == "sent"
+    assert (await _incident(w))["status"] == before
+
+
+async def test_where_the_analyst_updates_the_source_only_nexum_is_closed(client, simulated):  # noqa: F811
+    w = await _setup(client, {"source_updates": "never"})
+    inv = await _investigate(client, w, _verdict_model("benign", 0.9))
+    assert inv["closes_on_approval"] == "nexum"
+    await client.post(f"/api/v1/alarms/{w['alarm']}/investigations/{inv['id']}/approve", json={"version": inv["version"]})
+    assert _alarm(w["alarm"]) == ("closed", "benign")
+    with owner_conn() as c:
+        assert c.execute("SELECT count(*) FROM outbox").fetchone()[0] == 0
+
+
+async def test_a_verdict_without_an_outcome_closes_nothing(client, simulated):  # noqa: F811
+    w = await _setup(client)
+    inv = await _investigate(client, w, _verdict_model("undetermined", 0.4))
+    r = await client.post(f"/api/v1/alarms/{w['alarm']}/investigations/{inv['id']}/approve", json={"version": inv["version"]})
+    assert r.status_code == 204, r.text
+    assert _alarm(w["alarm"]) == ("new", None)
+    with owner_conn() as c:
+        assert c.execute("SELECT payload ? 'close' FROM outbox").fetchall() == [(False,)]
+
+
+async def test_an_alarm_that_arrived_after_the_investigation_keeps_the_case_open(client, simulated):  # noqa: F811
+    w = await _setup(client)
+    inv = await _investigate(client, w, _verdict_model("benign", 0.9))
+    late, case = make_alarm(w["tid"], w["bo"], w["k"], "Arrived later"), uuid.uuid4()
+    with owner_conn() as c:
+        c.execute("INSERT INTO cases (id, tenant_id, organization_id, title, subjects, reason, severity, alarm_count, status,"
+                  " version, lead_alarm_id) VALUES (%s, %s, %s, 'x', '[]', 'grouping', 'high', 2, 'to_verify', 1, %s)",
+                  (case, w["tid"], w["bo"], w["alarm"]))
+        c.execute("UPDATE alarms SET case_id = %s, case_status = 'to_verify' WHERE id = ANY(%s)", (case, [w["alarm"], late]))
+    r = await client.post(f"/api/v1/alarms/{w['alarm']}/investigations/{inv['id']}/approve", json={"version": inv["version"]})
+    assert r.status_code == 204, r.text
+    assert _alarm(w["alarm"]) == ("closed", "benign") and _alarm(late) == ("new", None)
+    with owner_conn() as c:
+        assert c.execute("SELECT lead_alarm_id FROM cases WHERE id = %s", (case,)).fetchone()[0] == late

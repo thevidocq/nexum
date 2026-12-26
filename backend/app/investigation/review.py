@@ -19,7 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai import run_control, runs, standing
 from app.ai import settings as ai_settings
-from app.cases import chains, duplicates
+from app.cases import chains, closing, duplicates
 from app.connectors import registry
 from app.core.errors import Conflict, Invalid, NotFound
 from app.domain.alarm_states import OPEN_STATES
@@ -106,7 +106,7 @@ async def approve(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, run_id: u
                                      "approved_update": final})
     confirmed = await chains.confirm(db, alarm, verdict, actor.name or actor.label or "", actor, case_alarms,
                                      case_alarms_out)
-    queued = await _queue_update(db, alarm, run.id, final, actor.name or actor.label, confirmed)
+    queued = await _carry_out(db, alarm, run.id, final, verdict.get("outcome"), actor.name or actor.label, actor, confirmed)
     await audit.record(db, actor, "investigation.verdict.approved", tenant_id=alarm.tenant_id, target_type="alarm",
                        target_id=alarm.id, target_label=_label(alarm),
                        changes={"run_id": str(run.id), "outcome": verdict.get("outcome"),
@@ -128,34 +128,66 @@ async def source_accepts_updates(db: AsyncSession, alarm: Alarm) -> bool:
     return bool(plugin and (plugin.capabilities.push_comment or plugin.capabilities.push_labels))
 
 
-async def _queue_update(db: AsyncSession, alarm: Alarm, run_id: uuid.UUID, final: dict[str, Any], label: str,
-                        confirmed: list[Alarm] | None = None) -> bool:
-    """Queue the approved update for the source, unless the policy leaves it to the analyst; close the alarms that
-    repeat this one (and the other alarms confirmed in its case) as duplicates. `confirmed`: the case alarms this
-    approval confirmed, which get the same update, as those an analyst had put in the case."""
+async def closes_on_approval(db: AsyncSession, alarm: Alarm) -> str:
+    """What an approval closes: `source` (in Nexum and in the source), `nexum`, `off`."""
+    conf = await ai_settings.resolve(db, alarm.tenant_id, alarm.organization_id)
+    closing = conf.values["guardrails"]["close_on_approval"]
+    sends = conf.values["approval"]["source_updates"] != "never" and await source_accepts_updates(db, alarm)
+    return "nexum" if closing == "source" and not sends else closing
+
+
+async def _carry_out(db: AsyncSession, alarm: Alarm, run_id: uuid.UUID, final: dict[str, Any], outcome: str | None, label: str,
+                     actor: Actor | None, confirmed: list[Alarm]) -> bool:
+    """What an approved verdict does: queue the update for the source, unless the policy leaves it to the analyst, close
+    the alarms it decided (`close_on_approval`; never without an outcome) and those that repeat them, as duplicates.
+    `confirmed`: the case alarms this approval confirmed, which get the same update, as those an analyst had put in the
+    case. Returns whether the comment goes to the source."""
     policy = await approval_policy(db, alarm)
     conf = await ai_settings.resolve(db, alarm.tenant_id, alarm.organization_id)
     # The case's other alarms are touched only by the verdict of its lead (the case's investigation).
     lead = alarm.case_id is not None and await db.scalar(select(Case.lead_alarm_id).where(Case.id == alarm.case_id)) == alarm.id
-    closing = conf.values["guardrails"]["close_duplicates"]
-    if closing != "off":
-        closed = await duplicates.close_for(db, alarm, label,
-                                            with_case=bool(lead) and conf.values["correlation"]["apply_verdict_to_case"],
-                                            send=closing == "source" and policy["source_updates"] != "never")
+    to_case = bool(lead) and conf.values["correlation"]["apply_verdict_to_case"]
+    repeats = conf.values["guardrails"]["close_duplicates"]
+    if repeats != "off":
+        closed = await duplicates.close_for(db, alarm, label, with_case=to_case,
+                                            send=repeats == "source" and policy["source_updates"] != "never")
         for alarm_id in closed:
             guardrail_events.record(db, "close_duplicates", tenant_id=alarm.tenant_id, organization_id=alarm.organization_id,
                                     alarm_id=alarm_id, detail=alarm.external_ref)
-    if policy["source_updates"] == "never" or not await source_accepts_updates(db, alarm):
-        return False
-    others = await _case_recipients(db, alarm, confirmed or []) if lead else []
+    decided = await closing.confirmed_open(db, alarm) if to_case else []
+    closes = conf.values["guardrails"]["close_on_approval"] if outcome else "off"
+    open_now = await db.scalar(select(Alarm.state).where(Alarm.id == alarm.id)) in OPEN_STATES
+    sends = policy["source_updates"] != "never" and await source_accepts_updates(db, alarm)
+    if policy["source_updates"] != "never":
+        await _send(db, alarm, run_id, final, label, decided, {a.id for a in confirmed}, own=sends,
+                    outcome=outcome if closes == "source" else None, close_own=open_now)
+    if closes != "off" and outcome:
+        await closing.close(db, alarm, decided, outcome, label, actor)
+    return sends
+
+
+async def _send(db: AsyncSession, alarm: Alarm, run_id: uuid.UUID, final: dict[str, Any], label: str, decided: list[Alarm],
+                confirmed: set[uuid.UUID], *, own: bool, outcome: str | None, close_own: bool) -> None:
+    """Queue the source updates of an approval, one per incident: the comment, for the alarm and for those of its case that
+    this approval confirmed or that had none (one confirmed before keeps the comment it had), and the closure with
+    `outcome`, for all of them."""
+    accept = [a for a in decided if await source_accepts_updates(db, a)]
+    had_one = await outbox.updated(db, [a.id for a in accept])
+    others = [a for a in accept if a.id in confirmed or a.id not in had_one] if own else []
     comment = final["comment"]
     if others:
         head = case_head(await db.scalar(select(Case.number).where(Case.id == alarm.case_id)), [alarm, *others])
         comment = f"{head}\n\n{comment}"
         await db.execute(update(AiRun).where(AiRun.id == run_id).values(approved_update={**final, "head": head}))
-    await outbox.add(db, alarm, comment=comment, created_label=label, run_id=run_id)
-    await _propagate_to_case(db, alarm, others, comment, label)
-    return True
+    why = f"Verdict approved in Nexum by {label}."
+    if own:
+        await outbox.add(db, alarm, comment=comment, created_label=label, run_id=run_id,
+                         close=why if outcome and close_own else None, outcome=outcome)
+    await _propagate_to_case(db, alarm, others, comment, label, why if outcome else None, outcome)
+    if outcome:
+        for a in accept:
+            if a not in others:
+                await outbox.add(db, a, comment=None, created_label=label, close=why, outcome=outcome)
 
 
 def case_head(number: int, alarms: list[Alarm]) -> str:
@@ -164,26 +196,12 @@ def case_head(number: int, alarms: list[Alarm]) -> str:
     return f"**Nexum CASE-{number}** · " + ", ".join(a.external_ref or a.title[:120] for a in alarms)
 
 
-async def _case_recipients(db: AsyncSession, alarm: Alarm, confirmed: list[Alarm]) -> list[Alarm]:
-    """The other alarms the verdict of a case's lead is sent to, with the setting `apply_verdict_to_case`: each alarm
-    this approval confirmed in the case, and those an analyst had put in it, which are confirmed from the start and had
-    none. Alarms confirmed before keep the update they had; alarms still to verify get none."""
-    conf = await ai_settings.resolve(db, alarm.tenant_id, alarm.organization_id)
-    if alarm.case_id is None or not conf.values["correlation"]["apply_verdict_to_case"]:
-        return []
-    members = (await db.scalars(select(Alarm).where(
-        Alarm.case_id == alarm.case_id, Alarm.case_status == "confirmed", Alarm.id != alarm.id,
-        Alarm.duplicate_of.is_(None), Alarm.state.in_(OPEN_STATES)))).all()
-    now_confirmed, had_one = {a.id for a in confirmed}, await outbox.updated(db, [a.id for a in members])
-    found = [a for a in members if (a.id in now_confirmed or a.id not in had_one) and await source_accepts_updates(db, a)]
-    return sorted(found, key=lambda a: (len(a.external_ref or ""), a.external_ref or "", str(a.id)))  # #99 before #100
-
-
-async def _propagate_to_case(db: AsyncSession, alarm: Alarm, others: list[Alarm], comment: str, label: str) -> None:
+async def _propagate_to_case(db: AsyncSession, alarm: Alarm, others: list[Alarm], comment: str, label: str,
+                             close: str | None, outcome: str | None) -> None:
     """The verdict is the case's: the same comment is queued for each of `others`, with its own outbox item and journal
     entry."""
     for other in others:
-        await outbox.add(db, other, comment=comment, created_label=label)
+        await outbox.add(db, other, comment=comment, created_label=label, close=close, outcome=outcome)
         db.add(JournalEntry(tenant_id=other.tenant_id, alarm_id=other.id, author_label="Nexum", type="sync",
                             body=f"Update queued from the verdict approved on {alarm.external_ref or alarm.id} (same case).",
                             details={"event": "case_verdict", "from": alarm.external_ref or str(alarm.id)}))
@@ -269,7 +287,7 @@ async def auto_approve(db: AsyncSession, run_id: uuid.UUID, alarm_id: uuid.UUID,
     if res.rowcount != 1:
         return False
     confirmed = await chains.confirm(db, alarm, verdict, POLICY_LABEL)
-    queued = await _queue_update(db, alarm, run_id, final, POLICY_LABEL, confirmed)
+    queued = await _carry_out(db, alarm, run_id, final, verdict["outcome"], POLICY_LABEL, None, confirmed)
     await audit.record(db, replace(system_actor(), label=POLICY_LABEL), "investigation.verdict.approved",
                        tenant_id=alarm.tenant_id, target_type="alarm", target_id=alarm.id, target_label=_label(alarm),
                        changes={"run_id": str(run_id), "outcome": verdict["outcome"],

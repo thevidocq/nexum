@@ -51,7 +51,7 @@ class Capabilities:
     push_state: bool = False
     push_comment: bool = False  # update_incident() adds a comment to the source incident
     push_labels: bool = False   # update_incident() adds labels (tags) to the source incident
-    push_close: bool = False    # update_incident() closes the source incident (duplicates, on an approval)
+    push_close: bool = False    # update_incident() closes the source incident (on an approval)
     query_language: str | None = None  # e.g. "kql": the source answers read-only queries in this language
 
 
@@ -186,10 +186,11 @@ class Connector(ABC):
         raise ConnectorError("not_supported", "This source does not describe its schema.")
 
     async def update_incident(self, external_id: str, *, comment: str | None, comment_id: str,
-                              labels: list[str], close: str | None = None) -> None:
+                              labels: list[str], close: str | None = None, outcome: str | None = None) -> None:
         """Write an approved update to the source incident: a comment (created under `comment_id`, so that a
         repeated delivery does not add it twice), labels added to the existing ones and, with `close` (the reason,
-        for sources with `push_close`), the incident closed. Raises ConnectorError."""
+        for sources with `push_close`), the incident closed, classified by `outcome` (the approved verdict's; none: a
+        duplicate). Raises ConnectorError."""
         raise ConnectorError("not_supported", "This source does not accept updates.")
 
 

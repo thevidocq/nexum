@@ -129,7 +129,7 @@ class SplunkConnector(Connector):
         return notables.normalize(record, self.config.get("web_url"))
 
     async def update_incident(self, external_id: str, *, comment: str | None, comment_id: str,
-                              labels: list[str], close: str | None = None) -> None:
+                              labels: list[str], close: str | None = None, outcome: str | None = None) -> None:
         """A comment (ending with its Nexum reference, so a repeated delivery is recognized) and, with `close`, the
         status Closed. Splunk ES notables have no labels."""
         marker = f"[nexum:{comment_id}]"

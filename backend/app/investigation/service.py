@@ -49,6 +49,7 @@ class Investigations:
     updates: dict[uuid.UUID, OutboxItem]  # the update sent (or to send) to the source, per run
     policy: str  # approval policy for source updates: approval | automatic | never
     source_accepts_updates: bool
+    closes: str  # what an approval closes: source | nexum | off
 
 
 async def list_with_steps(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID) -> Investigations:
@@ -64,7 +65,8 @@ async def list_with_steps(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID) -
     return Investigations(runs=[(r, steps[r.id]) for r in items],
                           updates=await outbox.for_runs(db, [r.id for r in items]),
                           policy=(await review.approval_policy(db, alarm))["source_updates"],
-                          source_accepts_updates=await review.source_accepts_updates(db, alarm))
+                          source_accepts_updates=await review.source_accepts_updates(db, alarm),
+                          closes=await review.closes_on_approval(db, alarm))
 
 
 async def summaries(db: AsyncSession, alarm_ids: list[uuid.UUID]) -> dict[uuid.UUID, dict]:
