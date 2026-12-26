@@ -1422,7 +1422,7 @@
     "action_lookup": "Lookup",
     "action_mentis": "Consultation",
     "action_correlation": "Correlation",
-    "action_analysis": "Case analysis",
+    "action_analysis": "Alarm",
     "analysis_evidence": "Evidence",
     "analysis_with": "Alarms of the same kind",
     "analysis_open": "Open the alarm's investigation",
