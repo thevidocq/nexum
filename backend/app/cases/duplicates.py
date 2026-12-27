@@ -1,6 +1,8 @@
 """Duplicates at ingestion, by a fixed rule: a new alarm with the same detection (the rule, or the title when the
 source has no rule) as an open alarm of the same organization created before it, with events within the window
 (setting `duplicate_window_hours`, on the event time: app.cases.timing), sharing one of its entities, repeats it.
+Not when both have public IP addresses and none in common (guardrail `duplicate_address`): the same account signing in from
+two places is two facts, and the verdict of one (the user's VPN) would close the other (an attack) without a look at it.
 The new alarm gets `duplicate_of` (the first alarm of the series), joins its case if it has one, and is not
 investigated on its own: it is closed as a duplicate when the verdict of the alarm it repeats is approved
 (app.investigation.review).
@@ -18,7 +20,17 @@ from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai import settings as ai_settings
-from app.cases.keys import MAX_FANOUT, ROW_CAP, having, joinable, keys, sharing
+from app.cases.keys import (
+    MAX_FANOUT,
+    ROW_CAP,
+    addresses_of,
+    having,
+    joinable,
+    keys,
+    other_origin,
+    public_addresses,
+    sharing,
+)
 from app.cases.timing import EVENT_AT, event_at
 from app.connectors.base import NormalizedAlarm
 from app.core.logging import emit
@@ -53,7 +65,8 @@ async def detect(db: AsyncSession, connector: Connector, alarm_ids: list[uuid.UU
         alarm = await db.get(Alarm, alarm_id)
         if alarm is None or alarm.duplicate_of is not None or alarm.state != "new":
             continue
-        original = await _original(db, alarm, timedelta(hours=rules["duplicate_window_hours"]), rules["hub_threshold"])
+        original = await _original(db, alarm, timedelta(hours=rules["duplicate_window_hours"]), rules["hub_threshold"],
+                                   conf.values["guardrails"]["duplicate_address"])
         if original is None:
             continue
         if held := await guardrail_rules.first_match(db, alone, alarm):  # handled on its own, never closed with another
@@ -77,9 +90,10 @@ async def may_repeat(db: AsyncSession, connector: Connector, new: list[Normalize
     value of a new alarm, the first of the series within the window (`_original` takes the first of all)."""
     conf = await ai_settings.resolve(db, connector.tenant_id, connector.organization_id)
     rules = conf.values["correlation"]
-    asked = [(detection(a), a.first_event_at or datetime.now(UTC), {k for e in a.entities for k in keys(e.type, e.value)})
-             for a in new]
-    mine = {k for _, _, own in asked for k in own}
+    by_address = conf.values["guardrails"]["duplicate_address"]
+    asked = [(detection(a), a.first_event_at or datetime.now(UTC), {k for e in a.entities for k in keys(e.type, e.value)},
+              public_addresses((e.type, e.value) for e in a.entities) if by_address else set()) for a in new]
+    mine = {k for _, _, own, _ in asked for k in own}
     if not rules["enabled"] or not mine:
         return set()
     window = timedelta(hours=rules["duplicate_window_hours"])
@@ -88,8 +102,8 @@ async def may_repeat(db: AsyncSession, connector: Connector, new: list[Normalize
         select(name, AlarmEntity.type, AlarmEntity.value, EVENT_AT, Alarm.created_at, Alarm.id,
                func.coalesce(Alarm.duplicate_of, Alarm.id)).join(AlarmEntity, AlarmEntity.alarm_id == Alarm.id)
         .where(Alarm.organization_id == connector.organization_id, Alarm.state.in_(OPEN_STATES),
-               name.in_({d for d, _, _ in asked}), EVENT_AT >= min(at for _, at, _ in asked) - window,
-               EVENT_AT <= max(at for _, at, _ in asked) + window, having(mine)).limit(ROW_CAP))).all()
+               name.in_({d for d, *_ in asked}), EVENT_AT >= min(at for _, at, *_ in asked) - window,
+               EVENT_AT <= max(at for _, at, *_ in asked) + window, having(mine)).limit(ROW_CAP))).all()
     known: dict[tuple[str, str], set[tuple[str, str, str]]] = {}
     stored: dict[tuple[str, tuple[str, str, str]], list[tuple[datetime, datetime, uuid.UUID, uuid.UUID]]] = {}
     for what, type_, value, *alarm in rows:
@@ -97,18 +111,23 @@ async def may_repeat(db: AsyncSession, connector: Connector, new: list[Normalize
             known[type_, value] = keys(type_, value) & mine
         for k in known[type_, value]:
             stored.setdefault((what, k), []).append(tuple(alarm))
+    origins = await addresses_of(db, {a for x in stored.values() for *_, one, first in x for a in (one, first)}) \
+        if any(found for *_, found in asked) else {}
     out: set[uuid.UUID] = set()
-    for what, at, own in asked:
+    for what, at, own, addresses in asked:
         for k in own:
-            near = [x for x in stored.get((what, k), ()) if abs(x[0] - at) <= window]
+            near = [x for x in stored.get((what, k), ()) if abs(x[0] - at) <= window
+                    and not any(other_origin(addresses, origins.get(a, set())) for a in x[2:])]
             if near and len({series for *_, series in near}) <= rules["hub_threshold"]:
                 out.add(min(near, key=lambda x: (x[1], x[2]))[3])
     return out
 
 
-async def _original(db: AsyncSession, alarm: Alarm, window: timedelta = WINDOW, hub: int = MAX_FANOUT) -> Alarm | None:
+async def _original(db: AsyncSession, alarm: Alarm, window: timedelta = WINDOW, hub: int = MAX_FANOUT,
+                    by_address: bool = True) -> Alarm | None:
     """The first open alarm of the same series, if the alarm repeats one. "First" is by creation, then by id: alarms
-    imported together (the same instant) still have one first, never each other or themselves."""
+    imported together (the same instant) still have one first, never each other or themselves. `by_address`: an alarm from
+    other public addresses than the one found, or than the first of its series, does not repeat it."""
     entities = [(e.type, e.value) for e in (await db.scalars(
         select(AlarmEntity).where(AlarmEntity.alarm_id == alarm.id))).all()]
     at = event_at(alarm)
@@ -119,9 +138,12 @@ async def _original(db: AsyncSession, alarm: Alarm, window: timedelta = WINDOW, 
     if not shared:
         return None
     mine = detection(alarm)
-    for other in (await db.scalars(select(Alarm).where(Alarm.id.in_(list(shared)))
-                                   .order_by(Alarm.created_at, Alarm.id))).all():
-        if detection(other) != mine:
+    addresses = public_addresses(entities) if by_address else set()
+    same = [a for a in (await db.scalars(select(Alarm).where(Alarm.id.in_(list(shared)))
+                                         .order_by(Alarm.created_at, Alarm.id))).all() if detection(a) == mine]
+    origins = await addresses_of(db, {x for a in same for x in (a.id, a.duplicate_of) if x}) if addresses else {}
+    for other in same:
+        if any(other_origin(addresses, origins.get(x, set())) for x in (other.id, other.duplicate_of)):
             continue
         if other.duplicate_of is None:
             return other

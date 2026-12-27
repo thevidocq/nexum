@@ -8,6 +8,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Added
 
+- **An alarm from another public IP address is no longer a duplicate:** the same rule on the same account from two addresses was one series, so approving a legitimate sign-in (the user's VPN) closed an attack with it. Each is now an alarm of its own, investigated. Guardrail *Duplicates from another address*. The open ones already in a series are separated (migration **0049**).
+- **A verdict says which alarms it does not assess:** after merging two cases, the old verdict was shown as if it were about all of them. Where the investigations start on their own, a new one starts; elsewhere the page says what to do. The warning on the attacks left out no longer names alarms that stay in the case.
+- **A case keeps its owner and state** when its verdict moves to the most serious threat; it went back to *New*, not assigned.
+- Guardrail ***Main threat of the case***: the rule that chooses what a case's verdict is about, which can be turned off.
+- The numbers in the menu count every verdict to decide, also those that require an analyst.
+- Attack graph: dates in the user's language, on the first column too. Texts of a verdict: no `(step 1, step 2)`. The list of investigations no longer shows the analysis made for the case. *Users and roles*: every column fits.
 - **The verdict of a case is about its most serious threat,** not about its first alarm: a failed brute force led a case where an account was then stolen, and the verdict spoke of the brute force. Every alarm is investigated on its own first, the first one too (one analysis more in a case of different alarms, none in one of alike alarms); then the verdict moves to the worst attack found, which leads the case, and still tells the story from the first alarm. Each alarm closes with its own outcome and comment (migration **0048**).
 - **Evaluation of the cases:** a sixth case, a failed brute force and then a stolen account on the same server; the report says when two attacks are taken for one.
 - **Attacks that a case's verdict leaves out are no longer scattered:** a case led by a failed brute force held the two alarms of a stolen account, which an approval would have sent away one by one. Those that share an account or a host now become a case of their own, with its verdict.

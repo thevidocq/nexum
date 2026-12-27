@@ -263,12 +263,20 @@ async def merge(db: AsyncSession, actor: Actor, case_id: uuid.UUID, other_id: uu
             (CaseMergeProposal.case_id == other.id) & (CaseMergeProposal.other_case_id == case.id)))
         .values(status="merged", decided_label=actor.name or actor.label, updated_at=func.now()))
     await _carry_over(db, actor, case, other)
+    led = other.lead_alarm_id
     await db.delete(other)
     await relead(db, case, actor)  # this case was closed: an open alarm of the other one leads
     await _manual(db, case)
     await refresh(db, case)
+    if led is not None and led != case.lead_alarm_id:
+        await standing.hold(db, [led])  # decided with this case now
+    await db.flush()
+    # The verdict there is knows nothing of the alarms that came: a new one, where the investigations start on their own;
+    # elsewhere the page says which alarms it does not assess, and the analyst asks for it.
+    from app.cases import case_runs, left_out
+    if run_id := await case_runs.request_verdict(db, case):
+        db.info.setdefault(left_out.STARTED, []).append(run_id)
     return case
-
 
 
 async def _carry_over(db: AsyncSession, actor: Actor, case: Case, other: Case) -> None:

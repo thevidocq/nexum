@@ -10,7 +10,8 @@ export interface Pending { id: string; ref: string | null; title: string; linked
 export function pendingOf(kase: CaseDetail, verdict: Verdict): Pending[] {
   const linked = new Map((verdict.chain?.alarms ?? []).map((x) => [x.alarm_id, x.role]));
   const reasons = new Map([...(verdict.chain?.alarms ?? []), ...(verdict.chain?.left_out ?? [])].map((x) => [x.alarm_id, x.reason || null]));
-  const assessed = new Set(verdict.chain?.assessed ?? []);
+  // One of another case that the verdict left out, whose case was merged since, is decided too (backend: `assessed.decided`).
+  const assessed = new Set([...(verdict.chain?.assessed ?? []), ...(verdict.chain?.left_out ?? []).map((x) => x.alarm_id)]);
   return kase.alarms.filter((a) => !a.duplicate_of && a.case_status === "to_verify" && a.id !== kase.lead_alarm_id)
     .map((a) => ({ id: a.id, ref: a.ref, title: a.title, linked: linked.has(a.id), role: linked.get(a.id) || null,
       assessed: assessed.has(a.id), reason: reasons.get(a.id) ?? null,
@@ -19,8 +20,10 @@ export function pendingOf(kase: CaseDetail, verdict: Verdict): Pending[] {
 
 const ATTACK: Outcome = "true_positive_malicious";
 
-/** The attacks that the approval, as it stands, leaves out of the case: another threat than the verdict's. */
-export const attacksLeftOut = (pending: Pending[], chosen: Set<string>) => pending.filter((p) => !chosen.has(p.id) && p.own?.outcome === ATTACK);
+/** The attacks that the approval, as it stands, takes out of the case: another threat than the verdict's. `leaves`: whether
+ *  an alarm not chosen leaves the case, or stays in it to verify. */
+export const attacksLeftOut = (pending: Pending[], chosen: Set<string>, leaves: (p: Pending) => boolean) =>
+  pending.filter((p) => !chosen.has(p.id) && leaves(p) && p.own?.outcome === ATTACK);
 
 /** The first line Nexum puts on a comment sent to several incidents of a case (backend: `case_head`), as it will be with
  *  the alarms chosen now: the lead's, then the others by number. */

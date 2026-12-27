@@ -1,7 +1,7 @@
 import { Fragment, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { AttackEvent, AttackEventStatus, Investigation } from "../../../api/types";
-import { formatDateTime, formatTime } from "../../../i18n";
+import { formatDateTime, formatDay, formatTime } from "../../../i18n";
 import { graphColumns, graphLinks } from "./attackGraph";
 import { isBusy, runsOf } from "./steps";
 
@@ -88,8 +88,8 @@ function Timeline({ events, onStep }: { events: AttackEvent[]; onStep: (seq: num
         if (c.kind === "gap") {
           return <div key={i} className="agraph-col quiet"><div className="agraph-hour mono">{t("attack_graph.gap", { count: c.hours })}</div></div>;
         }
-        const d = c.start.toLocaleDateString(undefined, { day: "2-digit", month: "2-digit" });
-        const label = (d !== day && day ? `${d} ` : "") + formatTime(c.start.toISOString());
+        const d = formatDay(c.start);
+        const label = (d !== day ? `${d} ` : "") + formatTime(c.start.toISOString());
         day = d;
         return (
           <Fragment key={i}>

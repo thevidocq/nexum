@@ -53,8 +53,7 @@ export function Users() {
           <table className="tbl">
             <thead>
               <tr>
-                <th>{t("users.name")}</th>
-                <th>{t("users.email")}</th>
+                <th>{t("users.person")}</th>
                 <th>{t("users.role")}</th>
                 <th>{t("users.organizations")}</th>
                 <th>{t("users.mfa")}</th>
@@ -65,13 +64,12 @@ export function Users() {
             <tbody>
               {users.data?.map((u) => (
                 <tr key={u.id} className={manage ? "clickable" : ""} onClick={manage ? () => setEditing(u) : undefined}>
-                  <td className="nowrap" style={{ fontWeight: 500 }}>{manage ? <button type="button" className="cell-link" onClick={(e) => { e.stopPropagation(); setEditing(u); }}>{u.display_name}</button> : u.display_name}{u.id === me?.id && <span className="muted"> · {t("users.you")}</span>}</td>
-                  <td className="mono muted">{u.email}</td>
+                  <td className="nowrap" style={{ fontWeight: 500 }}>{manage ? <button type="button" className="cell-link" onClick={(e) => { e.stopPropagation(); setEditing(u); }}>{u.display_name}</button> : u.display_name}{u.id === me?.id && <span className="muted"> · {t("users.you")}</span>}<div className="mono muted cell-sub">{u.email}</div></td>
                   <td>{t(`roles.${u.role}`)}</td>
                   <td className="muted" style={{ maxWidth: 260, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{scopeText(u)}</td>
                   <td>{u.mfa_required ? (u.mfa_enabled ? <span className="tag">{t("users.mfa_on")}</span> : <span className="tag warn">{t("users.mfa_pending")}</span>) : <span className="tag">{t("users.mfa_exempt")}</span>}</td>
                   <td><StatusTag user={u} /></td>
-                  <td className="mono muted">{formatDateTime(u.last_login_at)}</td>
+                  <td className="mono muted wrap">{formatDateTime(u.last_login_at)}</td>
                 </tr>
               ))}
             </tbody>
