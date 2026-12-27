@@ -6,6 +6,10 @@ from typing import Any
 
 # The rest of an object the model closed inside a text: `…for the organization.", "steps": [6, 13]}`.
 LEFTOVER = re.compile(r'"\s*,\s*"\w+"\s*:\s*[^{}]*\}[\s}\]"]*$')
+# The steps of the investigation in brackets, `(step 1, step 2)`: the evidence cites them, a text to read does not.
+STEPS = re.compile(r"[ \t]*[(\[]\s*(?:steps?|pass[oi])\s*\d+"
+                   r"(?:\s*(?:,|;|and|e|–|-)\s*(?:(?:steps?|pass[oi])\s*)?\d+)*\s*[)\]]",
+                   re.IGNORECASE)
 SENTENCE_END = re.compile(r"[.!?](?=\s|$)")
 
 
@@ -16,6 +20,7 @@ def text(value: Any, limit: int) -> str:
     out = str(value or "").strip()
     if out.count("}") > out.count("{"):  # an object quoted whole (a log line) stays
         out = LEFTOVER.sub("", out).rstrip()
+    out = STEPS.sub("", out)
     return shorten(out, limit)
 
 

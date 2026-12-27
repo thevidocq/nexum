@@ -188,6 +188,28 @@ async def set_lead(db: AsyncSession, case: Case, lead: Alarm, actor: Actor | Non
                        changes={"lead_alarm_id": [str(before) if before else None, str(lead.id)]})
 
 
+async def take_over(db: AsyncSession, case: Case, before: Alarm, lead: Alarm) -> None:
+    """The lead changed on its own: whoever is in charge of the case stays so, and the case stays where it was. Its owner
+    and state are its lead's."""
+    before = await db.scalar(select(Alarm).where(Alarm.id == before.id).execution_options(populate_existing=True))
+    if before is None or before.owner_id is None or before.state not in OPEN_STATES or lead.owner_id == before.owner_id:
+        return
+    values: dict = {"owner_id": before.owner_id, "owner_active_at": before.owner_active_at, "version": Alarm.version + 1}
+    if lead.state == "new":
+        values |= {"state": before.state, "acknowledged_at": before.acknowledged_at or func.now()}
+    previous = lead.owner_id
+    done = await db.execute(update(Alarm).where(Alarm.id == lead.id, Alarm.state.in_(OPEN_STATES)).values(**values))
+    if done.rowcount != 1:
+        return
+    names = {u.id: u.display_name for u in (await db.scalars(select(User).where(
+        User.id.in_([x for x in (before.owner_id, previous) if x])))).all()}
+    db.add(JournalEntry(tenant_id=lead.tenant_id, alarm_id=lead.id, author_label="Nexum", type="enrichment",
+                        body=f"Owner: {names.get(before.owner_id, '?')}, the owner of case {case_label(case)}"
+                             + (f" (was {names.get(previous, '?')})." if previous else "."),
+                        details={"event": "owner_from_case", "case": case_label(case),
+                                 "from": str(previous) if previous else None, "to": str(before.owner_id)}))
+
+
 async def propose_merge(db: AsyncSession, case: Case, other: Case, alarm: Alarm | None) -> bool:
     """Propose merging `other` into `case` (once per pair while open). Never merges."""
     if case.id == other.id or case.organization_id != other.organization_id:
@@ -253,4 +275,4 @@ def tactics(alarms: list[Alarm]) -> list[str]:
 
 
 __all__ = ["case_label", "alarm_label", "case_title", "members", "is_open", "excluded_cases", "new_case", "join",
-           "take_out", "relead", "set_lead", "propose_merge", "subjects_of", "refresh", "tactics"]
+           "take_out", "relead", "set_lead", "take_over", "propose_merge", "subjects_of", "refresh", "tactics"]

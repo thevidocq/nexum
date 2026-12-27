@@ -19,6 +19,13 @@ def test_what_is_left_of_the_tool_call_is_removed():
         assert text(whole, 1000) == whole
 
 
+def test_the_steps_in_brackets_are_not_for_who_reads():
+    given = "Separate guessing (step 1, step 2, step 3). Nine changes (passi 23 e 27)."
+    assert text(given, 500) == "Separate guessing. Nine changes."
+    for whole in ("Rule T1078 (step-up MFA).", "It took a step (3 hosts).", "Sources [3]."):
+        assert text(whole, 500) == whole
+
+
 def test_a_long_text_ends_with_a_sentence_or_a_word():
     assert text("First sentence. Second sentence is longer than the limit.", 25) == "First sentence."
     cut = text("A single sentence with no end that goes on and on", 20)

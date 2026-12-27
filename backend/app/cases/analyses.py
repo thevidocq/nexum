@@ -20,8 +20,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai import runs, standing
 from app.ai import settings as ai_settings
-from app.cases.keys import IDENTITY, MACHINE, keys
-from app.cases.membership import alarm_label, case_label, members, set_lead
+from app.cases.keys import IDENTITY, MACHINE, addresses_of, keys, other_origin
+from app.cases.membership import alarm_label, case_label, members, set_lead, take_over
 from app.cases.timing import event_at
 from app.core.db import session_scope
 from app.core.logging import emit, emit_error
@@ -47,14 +47,16 @@ class Group:
         return [self.first, *self.others]
 
 
-def _alike(a: Alarm, b: Alarm, accounts: dict[uuid.UUID, set], hosts: dict[uuid.UUID, set]) -> bool:
-    """The same detection on the same account or host; or another detection of the same tactic on them, unless it is about
-    another account: two people on one server are two stories."""
+def _alike(a: Alarm, b: Alarm, accounts: dict[uuid.UUID, set], hosts: dict[uuid.UUID, set],
+           addresses: dict[uuid.UUID, set[str]]) -> bool:
+    """The same detection on the same account or host, unless from another public address (as app.cases.duplicates); or
+    another detection of the same tactic on them, unless it is about another account: two people on one server are
+    two stories."""
     mine, theirs = accounts.get(a.id, set()), accounts.get(b.id, set())
     if not (mine & theirs or hosts.get(a.id, set()) & hosts.get(b.id, set())):
         return False
     if a.rule_name and a.rule_name == b.rule_name:
-        return True
+        return not other_origin(addresses.get(a.id, set()), addresses.get(b.id, set()))
     return bool(set(a.mitre_tactics or []) & set(b.mitre_tactics or [])) and not (mine and theirs and not mine & theirs)
 
 
@@ -67,10 +69,12 @@ async def groups(db: AsyncSession, lead: Alarm) -> list[Group]:
     for e in (await db.scalars(select(AlarmEntity).where(AlarmEntity.alarm_id.in_([a.id for a in [lead, *others]]),
                                                          AlarmEntity.type.in_((*IDENTITY, *MACHINE))))).all():
         (accounts if e.type in IDENTITY else hosts).setdefault(e.alarm_id, set()).update(keys(e.type, e.value))
+    apart = (await ai_settings.resolve(db, lead.tenant_id, lead.organization_id)).values["guardrails"]["duplicate_address"]
+    addresses = await addresses_of(db, [a.id for a in [lead, *others]]) if apart and others else {}
     out: list[Group] = []
     for a in sorted([lead, *others], key=lambda x: (event_at(x), str(x.id))):
         # Compared with the one investigated for the group, never with one it was only put beside.
-        home = next((g for g in out if _alike(g.first, a, accounts, hosts)), None)
+        home = next((g for g in out if _alike(g.first, a, accounts, hosts, addresses)), None)
         if home is not None:
             home.others.append(a)
         else:
@@ -160,6 +164,9 @@ async def _settle(db: AsyncSession, run: AiRun) -> None:
     await db.execute(update(AiRun).where(AiRun.id == run.id).values(of_case=True))
     if run.question and run.trigger == "manual":
         return
+    conf = await ai_settings.resolve(db, run.tenant_id, run.organization_id)
+    if not conf.values["guardrails"]["case_main_threat"]:
+        return
     target = await _main_threat(db, lead)
     if target.id == lead.id:
         return
@@ -179,6 +186,7 @@ async def _settle(db: AsyncSession, run: AiRun) -> None:
         await db.execute(update(AiRun).where(AiRun.id.in_(old)).values(alarm_id=target.id))
         await db.execute(update(InvestigationStep).where(InvestigationStep.run_id.in_(old)).values(alarm_id=target.id))
     await set_lead(db, case, target)
+    await take_over(db, case, lead, target)
     await standing.hold(db, [lead.id])  # its own verdict, decided with the case
     history.record(db, run.tenant_id, target.id, "case_verdict_moved", run_id=str(run.id), automatic=True, case=case_label(case))
 

@@ -48,16 +48,18 @@ export function Shell() {
     enabled: can("alarm.read"),
     refetchInterval: 30_000,
   });
+  // What waits for a decision: a verdict to approve, or one with something left for the analyst.
+  const toDecide = (c?: Record<string, number>) => c && (c.awaiting ?? 0) + (c.needs_analyst ?? 0);
   if (!me) return null;
 
   // The two lists open as the user left them, filters included.
   const sections: { title: string; items: Item[] }[] = [
     { title: t("nav.operations"), items: [
-      // Two zones: the badges count what waits for a decision (verdicts to approve), else the open alarms.
+      // Two zones: the badges count what waits for a decision (verdicts of the AI), else the open alarms.
       { to: listAddress("/alarms"), icon: "bell", label: t("nav.alarms"), perm: "alarm.read",
-        badge: can("ai.use") ? counts.data?.awaiting : counts.data?.open },
+        badge: can("ai.use") ? toDecide(counts.data) : counts.data?.open },
       { to: listAddress("/cases"), icon: "layers", label: t("nav.cases"), perm: "alarm.read",
-        badge: can("ai.use") ? cases.data?.awaiting : cases.data?.open },
+        badge: can("ai.use") ? toDecide(cases.data) : cases.data?.open },
     ] },
     { title: t("nav.platform"), items: [
       { to: "/platform/tenants", icon: "building", label: t("nav.tenants"), perm: "platform.manage" },

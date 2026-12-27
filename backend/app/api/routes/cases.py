@@ -14,7 +14,7 @@ from app.ai import settings as ai_settings
 from app.api.deps import Signed, require
 from app.api.schemas import BulkAction, BulkActOut
 from app.cases import bulk as case_bulk
-from app.cases import service
+from app.cases import left_out, service
 from app.core.errors import Forbidden, Invalid
 from app.core.permissions import Perm
 from app.investigation import service as investigations
@@ -228,7 +228,10 @@ async def add_alarm(case_id: uuid.UUID, body: AddIn, s: Signed = Depends(HANDLE)
 async def merge(case_id: uuid.UUID, body: MergeIn, s: Signed = Depends(HANDLE)) -> dict[str, Any]:
     case = await service.merge(s.db, s.actor, case_id, body.other_id, body.version, body.other_version)
     out = await _detail(s, case)
+    started = left_out.started(s.db)
     await s.db.commit()
+    for run_id in started:
+        await inv_runs.enqueue(run_id)
     return out
 
 

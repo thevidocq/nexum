@@ -59,6 +59,11 @@ export function formatDateTime(iso: string | null | undefined): string {
   return new Intl.DateTimeFormat(i18n.language, { dateStyle: "short", timeStyle: "medium" }).format(new Date(iso));
 }
 
+/** Day and month, in the order of the user's language. */
+export function formatDay(day: Date): string {
+  return new Intl.DateTimeFormat(i18n.language === "it" ? "it-IT" : "en-GB", { day: "2-digit", month: "2-digit" }).format(day);
+}
+
 /** Time of day only, in the user's language. */
 export function formatTime(iso: string | null | undefined): string {
   if (!iso) return "—";

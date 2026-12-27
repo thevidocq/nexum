@@ -152,6 +152,7 @@
     "tab_guardrails": "Guardrails"
   },
   "users": {
+    "person": "Name and e-mail",
     "title": "Users and roles",
     "invite": "Invite user",
     "send_invite": "Create invitation",
@@ -1812,6 +1813,8 @@
     "assess_not_linked": "Not linked, according to the investigation",
     "assess_later": "Not assessed by the investigation: stays to verify unless checked",
     "composition_note": "Approving confirms the checked alarms and sends them the verdict; the others assessed leave the case and never rejoin it automatically.",
+    "alarms_later_one": "{{refs}} is not assessed by this verdict: approving leaves it in the case, to verify. To assess it, redo the case's verdict.",
+    "alarms_later_other": "{{count}} alarms are not assessed by this verdict: {{refs}}. Approving leaves them in the case, to verify. To assess them, redo the case's verdict.",
     "attacks_left_out_one": "An attack is left out: {{refs}}. This verdict is not about it: it leaves the case with its own, to approve.",
     "attacks_left_out_other": "{{count}} attacks are left out: {{refs}}. This verdict is not about them: they leave the case with their own and, when they share an account or a host, Nexum puts them in a new case.",
     "on_approval_to_verify": "Verdict sent to the confirmed alarms ({{refs}}) and to those you confirm in the verdict; the others leave the case",
@@ -2212,6 +2215,8 @@
       "hub_threshold": "Values too common",
       "case_analyses": "Analyses per case",
       "max_alarms": "Alarms per case",
+      "case_main_threat": "Main threat of the case",
+      "duplicate_address": "Duplicates from another address",
       "case_left_out": "Alarms the verdict left out",
       "common_share": "Recurring value in tuning",
       "private_addresses": "Private IP addresses",
@@ -2255,6 +2260,8 @@
       "hub_threshold": "A value found in more alarms than this does not group (gateways, scanners)",
       "case_analyses": "How many investigations of its alarms are made before a case's verdict, beside the main alarm's; beyond it, the least severe are only assessed in the verdict",
       "max_alarms": "Beyond the limit a new case opens, linked to the previous one",
+      "case_main_threat": "The case's verdict is about the most serious threat found: attacks first, then what stays undetermined, then by severity. Off, it is about the lead alarm",
+      "duplicate_address": "The same rule on the same entity, but from another public IP address: an alarm of its own, with its investigation",
       "case_left_out": "At the approval, those the verdict assessed and did not link leave the case",
       "common_share": "The share of false positives that must have the same value",
       "private_addresses": "A private address does not join alarms of different sources",
@@ -2281,6 +2288,8 @@
       "automatic_scope": "Benign and false positives only",
       "pending_verdict": "Not replaced",
       "playbooks_by_person": "Analyst only",
+      "case_main_threat": "The most serious",
+      "duplicate_address": "Not a duplicate",
       "case_left_out": "Leave the case",
       "private_addresses": "Does not group",
       "case_merge": "Proposal only"

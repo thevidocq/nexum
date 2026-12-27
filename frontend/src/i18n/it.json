@@ -152,6 +152,7 @@
     "tab_guardrails": "Guardrail"
   },
   "users": {
+    "person": "Nome ed e-mail",
     "title": "Utenti e ruoli",
     "invite": "Invita utente",
     "send_invite": "Crea invito",
@@ -1812,6 +1813,8 @@
     "assess_not_linked": "Non collegato secondo l'indagine",
     "assess_later": "Non valutato dall'indagine: resta da verificare se non lo selezioni",
     "composition_note": "L'approvazione conferma gli allarmi selezionati e invia loro il verdetto; gli altri valutati escono dal caso e non vi rientrano in automatico.",
+    "alarms_later_one": "{{refs}} non è valutato da questo verdetto: approvando resta nel caso, da verificare. Per valutarlo, rifai il verdetto del caso.",
+    "alarms_later_other": "{{count}} allarmi non sono valutati da questo verdetto: {{refs}}. Approvando restano nel caso, da verificare. Per valutarli, rifai il verdetto del caso.",
     "attacks_left_out_one": "Resta fuori un attacco: {{refs}}. Questo verdetto non lo riguarda: esce dal caso con il suo, da approvare.",
     "attacks_left_out_other": "Restano fuori {{count}} attacchi: {{refs}}. Questo verdetto non li riguarda: escono dal caso con il loro e, se hanno in comune un account o un host, Nexum li mette in un caso nuovo.",
     "on_approval_to_verify": "Verdetto inviato agli allarmi confermati ({{refs}}) e a quelli che confermi nel verdetto; gli altri escono dal caso",
@@ -2212,6 +2215,8 @@
       "hub_threshold": "Valori troppo comuni",
       "case_analyses": "Analisi per caso",
       "max_alarms": "Allarmi per caso",
+      "case_main_threat": "Minaccia principale del caso",
+      "duplicate_address": "Duplicati da un altro indirizzo",
       "case_left_out": "Allarmi esclusi dal verdetto",
       "common_share": "Valore ricorrente nel tuning",
       "private_addresses": "Indirizzi IP privati",
@@ -2255,6 +2260,8 @@
       "hub_threshold": "Un valore presente in più allarmi di così non raggruppa (gateway, scanner)",
       "case_analyses": "Quante indagini degli allarmi si fanno prima del verdetto di un caso, oltre a quella dell'allarme principale; oltre, i meno gravi si valutano solo nel verdetto",
       "max_alarms": "Oltre il limite si apre un nuovo caso, collegato al precedente",
+      "case_main_threat": "Il verdetto del caso riguarda la minaccia più grave trovata: prima gli attacchi, poi ciò che resta indeterminato, poi per severità. Spento, riguarda l'allarme capofila",
+      "duplicate_address": "Stessa regola e stessa entità, ma da un altro indirizzo IP pubblico: è un allarme a sé, con la sua indagine",
       "case_left_out": "All'approvazione escono dal caso quelli che il verdetto ha valutato e non collegato",
       "common_share": "La quota di falsi positivi che deve avere lo stesso valore",
       "private_addresses": "Un indirizzo privato non unisce allarmi di sorgenti diverse",
@@ -2281,6 +2288,8 @@
       "automatic_scope": "Solo benigni e falsi positivi",
       "pending_verdict": "Non sostituito",
       "playbooks_by_person": "Solo analista",
+      "case_main_threat": "La più grave",
+      "duplicate_address": "Non è un duplicato",
       "case_left_out": "Escono dal caso",
       "private_addresses": "Non raggruppa",
       "case_merge": "Solo proposta"

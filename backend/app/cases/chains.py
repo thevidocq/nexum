@@ -163,7 +163,7 @@ async def confirm(db: AsyncSession, alarm: Alarm, verdict: dict[str, Any], label
         return []
     chain = verdict.get("chain") or {}
     linked = {str(x.get("alarm_id")) for x in chain.get("alarms") or []}
-    assessed = {str(x) for x in chain.get("assessed") or []}
+    assessed = already.decided(chain)
     yes = {str(x) for x in chosen or []}
     no = {str(x) for x in dropped or []} - yes
     conf = await ai_settings.resolve(db, alarm.tenant_id, alarm.organization_id)

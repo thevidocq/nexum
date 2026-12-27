@@ -31,7 +31,9 @@ export function InvestigationTab({ alarmId, runs, inv, source, canAct, focus, ka
   const latest = runs[0];
   // One investigation at a time: its first run and the analyst's follow-ups, as one. The selector lists the
   // investigations (starting again begins a new one); a follow-up is never a version of its own.
-  const investigations = investigationsOf(runs);
+  // The alarm's own analysis made for the case's verdict is in the list of *Show analysis*, not another investigation.
+  const ownParts = new Set(runs.flatMap((r) => (r.analyses ?? []).map((a) => a.run_id)));
+  const investigations = investigationsOf(runs).filter((r) => !ownParts.has(r.id));
   const [selected, setSelected] = useState<string | undefined>(latest?.investigation_id);
   // A new investigation is shown as soon as it exists; a link from the verdict shows the latest.
   useEffect(() => setSelected(latest?.investigation_id), [latest?.investigation_id, focus]);

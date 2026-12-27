@@ -374,6 +374,69 @@ async def test_the_verdict_is_about_an_attack_before_what_is_more_severe_but_leg
     assert about == "Rule" and _case(case_id, "lead_alarm_id") == a["Rule"]
 
 
+async def test_whoever_has_the_case_keeps_it_when_the_verdict_moves(client, simulated):  # noqa: F811
+    w, a, case_id = await _mixed(client)
+    assert (await client.post(f"/api/v1/alarms/{a['Travel']}/take")).status_code == 200
+    _, about = await _verdict_of(client, a)
+    assert about == "Ransomware" and _case(case_id, "lead_alarm_id") == a["Ransomware"]
+    assert _row(a["Ransomware"], "owner_id") == _row(a["Travel"], "owner_id") is not None
+    assert _row(a["Ransomware"], "state") == _row(a["Travel"], "state") != "new"
+
+
+async def test_the_verdict_can_be_kept_on_the_lead(client, simulated):  # noqa: F811
+    w, a, case_id = await _mixed(client)
+    url = "/api/v1/guardrails"
+    version = (await client.get(url)).json()["version"]
+    r = await client.patch(f"{url}/case_main_threat", json={"version": version, "active": False})
+    assert r.status_code == 200, r.text
+    assert (await _verdict_of(client, a))[1] == "Travel" and _case(case_id, "lead_alarm_id") == a["Travel"]
+
+
+async def test_a_sign_in_from_another_address_has_an_analysis_of_its_own(client, simulated):  # noqa: F811
+    w = _world()
+    _set(w["alarm"], title="Travel", rule_name="Travel", mitre_tactics=["InitialAccess"])
+    other = _alarm(w, "Travel", hours_ago=-0.1, account="a.ferri", ip="193.40.29.117")
+    same = _alarm(w, "Travel", hours_ago=-0.2, account="a.ferri", ip="185.220.101.4")
+    for x in (other, same):
+        _set(x, rule_name="Travel", mitre_tactics=["InitialAccess"])
+    await _group()
+    await sign_in(client, "admin@acme.test")
+    await _settings(client)
+    lead = await _start(client, w["alarm"])
+    assert await engine.run_analysis(lead, transport=Agent()) == "waiting"
+    assert {x["alarm_id"] for x in _runs("r.trigger = 'case'")} == {w["alarm"], other}
+
+
+async def test_a_merged_case_gets_a_new_verdict_and_holds_the_old_one(client, simulated, monkeypatch):  # noqa: F811
+    handed = []
+
+    async def enqueue(run_id):
+        handed.append(run_id)
+    w, a, case_id = await _mixed(client)
+    t = (await client.get("/api/v1/ai/settings")).json()
+    assert (await client.patch("/api/v1/ai/settings", headers=H, json={"version": t["version"], "sections": {
+        "automatic": {**t["effective"]["automatic"], "enabled": True, "min_severity": "low"}}})).status_code == 200
+    await _verdict_of(client, a)
+    x, y = _alarm(w, "Rogue", hours_ago=1, account="m.rossi"), _alarm(w, "Leak", hours_ago=0.5, account="m.rossi")
+    await _group()
+    other = _row(x, "case_id")
+    assert other and _row(y, "case_id") == other
+    with owner_conn() as c:
+        c.execute("DELETE FROM ai_runs WHERE status = 'queued'")
+        mode = c.execute("SELECT mode FROM ai_runs LIMIT 1").fetchone()[0]
+        c.execute("INSERT INTO ai_runs (id, tenant_id, organization_id, alarm_id, mode, trigger, status, kind, requested_label, "
+                  "input_tokens, output_tokens, investigation_id, review_state, result) SELECT %s, tenant_id, "
+                  "organization_id, id, %s, 'manual', 'succeeded', 'investigation', 'Ana', 0, 0, %s, "
+                  "'awaiting', '{}' FROM alarms WHERE id = %s", (old := uuid.uuid4(), mode, old, x))
+    monkeypatch.setattr(runs, "enqueue", enqueue)
+    r = await client.post(f"/api/v1/cases/{case_id}/merge", json={
+        "other_id": str(other), "version": _case(case_id, "version"), "other_version": _case(other, "version")})
+    assert r.status_code == 200, r.text
+    assert [z["review_state"] for z in _runs("a.title = 'Rogue'")] == ["in_case"]
+    [new] = _runs("r.status = 'queued'")
+    assert handed == [new["id"]] and new["question"] is None and new["alarm_id"] == a["Ransomware"]
+
+
 async def test_the_verdict_stays_with_the_lead_when_nothing_is_an_attack(client, simulated):  # noqa: F811
     w, a, case_id = await _mixed(client)
     lead, about = await _verdict_of(client, a, Travel=("benign", "low"), Ransomware=("benign", "critical"),

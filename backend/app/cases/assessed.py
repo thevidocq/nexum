@@ -11,6 +11,13 @@ def in_chain(chain: dict | None) -> set[str]:
     return {str(x) for x in ((chain or {}).get("assessed") or []) + ((chain or {}).get("offered") or [])}
 
 
+def decided(chain: dict | None) -> set[str]:
+    """The alarms a verdict says something of: those of its case, and one of another case it left out, whose case was
+    merged into this one since."""
+    return {str(x) for x in (chain or {}).get("assessed") or []} | {
+        str(x["alarm_id"]) for x in (chain or {}).get("left_out") or [] if x.get("alarm_id")}
+
+
 async def seen(db: AsyncSession, lead: Alarm) -> set[str]:
     """By every run of the lead's current investigation; a rejected verdict opens them all again."""
     current = select(AiRun.investigation_id).where(AiRun.alarm_id == lead.id, AiRun.kind == "investigation") \
