@@ -227,6 +227,9 @@ export interface JournalEntry {
   organization_visible: boolean;
   details: Record<string, string | number | boolean | string[] | null> | null;
   created_at: string;
+  /** In the timeline of a case: the alarm it is about. */
+  alarm_id?: string;
+  alarm_ref?: string | null;
 }
 
 export interface RelatedAlarm {
@@ -363,7 +366,7 @@ export type AiValues = {
   correlation: {
     enabled: boolean; duplicate_window_hours: number; grouping: boolean;
     group_entities: ("account" | "host" | "ip" | "mailbox")[]; idle_hours: number; max_age_days: number;
-    ip_window_hours: number; max_alarms: number; hub_threshold: number; max_candidates: number; case_analyses: number;
+    ip_window_hours: number; host_window_hours: number; max_alarms: number; hub_threshold: number; max_candidates: number; case_analyses: number;
     closed_case: "linked" | "reopen"; apply_verdict_to_case: boolean;
   };
   tuning: { enabled: boolean; min_false_positives: number; window_days: number };

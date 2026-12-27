@@ -7,8 +7,9 @@ hubs excluded, counted within `idle_hours` of the alarm) with alarms of the same
 
 - joins the open case they are in, as to verify, when the case's last alarm is within `idle_hours` of it and the case
   is younger than `max_age_days` and has fewer than `max_alarms` (times on the event time; a public IP counts only
-  within `ip_window_hours`); with two such cases it joins the one with more values in common, and merging the other
-  is proposed (never done);
+  within `ip_window_hours` of the alarm that has it, a host within `host_window_hours`, any other value within
+  `idle_hours`, also in a case that is still going on); with two such cases it joins the one with more values in
+  common, and merging the other is proposed (never done);
 - for a case that is closed, too old or full: a new case linked to it ("continues CASE-n"), or with
   `closed_case` = `reopen`, the closed case itself when it is neither too old nor full;
 - with no case, but open alarms in no case that match: a new case to verify with them, led by the earliest;
@@ -29,7 +30,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.ai import runs as ai_runs
 from app.ai import settings as ai_settings
 from app.cases import case_runs
-from app.cases.keys import sharing
+from app.cases.keys import MACHINE, sharing
 from app.cases.locks import lock_alarms, lock_cases
 from app.cases.membership import case_label, excluded_cases, is_open, join, members, new_case, propose_merge, refresh
 from app.cases.timing import EVENT_AT, event_at
@@ -91,7 +92,8 @@ async def group(db: AsyncSession, alarm_id: uuid.UUID) -> dict[str, Any]:
         select(AlarmEntity).where(AlarmEntity.alarm_id == alarm.id))).all()]
     at = event_at(alarm)
     idle = timedelta(hours=rules["idle_hours"])
-    ip_window = timedelta(hours=rules["ip_window_hours"])
+    windows = {"ip": timedelta(hours=rules["ip_window_hours"])} | dict.fromkeys(
+        MACHINE, timedelta(hours=rules["host_window_hours"]))
     max_age = timedelta(days=rules["max_age_days"])
     # Alarms of the organization near in event time: open ones, and closed ones still in a case (a closed case).
     shared = await sharing(db, entities, Alarm.organization_id == alarm.organization_id, Alarm.id != alarm.id,
@@ -102,14 +104,19 @@ async def group(db: AsyncSession, alarm_id: uuid.UUID) -> dict[str, Any]:
         return {}
     others = {a.id: a for a in (await db.scalars(select(Alarm).where(Alarm.id.in_(list(shared))))).all()}
     near = {}
+    before: dict[uuid.UUID, int] = {}  # by case: the accounts and mailboxes it had longer ago
     for other_id, labels in shared.items():
         other = others[other_id]
         gap = abs(event_at(other) - at)
-        # A public IP links only within its own window; accounts, hosts and mailboxes within the idle time.
-        kept = [x for x in labels if (gap <= ip_window if x.startswith("ip:") else gap <= idle or other.case_id)]
+        # A public IP and a host link only within a window of their own (a server is in the alarms of many people: days
+        # apart it would chain unrelated ones into one case); accounts and mailboxes within the idle time.
+        kept = [x for x in labels if gap <= windows.get(x.split(":", 1)[0], idle)]
         if kept:
             near[other_id] = kept
-    if not near:
+        elif other.case_id is not None:
+            people = sum(x.split(":", 1)[0] not in windows for x in labels)
+            before[other.case_id] = before.get(other.case_id, 0) + people
+    if not near and not any(before.values()):
         return {}
     excluded = await excluded_cases(db, alarm.id)
     by_case: dict[uuid.UUID, int] = {}
@@ -119,13 +126,16 @@ async def group(db: AsyncSession, alarm_id: uuid.UUID) -> dict[str, Any]:
             by_case[cid] = by_case.get(cid, 0) + len(labels)
     eligible: list[tuple[int, Case]] = []
     stale: list[tuple[int, Case, str]] = []
-    for cid, score in by_case.items():
+    for cid, score in (before | by_case).items():
+        if not score or cid in excluded:
+            continue
         case = await db.get(Case, cid)
         if case is None:
             continue
         state = await _state(db, case, at, idle, max_age, rules["max_alarms"])
         if state == "open":
-            eligible.append((score, case))
+            if cid in by_case:  # one still going on takes what is near its alarms in time, not what it had days ago
+                eligible.append((score, case))
         else:
             stale.append((score, case, state))
     if eligible:

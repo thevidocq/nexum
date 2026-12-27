@@ -82,13 +82,14 @@ PERMISSIONS: dict[Perm | tuple[Perm, ...], str] = {
         GET {ALARM} | GET {ALARM}/related | GET {ALARM}/raw | GET {ALARM}/journal | GET {ALARM}/investigations
         GET {RUN}/trace | GET /api/v1/review | GET /api/v1/review/counts | GET {ALARM}/playbook-runs
         GET /api/v1/cases | GET /api/v1/cases/severity-counts | GET /api/v1/cases/counts | GET /api/v1/cases/trend
-        GET {CASE} | GET /api/v1/tuning""",
+        GET {CASE} | GET {CASE}/journal | GET /api/v1/tuning""",
     Perm.ALARM_HANDLE: f"""
         POST /api/v1/alarms/bulk | POST {ALARM}/take | POST {ALARM}/separate | POST {ALARM}/release | POST {ALARM}/state
         POST {ALARM}/journal | POST {RUN}/approve | POST {RUN}/reject | POST {RUN}/steps/{{seq}}/run
         POST {RUN}/steps/{{seq}}/dismiss | POST {ALARM}/source-updates/{{item_id}}/resend | POST /api/v1/cases/bulk
         POST /api/v1/cases | POST {CASE}/alarms/{{alarm_id}}/detach | POST {CASE}/alarms | POST {CASE}/merge
-        POST {CASE}/merge-proposals/{{proposal_id}}/dismiss | POST /api/v1/tuning/{{proposal_id}}/decision""",
+        POST {CASE}/actions | POST {CASE}/merge-proposals/{{proposal_id}}/dismiss
+        POST /api/v1/tuning/{{proposal_id}}/decision""",
     Perm.ALARM_ASSIGN_ANY: f"GET /api/v1/alarms/assignable | POST {ALARM}/assign | GET {ALARM}/assignees",
     Perm.ALARM_CLOSE: f"POST {ALARM}/close",
     Perm.ALARM_REOPEN: f"POST {ALARM}/reopen",
@@ -114,6 +115,7 @@ BODIES: dict[str, dict] = {
     f"POST {ALARM}/close": {"version": 1, "outcome": "benign", "note": "n"},
     f"POST {ALARM}/reopen": {"version": 1, "note": "n"},
     f"POST {ALARM}/state": {"version": 1, "state": "escalated"},
+    f"POST {CASE}/actions": {"version": 1, "action": "take"},
     f"POST {ALARM}/journal": {"type": "note", "body": "n"},
     f"POST {RUN}/reject": {"version": 1, "reason": "n"},
     "POST /api/v1/tuning/{proposal_id}/decision": {"version": 1, "decision": "accepted"},
@@ -150,6 +152,9 @@ IN_BODY: dict[str, tuple[dict, set[str]]] = {
     f"POST {ALARM}/close duplicate_of": ({"version": 1, "outcome": "duplicate", "note": "n",
                                           "duplicate_of": "{alarm_id}"}, {"alarm_not_found"}),
     "POST /api/v1/investigations/bulk alarm_ids": ({"alarm_ids": ["{alarm_id}"]}, {"none"}),
+    # before the approval, which closes that case
+    f"POST {CASE}/actions user_id": ({"version": 1, "action": "assign", "user_id": "{user_id}"},
+                                     {"invalid_assignee", "assignee_out_of_scope", "forbidden"}),
     f"POST {RUN}/approve case_alarms": ({"version": 1, "comment": "c", "case_alarms": ["{alarm_id}"]}, {"ignored"}),
     f"POST {RUN}/approve case_alarms_out": ({"version": 1, "comment": "c", "case_alarms_out": ["{alarm_id}"]},
                                             {"ignored"}),

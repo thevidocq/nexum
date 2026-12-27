@@ -79,3 +79,54 @@ async def test_a_case_is_acted_on_whole_or_not_at_all_and_only_in_scope(client):
                                                           "outcome": "benign", "note": "x"})).json()["done"] == 0
     await sign_in(client, "view@acme.test")
     assert (await _bulk(client, w["two"], action="close", outcome="benign", note="x")).status_code == 403
+
+
+async def _act(client, case, **body):
+    version = (await client.get(f"/api/v1/cases/{case['id']}")).json()["version"]
+    return await client.post(f"/api/v1/cases/{case['id']}/actions", json={"version": version, **body})
+
+
+async def test_the_case_page_acts_on_every_open_alarm_of_the_case(client):
+    w = _world()
+    await sign_in(client, "ana@acme.test")
+    out = await _act(client, w["one"], action="take")
+    a = _alarms(w["one"])
+    assert out.status_code == 200 and out.json()["lead"]["state"] == "acknowledged", out.text
+    assert a["lead"][:2] == a["second"][:2] == ("acknowledged", w["ana"])
+    await _act(client, w["one"], action="state", state="escalated", note="")
+    a = _alarms(w["one"])
+    assert a["lead"][0] == a["second"][0] == "escalated"
+    await _act(client, w["one"], action="release")
+    a = _alarms(w["one"])
+    assert a["lead"][1] is a["second"][1] is None
+    stale = await client.post(f"/api/v1/cases/{w['one']['id']}/actions", json={
+        "version": 0, "action": "close", "outcome": "benign", "note": "x"})
+    assert stale.status_code == 409 and _alarms(w["one"])["lead"][0] != "closed"  # one may have joined unseen
+    assert (await _act(client, w["one"], action="close", outcome="duplicate", note="x")).status_code == 422
+    done = await _act(client, w["one"], action="close", outcome="benign", note="Planned work")
+    a = _alarms(w["one"])
+    assert done.status_code == 200 and a["lead"][0] == a["second"][0] == a["repeat"][0] == "closed", done.text
+    assert done.json()["lead_alarm_id"] == str(w["one"]["lead"])  # the lead stays: its verdict is the case's
+    assert (await _act(client, w["one"], action="take")).json()["error"]["code"] == "case_closed"
+
+
+async def test_a_case_is_taken_with_a_colleague_s_alarm_left_to_them(client):
+    w = _world()
+    with owner_conn() as c:
+        c.execute("UPDATE alarms SET owner_id = %s, state = 'acknowledged' WHERE id = %s", (w["ben"], w["one"]["second"]))
+    await sign_in(client, "ana@acme.test")
+    assert (await _act(client, w["one"], action="take")).status_code == 200
+    a = _alarms(w["one"])
+    assert a["lead"][1] == w["ana"] and a["second"][1] == w["ben"]
+    refused = await _act(client, w["one"], action="close", outcome="benign", note="x")
+    assert refused.json()["error"]["code"] == "not_owner" and _alarms(w["one"])["lead"][0] == "acknowledged"  # all or none
+
+
+async def test_the_timeline_of_a_case_is_that_of_all_its_alarms(client):
+    w = _world()
+    await sign_in(client, "ana@acme.test")
+    await _act(client, w["one"], action="take")
+    rows = (await client.get(f"/api/v1/cases/{w['one']['id']}/journal")).json()
+    taken = {r["alarm_id"] for r in rows if (r["details"] or {}).get("event") == "taken"}
+    assert taken == {str(w["one"]["lead"]), str(w["one"]["second"])} and all("alarm_ref" in r for r in rows)
+    assert (await client.get(f"/api/v1/cases/{w['other']['id']}/journal")).status_code == 404

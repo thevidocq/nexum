@@ -66,6 +66,10 @@ export function VerdictCard({ run, inv, source, canDecide, scope, notice, failur
   // They came after the verdict (a new alarm, a merged case), which says nothing of them.
   const later = pending.filter((p) => !p.linked && !p.assessed && !chosen.has(p.id) && !leaves(p));
 
+  // Approved, and the case is still open with alarms that nobody decided: a new verdict decides them.
+  const arrived = kase && run.review_state === "approved"
+    ? kase.alarms.filter((a) => !a.duplicate_of && a.case_status === "to_verify" && a.id !== kase.lead_alarm_id && a.state !== "closed") : [];
+
   const update = run.approved_update ?? v.source_update;
   const error = inv.approve.error ?? inv.reject.error ?? inv.resend.error;
   const note = !run.source_accepts_updates ? "investigation.note_no_updates"
@@ -170,6 +174,14 @@ export function VerdictCard({ run, inv, source, canDecide, scope, notice, failur
                 {(long || full) && <button type="button" className="link-btn" onClick={() => setFull((f) => !f)}>{t(full ? "common.show_less" : "common.show_all")}</button>}
               </> : <span className="warn-text">{t("investigation.comment_missing")}</span>}
               {run.review_state !== "in_case" && <SendState run={run} source={source} />}
+            </div>
+          )}
+          {arrived.length > 0 && (
+            <div className="vband-lost" role="status">
+              <div>{t("cases.arrived_after_approval", { count: arrived.length, refs: arrived.map((a) => a.ref ?? a.title).join(", ") })}</div>
+              {canDecide && <button className="btn" type="button" disabled={inv.start.isPending} onClick={() => inv.start.mutate(undefined)}>
+                {t("investigation.menu_case_verdict")}</button>}
+              <ErrorAlert error={inv.start.error} />
             </div>
           )}
           {later.length > 0 && <div className="vband-notice" role="status">{t("cases.alarms_later", { count: later.length, refs: later.map((p) => p.ref ?? p.title).join(", ") })}</div>}

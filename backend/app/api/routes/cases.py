@@ -2,7 +2,7 @@
 
 import uuid
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Header, Query, Request, Response
 from fastapi.responses import JSONResponse
@@ -12,7 +12,8 @@ from sqlalchemy import select
 from app.ai import runs as inv_runs
 from app.ai import settings as ai_settings
 from app.api.deps import Signed, require
-from app.api.schemas import BulkAction, BulkActOut
+from app.api.schemas import BulkAction, BulkActOut, CaseJournalOut
+from app.cases import actions as case_actions
 from app.cases import bulk as case_bulk
 from app.cases import left_out, service
 from app.core.errors import Forbidden, Invalid
@@ -31,6 +32,14 @@ HANDLE = require(Perm.ALARM_HANDLE)
 
 class VersionIn(BaseModel):
     version: int
+
+
+class ActionIn(VersionIn):
+    action: Literal["take", "assign", "release", "state", "close"]
+    user_id: uuid.UUID | None = None
+    state: str | None = Field(default=None, max_length=40)
+    outcome: str | None = Field(default=None, max_length=40)
+    note: str = Field(default="", max_length=20000)
 
 
 class MergeIn(BaseModel):
@@ -206,6 +215,25 @@ async def _detail(s: Signed, case: Case) -> dict[str, Any]:
 @router.get("/cases/{case_id}")
 async def get_case(case_id: uuid.UUID, s: Signed = Depends(READ)) -> dict[str, Any]:
     return await _detail(s, await service.get_case(s.db, s.actor, case_id))
+
+
+@router.post("/cases/{case_id}/actions")
+async def act(case_id: uuid.UUID, body: ActionIn, s: Signed = Depends(HANDLE)) -> dict[str, Any]:
+    """Take, assign, release, move or close the whole case: all its open alarms, or none."""
+    if body.action == "assign" and body.user_id is None:
+        raise Invalid("invalid_assignee", "Choose who to assign it to.", field="user_id")
+    case = await case_actions.act(s.db, s.actor, case_id, body.action, version=body.version, user_id=body.user_id,
+                                  state=body.state, outcome=body.outcome, note=body.note)
+    out = await _detail(s, case)
+    await s.db.commit()
+    return out
+
+
+@router.get("/cases/{case_id}/journal", response_model=list[CaseJournalOut])
+async def journal(case_id: uuid.UUID, s: Signed = Depends(READ)) -> list[CaseJournalOut]:
+    """The timeline of the case: that of its alarms, each entry with its alarm."""
+    return [CaseJournalOut.model_validate(e).model_copy(update={"alarm_ref": ref})
+            for e, ref in await case_actions.journal(s.db, s.actor, case_id)]
 
 
 @router.post("/cases/{case_id}/alarms/{alarm_id}/detach")

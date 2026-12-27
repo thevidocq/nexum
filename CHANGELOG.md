@@ -7,6 +7,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ## [Unreleased]
 
 ### Added
+- **What a case takes in** (setting `host_window_hours`, *Window for hosts*, default 6 hours): a host in common joins two alarms only when they are close in time, and an alarm joins a case for what is near it, not for what the case had days before. Servers chained unrelated alarms into cases of up to 30. The cases that exist stay as they are.
+- **Actions on the whole case** (`POST /api/v1/cases/{id}/actions`): on the page of a case, *Take*, *Assign*, *Release*, the state changes and *Close* act on all its open alarms, or on none; they acted on the lead only. The closing dialog names the alarms.
+- **Timeline of the case** (`GET /api/v1/cases/{id}/journal`): the entries of all its alarms, each with their numbers; it was that of the lead only.
+- **Alarms that join after the approval:** the page of the case names those that the approved verdict does not decide, with *Redo the case's verdict* beside them.
 
 - **An alarm from another public IP address is no longer a duplicate:** the same rule on the same account from two addresses was one series, so approving a legitimate sign-in (the user's VPN) closed an attack with it. Each is now an alarm of its own, investigated. Guardrail *Duplicates from another address*. The open ones already in a series are separated (migration **0049**).
 - **A verdict says which alarms it does not assess:** after merging two cases, the old verdict was shown as if it were about all of them. Where the investigations start on their own, a new one starts; elsewhere the page says what to do. The warning on the attacks left out no longer names alarms that stay in the case.

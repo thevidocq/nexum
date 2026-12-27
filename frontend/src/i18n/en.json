@@ -1161,7 +1161,9 @@
     "check_correct_hint": "When the check finds errors, the verdict goes back once to the model that wrote it, to be corrected; you see only what remains. It adds one turn of the model and a second check. Always on with Block.",
     "models_other": "Another model…",
     "models_back": "Back to the list",
-    "models_typed_hint": "The exact name given by the provider, for example mistral-5-nano. Check the context window too."
+    "models_typed_hint": "The exact name given by the provider, for example mistral-5-nano. Check the context window too.",
+    "correlation_host_window": "Window for hosts (hours)",
+    "correlation_host_window_hint": "A host in common joins two alarms only within this time. A server appears in the alarms of different people"
   },
   "trend": {
     "title": "Trend",
@@ -1550,7 +1552,8 @@
     "check_minor_one": "{{count}} minor inaccuracy",
     "check_minor_other": "{{count}} minor inaccuracies",
     "why_rules_one": "Left to an analyst by the rule",
-    "why_rules_other": "Left to an analyst by the rules"
+    "why_rules_other": "Left to an analyst by the rules",
+    "none_case": "The agent has not investigated this case yet."
   },
   "schema": {
     "title": "Source schema",
@@ -1857,7 +1860,12 @@
     "bulk_close_lead_other": "The outcome and the note apply to all the open alarms of the {{count}} cases.",
     "bulk_close_to_verify_one": "{{count}} alarm is still to verify and is closed too.",
     "bulk_close_to_verify_other": "{{count}} alarms are still to verify and are closed too.",
-    "composition_note_kept": "The approval confirms the selected alarms and sends them the verdict; the others stay in the case, to verify. Only those you unselect leave it."
+    "composition_note_kept": "The approval confirms the selected alarms and sends them the verdict; the others stay in the case, to verify. Only those you unselect leave it.",
+    "closes_alarms_one": "Closes {{ref}} with its open alarm: {{refs}}.",
+    "closes_alarms_other": "Closes {{ref}} with its {{count}} open alarms, all with this outcome: {{refs}}.",
+    "arrived_after_approval_one": "This verdict, already approved, does not decide {{refs}}. Redo the case's verdict to decide it, or take it out of the case.",
+    "arrived_after_approval_other": "This verdict, already approved, does not decide {{count}} alarms: {{refs}}. Redo the case's verdict to decide them, or take them out of the case.",
+    "close_confirm": "Close case"
   },
   "attack_graph": {
     "title": "Attack graph",

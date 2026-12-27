@@ -6,6 +6,7 @@ import type { Alarm, AlarmPage, Outcome } from "../../api/types";
 import { OUTCOMES } from "../../components/AlarmBits";
 import { ErrorAlert } from "../../components/Feedback";
 import { Modal } from "../../components/Modal";
+import type { CaseDetail } from "../cases/api";
 
 interface Common {
   pending: boolean;
@@ -36,8 +37,10 @@ export function NoteDialog({ title, required = false, pending, error, onSubmit, 
   );
 }
 
-export function CloseDialog({ alarm, pending, error, onSubmit, onClose }: Common & {
+/** `kase`: on the page of a case, which closes whole: its open alarms, with one outcome. */
+export function CloseDialog({ alarm, kase, pending, error, onSubmit, onClose }: Common & {
   alarm: Alarm;
+  kase?: CaseDetail;
   onSubmit: (body: { version: number; outcome: Outcome; note: string; duplicate_of: string | null }) => void;
 }) {
   const { t } = useTranslation();
@@ -62,18 +65,21 @@ export function CloseDialog({ alarm, pending, error, onSubmit, onClose }: Common
     if (ready) onSubmit({ version: alarm.version, outcome: outcome as Outcome, note: note.trim(), duplicate_of: outcome === "duplicate" ? match!.id : null });
   };
 
+  const closes = kase?.alarms.filter((a) => !a.duplicate_of && a.state !== "closed") ?? [];
   return (
     <Modal title={t("alarm.close")} onClose={onClose} footer={<>
       <button className="btn" type="button" onClick={onClose}>{t("common.cancel")}</button>
-      <button className="btn primary" type="submit" form="close-form" disabled={pending || !ready}>{t("alarm.close_confirm")}</button>
+      <button className="btn primary" type="submit" form="close-form" disabled={pending || !ready}>{t(kase ? "cases.close_confirm" : "alarm.close_confirm")}</button>
     </>}>
       <form id="close-form" onSubmit={submit} style={{ display: "contents" }}>
         <ErrorAlert error={error} />
+        {kase && <p className="muted" style={{ margin: 0 }}>{t("cases.closes_alarms", { count: closes.length, ref: kase.ref,
+          refs: closes.map((a) => a.ref ?? a.title).join(", ") })}</p>}
         <label className="field">
           <span>{t("alarm.outcome")}</span>
           <select className="input" required value={outcome} onChange={(e) => setOutcome(e.target.value as Outcome)}>
             <option value="" disabled>{t("alarm.choose_outcome")}</option>
-            {OUTCOMES.map((o) => <option key={o} value={o}>{t(`outcome.${o}`)}</option>)}
+            {OUTCOMES.filter((o) => !kase || o !== "duplicate").map((o) => <option key={o} value={o}>{t(`outcome.${o}`)}</option>)}
           </select>
           {outcome && <span className="hint">{t(`outcome.${outcome}_hint`)}</span>}
         </label>

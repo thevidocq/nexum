@@ -5,15 +5,13 @@ another one follow it, so they are not acted on. An investigation of a case is i
 
 import uuid
 
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.cases import service
+from app.cases import actions, service
 from app.cases.locks import alarms_in, lock_cases, lock_series
 from app.core.errors import AppError, Invalid
-from app.domain.alarm_states import OPEN_STATES
 from app.investigation import service as investigations
-from app.models import AiRun, Alarm
+from app.models import AiRun
 from app.services import alarms
 from app.services.context import Actor
 
@@ -29,15 +27,11 @@ async def act(db: AsyncSession, actor: Actor, action: str, case_ids: list[uuid.U
         try:
             async with db.begin_nested():
                 case = await service.get_case(db, actor, case_id)
-                open_alarms = (await db.scalars(
-                    select(Alarm.id).where(Alarm.case_id == case.id, Alarm.state.in_(OPEN_STATES),
-                                           Alarm.duplicate_of.is_(None))
-                    # The lead last: the last alarm closed leads a closed case, which keeps its investigation's verdict.
-                    .order_by(Alarm.id == case.lead_alarm_id, Alarm.id))).all()
-                if not open_alarms:
+                found = await actions.open_alarms(db, case)
+                if not found:
                     raise Invalid("case_closed", "The case has no open alarms.")
-                for alarm_id in open_alarms:
-                    await alarms.act(db, actor, action, alarm_id, user_id=user_id, outcome=outcome, note=note)
+                for alarm in found:
+                    await alarms.act(db, actor, action, alarm.id, user_id=user_id, outcome=outcome, note=note)
             done += 1
         except AppError as exc:
             skipped[str(case_id)] = exc.code
