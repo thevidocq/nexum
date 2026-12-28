@@ -16,6 +16,7 @@ from app.models import Alarm
 
 REASON_CHARS = 300
 SENTENCES = re.compile(r"(?<=[.;!?])\s+|\n+")
+JOINING = re.compile(r"[\s,;]*(?:\b(?:and|e|ed)\b)?[\s,;]*$", re.IGNORECASE)
 KEYS = re.compile(rf"\b{KEY}(\d+)\b", re.IGNORECASE)
 
 
@@ -103,9 +104,21 @@ class LinkedAlarms:
                 continue
             said = next((x for x in SENTENCES.split(comment) if names_incident(x, c["ref"])
                          and not any(names_incident(x, r) for r in linked)), "")
-            if reason := (before.get(c["ref"]) or said.strip(" -*\n"))[:REASON_CHARS]:
+            if reason := (before.get(c["ref"]) or self._about(c["ref"], said))[:REASON_CHARS]:
                 more.append({"alarm_id": c["alarm_id"], "reason": reason})
         return {**chain, "left_out": [*chain["left_out"], *more]}
+
+    def _about(self, ref: str, sentence: str) -> str:
+        """Of a sentence that goes through several alarms, the piece about this one; the whole of it when it says the same
+        of all of them."""
+        whole = sentence.strip(" -*\n")
+        others = [c["ref"] for c in self.offered if c["ref"] and c["ref"] != ref and c["ref"] in whole]
+        if ref not in whole or not others:
+            return whole
+        piece = whole[whole.index(ref):]
+        ends = [n for o in others if (n := piece.find(o)) > 0]
+        piece = JOINING.sub("", piece[:min(ends, default=len(piece))])
+        return piece if len(piece.split()) > 2 else whole
 
     def unexplained(self, given: Any) -> list[str]:
         """The alarms of the case that the verdict neither links nor says why not: they would leave it with no reason."""

@@ -135,6 +135,12 @@ def test_an_alarm_taken_out_without_a_reason_gets_the_one_already_known():
     assert got["left_out"] == [{"alarm_id": "2", "reason": "A compliant device."},
                                {"alarm_id": "3", "reason": "#13 comes from a known device;"}]
     assert linked.explained(None, comment, []) is None
+    # One sentence for several: each has its piece, or the whole when it says the same of all.
+    several = "On the same host, #12 documents a scan, #13 the change of the audit and #14 the beacon."
+    assert [x["reason"] for x in linked.explained(chain, several, [])["left_out"]] == [
+        "#12 documents a scan", "#13 the change of the audit", "#14 the beacon."]
+    both = linked.explained(chain, "#12 and #13 come from known devices.", [])["left_out"]
+    assert both[0]["reason"] == "#12 and #13 come from known devices."
 
 
 def test_each_alarm_has_its_reason_and_the_comment_names_its_own_incident_too():

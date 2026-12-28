@@ -125,25 +125,32 @@ async def outcomes(db: AsyncSession, case: Case) -> dict[uuid.UUID, str | None]:
 ATTACK = "true_positive_malicious"
 
 
+def _severity(verdict: dict[str, Any]) -> str | None:
+    """The severity an investigation gave the alarm (`from` is the one it had)."""
+    return (verdict.get("severity") or {}).get("to")
+
+
 async def _main_threat(db: AsyncSession, case: Case, now: Alarm) -> Alarm:
-    """The alarm the verdict of the case is about: of the attacks found, the most severe; the one it is about `now` when it
-    is as severe, else the earliest. With no attack, what stayed undetermined; with neither, the same as now."""
+    """The alarm the verdict of the case is about: of the attacks found, the most severe by its investigation, then by
+    the severity it came in with; the one it is about `now` when it is as severe, else the earliest. With no attack, what
+    stayed undetermined; with neither, the same as now."""
     all_ = await groups(db, case)
     known = await _verdicts(db, [a for g in all_ for a in g.alarms])
-    best: tuple[tuple[int, int, bool], Group, Alarm] | None = None
+    best: tuple[tuple[int, int, int, bool], Group, Alarm] | None = None
     for g in all_:  # in time order: only a more serious one takes the place of another
         of = _found(g, known)
         if of is None:
             continue
         verdict = known[of.id].result["verdict"]
         outcome = verdict.get("outcome")
-        severity = (verdict.get("severity") or {}).get("value")
+        severity = _severity(verdict)
         rank = (0 if outcome == ATTACK else 1 if outcome is None else 2,
                 SEVERITIES.index(severity) if severity in SEVERITIES else SEVERITIES.index(of.severity),
+                SEVERITIES.index(of.severity),
                 all(a.id != now.id for a in g.alarms))
         if best is None or rank < best[0]:
             best = (rank, g, of)
-    if best is None or best[0][0] == 2 or not best[0][2]:
+    if best is None or best[0][0] == 2 or not best[0][3]:
         return now
     return best[2]
 
@@ -336,7 +343,7 @@ async def results(db: AsyncSession, run: AiRun) -> list[dict[str, Any]]:
         left_out = _not_the_same(v)
         out.append({
             "run_id": str(known[of.id].id), "alarm_id": str(of.id), "ref": of.external_ref, "title": of.title[:300],
-            "severity": (v.get("severity") or {}).get("value"),
+            "severity": _severity(v),
             **({"main": True} if any(a.id == alarm.id for a in g.alarms) else {}), **{k: v.get(k) for k in FIELDS},
             "evidence": [str(e.get("finding") or "") for e in v.get("evidence") or []][:8],
             "events": [{k: e.get(k) for k in ("title", "at", "status", "entities")} for e in v.get("events") or []][:10],
