@@ -11,8 +11,10 @@ import { Markdown } from "../../components/Markdown";
 import { Modal } from "../../components/Modal";
 import { formatDateTime, formatDuration } from "../../i18n";
 import type { InvestigationApi } from "./useInvestigation";
-import { alreadyConfirmed, attacksLeftOut, caseHead, confirmedOpen, CaseComposition, pendingOf, type Pending } from "../cases/CaseComposition";
+import { alreadyConfirmed, caseHead, confirmedOpen, CaseComposition, pendingOf } from "../cases/CaseComposition";
 import type { CaseDetail } from "../cases/api";
+import { SameAttack } from "../cases/MergeProposals";
+import { SEVERITIES } from "../../components/AlarmBits";
 import { useAuth } from "../../auth/AuthContext";
 
 /** The verdict band under the alarm's title, on every tab: the latest investigation's proposed verdict and the
@@ -62,10 +64,9 @@ export function VerdictCard({ run, inv, source, canDecide, scope, notice, failur
   const [overrides, setOverrides] = useState<Map<string, boolean>>(() => new Map());
   const chosen = new Set(pending.filter((p) => overrides.get(p.id) ?? p.linked).map((p) => p.id));
   if (!v) return null;
-  const leaves = (p: Pending) => overrides.get(p.id) === false || (p.assessed && !!decides?.drops_left_out);
-  const missed = attacksLeftOut(pending, chosen, leaves);
-  // They came after the verdict (a new alarm, a merged case), which says nothing of them.
-  const later = pending.filter((p) => !p.linked && !p.assessed && !chosen.has(p.id) && !leaves(p));
+  // On the page of a case the severity it changes is the case's, the one in the bar above.
+  const from = kase?.severity ?? v.severity?.from;
+  const change = v.severity && (from === v.severity.to ? "confirmed" : SEVERITIES.indexOf(v.severity.to) < SEVERITIES.indexOf(from!) ? "raised" : "lowered");
 
   // Approved, and the case is still open with alarms that nobody decided: a new verdict decides them.
   const arrived = kase && run.review_state === "approved"
@@ -137,30 +138,20 @@ export function VerdictCard({ run, inv, source, canDecide, scope, notice, failur
                 {v.reclassification_reason && v.initial_category && v.initial_category !== v.category
                   ? `${t(`category.${v.initial_category}`)} → ${t(`category.${v.category}`)}` : t(`category.${v.category}`)}</span></div>}
               {v.severity && <div><span className="k">{t("investigation.kv_severity")}</span><span className="v">
-                {v.severity.from === v.severity.to ? t(`severity.${v.severity.to}`)
-                  : `${t(`severity.${v.severity.from}`)} → ${t(`severity.${v.severity.to}`)}`}
-                <span className={`sev-change ${v.severity.change}`}> · {t(`investigation.severity_${v.severity.change}`)}</span></span></div>}
+                {from === v.severity.to ? t(`severity.${v.severity.to}`) : `${t(`severity.${from!}`)} → ${t(`severity.${v.severity.to}`)}`}
+                <span className={`sev-change ${change}`}> · {t(`investigation.severity_${change!}`)}</span></span></div>}
               {inCase && <div className="fact-case"><span className="k">{t("investigation.kv_case")}</span><span className="v">
                 <Link className="mono" to={`/cases/${inCase.id}`}>{inCase.ref}</Link> · {t("cases.alarms_n", { count: inCase.alarm_count })}</span></div>}
             </div>
           )}
-          {(v.reclassification_reason || v.severity?.reason) && (
-            <div className="vband-why">
-              {v.reclassification_reason && <div><span className="k">{t("investigation.why_category")}</span> <CitedText text={v.reclassification_reason} /></div>}
-              {v.severity?.reason && <div><span className="k">{t("investigation.why_severity")}</span> <CitedText text={v.severity.reason} /></div>}
-              {(v.severity?.incidents?.length ?? 0) > 0 && <div><span className="k">{t("investigation.raised_by")}</span> {v.severity!.incidents!.map((x, i) => (
-                <Fragment key={x.alarm_id}>{i > 0 && " · "}<Link to={`/alarms/${x.alarm_id}`}>{x.ref && <span className="mono">{x.ref}</span>} {x.title}</Link></Fragment>))}</div>}
-            </div>
-          )}
+          <p className="vband-summary"><CitedText text={v.summary} /></p>
           {changed && <div className="vband-changed">{changed}</div>}
           {notice && <div className="vband-notice">{notice}</div>}
           {failure}
-          <ContextNotice result={run.result} />
           {!!v.rules?.length && <div className="vband-why"><div><span className="k">{t("investigation.why_rules", { count: v.rules.length })}</span> {v.rules.join(", ")}</div></div>}
-          <p className="vband-summary"><CitedText text={v.summary} /></p>
-          <ModelLine runs={[run]} />
-          <CheckNotice check={v.check} />
-          {kase && pending.length > 0 && <CaseComposition pending={pending} chosen={chosen} readOnly={!canDecide} dropsLeftOut={kase.drops_left_out}
+          {kase && <SameAttack kase={kase} canWrite={canDecide} />}
+          {kase && open && <CaseComposition kase={kase} verdict={v} pending={pending} chosen={chosen} readOnly={!canDecide}
+            onRedo={() => inv.start.mutate(undefined)} redoing={inv.start.isPending}
             onToggle={(id, on) => setOverrides((m) => {
               const next = new Map(m);
               // Back as the verdict has it: no choice of the analyst.
@@ -185,8 +176,20 @@ export function VerdictCard({ run, inv, source, canDecide, scope, notice, failur
               <ErrorAlert error={inv.start.error} />
             </div>
           )}
-          {later.length > 0 && <div className="vband-notice" role="status">{t("cases.alarms_later", { count: later.length, refs: later.map((p) => p.ref ?? p.title).join(", ") })}</div>}
-          {missed.length > 0 && <div className="vband-notice" role="status">{t("cases.attacks_left_out", { count: missed.length, refs: missed.map((p) => p.ref ?? p.title).join(", ") })}</div>}
+          <details className="vband-more">
+            <summary>{t("investigation.verdict_details")}{v.check?.status === "issues" && <span className="warn-text"> · {t("investigation.check_issues", { count: v.check.issues.length })}</span>}</summary>
+            {(v.reclassification_reason || v.severity?.reason) && (
+              <div className="vband-why">
+                {v.reclassification_reason && <div><span className="k">{t("investigation.why_category")}</span> <CitedText text={v.reclassification_reason} /></div>}
+                {v.severity?.reason && <div><span className="k">{t("investigation.why_severity")}</span> <CitedText text={v.severity.reason} /></div>}
+                {(v.severity?.incidents?.length ?? 0) > 0 && <div><span className="k">{t("investigation.raised_by")}</span> {v.severity!.incidents!.map((x, i) => (
+                  <Fragment key={x.alarm_id}>{i > 0 && " · "}<Link to={`/alarms/${x.alarm_id}`}>{x.ref && <span className="mono">{x.ref}</span>} {x.title}</Link></Fragment>))}</div>}
+              </div>
+            )}
+            <ContextNotice result={run.result} />
+            <CheckNotice check={v.check} />
+            <ModelLine runs={[run]} />
+          </details>
         </div>
         <div className="vband-actions">
           {superseded && kase && canDecide && <button className="btn primary" type="button" disabled={inv.start.isPending}

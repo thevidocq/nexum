@@ -1,17 +1,13 @@
-import { useIsMutating, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Fragment } from "react";
 import { useTranslation } from "react-i18next";
-import { Link, useNavigate } from "react-router-dom";
-import { api } from "../../api/client";
+import { Link } from "react-router-dom";
 import { SEVERITIES, SeverityLabel } from "../../components/AlarmBits";
-import { useToast } from "../../components/Feedback";
-import { useListAddress } from "../../components/listAddress";
 import { Tree, TreeNode } from "../../components/Tree";
 import { usePhone } from "../../components/usePhone";
 import { type CaseAlarm, type CaseDetail, tacticLabel } from "./api";
 import { phases, toVerify } from "./chain";
 import { formatShort } from "./name";
-import { staleCase } from "./staleCase";
+import { useDetach } from "./useDetach";
 
 /** Up to this many alarms every phase is open at first; more, only the first one. */
 const ALL_OPEN = 10;
@@ -72,29 +68,13 @@ function Count({ alarms }: { alarms: CaseAlarm[] }) {
 function AlarmNode({ kase, alarm: a, canWrite, grouped }: { kase: CaseDetail; alarm: CaseAlarm; canWrite: boolean; grouped: boolean }) {
   const { t } = useTranslation();
   const phone = usePhone();
-  const qc = useQueryClient();
-  const toast = useToast();
-  const navigate = useNavigate();
-  const listAddress = useListAddress();
-  // One change of the case at a time: the next one needs the version this one gives it.
-  const changing = ["case-change", kase.id];
-  const busy = useIsMutating({ mutationKey: changing }) > 0;
-  const detach = useMutation({
-    mutationKey: changing,
-    mutationFn: () => api.post<CaseDetail & { dissolved?: boolean }>(`/api/v1/cases/${kase.id}/alarms/${a.id}/detach`, { version: kase.version }),
-    onSuccess: (r) => {
-      void qc.invalidateQueries({ queryKey: ["cases"] });
-      void qc.invalidateQueries({ queryKey: ["case-counts"] });
-      if (r.dissolved) navigate(listAddress("/cases")); else qc.setQueryData(["case", kase.id], r);
-    },
-    onError: (e) => { toast.error(e); staleCase(qc, e, kase.id); },
-  });
+  const { busy, detach } = useDetach(kase);
   const dups = kase.alarms.filter((d) => d.duplicate_of?.id === a.id);
   const others = a.mitre_tactics.slice(1).map(tacticLabel).join(", ");
   const inCase = a.id === kase.main_alarm_id && kase.investigation?.status === "succeeded" ? t("cases.main_threat") : t(`cases.member_${a.case_status ?? "confirmed"}`);
   const time = formatShort(a.first_event_at);
   const takeOut = canWrite && a.state !== "closed" && (
-    <button type="button" className="link-btn" disabled={busy} onClick={() => detach.mutate()}>{t("cases.detach")}</button>
+    <button type="button" className="link-btn" disabled={busy} onClick={() => detach.mutate(a.id)}>{t("cases.detach")}</button>
   );
   return (
     <TreeNode name={`${a.ref ?? ""} ${a.title}`.trim()} row={<>
