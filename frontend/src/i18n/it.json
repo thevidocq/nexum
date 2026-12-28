@@ -1486,7 +1486,6 @@
     "started_for_case": "avviata per il caso",
     "steps_count_one": "{{count}} passo",
     "steps_count_other": "{{count}} passi",
-    "chain_title": "Catena del caso",
     "kv_hypothesis": "Ipotesi",
     "kv_questions": "Domande",
     "occurrence_title": "Occorrenza di {{ref}}",

@@ -1035,11 +1035,6 @@ pre.query { margin: 8px 0 0; padding: 10px 12px; border-radius: 6px; background:
 .inv-phase::before { content: ""; display: inline-block; width: 3px; height: .73em; margin-right: 5px; vertical-align: baseline; background: var(--accent); }
 .inv-h .tag { margin-right: auto; }
 .inv-questions { margin: 0; padding-left: 18px; line-height: 1.6; }
-.inv-chain { list-style: none; margin: 0; padding: 0; }
-.inv-chain li { display: grid; grid-template-columns: 150px 70px minmax(0, 1fr) minmax(0, 220px); gap: 12px; padding: 6px 0;
-  border-bottom: 1px solid var(--row-border); align-items: baseline; }
-.inv-chain li:last-child { border-bottom: 0; }
-.inv-chain-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .inv-sec .trace, .inv-sec .table-wrap { margin: 0 -16px; }
 /* The screening table runs from edge to edge of its panel, right under the header. */
 .inv-sec > .step-table { width: calc(100% + 32px); margin: 0 -16px; }
@@ -1052,7 +1047,6 @@ pre.query { margin: 8px 0 0; padding: 10px 12px; border-radius: 6px; background:
   .vband-start .vband-actions { margin-left: auto; width: auto; }
   .vband.verdict .vband-top { grid-template-columns: minmax(0, 1fr); grid-template-areas: "head" "body" "actions"; }
   .vband.verdict .vband-actions { margin-top: 6px; }
-  .inv-chain li { grid-template-columns: 1fr; gap: 2px; }
 }
 
 /* The timeline's composer: one note, the button beside it. */

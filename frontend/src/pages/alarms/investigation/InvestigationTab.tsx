@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Link } from "react-router-dom";
 import type { Investigation, Verdict } from "../../../api/types";
 import { formatDateTime, formatDuration } from "../../../i18n";
 import { Icon } from "../../../components/Icon";
@@ -20,8 +19,7 @@ import { StepTable } from "./StepTable";
 import { classificationContext, investigationsOf, isBusy, runsOf, screeningParts, standingRun } from "./steps";
 
 /** How the AI reached its verdict, one run at a time (the latest by default, earlier ones from the selector), in
- *  the order of the work: 1 classification, 2 screening, then on a case page the chain of its alarms, and the
- *  analyst's follow-up request. The verdict itself is in the band above the tabs, never repeated here. */
+ *  the order of the work: 1 classification, 2 screening, then the analyst's follow-up request. The verdict itself is in the band above the tabs, never repeated here. */
 export function InvestigationTab({ alarmId, runs, inv, source, canAct, focus, kase }: {
   alarmId: string;
   runs: Investigation[]; // newest first
@@ -48,7 +46,6 @@ export function InvestigationTab({ alarmId, runs, inv, source, canAct, focus, ka
   const steps = parts.reduce((n, p) => n + p.rows.length, 0);
   // The screening starts once the classification is final.
   const classifying = isBusy(run) && !run.steps.some((s) => s.kind === "triage" && s.status === "ok");
-  const chain = kase?.alarms.filter((a) => !a.duplicate_of) ?? [];
   return (
     <CitationsProvider citations={citationsOf(group)}>
     <div className="investigation">
@@ -88,21 +85,6 @@ export function InvestigationTab({ alarmId, runs, inv, source, canAct, focus, ka
             {!classifying && <ModelLine runs={group} />}
           </section>
         </>}
-        {kase && chain.length > 1 && (
-          <section className="panel inv-sec">
-            <h3 className="inv-h">{t("investigation.chain_title")}<span>{chain.length}</span></h3>
-            <ol className="inv-chain">
-              {chain.map((a) => (
-                <li key={a.id}>
-                  <span className="mono muted">{formatDateTime(a.first_event_at)}</span>
-                  <Link className="mono" to={`/alarms/${a.id}`}>{a.ref ?? "—"}</Link>
-                  <span className="inv-chain-title">{a.title}</span>
-                  <span className="muted">{a.role ?? "—"}</span>
-                </li>
-              ))}
-            </ol>
-          </section>
-        )}
       </div>
       {/* A follow-up builds on an investigation; one that failed without a verdict starts again from the band. */}
       {canAct && (latest.status !== "failed" || !!standingRun(runs)?.result?.verdict) && <FollowUp inv={inv} busy={isBusy(latest)} />}
