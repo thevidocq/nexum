@@ -7,6 +7,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ## [Unreleased]
 
 ### Added
+- **The upgrade to the case model starts again:** migration 0050 stopped on a system where an alarm of a case had another owner than its lead (the timeline entry it writes lacked a required field), so the API did not start. Nothing was changed in the database: it runs from the beginning.
 - **A case has its own state, owner, outcome and verdict** (docs/DESIGN.md, *A case of its own*; migrations **0050** and **0051**): it borrowed them from one of its alarms, the lead, and they had to be carried along whenever that changed. The open alarms of a case always have its owner and state; its investigations are its own (`ai_runs.case_id`, `GET`/`POST /api/v1/cases/{id}/investigations`) and stay with it whichever alarm they are about. The lead is gone from the pages: the alarm the verdict is about is the *Main threat*. A new case by hand no longer asks which alarm leads it. The cases that exist keep what they had. API: `lead` of a case is replaced by `state`, `outcome`, `owner` and `investigation`; `whole_case` is sent to the address of the case.
 - **The verdict of a case is decided in one place,** the page of the case; the alarm queue no longer lists it too. When the alarm it is about is taken out, that alarm leaves with its own investigation and the verdict is *Superseded*, to be redone.
 - *To verify* counts every alarm of the case still to decide; it left out the lead.
