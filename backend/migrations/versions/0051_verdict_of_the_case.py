@@ -53,6 +53,12 @@ def upgrade() -> None:
         WHERE a.id = r.alarm_id AND a.case_id IS NOT NULL AND r.case_id IS NULL
           AND r.review_state IN ('awaiting', 'needs_analyst')
     """)
+    # An alarm with its own investigation and the one made for its case both going on: that of the case stays.
+    op.execute(f"""
+        UPDATE ai_runs r SET status = 'failed', error_code = 'stopped', finished_at = now()
+        WHERE {ACTIVE} AND case_id IS NULL AND trigger <> 'case' AND EXISTS (
+          SELECT 1 FROM ai_runs o WHERE o.alarm_id = r.alarm_id AND o.trigger = 'case' AND o.status IN ('queued', 'running'))
+    """)  # noqa: S608 - constant
     _indexes("case_id IS NULL", "case_id IS NOT NULL", "case_id")
     op.create_index("ix_ai_runs_case", "ai_runs", ["case_id", "created_at"], postgresql_where=sa.text("case_id IS NOT NULL"))
 

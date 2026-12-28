@@ -48,11 +48,12 @@ def upgrade() -> None:
         WHERE s.case_id = c.id
     """)  # noqa: S608 - constant
     op.execute(f"""
-        INSERT INTO journal_entries (id, tenant_id, alarm_id, author_label, type, body, details, organization_visible, created_at)
+        INSERT INTO journal_entries (id, tenant_id, alarm_id, author_label, type, body, details, organization_visible,
+          sync_to_source, created_at)
         SELECT gen_random_uuid(), a.tenant_id, a.id, 'Nexum', 'enrichment',
           'Owner and state: those of case CASE-' || c.number || '.',
           jsonb_build_object('event', 'owner_from_case', 'case', 'CASE-' || c.number, 'from', a.owner_id, 'to', c.owner_id),
-          false, now()
+          false, false, now()
         FROM alarms a JOIN cases c ON c.id = a.case_id
         WHERE {WORKED} AND a.owner_id IS DISTINCT FROM c.owner_id
     """)  # noqa: S608 - constant
