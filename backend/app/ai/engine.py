@@ -395,11 +395,13 @@ async def run_analysis(run_id: uuid.UUID, transport: httpx.AsyncBaseTransport | 
         # As they are now: the alarm may have joined or left a case meanwhile, and the run become the case's.
         run = await db.get(AiRun, run.id, populate_existing=True) or run
         # About one alarm of a case: the case's verdict decides, nothing follows from this one alone.
-        for_case = analyses.alone(run, await db.get(Alarm, run.alarm_id))
+        alarm = await db.get(Alarm, run.alarm_id)
+        gone = run.of_case and (alarm is None or alarm.case_id != run.case_id or run.case_id is None)  # it left the case
+        for_case = gone or analyses.alone(run, alarm)
         if values["status"] == "failed":
             values["review_state"] = None if for_case else await standing.state_when_failed(db, run, values.get("error_code"))
         elif for_case:
-            values["review_state"] = "in_case"
+            values["review_state"] = "superseded" if gone else "in_case"
         else:
             values["review_state"] = "awaiting" if verdict and not verdict["needs_analyst"] else "needs_analyst"
         # Only a run still running is ended here: one already ended as interrupted (lease lost) is left as it is.

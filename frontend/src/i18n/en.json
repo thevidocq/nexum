@@ -1309,6 +1309,7 @@
   "review": {
     "state_awaiting": "To approve",
     "state_in_case": "In the case",
+    "state_superseded": "Superseded",
     "state_needs_analyst": "Requires an analyst",
     "state_running": "In progress",
     "state_approved": "Approved",
@@ -1324,6 +1325,9 @@
     "review_awaiting": "Awaiting approval",
     "review_in_case": "Decided in the case",
     "decided_in_case": "Made for the case: decided with the case's verdict. If the alarm leaves the case, it is approved here.",
+    "review_superseded": "Superseded",
+    "superseded": "The alarm this verdict was about is no longer in the case: it has to be redone.",
+    "decided_on_case": "Verdict of the case: it is approved in",
     "review_needs_analyst": "Requires an analyst",
     "review_approved": "Approved",
     "review_rejected": "Rejected",

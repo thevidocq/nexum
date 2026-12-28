@@ -1309,6 +1309,7 @@
   "review": {
     "state_awaiting": "Da approvare",
     "state_in_case": "Nel caso",
+    "state_superseded": "Superato",
     "state_needs_analyst": "Richiede un analista",
     "state_running": "In corso",
     "state_approved": "Approvato",
@@ -1324,6 +1325,9 @@
     "review_awaiting": "In attesa di approvazione",
     "review_in_case": "Si decide nel caso",
     "decided_in_case": "Analisi fatta per il caso: si decide con il verdetto del caso. Se l'allarme esce dal caso, si approva qui.",
+    "review_superseded": "Superato",
+    "superseded": "L'allarme di cui parlava questo verdetto non è più nel caso: il verdetto va rifatto.",
+    "decided_on_case": "Verdetto del caso: si approva da",
     "review_needs_analyst": "Richiede un analista",
     "review_approved": "Approvato",
     "review_rejected": "Rifiutato",

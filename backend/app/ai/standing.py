@@ -24,15 +24,20 @@ def counts() -> ColumnElement[bool]:
     return not_(and_(failed_follow_up(), AiRun.review_state.is_(None)))
 
 
+def own() -> ColumnElement[bool]:
+    """An alarm's own runs: not those of its case, nor one that was the verdict of a case it left."""
+    return and_(AiRun.case_id.is_(None), AiRun.review_state.is_distinct_from("superseded"))
+
+
 def of(alarm_id: uuid.UUID, case_id: uuid.UUID | None) -> ColumnElement[bool]:
     """The runs a verdict is chosen among: those of the case, whichever alarm they are about; or the alarm's own."""
-    return AiRun.case_id == case_id if case_id is not None else and_(AiRun.alarm_id == alarm_id, AiRun.case_id.is_(None))
+    return AiRun.case_id == case_id if case_id is not None else and_(AiRun.alarm_id == alarm_id, own())
 
 
 def of_row(row: Any) -> ColumnElement[bool]:
-    """`of`, for the alarm or the case of the outer query, in a list. An alarm has also the verdict of its case when that is
-    about it, so that a verdict to decide on is in the alarm queue too, once."""
-    return AiRun.case_id == row.id if row is Case else AiRun.alarm_id == row.id
+    """`of`, for the alarm or the case of the outer query. The verdict of a case is in the list of the cases only: it is
+    decided there."""
+    return AiRun.case_id == row.id if row is Case else and_(AiRun.alarm_id == row.id, own())
 
 
 async def latest(db: AsyncSession, alarm_id: uuid.UUID | None = None, case_id: uuid.UUID | None = None) -> AiRun | None:
@@ -114,13 +119,35 @@ async def adopt(db: AsyncSession, case_id: uuid.UUID, alarm_id: uuid.UUID) -> bo
     return True
 
 
-async def give_back(db: AsyncSession, case_id: uuid.UUID, alarm_id: uuid.UUID | None = None) -> None:
-    """The investigations of the case go back to the alarms they are about: those about `alarm_id`, which left the case;
-    without it, all of them, as the case ends. One going on gives way to that of its alarm alone, never two at once."""
-    own = aliased(AiRun)
-    mine = (AiRun.case_id == case_id, *([AiRun.alarm_id == alarm_id] if alarm_id is not None else []))
-    await db.execute(update(AiRun).where(*mine, AiRun.status.in_(("queued", "running")), select(own.id).where(
-        own.alarm_id == AiRun.alarm_id, own.case_id.is_(None), own.status.in_(("queued", "running"))).exists()).values(
+DECIDED = ("approved", "rejected")
+ACTIVE = ("queued", "running")
+
+
+async def give_back(db: AsyncSession, case_id: uuid.UUID, alarm_id: uuid.UUID | None = None,
+                    goes_on_from: uuid.UUID | None = None) -> bool:
+    """An alarm that the case's investigations are about left the case (`alarm_id`), or the case ends (all of them).
+
+    A verdict on several alarms is of no single one: not decided yet, it is `superseded`, and the alarm has its own
+    investigation; decided, it stays in the history of the case, or of the alarm when the case ends. An investigation of
+    that alarm alone (a case of one threat) goes with it. One that has not begun goes on from `goes_on_from`; one going on
+    gives way to that of its alarm alone, never two at once. True when the case is left without its verdict."""
+    ended = alarm_id is None
+    mine = (AiRun.case_id == case_id, *([] if ended else [AiRun.alarm_id == alarm_id]))
+    quiet = {"synchronize_session": False}
+    last = await latest(db, case_id=case_id)
+    lost = last is not None and (ended or last.alarm_id == alarm_id) and last.review_state not in DECIDED
+    if goes_on_from is not None:
+        moved = await db.execute(update(AiRun).where(*mine, AiRun.status == "queued").values(
+            alarm_id=goes_on_from, question=None, investigation_id=AiRun.id).execution_options(**quiet))
+        lost = lost and not moved.rowcount
+    await db.execute(update(AiRun).where(*mine, AiRun.of_case, AiRun.review_state.in_(("awaiting", "needs_analyst"))).values(
+        review_state="superseded", version=AiRun.version + 1).execution_options(**quiet))
+    other = aliased(AiRun)
+    await db.execute(update(AiRun).where(*mine, AiRun.status.in_(ACTIVE), select(other.id).where(
+        other.alarm_id == AiRun.alarm_id, other.case_id.is_(None), other.status.in_(ACTIVE)).exists()).values(
         status="failed", error_code="stopped", error_message="The alarm left its case.", finished_at=func.now(),
-        review_state=None).execution_options(synchronize_session=False))
-    await db.execute(update(AiRun).where(*mine).values(case_id=None).execution_options(synchronize_session=False))
+        review_state=None).execution_options(**quiet))
+    # What is about several alarms stays with the case while there is one.
+    goes = () if ended else (AiRun.of_case.is_(False),)
+    await db.execute(update(AiRun).where(*mine, *goes).values(case_id=None).execution_options(**quiet))
+    return lost

@@ -56,7 +56,8 @@ async def request_assessment(db: AsyncSession, case: Case, new: bool = False) ->
         return None  # the analyst decides first; after_decision assesses what arrived
     # Those the investigation was given are decided, linked or not: assessed again, they would start a run at every
     # approval. One about an alarm closed since does not go on: a new one begins, from an open alarm.
-    goes_on = not new and latest is not None and latest.alarm_id == alarm.id
+    goes_on = (not new and latest is not None and latest.alarm_id == alarm.id
+               and latest.review_state != "superseded")
     done = await assessed.seen(db, case) if goes_on else set()
     pending = [a for a in await members(db, case.id)
                if a.id != alarm.id and a.case_status == "to_verify" and str(a.id) not in done]

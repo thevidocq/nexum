@@ -31,7 +31,14 @@ def _indexes(own: str, case: str, column: str) -> None:
                     postgresql_where=sa.text(f"{ACTIVE} AND {case}"))
 
 
+def _states(*values: str) -> None:
+    op.drop_constraint(op.f("ck_ai_runs_review_state"), "ai_runs", type_="check")
+    op.create_check_constraint(op.f("ck_ai_runs_review_state"), "ai_runs",
+                               f"review_state IN ({', '.join(repr(v) for v in values)})")
+
+
 def upgrade() -> None:
+    _states("awaiting", "needs_analyst", "approved", "rejected", "in_case", "superseded")
     op.alter_column("cases", "lead_alarm_id", new_column_name="main_alarm_id")
     op.execute("ALTER INDEX ix_cases_lead_alarm RENAME TO ix_cases_main_alarm")
     op.execute("ALTER TABLE cases RENAME CONSTRAINT fk_cases_lead_alarm_id_alarms TO fk_cases_main_alarm_id_alarms")
@@ -51,6 +58,8 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    op.execute("UPDATE ai_runs SET review_state = NULL WHERE review_state = 'superseded'")
+    _states("awaiting", "needs_analyst", "approved", "rejected", "in_case")
     # One active run of each trigger for an alarm: an own investigation beside the case's ends.
     op.execute(f"""
         UPDATE ai_runs r SET status = 'failed', error_code = 'stopped', finished_at = now()

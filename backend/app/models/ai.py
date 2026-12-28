@@ -131,7 +131,8 @@ class AiRun(Base):
         CheckConstraint("kind IN ('analysis', 'question', 'investigation')", name="kind"),
         CheckConstraint("(kind <> 'question' OR question IS NOT NULL) AND (kind <> 'analysis' OR question IS NULL)",
                         name="question"),
-        CheckConstraint("review_state IN ('awaiting', 'needs_analyst', 'approved', 'rejected', 'in_case')", name="review_state"),
+        CheckConstraint("review_state IN ('awaiting', 'needs_analyst', 'approved', 'rejected', 'in_case', 'superseded')",
+                        name="review_state"),
         Index("ix_ai_runs_review", "tenant_id", "kind", "review_state", "created_at"),
         Index("ix_ai_runs_alarm", "alarm_id", "created_at"),
         CheckConstraint("kind <> 'investigation' OR investigation_id IS NOT NULL", name="investigation"),
@@ -186,7 +187,8 @@ class AiRun(Base):
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Investigations only: the analyst's review of the proposed verdict. "awaiting" (a verdict to approve),
     # "needs_analyst" (low confidence, no outcome, or the agent failed), "approved", "rejected"; "in_case": made for the
-    # case the alarm is in, whose verdict decides it (back to one of the first two when the alarm leaves the case).
+    # case the alarm is in, whose verdict decides it (back to one of the first two when the alarm leaves the case);
+    # "superseded": the verdict of a case whose main alarm left it.
     review_state: Mapped[str | None] = mapped_column(String(16))
     reviewed_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"))
     reviewed_label: Mapped[str | None] = mapped_column(String(254))

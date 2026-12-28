@@ -206,7 +206,7 @@ async def detach(db: AsyncSession, actor: Actor, case_id: uuid.UUID, alarm_id: u
     if alarm is None:
         raise NotFound("alarm_not_in_case", "This alarm is not in the case.")
     await lock_series(db, await alarms_in(db, [case.id]))  # a case left with one alarm frees that one too
-    await take_out(db, case, alarm, by=actor.name or actor.label or "", actor=actor)
+    lost = await take_out(db, case, alarm, by=actor.name or actor.label or "", actor=actor)
     rest = await case_alarms(db, case.id)
     if sum(a.duplicate_of is None for a in rest) <= 1:
         await dissolve(db, actor, case, rest)
@@ -214,6 +214,10 @@ async def detach(db: AsyncSession, actor: Actor, case_id: uuid.UUID, alarm_id: u
     await _manual(db, case)
     await charge.align(db, case, actor=actor)
     await refresh(db, case)
+    if lost:  # as when two cases are merged: a new verdict, where the investigations start on their own
+        from app.cases import case_runs, left_out
+        if run_id := await case_runs.request_verdict(db, case):
+            db.info.setdefault(left_out.STARTED, []).append(run_id)
     return case
 
 

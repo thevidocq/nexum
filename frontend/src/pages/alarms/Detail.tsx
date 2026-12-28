@@ -64,7 +64,10 @@ export function AlarmPage({ id, kase, caseError }: { id: string; kase?: CaseDeta
   const [tab, setTab] = useState<Tab>(() => initialTab(params.get("tab"), withAi));
   const [focus, setFocus] = useState<{ seq: number; at: number }>();
   const inv = useInvestigations(id, withAi, () => setTab("investigation"), kase?.id);
-  const runs = inv.list.data ?? [];
+  // On the page of an alarm of a case, its own investigation; the case's only when it has none, to read, not to decide.
+  const all = inv.list.data ?? [];
+  const own = all.filter((r) => !r.case_id && r.review_state !== "superseded");
+  const runs = kase || own.length === 0 ? all : own;
   // The original event, in a panel on the right.
   const [raw, setRaw] = useState(false);
   const closeRaw = useCallback(() => setRaw(false), []);

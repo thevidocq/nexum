@@ -18,7 +18,7 @@ from app.cases import bulk as case_bulk
 from app.cases import left_out, service
 from app.core.errors import Forbidden, Invalid
 from app.core.permissions import Perm
-from app.investigation.service import case_summaries, found_alone
+from app.investigation.service import case_summaries, summaries
 from app.models import Alarm, AlarmEntity, Case, Organization, User
 from app.services import idempotency, list_order
 from app.services.alarms import MAX_BULK
@@ -180,7 +180,7 @@ async def bulk(body: BulkCasesIn, s: Signed = Depends(HANDLE)) -> BulkActOut:
 async def _detail(s: Signed, case: Case) -> dict[str, Any]:
     org = await s.db.get(Organization, case.organization_id)
     alarms = await service.case_alarms(s.db, case.id)
-    found = await found_alone(s.db, [a.id for a in alarms]) if s.actor.can(Perm.AI_USE) else {}
+    found = await summaries(s.db, [a.id for a in alarms]) if s.actor.can(Perm.AI_USE) else {}
     refs = {a.id: a.external_ref for a in alarms}
     updated = await outbox.updated(s.db, [a.id for a in alarms])
     ents: dict[tuple[str, str], dict[str, Any]] = {}
@@ -237,7 +237,10 @@ async def journal(case_id: uuid.UUID, s: Signed = Depends(READ)) -> list[CaseJou
 async def detach(case_id: uuid.UUID, alarm_id: uuid.UUID, body: VersionIn, s: Signed = Depends(HANDLE)) -> dict[str, Any]:
     case = await service.detach(s.db, s.actor, case_id, alarm_id, body.version)
     out = await _detail(s, case) if case else {"dissolved": True}
+    started = left_out.started(s.db)
     await s.db.commit()
+    for run_id in started:
+        await inv_runs.enqueue(run_id)
     return out
 
 

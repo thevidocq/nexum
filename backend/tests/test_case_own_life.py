@@ -90,3 +90,62 @@ async def test_merged_cases_keep_one_verdict_each_alarm_its_own(client):
         assert (await standing.latest(db, case_id=one)).id == first
     with owner_conn() as c:
         assert c.execute("SELECT count(*) FROM cases").fetchone()[0] == 1
+
+
+async def _judged(client, w, a, case):
+    """The case with its verdict, given after the investigation of each of its alarms."""
+    from app.ai import engine
+    lead = await _start(client, a["Travel"])
+    assert await engine.run_analysis(lead, transport=Agent()) == "waiting"
+    for r in _runs("r.trigger = 'case'"):
+        await engine.run_analysis(r["id"], transport=Agent())
+    assert await engine.run_analysis(lead, transport=Agent()) == "succeeded"
+    return lead
+
+
+async def _take_out(client, case, alarm):
+    r = await client.post(f"{C}/{case}/alarms/{alarm}/detach", json={"version": _case(case, "version")})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+async def test_the_main_alarm_leaves_with_its_own_investigation(client, simulated):  # noqa: F811
+    """The verdict on several alarms stays with the case, superseded; the alarm has the investigation made of it alone."""
+    w, a, case = await _mixed(client)
+    lead = await _judged(client, w, a, case)
+    main = _case(case, "main_alarm_id")
+    page = await _take_out(client, case, main)
+    assert page["investigation"]["review_state"] == "superseded" and page["main_alarm_id"] != str(main)
+    runs = {r["id"]: r for r in _runs()}
+    assert (runs[lead]["review_state"], runs[lead]["case_id"]) == ("superseded", case)
+    [own] = [r for r in runs.values() if r["alarm_id"] == main and r["id"] != lead]
+    assert own["trigger"] == "case" and own["review_state"] == "awaiting"
+    shown = (await client.get(f"/api/v1/alarms/{main}")).json()
+    assert shown["case"] is None
+    async with session_scope("tenant", w["tid"]) as db:
+        assert (await standing.latest(db, main)).id == own["id"]
+    r = await client.post(f"/api/v1/alarms/{main}/investigations/{lead}/approve", json={"version": runs[lead]["version"]})
+    assert r.status_code == 409, r.text  # nothing is decided on it any more
+
+
+async def test_a_new_verdict_starts_where_investigations_start_on_their_own(client, simulated):  # noqa: F811
+    w, a, case = await _mixed(client)
+    t = (await client.get("/api/v1/ai/settings")).json()
+    r = await client.patch("/api/v1/ai/settings", headers={"X-Nexum-Client": "web"}, json={
+        "version": t["version"], "sections": {
+            "automatic": {**t["effective"]["automatic"], "enabled": True, "min_severity": "low"}}})
+    assert r.status_code == 200, r.text
+    lead = await _judged(client, w, a, case)
+    main = _case(case, "main_alarm_id")
+    await _take_out(client, case, main)
+    [new] = [r for r in _runs("r.case_id IS NOT NULL") if r["id"] != lead]
+    assert (new["status"], new["trigger"], new["alarm_id"]) == ("queued", "automatic", _case(case, "main_alarm_id"))
+    assert new["alarm_id"] != main
+
+
+async def test_another_alarm_taken_out_leaves_the_verdict_as_it_is(client, simulated):  # noqa: F811
+    w, a, case = await _mixed(client)
+    await _judged(client, w, a, case)
+    other = next(x for x in (a["Rule again"], a["Travel again"]) if x != _case(case, "main_alarm_id"))
+    page = await _take_out(client, case, other)
+    assert page["investigation"]["review_state"] == "awaiting"

@@ -186,7 +186,10 @@ async def test_investigation_builds_the_case_and_approval_closes_duplicates(clie
     assert sorted(host["alarms"]) == sorted([_row(w["alarm"], "external_ref"), _row(step, "external_ref")])
     assert host["duplicates"] == [_row(dup, "external_ref")]
     queue = {i["id"]: i for i in (await client.get("/api/v1/alarms", params={"view": "awaiting"})).json()["items"]}
-    assert list(queue) == [str(w["alarm"])] and queue[str(w["alarm"])]["case"]["ref"] == case["ref"]
+    assert not queue  # decided in the case: its verdict is in the list of the cases only
+    listed = {i["id"]: i for i in (await client.get("/api/v1/alarms", params={"view": "all"})).json()["items"]}
+    shown = listed[str(w["alarm"])]
+    assert shown["case"]["ref"] == case["ref"] and shown["investigation"]["review_state"] == "in_case"
 
     inv = (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[0]
     r = await client.post(f"/api/v1/alarms/{w['alarm']}/investigations/{inv['id']}/approve",

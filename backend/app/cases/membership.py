@@ -129,8 +129,9 @@ async def join(db: AsyncSession, case: Case, alarm: Alarm, *, status: str, reaso
 
 
 async def take_out(db: AsyncSession, case: Case, alarm: Alarm, *, by: str, actor: Actor | None = None,
-                   why: str = "analyst") -> None:
-    """Take an alarm (and its duplicates in the case) out of the case; it never rejoins it automatically."""
+                   why: str = "analyst") -> bool:
+    """Take an alarm (and its duplicates in the case) out of the case; it never rejoins it automatically. True when the
+    case is left without its verdict, which was about that alarm."""
     await db.execute(update(Alarm).where(Alarm.id == alarm.id, Alarm.case_id == case.id)
                      .values(case_id=None, case_role=None, case_status=None, version=Alarm.version + 1))
     await db.execute(update(Alarm).where(Alarm.duplicate_of == alarm.id, Alarm.case_id == case.id)
@@ -138,10 +139,12 @@ async def take_out(db: AsyncSession, case: Case, alarm: Alarm, *, by: str, actor
     await db.execute(insert(CaseExclusion).values(id=uuid.uuid4(), tenant_id=case.tenant_id, case_id=case.id,
                                                   alarm_id=alarm.id, by_label=by[:254])
                      .on_conflict_do_nothing(index_elements=["case_id", "alarm_id"]))
-    await standing.give_back(db, case.id, alarm.id)
+    following = await main_alarm(db, case)
+    lost = await standing.give_back(db, case.id, alarm.id,
+                                    following.id if following is not None and following.state in OPEN_STATES else None)
     await standing.release(db, [alarm.id])
     if case.main_alarm_id == alarm.id:
-        await set_main(db, case, await main_alarm(db, case))
+        await set_main(db, case, following)
     body = (f"Taken out of case {case_label(case)}: the approved verdict does not include it." if why == "verdict"
             else f"Removed from case {case_label(case)}.")
     db.add(JournalEntry(tenant_id=alarm.tenant_id, alarm_id=alarm.id, author_label=by,
@@ -151,6 +154,7 @@ async def take_out(db: AsyncSession, case: Case, alarm: Alarm, *, by: str, actor
                        target_type="case", target_id=case.id, target_label=case_label(case),
                        changes={"alarm_id": str(alarm.id), "why": why},
                        log_fields={"case_id": str(case.id), "alarm_id": str(alarm.id), "why": why})
+    return lost
 
 
 async def main_alarm(db: AsyncSession, case: Case) -> Alarm | None:

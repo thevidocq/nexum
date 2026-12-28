@@ -51,9 +51,11 @@ export function VerdictCard({ run, inv, source, canDecide, scope, notice, failur
   useLayoutEffect(() => { if (box.current && !full) setLong(box.current.scrollHeight > box.current.clientHeight + 1); });
   const [rejecting, setRejecting] = useState(false);
   const [acking, setAcking] = useState<{ comment?: string } | null>(null);
-  const open = run.review_state === "awaiting" || run.review_state === "needs_analyst";
-  // The case this verdict decides: the case page's, or the alarm's when it is that case's verdict.
-  const decides = kase ?? (inCase && run.case_id === inCase.id ? inCase : undefined);
+  // The verdict of the case, on the page of its main alarm: it is read here and decided on the page of the case.
+  const elsewhere = !kase && !!run.case_id;
+  const superseded = run.review_state === "superseded";
+  const open = !elsewhere && (run.review_state === "awaiting" || run.review_state === "needs_analyst");
+  const decides = kase;
   const pending = decides && v && open ? pendingOf(decides, v) : [];
   // Only the analyst's changes are kept; every other alarm follows the verdict (linked: checked), so a case read
   // before the verdict linked its alarms never takes them out by mistake.
@@ -70,7 +72,7 @@ export function VerdictCard({ run, inv, source, canDecide, scope, notice, failur
     ? kase.alarms.filter((a) => !a.duplicate_of && a.case_status === "to_verify" && a.id !== kase.main_alarm_id && a.state !== "closed") : [];
 
   const update = run.approved_update ?? v.source_update;
-  const error = inv.approve.error ?? inv.reject.error ?? inv.resend.error;
+  const error = inv.approve.error ?? inv.reject.error ?? inv.resend.error ?? (superseded ? inv.start.error : null);
   const note = !run.source_accepts_updates ? "investigation.note_no_updates"
     : run.source_update_policy === "never" ? "investigation.note_manual" : "investigation.approve_note";
   // With a case, the incidents the approval updates: the main alarm's, those the analyst put in it and the alarms it confirms.
@@ -110,7 +112,7 @@ export function VerdictCard({ run, inv, source, canDecide, scope, notice, failur
         <div className="vband-main vband-head">
           <div className="vband-label">
             {scope ? t("investigation.verdict_of_case", { scope }) : t("investigation.verdict_title")}
-            <span className="sep">·</span>{t(`investigation.review_${run.review_state}`)}
+            <span className="sep">·</span>{t(`investigation.review_${elsewhere && run.review_state !== "approved" ? "in_case" : run.review_state}`)}
           </div>
           <div className="vband-verdict">
             <span className={`vband-outcome ${v.outcome ?? "undetermined"}`}>{v.outcome ? t(`outcome.${v.outcome}`) : t("investigation.undetermined")}</span>
@@ -172,7 +174,7 @@ export function VerdictCard({ run, inv, source, canDecide, scope, notice, failur
                 <div ref={box} className={`comment-box md${full ? "" : " clamp"}${long && !full ? " faded" : ""}`}><Markdown text={head ? `${head}\n\n${update.comment}` : update.comment} /></div>
                 {(long || full) && <button type="button" className="link-btn" onClick={() => setFull((f) => !f)}>{t(full ? "common.show_less" : "common.show_all")}</button>}
               </> : <span className="warn-text">{t("investigation.comment_missing")}</span>}
-              {run.review_state !== "in_case" && <SendState run={run} source={source} />}
+              {run.review_state !== "in_case" && !elsewhere && !superseded && <SendState run={run} source={source} />}
             </div>
           )}
           {arrived.length > 0 && (
@@ -187,6 +189,8 @@ export function VerdictCard({ run, inv, source, canDecide, scope, notice, failur
           {missed.length > 0 && <div className="vband-notice" role="status">{t("cases.attacks_left_out", { count: missed.length, refs: missed.map((p) => p.ref ?? p.title).join(", ") })}</div>}
         </div>
         <div className="vband-actions">
+          {superseded && kase && canDecide && <button className="btn primary" type="button" disabled={inv.start.isPending}
+            onClick={() => inv.start.mutate(undefined)}>{t("investigation.menu_case_verdict")}</button>}
           {open && canDecide && mode === "view" && <>
             <button className="btn" type="button" onClick={() => setRejecting(true)}>{t("investigation.reject")}</button>
             <button className="btn" type="button" onClick={() => setMode("edit")}>{t("investigation.edit")}</button>
@@ -209,7 +213,9 @@ export function VerdictCard({ run, inv, source, canDecide, scope, notice, failur
         </Section>
       )}
       <div className="verdict-foot">
-        {run.review_state === "in_case" ? <span className="muted">{t("investigation.decided_in_case")}</span>
+        {superseded ? <span className="muted">{t("investigation.superseded")}</span>
+          : elsewhere && inCase ? <span className="muted">{t("investigation.decided_on_case")} <Link className="mono" to={`/cases/${inCase.id}`}>{inCase.ref}</Link></span>
+          : run.review_state === "in_case" ? <span className="muted">{t("investigation.decided_in_case")}</span>
           : open ? <span className="muted">{noteText} {closing}</span>
           : <span className="muted">{t(run.review_state === "approved" ? "investigation.approved_by" : "investigation.rejected_by",
               { who: run.approved_update?.automatic ? t("investigation.by_policy") : run.reviewed_label ?? "—", when: formatDateTime(run.reviewed_at) })}

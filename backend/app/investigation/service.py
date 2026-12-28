@@ -107,15 +107,9 @@ async def _listed(db: AsyncSession, alarm: Alarm, which: Any) -> Investigations:
 
 async def summaries(db: AsyncSession, alarm_ids: list[uuid.UUID]) -> dict[uuid.UUID, dict]:
     """The latest investigation of each alarm, in a few words for the queue's *AI verdict* column: its status, its
-    review state, and from the verdict the outcome, the confidence and the questions still open. As the views of the queue,
-    the verdict of a case is that of the alarm it is about (app.ai.standing.of_row)."""
-    return {k: _in_short(r) for k, r in (await _latest_of(db, AiRun.alarm_id, AiRun.alarm_id.in_(alarm_ids))).items()}
-
-
-async def found_alone(db: AsyncSession, alarm_ids: list[uuid.UUID]) -> dict[uuid.UUID, dict]:
-    """`summaries`, of the alarms of a case: what each was found to be by its own investigation; one that only the case's
-    is about has that, decided with the case."""
-    rows = await _latest_of(db, AiRun.alarm_id, AiRun.alarm_id.in_(alarm_ids), AiRun.case_id.is_(None))
+    review state, and from the verdict the outcome, the confidence and the questions still open. Of an alarm of a case, what
+    it was found to be by itself; one that only the case's investigation is about has that, decided in the case."""
+    rows = await _latest_of(db, AiRun.alarm_id, AiRun.alarm_id.in_(alarm_ids), standing.own())
     rest = [i for i in alarm_ids if i not in rows]
     in_case = await _latest_of(db, AiRun.alarm_id, AiRun.alarm_id.in_(rest), AiRun.case_id.is_not(None)) if rest else {}
     return {k: _in_short(r) for k, r in rows.items()} | {
