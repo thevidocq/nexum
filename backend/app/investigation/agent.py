@@ -1153,7 +1153,7 @@ class InvestigationRunner(Runner):
             "needs_analyst": outcome not in OUTCOMES
             or (self.rules["confidence_check"] and round(confidence * 100) < self.rules["min_confidence"])
             or (self.rules["open_questions"] and _open_questions(questions) > 0),
-            "chain": self.linked.chain(r.get("chain")),
+            "chain": self.linked.explained(self.linked.chain(r.get("chain")), comment, self.case_analyses),
             "events": self._events(r.get("events")),
         }
 

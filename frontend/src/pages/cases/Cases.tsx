@@ -179,7 +179,7 @@ export function Cases() {
                         : t("cases.alarms_n", { count: c.alarm_count })}
                     </div>
                   </td>
-                  {withAi && <AiVerdictCell inv={c.investigation} outcomeFirst />}
+                  {withAi && <AiVerdictCell inv={c.investigation} />}
                   <td title={t(`state.${c.state}`)}><StateTag state={c.state} /></td>
                   <td className={c.owner ? "" : "unassigned"} title={c.owner?.name}>{c.owner?.name ?? t("alarm.unassigned")}</td>
                   <td className="mono muted" title={formatDateTime(c.created_at)}>{formatRelative(c.created_at)}</td>

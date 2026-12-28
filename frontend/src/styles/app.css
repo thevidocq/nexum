@@ -776,7 +776,7 @@ h1.sev-mark + .page-sub { padding-left: 15px; }
 .tbl.queue col.c-select { width: 34px; }
 .tbl.queue col.c-id { width: 64px; }
 .tbl.queue col.c-case { width: 82px; }
-.tbl.queue col.c-ai { width: 148px; }
+.tbl.queue col.c-ai { width: 172px; }
 .ai-verdict-cell { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tbl .select-cell { padding-right: 0; }
 .tbl .select-cell input { display: block; margin: 0; cursor: pointer; }
@@ -1189,7 +1189,6 @@ pre.query { margin: 8px 0 0; padding: 10px 12px; border-radius: 6px; background:
 .pgroup-h + .merge-row { border-top: 0; }
 .merge-row > span:first-child { flex: 1 1 240px; min-width: 0; overflow-wrap: anywhere; }
 .merge-actions { display: flex; gap: 16px; }
-.tbl.queue.cases col.c-ai { width: 250px; }
 
 
 /* Account page: one column of setting rows */
