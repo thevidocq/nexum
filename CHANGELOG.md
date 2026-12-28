@@ -7,6 +7,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ## [Unreleased]
 
 ### Added
+- The answers to the questions of an investigation no longer name steps (*(step 4) (step 15)*).
 - *Chain of the case* is no longer in the *Investigation* tab of a case: its alarms are in the *Overview* and, with the reason, in the verdict.
 - **The main threat of a case is chosen by the severity its investigations gave:** it was read under a wrong name, so the alarm's original severity was used, and a failed brute force (medium when it came in) went before a beacon and an audit turned off that the investigations had found critical. The case's verdict also reads that severity for each alarm now. A case already investigated keeps its verdict until it is redone.
 - A reason taken from a sentence that goes through several alarms shows only the piece about each.
