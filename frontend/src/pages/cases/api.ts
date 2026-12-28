@@ -85,6 +85,8 @@ export interface CaseDetail extends CaseItem {
   /** The closed, old or full case this one continues. */
   continues: { id: string; ref: string } | null;
   merge_proposals: MergeProposal[];
+  /** Other open cases with alarms that the verdict ties to this attack. */
+  same_attack?: { case_id: string; ref: string; version: number; alarms: { id: string; ref: string | null; title: string }[] }[];
   /** Approving its verdict sends the update to every alarm it confirms (else to the main one only). */
   applies_verdict: boolean;
   /** The alarms the verdict assessed and left out leave the case at the approval (a guardrail). */

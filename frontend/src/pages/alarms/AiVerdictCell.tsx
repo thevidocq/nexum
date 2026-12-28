@@ -3,7 +3,7 @@ import type { InvestigationSummary } from "../../api/types";
 
 /** The queue's *AI verdict* column: where the alarm's latest investigation stands, in the terms of the review views, with
  *  the outcome (or the questions still open) under it. Text only. */
-export function AiVerdictCell({ inv }: { inv?: InvestigationSummary | null }) {
+export function AiVerdictCell({ inv, outcomeFirst }: { inv?: InvestigationSummary | null; outcomeFirst?: boolean }) {
   const { t } = useTranslation();
   if (!inv) return <td className="muted">—</td>;
   const outcome = inv.outcome ? t(`outcome.${inv.outcome}`) : inv.status === "succeeded" ? t("investigation.undetermined") : null;
@@ -30,6 +30,15 @@ export function AiVerdictCell({ inv }: { inv?: InvestigationSummary | null }) {
   } else {
     label = t(inv.review_state === "rejected" ? "review.state_rejected" : "review.state_approved");
     sub = outcome;
+  }
+  // In the list of the cases what the verdict says comes first, then where it stands.
+  if (outcomeFirst && outcome && inv.status === "succeeded" && !["rejected", "superseded"].includes(inv.review_state ?? "")) {
+    return (
+      <td className="ai-verdict-cell">
+        <div className={inv.outcome === "true_positive_malicious" ? "danger-text" : ""}>{outcome}{pct}</div>
+        <div className={`alarm-sub ${cls}`}>{label}</div>
+      </td>
+    );
   }
   return (
     <td className="ai-verdict-cell">

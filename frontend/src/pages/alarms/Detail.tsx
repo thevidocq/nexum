@@ -22,7 +22,7 @@ import { Overview } from "./Overview";
 import { AttackGraphTab } from "./investigation/AttackGraphTab";
 import { RawPanel } from "./RawPanel";
 import { CaseOverview } from "../cases/CaseOverview";
-import { useCaseName } from "../cases/name";
+import { shortName, useCaseName } from "../cases/name";
 import type { CaseDetail } from "../cases/api";
 import { staleCase } from "../cases/staleCase";
 
@@ -128,6 +128,9 @@ export function AlarmPage({ id, kase, caseError }: { id: string; kase?: CaseDeta
   const handled = open && !occurrence;
   const canTake = handled && !a.owner && can("alarm.handle");
   const canClose = handled && can("alarm.close") && (!a.owner || mine || lead);
+  // A verdict to decide closes the alarm or the case with its approval: closing by hand is in *More*, not a second main button.
+  const deciding = withAi && !!standingRun(runs)?.result?.verdict && (!!kase || !standingRun(runs)?.case_id)
+    && ["awaiting", "needs_analyst"].includes(standingRun(runs)?.review_state ?? "");
   const transitions = handled && canAct ? next : [];
   // Start again from *More* once the latest investigation has a verdict (while it runs, the band has Stop; when it
   // failed or never ran, the band has the action).
@@ -139,7 +142,7 @@ export function AlarmPage({ id, kase, caseError }: { id: string; kase?: CaseDeta
     gSeries = t("alarm.series_title");
   const more: MenuItem[] = [
     ...transitions.map((st) => ({ group: gState, label: t(`alarm.to_${st}`), onSelect: () => setDialog(st) })),
-    ...(canTake && canClose ? [{ group: gState, label: t("alarm.close"), onSelect: () => setDialog("close") }] : []),
+    ...((canTake || deciding) && canClose ? [{ group: gState, label: t("alarm.close"), onSelect: () => setDialog("close") }] : []),
     ...(handled && lead ? [{ group: gOwner, label: t("alarm.assign"), onSelect: () => setDialog("assign") }] : []),
     ...(handled && a.owner && canAct ? [{ group: gOwner, label: t("alarm.release"), disabled: act.isPending,
       onSelect: () => act.mutate({ path: "release", body: { version: a.version } }) }] : []),
@@ -160,7 +163,7 @@ export function AlarmPage({ id, kase, caseError }: { id: string; kase?: CaseDeta
       <PageHead
         crumb={kase ? <><Link to={listAddress("/cases")}>{t("cases.title")}</Link> / <span className="mono">{kase.ref}</span></>
           : <><Link to={listAddress("/alarms")}>{t("alarms.title")}</Link>{a.external_ref && <> / <span className="mono">{a.external_ref}</span></>}</>}
-        title={kase ? caseName(kase) : a.title} titleClass={`sev-mark ${kase?.severity ?? a.severity}`}
+        title={kase ? kase.name ?? (shortName(kase.subjects) || caseName(kase)) : a.title} titleClass={`sev-mark ${kase?.severity ?? a.severity}`}
         sub={<div className="meta-line">
         <span>{a.organization.name}</span>
         {kase ? <span>{source}</span> : <span title={a.connector.name}>{source}{a.external_ref && <> {a.external_url
@@ -179,7 +182,7 @@ export function AlarmPage({ id, kase, caseError }: { id: string; kase?: CaseDeta
           {canTake && (
             <button className="btn primary" type="button" disabled={act.isPending} onClick={() => act.mutate({ path: "take" })}>{t("alarm.take")}</button>
           )}
-          {!canTake && canClose && <button className="btn primary" type="button" onClick={() => setDialog("close")}>{t("alarm.close")}</button>}
+          {!canTake && !deciding && canClose && <button className="btn primary" type="button" onClick={() => setDialog("close")}>{t("alarm.close")}</button>}
         </div>
       </PageHead>
 
@@ -190,7 +193,7 @@ export function AlarmPage({ id, kase, caseError }: { id: string; kase?: CaseDeta
       {withAi && !occurrence && (
         <InvestigationBand alarmId={a.id} runs={runs} inv={inv} source={source} canDecide={can("alarm.handle") && open}
           canStart={can("alarm.handle") && open} canRunPlaybooks={can("playbook.run") && open}
-          scope={kase ? t("cases.scope", { ref: kase.ref, count: kase.alarm_count }) : undefined}
+          scope={kase?.ref}
           newOccurrences={a.series} kase={kase} inCase={!kase && a.case ? inCase : undefined} />
       )}
 
@@ -204,7 +207,7 @@ export function AlarmPage({ id, kase, caseError }: { id: string; kase?: CaseDeta
 
       <div className="alarm-body">
         {tab === "overview" && kase && (
-          <CaseOverview kase={kase} main={a} canWrite={can("alarm.handle")} runs={withAi ? runs : undefined} />
+          <CaseOverview kase={kase} canWrite={can("alarm.handle")} runs={withAi ? runs : undefined} />
         )}
         {tab === "overview" && !kase && (
           <Overview alarm={a} occurrence={params.get("occurrence")} onOpenRaw={() => setRaw(true)} />

@@ -23,9 +23,9 @@ import type { Connector, Organization, Severity } from "../../api/types";
 import { formatDateTime, formatRelative } from "../../i18n";
 import { PageHead } from "../../layouts/Shell";
 import { AiVerdictCell } from "../alarms/AiVerdictCell";
-import { type CaseItem, type CaseView, tacticLabel } from "./api";
+import { type CaseItem, type CaseView } from "./api";
 
-import { useCaseName } from "./name";
+import { shortName, useCaseName } from "./name";
 
 // To verify comes from grouping at arrival (no AI needed); the other decisions come from its investigation.
 const DECIDE: CaseView[] = ["awaiting", "needs_analyst", "failed", "running"];
@@ -38,7 +38,7 @@ const REFRESH_MS = 30_000;
 
 /** Cases: the alarms of one threat, grouped at arrival or linked by the investigation, by view (to verify; what waits
  *  for a decision, by its investigation; the open ones; mine; all). Each row: the case's name from its
- *  entities, its organization, alarms and tactics in time order, its composition (to verify or confirmed), then the
+ *  entities, its organization and how many alarms it has, then the
  *  verdict, state and owner. */
 export function Cases() {
   const { t } = useTranslation();
@@ -157,12 +157,11 @@ export function Cases() {
           toVerify={picked.reduce((n, c) => n + c.to_verify, 0)} />}
         <div className="table-wrap">
           <table className="tbl queue cases">
-            <colgroup>{canBulk && <col className="c-select" />}<col className="c-sev" /><col className="c-id" /><col /><col className="c-composition" />{withAi && <col className="c-ai" />}
+            <colgroup>{canBulk && <col className="c-select" />}<col className="c-sev" /><col className="c-id" /><col />{withAi && <col className="c-ai" />}
               <col className="c-state" /><col className="c-owner" /><col className="c-age" /></colgroup>
             <thead><tr>
               {canBulk && <SelectAll ids={rows.map((c) => c.id)} selection={selection} label={t("cases.select_all")} />}
               <SortHeader column="severity" {...order}>{t("alarm.severity")}</SortHeader><SortHeader column="id" {...order}>{t("alarms.col_id")}</SortHeader><SortHeader column="title" {...order}>{t("cases.col_case")}</SortHeader>
-              <SortHeader column="composition" {...order}>{t("cases.col_composition")}</SortHeader>
               {withAi && <SortHeader column="verdict" {...order}>{t("alarms.col_ai_verdict")}</SortHeader>}<SortHeader column="state" {...order}>{t("alarm.state")}</SortHeader><SortHeader column="owner" {...order}>{t("alarm.owner")}</SortHeader>
               <SortHeader column="age" {...order}>{t("alarm.age")}</SortHeader>
             </tr></thead>
@@ -173,17 +172,14 @@ export function Cases() {
                   <td className="sev-cell"><SeverityLabel severity={c.severity} /></td>
                   <td className="mono">{c.ref}</td>
                   <td className="alarm-cell">
-                    <a className="alarm-title" href={`/cases/${c.id}`} onClick={titleClick}>{caseName(c)}</a>
+                    <a className="alarm-title" href={`/cases/${c.id}`} onClick={titleClick} title={caseName(c)}>{c.name ?? (shortName(c.subjects) || caseName(c))}</a>
                     <div className="alarm-sub">
                       {c.organization}<span className="sep">·</span>
                       {c.duplicate_count ? `${t("cases.alarms_n", { count: c.alarm_count })}, ${t("cases.duplicates_n", { count: c.duplicate_count })}`
                         : t("cases.alarms_n", { count: c.alarm_count })}
-                      {c.tactics.length > 0 && <><span className="sep">·</span>{c.tactics.map(tacticLabel).join(" → ")}</>}
                     </div>
                   </td>
-                  <td>{c.to_verify > 0 ? t("cases.composition_to_verify", { count: c.to_verify, total: c.alarm_count })
-                    : t(`cases.status_${c.status}`)}</td>
-                  {withAi && <AiVerdictCell inv={c.investigation} />}
+                  {withAi && <AiVerdictCell inv={c.investigation} outcomeFirst />}
                   <td title={t(`state.${c.state}`)}><StateTag state={c.state} /></td>
                   <td className={c.owner ? "" : "unassigned"} title={c.owner?.name}>{c.owner?.name ?? t("alarm.unassigned")}</td>
                   <td className="mono muted" title={formatDateTime(c.created_at)}>{formatRelative(c.created_at)}</td>

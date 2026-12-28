@@ -13,6 +13,12 @@ export function useCaseName(): (of: { name: string | null; subjects: string[] })
   };
 }
 
+/** The subjects alone, for a title or a row: "p.bianchi, e.russo, OSL-PACS01 +3" (an account without its domain). */
+export function shortName(subjects: string[]): string {
+  const shown = subjects.slice(0, 3).map((x) => x.split("@")[0]).join(", ");
+  return subjects.length > 3 ? `${shown} +${subjects.length - 3}` : shown;
+}
+
 /** "10/12 03:39 → 20:26" (the day once when it does not change). */
 export function formatWindow(from: string | null, to: string | null): string {
   if (!from) return "—";

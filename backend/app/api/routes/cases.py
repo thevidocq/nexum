@@ -15,7 +15,7 @@ from app.api.deps import Signed, require
 from app.api.schemas import BulkAction, BulkActOut, CaseJournalOut
 from app.cases import actions as case_actions
 from app.cases import bulk as case_bulk
-from app.cases import left_out, service
+from app.cases import elsewhere, left_out, service
 from app.core.errors import Forbidden, Invalid
 from app.core.permissions import Perm
 from app.investigation.service import case_summaries, summaries
@@ -198,6 +198,7 @@ async def _detail(s: Signed, case: Case) -> dict[str, Any]:
     owner = await s.db.scalar(select(User.display_name).where(User.id == case.owner_id)) if case.owner_id else None
     return {**service.view(case, org.name if org else None, alarms), "owner": _owner(case, {case.owner_id: owner}),
             "investigation": (await case_summaries(s.db, [case.id])).get(case.id) if s.actor.can(Perm.AI_USE) else None,
+            "same_attack": await elsewhere.same_attack(s.db, case) if s.actor.can(Perm.AI_USE) else [],
             "products": products, "entities": entities,
             "continues": {"id": str(continues.id), "ref": service.case_label(continues)} if continues else None,
             "merge_proposals": await service.merge_proposals(s.db, case),
