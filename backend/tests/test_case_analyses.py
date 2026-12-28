@@ -375,6 +375,16 @@ async def test_the_verdict_is_about_an_attack_before_what_is_more_severe_but_leg
     assert about == "Rule" and _case(case_id, "main_alarm_id") == a["Rule"]
 
 
+async def test_the_severity_that_counts_is_the_one_the_investigations_give(client, simulated):  # noqa: F811
+    """Not the alarm's own: a brute force came in as medium, the beacon and the audit as low, and they are critical."""
+    w, a, case_id = await _mixed(client)
+    _set(a["Ransomware"], severity="high")
+    _set(a["Rule"], severity="low")
+    attack = "true_positive_malicious"
+    _, about = await _verdict_of(client, a, Travel=(attack, "medium"), Ransomware=(attack, "medium"), Rule=(attack, "critical"))
+    assert about == "Rule" and _case(case_id, "main_alarm_id") == a["Rule"]
+
+
 async def test_whoever_has_the_case_keeps_it_when_the_verdict_moves(client, simulated):  # noqa: F811
     w, a, case_id = await _mixed(client)
     assert (await client.post(f"/api/v1/alarms/{a['Travel']}/take")).status_code == 200
