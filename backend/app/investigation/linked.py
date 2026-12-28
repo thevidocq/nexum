@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.cases.chains import KEY
 from app.domain.alarm_states import OPEN_STATES
+from app.investigation import verdict_text
 from app.models import Alarm
 
 REASON_CHARS = 300
@@ -68,15 +69,15 @@ class LinkedAlarms:
                 continue
             seen.add(c["key"])
             alarms.append({"alarm_id": c["alarm_id"], "ref": c["ref"], "title": c["title"],
-                           "role": str(x.get("role") or "")[:500], "reason": self._reason(x)})
+                           "role": verdict_text.text(x.get("role"), 500), "reason": self._reason(x)})
         # Every candidate offered was assessed: at approval, a case alarm to verify that is not linked is taken out.
         # One found meanwhile counts when it is linked.
         assessed = [*offered, *(a["alarm_id"] for a in alarms if a["alarm_id"] not in offered)]
-        return {"role": str(given.get("role") or "")[:500] or None, "alarms": alarms, "assessed": assessed,
+        return {"role": verdict_text.text(given.get("role"), 500) or None, "alarms": alarms, "assessed": assessed,
                 "offered": assessed, "left_out": self._left_out(given, seen)}
 
     def _reason(self, x: dict[str, Any]) -> str | None:
-        return self.named(str(x.get("reason") or "").strip())[:REASON_CHARS] or None
+        return verdict_text.text(self.named(str(x.get("reason") or "")), REASON_CHARS) or None
 
     def _left_out(self, given: dict[str, Any], linked: set[str]) -> list[dict[str, Any]]:
         """Why each alarm assessed and not linked is not part of the attack, for those the model says."""

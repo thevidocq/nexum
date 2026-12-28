@@ -140,7 +140,7 @@ def test_an_alarm_taken_out_without_a_reason_gets_the_one_already_known():
 def test_each_alarm_has_its_reason_and_the_comment_names_its_own_incident_too():
     linked = LinkedAlarms([{"key": f"ALARM-{n}", "alarm_id": str(n), "ref": r, "title": f"Title {n}", "in_this_case": n != 3}
                            for n, r in enumerate(("#11", "#12", "#13", None), 1)], True, own="#10 (Main)")
-    given = {"alarms": [{"key": "ALARM-1", "role": "Impact", "reason": " Same host as ALARM-2. "}],
+    given = {"alarms": [{"key": "ALARM-1", "role": "Impact", "reason": " Same host as ALARM-2 (step 2). "}],
              "left_out": [{"key": "alarm-2", "reason": "A planned scan."}, {"key": "ALARM-1", "reason": "Linked: ignored."},
                           {"key": "ALARM-9", "reason": "Unknown."}, {"key": "ALARM-4"}, "x"]}
     chain = linked.chain(given)
