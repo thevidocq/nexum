@@ -47,6 +47,7 @@ export function CorrelationSettings({ value, readOnly, status, onChange }: {
       </Row>
       {num("idle_hours", "ai.correlation_idle", 1, 168, grouping, "ai.correlation_idle_hint")}
       {num("max_age_days", "ai.correlation_max_age", 1, 30, grouping, "ai.correlation_max_age_hint")}
+      {num("host_window_hours", "ai.correlation_host_window", 1, value.idle_hours, grouping, "ai.correlation_host_window_hint")}
       {num("ip_window_hours", "ai.correlation_ip_window", 1, value.idle_hours, grouping)}
       {num("max_candidates", "ai.correlation_max_candidates", 1, 50, grouping)}
       {num("case_analyses", "ai.correlation_case_analyses", 0, 15, grouping, "ai.correlation_case_analyses_hint")}

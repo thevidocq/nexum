@@ -461,6 +461,13 @@ class JournalOut(Out):
     created_at: datetime
 
 
+class CaseJournalOut(JournalOut):
+    """An entry of the timeline of a case: with the alarm it is about."""
+
+    alarm_id: uuid.UUID
+    alarm_ref: str | None = None
+
+
 class RelatedAlarmOut(BaseModel):
     id: uuid.UUID
     external_ref: str | None

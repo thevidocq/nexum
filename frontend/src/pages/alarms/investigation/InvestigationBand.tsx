@@ -35,7 +35,7 @@ export function InvestigationBand({ alarmId, runs, inv, source, canDecide, canSt
         <div className="vband-top vband-start">
           <div className="vband-main">
             <div className="vband-label">{t("investigation.band_title")}</div>
-            <div className="muted">{t("investigation.none")}</div>
+            <div className="muted">{t(kase ? "investigation.none_case" : "investigation.none")}</div>
           </div>
           <div className="vband-actions">
             <button className="btn primary" type="button" disabled={inv.start.isPending} onClick={() => inv.start.mutate(undefined)}

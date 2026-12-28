@@ -24,6 +24,7 @@ import { RawPanel } from "./RawPanel";
 import { CaseOverview } from "../cases/CaseOverview";
 import { useCaseName } from "../cases/name";
 import type { CaseDetail } from "../cases/api";
+import { staleCase } from "../cases/staleCase";
 
 // Three tabs, each thing in one place: the overview (the alarm, the assessment, the original event); with AI use, the
 // investigation (how the AI reached its verdict: classification, screening, the case's chain); the timeline (the
@@ -91,10 +92,16 @@ export function AlarmPage({ id, kase, caseError }: { id: string; kase?: CaseDeta
     }
   };
   const act = useMutation({
-    mutationFn: ({ path, body }: { path: string; body?: unknown }) => api.post<Alarm>(`/api/v1/alarms/${id}/${path}`, body),
+    // On the page of a case they are actions on the case: all its open alarms, or none. An alarm is reopened on its own.
+    mutationFn: async ({ path, body }: { path: string; body?: object }): Promise<Alarm | undefined> => {
+      if (!kase || path === "reopen" || path === "separate") return api.post<Alarm>(`/api/v1/alarms/${id}/${path}`, body);
+      const changed = await api.post<CaseDetail>(`/api/v1/cases/${kase.id}/actions`, { ...body, action: path, version: kase.version });
+      qc.setQueryData(["case", kase.id], changed);
+      return undefined;
+    },
     onSuccess: (updated) => { refresh(updated); setDialogState(null); },
     // In a dialog the error shows there; otherwise as a notice.
-    onError: (e) => { if (!dialog) toast.error(e); refresh(); },
+    onError: (e) => { if (!dialog) toast.error(e); if (kase) staleCase(qc, e, kase.id); refresh(); },
   });
   // Opening or closing a dialog clears the last action's error (it belongs to the dialog it was shown in).
   const setDialog = (d: typeof dialog) => { act.reset(); setDialogState(d); };
@@ -206,7 +213,7 @@ export function AlarmPage({ id, kase, caseError }: { id: string; kase?: CaseDeta
         )}
         {tab === "timeline" && (
           <section className="panel">
-            <JournalTab alarmId={a.id} canWrite={can("alarm.handle")} />
+            <JournalTab alarmId={a.id} caseId={kase?.id} canWrite={can("alarm.handle")} />
           </section>
         )}
       </div>
@@ -214,14 +221,14 @@ export function AlarmPage({ id, kase, caseError }: { id: string; kase?: CaseDeta
       {raw && <RawPanel alarmId={a.id} reference={a.external_ref ?? ""} sourceUrl={a.external_url}
         source={source} onClose={closeRaw} />}
       {dialog === "close" && <CloseDialog alarm={a} pending={act.isPending} error={act.error}
-        onSubmit={(body) => act.mutate({ path: "close", body })} onClose={() => setDialog(null)} />}
+        kase={kase} onSubmit={(body) => act.mutate({ path: "close", body })} onClose={() => setDialog(null)} />}
       {dialog === "reopen" && <NoteDialog title={t("alarm.reopen")} required pending={act.isPending} error={act.error}
         onSubmit={(note) => act.mutate({ path: "reopen", body: { version: a.version, note } })} onClose={() => setDialog(null)} />}
       {dialog === "assign" && <AssignDialog alarm={a} pending={act.isPending} error={act.error}
         onSubmit={(user_id) => act.mutate({ path: "assign", body: { version: a.version, user_id } })} onClose={() => setDialog(null)} />}
       {dialog && !["close", "reopen", "assign"].includes(dialog) && (
         <NoteDialog title={t(`alarm.to_${dialog}`)} pending={act.isPending} error={act.error}
-          onSubmit={(note) => act.mutate({ path: "state", body: { version: a.version, state: dialog, note: note || null } })}
+          onSubmit={(note) => act.mutate({ path: "state", body: { version: a.version, state: dialog, note } })}
           onClose={() => setDialog(null)} />
       )}
     </div>

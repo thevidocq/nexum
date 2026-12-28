@@ -91,6 +91,18 @@ function SystemText({ e }: { e: JournalEntry }) {
 /** Events whose text (the reason, the request, the query's purpose) is shown under them. */
 const WITH_TEXT = new Set(["ai_analysis", "verdict_rejected", "investigation_requested", "query_approved", "query_dismissed"]);
 
+/** One action on several alarms of a case (taken, closed, joined together) is one entry, with their numbers. */
+export function together(entries: JournalEntry[]): { entry: JournalEntry; refs: string[] }[] {
+  const out = new Map<string, { entry: JournalEntry; refs: string[] }>();
+  for (const e of entries) {
+    const key = e.alarm_id ? JSON.stringify([e.created_at, e.type, e.author_label, e.body, e.details]) : e.id;
+    const known = out.get(key);
+    if (known) known.refs.push(e.alarm_ref ?? "—");
+    else out.set(key, { entry: e, refs: e.alarm_id ? [e.alarm_ref ?? "—"] : [] });
+  }
+  return [...out.values()].map((x) => ({ ...x, refs: x.refs.sort((a, b) => a.length - b.length || a.localeCompare(b)) }));
+}
+
 /** Where an entry sits on the activity timeline: its dot says what kind of event it is. */
 function kindOf(e: JournalEntry): string {
   const ev = e.details?.event;
@@ -105,15 +117,18 @@ function kindOf(e: JournalEntry): string {
 
 /** The alarm's timeline: what happened, newest first, in one list (import, source status, owner and state changes,
  *  AI investigations, the notes of the analysts), and a note to add. Entries written before as actions or
- *  communications to the organization show as notes. */
-export function JournalTab({ alarmId, canWrite }: { alarmId: string; canWrite: boolean }) {
+ *  communications to the organization show as notes. `caseId`: the timeline of that case, of all its alarms, each entry
+ *  with their numbers; a note is written on its lead alarm, `alarmId`. */
+export function JournalTab({ alarmId, caseId, canWrite }: { alarmId: string; caseId?: string; canWrite: boolean }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
   const [body, setBody] = useDraft(alarmId);
   // One key per text: resending the same text reuses it (never stored twice); an edited text is a new entry.
   const keyRef = useRef({ key: newKey(), body: "" });
   useEffect(() => { keyRef.current = { key: newKey(), body: "" }; }, [alarmId]);
-  const q = useQuery({ queryKey: ["journal", alarmId], queryFn: () => api.get<JournalEntry[]>(`/api/v1/alarms/${alarmId}/journal`) });
+  const q = useQuery({ queryKey: ["journal", alarmId, caseId ?? null],
+    queryFn: () => api.get<JournalEntry[]>(caseId ? `/api/v1/cases/${caseId}/journal` : `/api/v1/alarms/${alarmId}/journal`) });
+  const entries = together(q.data ?? []);
 
   const add = useMutation({
     // The same key until the entry is stored: a resend after a network error cannot create it twice.
@@ -149,7 +164,7 @@ export function JournalTab({ alarmId, canWrite }: { alarmId: string; canWrite: b
       <ErrorAlert error={add.error ?? q.error} />
       {q.data && q.data.length === 0 && <div className="empty">{t("journal.empty")}</div>}
       <ol className="journal timeline">
-        {q.data?.map((e) => {
+        {entries.map(({ entry: e, refs }) => {
           const system = !WRITTEN.includes(e.type);
           const sysText = system ? <SystemText e={e} /> : null;
           const hasNote = (e.type === "state_change" && (e.details?.note || e.details?.event === "closed" || e.details?.event === "reopened"))
@@ -160,6 +175,7 @@ export function JournalTab({ alarmId, canWrite }: { alarmId: string; canWrite: b
                 <div className="meta">
                   <span className="who">{e.author_label.startsWith("connector:") ? e.author_label.slice(10) : e.author_label}</span>
                   <time dateTime={e.created_at}>{formatDateTime(e.created_at)}</time>
+                  {refs.length > 0 && <span className="mono muted">{refs.join(", ")}</span>}
                 </div>
                 {sysText && <div className="body">{sysText}</div>}
                 {(!system || hasNote) && <div className="body">{e.body}</div>}

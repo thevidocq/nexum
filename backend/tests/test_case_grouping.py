@@ -410,3 +410,27 @@ async def test_the_list_sorts_filters_and_counts_as_the_alarm_queue(client):
     assert low["open"] == low["all"] == 1  # the menu follows the filters
     trend = (await client.get("/api/v1/cases/trend")).json()
     assert len(trend["opened_by_hour"]) == 24 and sum(trend["opened_by_hour"]) == trend["opened_24h"] == 2
+
+
+async def test_a_host_joins_alarms_only_within_its_own_window(client):
+    """A server is in the alarms of many people: ten hours apart it says nothing, and never chains them into one case. The
+    account still joins them, also when the case has gone on for days."""
+    w = _world()
+    first = _alarm(w, "Audit policy", hours_ago=20, host="BO-FS02", account="l.greco@bancaorizzonte.it")
+    near = _alarm(w, "Port scan", hours_ago=16, host="BO-FS02")
+    far = _alarm(w, "Unsigned binary", hours_ago=9, host="BO-FS02")
+    same = _alarm(w, "Mass download", hours_ago=2, account="l.greco@bancaorizzonte.it")
+    await _group()
+    case_id = _row(first, "case_id")
+    assert case_id and _row(near, "case_id") == _row(same, "case_id") == case_id and _row(far, "case_id") is None
+
+
+async def test_an_alarm_joins_by_what_is_near_it_not_by_the_oldest_alarm_of_the_case(client):
+    w = _world()
+    ids = [_alarm(w, f"Step {n}", hours_ago=60 - n * 20, account="l.greco@bancaorizzonte.it", host=f"BO-WS-010{n}")
+           for n in range(3)]
+    await _group()
+    assert len({_row(i, "case_id") for i in ids}) == 1  # each within the idle time of the one before
+    late = _alarm(w, "Audit policy", hours_ago=1, host="BO-WS-0100")  # shares only the host of three days ago
+    await _group()
+    assert _row(late, "case_id") is None
