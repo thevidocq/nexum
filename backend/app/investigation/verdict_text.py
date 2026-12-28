@@ -10,6 +10,8 @@ LEFTOVER = re.compile(r'"\s*,\s*"\w+"\s*:\s*[^{}]*\}[\s}\]"]*$')
 STEPS = re.compile(r"[ \t]*[(\[]\s*(?:steps?|pass[oi])\s*\d+"
                    r"(?:\s*(?:,|;|and|e|–|-)\s*(?:(?:steps?|pass[oi])\s*)?\d+)*\s*[)\]]",
                    re.IGNORECASE)
+# Several in a row, `(step 1), (step 2)`, with the commas between them.
+STEPS_IN_A_ROW = re.compile(rf"{STEPS.pattern}(?:[ \t]*[,;]?{STEPS.pattern})*", re.IGNORECASE)
 SENTENCE_END = re.compile(r"[.!?](?=\s|$)")
 
 
@@ -20,7 +22,7 @@ def text(value: Any, limit: int) -> str:
     out = str(value or "").strip()
     if out.count("}") > out.count("{"):  # an object quoted whole (a log line) stays
         out = LEFTOVER.sub("", out).rstrip()
-    out = STEPS.sub("", out)
+    out = STEPS_IN_A_ROW.sub("", out)
     return shorten(out, limit)
 
 

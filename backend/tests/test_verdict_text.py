@@ -47,3 +47,8 @@ def test_a_source_without_markdown_gets_plain_text():
     comment = "**Malicious, critical.** The audit was disabled with `auditpol /set /category:*`.\n\n**Actions**\n\n- isolate it"
     assert plain_text(comment) == ("Malicious, critical. The audit was disabled with auditpol /set /category:*.\n\nActions\n\n"
                                    "- isolate it")
+
+
+def test_steps_in_a_row_go_with_their_commas():
+    assert text("Under Program Files (step 5), (step 6),(step 7), [step 8]. Next, a (step 2) b, c (step 3), and d.", 1000) \
+        == "Under Program Files. Next, a b, c, and d."

@@ -71,7 +71,7 @@ function AlarmNode({ kase, alarm: a, canWrite, grouped }: { kase: CaseDetail; al
   const { busy, detach } = useDetach(kase);
   const dups = kase.alarms.filter((d) => d.duplicate_of?.id === a.id);
   const others = a.mitre_tactics.slice(1).map(tacticLabel).join(", ");
-  const inCase = a.id === kase.main_alarm_id && kase.investigation?.status === "succeeded" ? t("cases.main_threat") : t(`cases.member_${a.case_status ?? "confirmed"}`);
+  const inCase = a.id === kase.main_alarm_id && kase.investigation?.status === "succeeded" ? t(kase.investigation.outcome === "true_positive_malicious" ? "cases.main_threat" : "cases.main_alarm") : t(`cases.member_${a.case_status ?? "confirmed"}`);
   const time = formatShort(a.first_event_at);
   const takeOut = canWrite && a.state !== "closed" && (
     <button type="button" className="link-btn" disabled={busy} onClick={() => detach.mutate(a.id)}>{t("cases.detach")}</button>

@@ -68,7 +68,8 @@ export function CaseComposition({ kase, verdict, pending, chosen, onToggle, read
   const { busy, detach } = useDetach(kase);
   const [all, setAll] = useState<Set<Part>>(() => new Set());
   const by = new Map(pending.map((p) => [p.id, p]));
-  const title: Record<Part, string> = { same: t("cases.part_same"), other: t("cases.part_other"), later: t("cases.part_later") };
+  const attack = verdict.outcome === ATTACK;  // what turned out to be legitimate is not called an attack
+  const title: Record<Part, string> = { same: t(attack ? "cases.part_same" : "cases.part_same_activity"), other: t("cases.part_other"), later: t("cases.part_later") };
   const effect = (part: Part, count: number) => part === "same" ? t("cases.effect_same", { count })
     : part === "other" && kase.drops_left_out ? t("cases.effect_leave", { count }) : t("cases.effect_stay", { count });
   return (
@@ -91,7 +92,7 @@ export function CaseComposition({ kase, verdict, pending, chosen, onToggle, read
                     <div className="what">
                       <Link to={`/alarms/${a.id}`}><span className="mono">{a.ref ?? "—"}</span> {a.title}</Link>
                       <div className="meta"><SeverityLabel severity={a.severity} /><span>{formatShort(a.first_event_at)}</span>
-                        {main && <span className="is-main">{t("cases.main_threat")}</span>}
+                        {main && <span className="is-main">{t(attack ? "cases.main_threat" : "cases.main_alarm")}</span>}
                         {again > 0 && <span>{t("cases.plus_duplicates", { count: again })}</span>}
                         {part === "other" && p?.own?.outcome && <span className={p.own.outcome === ATTACK ? "danger-text" : undefined}>
                           {t(`outcome.${p.own.outcome}`)} {Math.round((p.own.confidence ?? 0) * 100)}%</span>}</div>

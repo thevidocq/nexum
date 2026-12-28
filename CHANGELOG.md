@@ -7,6 +7,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ## [Unreleased]
 
 ### Added
+- A case that turned out to be legitimate no longer calls its alarms *Same attack* and *Main threat*: they are *Same activity* and *Main alarm*.
+- Steps cited one after the other in a text of the verdict are taken out with their commas; they left *Program Files,,,.*
 - The reasons beside the alarms of a case no longer end with the number of a step (*(step 23)*), as the other texts of a verdict.
 - **The AI verdict reads the same in the alarm queue and in the cases:** the outcome first, in short (*Malicious 95%*), then where it stands; an alarm that required an analyst showed only the number of open questions. The full terms are in the tooltip.
 - **An alarm that a case's verdict takes out always says why:** when the model gives no reason, the page shows that of the investigation the alarm was assessed with, or what the comment says of it.
