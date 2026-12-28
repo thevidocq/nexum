@@ -484,6 +484,13 @@
     "escalated": "Escalation",
     "closed": "Chiuso"
   },
+  "outcome_short": {
+    "true_positive_malicious": "Malevolo",
+    "true_positive_authorized": "Attività autorizzata",
+    "benign": "Benigno",
+    "false_positive": "Falso positivo",
+    "duplicate": "Duplicato"
+  },
   "outcome": {
     "true_positive_malicious": "Vero positivo – malevolo",
     "true_positive_authorized": "Vero positivo – attività autorizzata",

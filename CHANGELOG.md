@@ -7,6 +7,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ## [Unreleased]
 
 ### Added
+- **The AI verdict reads the same in the alarm queue and in the cases:** the outcome first, in short (*Malicious 95%*), then where it stands; an alarm that required an analyst showed only the number of open questions. The full terms are in the tooltip.
+- **An alarm that a case's verdict takes out always says why:** when the model gives no reason, the page shows that of the investigation the alarm was assessed with, or what the comment says of it.
 - **The page and the list of the cases, made clear** (docs/DESIGN.md, *The page of a case*): the alarms are in the verdict, once, in three parts (*Same attack*, *Something else*, *To assess*), each with what the approval does with it, in place of repeated sentences and warnings; what happened comes before the reasons, which are in *Verdict details*; one main button; short names; in the list the outcome comes first. The details and the order are the same for the verdict of an alarm.
 - **The same attack in another case** is said in the verdict, with *Merge* (`same_attack` of `GET /api/v1/cases/{id}`).
 - **The upgrade to the case model starts again:** migration 0050 stopped on a system where an alarm of a case had another owner than its lead (the timeline entry it writes lacked a required field), so the API did not start. Nothing was changed in the database: it runs from the beginning.

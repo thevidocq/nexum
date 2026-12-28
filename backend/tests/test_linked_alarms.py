@@ -125,6 +125,18 @@ async def test_an_alarm_found_while_investigating_joins_the_case_to_verify(clien
     assert queued == 0  # the linked alarm was assessed: no automatic follow-up
 
 
+def test_an_alarm_taken_out_without_a_reason_gets_the_one_already_known():
+    linked = LinkedAlarms([{"key": f"ALARM-{n}", "alarm_id": str(n), "ref": f"#1{n}", "title": "A title", "in_this_case": n != 5}
+                           for n in range(1, 6)], True)
+    chain = linked.chain({"alarms": [{"key": "ALARM-1", "role": "Impact"}], "left_out": []})
+    comment = "#11 is the attack, unlike #12 and #13.\n- #13 comes from a known device; the scan is planned. See #15."
+    got = linked.explained(chain, comment, [{"with": [{"ref": "#12", "not_the_same": "A compliant device."}, {"ref": "#14"}]}])
+    # Its own investigation's, then the sentence of the comment that is not about the attack; #14 is named by neither.
+    assert got["left_out"] == [{"alarm_id": "2", "reason": "A compliant device."},
+                               {"alarm_id": "3", "reason": "#13 comes from a known device;"}]
+    assert linked.explained(None, comment, []) is None
+
+
 def test_each_alarm_has_its_reason_and_the_comment_names_its_own_incident_too():
     linked = LinkedAlarms([{"key": f"ALARM-{n}", "alarm_id": str(n), "ref": r, "title": f"Title {n}", "in_this_case": n != 3}
                            for n, r in enumerate(("#11", "#12", "#13", None), 1)], True, own="#10 (Main)")

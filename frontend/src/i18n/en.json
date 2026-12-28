@@ -484,6 +484,13 @@
     "escalated": "Escalated",
     "closed": "Closed"
   },
+  "outcome_short": {
+    "true_positive_malicious": "Malicious",
+    "true_positive_authorized": "Authorized activity",
+    "benign": "Benign",
+    "false_positive": "False positive",
+    "duplicate": "Duplicate"
+  },
   "outcome": {
     "true_positive_malicious": "True positive – malicious",
     "true_positive_authorized": "True positive – authorised activity",

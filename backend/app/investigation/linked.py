@@ -14,6 +14,7 @@ from app.domain.alarm_states import OPEN_STATES
 from app.models import Alarm
 
 REASON_CHARS = 300
+SENTENCES = re.compile(r"(?<=[.;!?])\s+|\n+")
 KEYS = re.compile(rf"\b{KEY}(\d+)\b", re.IGNORECASE)
 
 
@@ -85,6 +86,25 @@ class LinkedAlarms:
             if c is not None and c["key"] not in linked and (reason := self._reason(x)):
                 out.setdefault(c["key"], {"alarm_id": c["alarm_id"], "reason": reason})
         return list(out.values())
+
+    def explained(self, chain: dict[str, Any] | None, comment: str, groups: list[dict[str, Any]]) -> dict[str, Any] | None:
+        """The chain, where every alarm of the case taken out has a reason: when the model still gave none (it is asked
+        once), that of the investigation it was assessed with, else what the comment says of it alone."""
+        if chain is None or "left_out" not in chain:
+            return chain
+        before = {w["ref"]: w["not_the_same"] for g in groups for w in g.get("with") or []
+                  if w.get("ref") and w.get("not_the_same")}
+        linked = [a["ref"] for a in chain["alarms"] if a["ref"]]
+        told = {a["alarm_id"] for a in [*chain["alarms"], *chain["left_out"]]}
+        more = []
+        for c in self.offered:
+            if c["alarm_id"] in told or not c.get("in_this_case") or not c["ref"]:
+                continue
+            said = next((x for x in SENTENCES.split(comment) if names_incident(x, c["ref"])
+                         and not any(names_incident(x, r) for r in linked)), "")
+            if reason := (before.get(c["ref"]) or said.strip(" -*\n"))[:REASON_CHARS]:
+                more.append({"alarm_id": c["alarm_id"], "reason": reason})
+        return {**chain, "left_out": [*chain["left_out"], *more]}
 
     def unexplained(self, given: Any) -> list[str]:
         """The alarms of the case that the verdict neither links nor says why not: they would leave it with no reason."""
