@@ -1822,6 +1822,8 @@
     "part_later": "Da valutare",
     "effect_same_one": "Si chiude con il verdetto",
     "effect_same_other": "Si chiudono con il verdetto",
+    "effect_open_one": "Resta aperto",
+    "effect_open_other": "Restano aperti",
     "effect_leave_one": "Esce dal caso",
     "effect_leave_other": "Escono dal caso",
     "effect_stay_one": "Resta nel caso",

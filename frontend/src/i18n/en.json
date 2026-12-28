@@ -1822,6 +1822,8 @@
     "part_later": "To assess",
     "effect_same_one": "Closed with the verdict",
     "effect_same_other": "Closed with the verdict",
+    "effect_open_one": "Stays open",
+    "effect_open_other": "Stay open",
     "effect_leave_one": "Leaves the case",
     "effect_leave_other": "Leave the case",
     "effect_stay_one": "Stays in the case",
