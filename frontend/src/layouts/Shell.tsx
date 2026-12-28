@@ -7,6 +7,7 @@ import { useAuth } from "../auth/AuthContext";
 import { ErrorBoundary } from "../components/ErrorBoundary";
 import { Icon, Wordmark } from "../components/Icon";
 import { useListAddress } from "../components/listAddress";
+import { rememberHelpReturn } from "./helpReturn";
 
 interface Item {
   to: string;
@@ -145,9 +146,11 @@ export function initials(name: string): string {
   return name.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]?.toUpperCase()).join("") || "?";
 }
 
-/** Who is signed in, at the bottom of the sidebar (as in Mentis): opens the account page; sign out at hand. */
+/** Who is signed in, at the bottom of the sidebar (as in Mentis): opens the account page; the guide and sign out
+ *  at hand. */
 function AccountCard({ name, role, onSignOut }: { name: string; role: string; onSignOut: () => void }) {
   const { t } = useTranslation();
+  const { pathname, search } = useLocation();
   return (
     <div className="sidebar-footer"><div className="account-card">
       <NavLink to="/account" className="account-who" title={name}>
@@ -156,6 +159,10 @@ function AccountCard({ name, role, onSignOut }: { name: string; role: string; on
           <span className="account-name">{name}</span>
           <span className="account-role">{role}</span>
         </span>
+      </NavLink>
+      <NavLink to="/help" className="icon-btn" aria-label={t("help.title")} title={t("help.title")}
+        onClick={() => rememberHelpReturn(pathname + search)}>
+        <Icon name="help" />
       </NavLink>
       <button type="button" className="icon-btn danger" aria-label={t("nav.sign_out")} title={t("nav.sign_out")} onClick={onSignOut}>
         <Icon name="logout" />

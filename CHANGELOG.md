@@ -7,6 +7,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ## [Unreleased]
 
 ### Added
+- **The guide of Nexum**, from the question mark beside the user's name, as in Mentis: 35 topics in Italian and English (getting started, application flows, operations, administration, governance, platform, reference). Each person reads the topics of what they may do; the Super Admin all of them. The topics take the place of the menu, and *Back to Nexum* returns to the page it was opened from.
+- **Eleven application flows drawn in the guide**: from the alarm to the closure, the life of an alarm, how a case is born, how the agent works, queries beyond the limits, the verdict and the approval of a case, updating the source, ingestion, a new customer, architecture and data. A row for each who acts; on phones a list. They are text (```` ```flow ````, `frontend/src/help/flow.ts`), so they change with the page they are in.
 - A case's verdict without an outcome says that its alarms stay open; the composition said *Closes with the verdict*, which the approval never did.
 - **System status no longer shows an error that is over:** a model, Mentis or an integration that answers again is *Operational* after an hour without errors (the day's errors stay in their column). A credit that ran out in the morning and was topped up showed *0 / 3* all day.
 - A long queue of investigations that goes on is no longer *Degraded* or *Failing* for how long the last ones wait.

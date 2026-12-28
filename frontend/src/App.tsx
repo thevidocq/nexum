@@ -3,7 +3,9 @@ import { Cases } from "./pages/cases/Cases";
 import { NewCase } from "./pages/cases/NewCase";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { useTranslation } from "react-i18next";
+import { lazy, Suspense } from "react";
 import { AuthProvider, useAuth } from "./auth/AuthContext";
+import { ErrorBoundary } from "./components/ErrorBoundary";
 import { ToastProvider } from "./components/Feedback";
 import { Shell } from "./layouts/Shell";
 import { Account } from "./pages/account/Account";
@@ -25,6 +27,9 @@ import { TenantSettingsPage } from "./pages/Settings";
 import { SignIn } from "./pages/SignIn";
 import { TokenPassword } from "./pages/TokenPassword";
 import { Users } from "./pages/Users";
+
+// The guide is text only its readers need: loaded when opened.
+const Help = lazy(() => import("./pages/Help").then((m) => ({ default: m.Help })));
 
 /* The start page. The alarm queue as the user last left it (view, sort, filters), else the Open view; a sign-in
    after the session ended on a page stays on that page (the address is kept while signed out). */
@@ -53,7 +58,10 @@ function Routed() {
       <Route path="/reset-password" element={<TokenPassword mode="reset" />} />
       {!me ? (
         <Route path="*" element={<SignIn />} />
-      ) : (
+      ) : (<>
+        <Route path="/help" element={<ErrorBoundary><Suspense fallback={<div className="auth-page muted">{t("common.loading")}</div>}>
+          <Help />
+        </Suspense></ErrorBoundary>} />
         <Route element={<Shell />}>
           <Route index element={<Home />} />
           <Route path="/platform/tenants" element={<Guard perm="platform.manage"><Tenants /></Guard>} />
@@ -82,7 +90,7 @@ function Routed() {
           <Route path="/account" element={<Account />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
-      )}
+      </>)}
     </Routes>
   );
 }
