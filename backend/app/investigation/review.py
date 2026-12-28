@@ -58,19 +58,24 @@ def _label(alarm: Alarm) -> str:
 
 
 async def _latest(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, run_id: uuid.UUID) -> tuple[Alarm, AiRun]:
-    """The alarm and its investigation run; only the latest run of the alarm can be decided on
-    (a follow-up that failed takes nothing away from the verdict before it)."""
+    """The alarm and its investigation run; only the latest run of the alarm, or of the case when it is a case's, can be
+    decided on (a follow-up that failed takes nothing away from the verdict before it)."""
     alarm = await get_alarm(db, actor, alarm_id)
     run = await db.scalar(select(AiRun).where(AiRun.id == run_id, AiRun.alarm_id == alarm.id,
                                               AiRun.kind == "investigation"))
     if run is None:
         raise NotFound("investigation_not_found", "Investigation not found.")
-    latest = await db.scalar(select(AiRun.id).where(AiRun.alarm_id == alarm.id, AiRun.kind == "investigation",
+    latest = await db.scalar(select(AiRun.id).where(standing.of(alarm.id, run.case_id), AiRun.kind == "investigation",
                                                     not_(standing.failed_follow_up()))
                              .order_by(AiRun.created_at.desc()).limit(1))
     if latest != run.id:
         raise Conflict("investigation_superseded", "A newer investigation of this alarm exists.")
     return alarm, run
+
+
+async def case_of(db: AsyncSession, run_id: uuid.UUID) -> uuid.UUID | None:
+    """The case the run gives the verdict of."""
+    return await db.scalar(select(AiRun.case_id).where(AiRun.id == run_id))
 
 
 async def _decide(db: AsyncSession, run: AiRun, version: int, values: dict[str, Any]) -> None:
@@ -86,8 +91,8 @@ async def approve(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, run_id: u
                   comment: str | None, acknowledge_check: bool = False,
                   case_alarms: list[uuid.UUID] | None = None, case_alarms_out: list[uuid.UUID] | None = None) -> None:
     """Approve the proposed verdict and source update, as proposed or as edited by the analyst. A verdict the check
-    flagged in block mode needs the analyst to acknowledge the issues. On a case's lead, the approval confirms the
-    case: `case_alarms`, the analyst's choice among its alarms to verify (none: as the verdict links them)."""
+    flagged in block mode needs the analyst to acknowledge the issues. Of a case, the approval confirms it:
+    `case_alarms`, the analyst's choice among its alarms to verify (none: as the verdict links them)."""
     alarm, run = await _latest(db, actor, alarm_id, run_id)
     verdict = (run.result or {}).get("verdict")
     if run.status != "succeeded" or not verdict:
@@ -104,9 +109,9 @@ async def approve(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, run_id: u
     await _decide(db, run, version, {"review_state": "approved", "reviewed_by": actor.user_id,
                                      "reviewed_label": actor.name or actor.label, "reviewed_at": now(),
                                      "approved_update": final})
-    confirmed = await chains.confirm(db, alarm, verdict, actor.name or actor.label or "", actor, case_alarms,
+    confirmed = await chains.confirm(db, alarm, run.case_id, verdict, actor.name or actor.label or "", actor, case_alarms,
                                      case_alarms_out)
-    queued = await _carry_out(db, alarm, run.id, final, verdict.get("outcome"), actor.name or actor.label, actor, confirmed)
+    queued = await _carry_out(db, alarm, run, final, verdict.get("outcome"), actor.name or actor.label, actor, confirmed)
     await audit.record(db, actor, "investigation.verdict.approved", tenant_id=alarm.tenant_id, target_type="alarm",
                        target_id=alarm.id, target_label=_label(alarm),
                        changes={"run_id": str(run.id), "outcome": verdict.get("outcome"),
@@ -136,7 +141,7 @@ async def closes_on_approval(db: AsyncSession, alarm: Alarm) -> str:
     return "nexum" if closing == "source" and not sends else closing
 
 
-async def _carry_out(db: AsyncSession, alarm: Alarm, run_id: uuid.UUID, final: dict[str, Any], outcome: str | None, label: str,
+async def _carry_out(db: AsyncSession, alarm: Alarm, run: AiRun, final: dict[str, Any], outcome: str | None, label: str,
                      actor: Actor | None, confirmed: list[Alarm]) -> bool:
     """What an approved verdict does: queue the update for the source, unless the policy leaves it to the analyst, close
     the alarms it decided (`close_on_approval`; never without an outcome) and those that repeat them, as duplicates.
@@ -144,9 +149,8 @@ async def _carry_out(db: AsyncSession, alarm: Alarm, run_id: uuid.UUID, final: d
     case. Returns whether the comment goes to the source."""
     policy = await approval_policy(db, alarm)
     conf = await ai_settings.resolve(db, alarm.tenant_id, alarm.organization_id)
-    # The case's other alarms are touched only by the verdict of its lead (the case's investigation).
-    lead = alarm.case_id is not None and await db.scalar(select(Case.lead_alarm_id).where(Case.id == alarm.case_id)) == alarm.id
-    to_case = bool(lead) and conf.values["correlation"]["apply_verdict_to_case"]
+    # The case's other alarms are touched only by the verdict of the case.
+    to_case = run.case_id is not None and conf.values["correlation"]["apply_verdict_to_case"]
     repeats = conf.values["guardrails"]["close_duplicates"]
     if repeats != "off":
         closed = await duplicates.close_for(db, alarm, label, with_case=to_case,
@@ -159,7 +163,7 @@ async def _carry_out(db: AsyncSession, alarm: Alarm, run_id: uuid.UUID, final: d
     open_now = await db.scalar(select(Alarm.state).where(Alarm.id == alarm.id)) in OPEN_STATES
     sends = policy["source_updates"] != "never" and await source_accepts_updates(db, alarm)
     if policy["source_updates"] != "never":
-        await _send(db, alarm, run_id, final, label, decided, {a.id for a in confirmed}, own=sends,
+        await _send(db, alarm, run.id, final, label, decided, {a.id for a in confirmed}, own=sends,
                     outcome=outcome if closes == "source" else None, close_own=open_now)
     if closes != "off" and outcome:
         await closing.close(db, alarm, decided, outcome, label, actor)
@@ -219,7 +223,7 @@ async def _analyst_decides(db: AsyncSession, run_id: uuid.UUID, proposed: str) -
         return True
     outcome = func.coalesce(AiRun.result["verdict"]["outcome"].astext, UNDETERMINED)
     before = await db.scalar(select(outcome).where(
-        AiRun.alarm_id == run.alarm_id, AiRun.id != run.id, AiRun.kind == "investigation",
+        standing.of(run.alarm_id, run.case_id), AiRun.id != run.id, AiRun.kind == "investigation",
         AiRun.status == "succeeded", AiRun.created_at <= run.created_at).order_by(AiRun.created_at.desc()).limit(1))
     return before is not None and before != proposed
 
@@ -286,8 +290,9 @@ async def auto_approve(db: AsyncSession, run_id: uuid.UUID, alarm_id: uuid.UUID,
         version=AiRun.version + 1))
     if res.rowcount != 1:
         return False
-    confirmed = await chains.confirm(db, alarm, verdict, POLICY_LABEL)
-    queued = await _carry_out(db, alarm, run_id, final, verdict["outcome"], POLICY_LABEL, None, confirmed)
+    run = await db.get(AiRun, run_id)
+    confirmed = await chains.confirm(db, alarm, run.case_id, verdict, POLICY_LABEL)
+    queued = await _carry_out(db, alarm, run, final, verdict["outcome"], POLICY_LABEL, None, confirmed)
     await audit.record(db, replace(system_actor(), label=POLICY_LABEL), "investigation.verdict.approved",
                        tenant_id=alarm.tenant_id, target_type="alarm", target_id=alarm.id, target_label=_label(alarm),
                        changes={"run_id": str(run_id), "outcome": verdict["outcome"],
@@ -317,7 +322,9 @@ async def reject(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, run_id: uu
                                 "investigate_again": investigate_again})
     history.record(db, alarm.tenant_id, alarm.id, "verdict_rejected", reason, actor=actor, run_id=str(run.id),
                    outcome=verdict.get("outcome"))
-    return await runs.request(db, actor, alarm_id, reason) if investigate_again else None
+    if not investigate_again:
+        return None
+    return await runs.request(db, actor, alarm_id, reason, await db.get(Case, run.case_id) if run.case_id else None)
 
 
 async def _held_step(db: AsyncSession, run: AiRun, seq: int, version: int) -> InvestigationStep:
@@ -387,11 +394,14 @@ async def dismiss_held(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, run_
 
 
 async def follow_up(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, request: str) -> AiRun:
-    """A new investigation run that continues the earlier ones with the analyst's request."""
+    """A new investigation run that continues the earlier ones with the analyst's request: those of the alarm, or of its
+    case when its latest verdict is the case's."""
     request = request.strip()[:4000]
     if not request:
         raise Invalid("investigation_request_required", "Write what the agent should look into.")
-    return await runs.request(db, actor, alarm_id, request)
+    of_case = await db.scalar(select(AiRun.case_id).where(AiRun.alarm_id == alarm_id, AiRun.kind == "investigation",
+                                                          standing.counts()).order_by(AiRun.created_at.desc()).limit(1))
+    return await runs.request(db, actor, alarm_id, request, await db.get(Case, of_case) if of_case else None)
 
 
 # --- Review queue -------------------------------------------------------------------------------------------
@@ -405,8 +415,10 @@ class QueueItem:
 
 
 def _latest_runs() -> Any:
-    return (select(AiRun).where(AiRun.kind == "investigation", standing.counts()).ext(distinct_on(AiRun.alarm_id))
-            .order_by(AiRun.alarm_id, AiRun.created_at.desc()).subquery())
+    """The run that stands for each case and for each alarm alone."""
+    one = func.coalesce(AiRun.case_id, AiRun.alarm_id)
+    return (select(AiRun).where(AiRun.kind == "investigation", standing.counts()).ext(distinct_on(one))
+            .order_by(one, AiRun.created_at.desc()).subquery())
 
 
 def _view(q: Select, latest: Any, view: str) -> Select:

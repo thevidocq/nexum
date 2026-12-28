@@ -63,10 +63,10 @@ async def start() -> tuple[str, int]:
             await db.execute(update(Alarm).where(Alarm.id == alarm.id).values(grouping_checked_at=inv_runs.now()))
             await db.flush()
         await db.commit()
-        leads = list((await db.scalars(select(Case.lead_alarm_id).where(Case.organization_id == organization.id))).all())
-        for lead in leads:
+        cases = list((await db.scalars(select(Case.id).where(Case.organization_id == organization.id))).all())
+        for case_id in cases:
             try:
-                await investigations.start(db, who, lead)
+                await investigations.start_case(db, who, case_id)
             except Conflict:  # the organization's investigations start on their own: this one already has
                 continue
         await db.commit()
@@ -75,7 +75,7 @@ async def start() -> tuple[str, int]:
     for run_id in queued:
         await inv_runs.enqueue(run_id)
     emit("simulator.evaluation.started", alarms=len(alarms))
-    return organization.name, len(leads)
+    return organization.name, len(cases)
 
 
 def _judge(expected: str, outcome: str | None) -> str:
@@ -92,9 +92,7 @@ async def _line(db: AsyncSession, key: str, why: str, alarms: list[Alarm], truth
     if len(ids) != 1 or None in ids or not found[0]:
         line.result, line.error = ev.FAILED, "not_one_case"
         return line
-    lead = next((a for a in alarms if a.id == found[0].lead_alarm_id), None)
-    run = await db.scalar(select(AiRun).where(AiRun.alarm_id == lead.id, AiRun.trigger != analyses.TRIGGER)
-                          .order_by(AiRun.created_at).limit(1)) if lead else None
+    run = await db.scalar(select(AiRun).where(AiRun.case_id == found[0].id).order_by(AiRun.created_at).limit(1))
     if run is None or run.status in ("queued", "running"):
         return line
     verdict: dict[str, Any] = (run.result or {}).get("verdict") or {}
@@ -104,8 +102,8 @@ async def _line(db: AsyncSession, key: str, why: str, alarms: list[Alarm], truth
     line.outcome, line.confidence = verdict.get("outcome"), round((verdict.get("confidence") or 0) * 100)
     if run.finished_at:  # from the request: the investigations of the other alarms are part of it
         line.minutes = round((run.finished_at - run.created_at) / timedelta(minutes=1), 1)
-    linked = {lead.id, *(uuid.UUID(x["alarm_id"]) for x in (verdict.get("chain") or {}).get("alarms") or [])}
-    own = await analyses.outcomes(db, lead)
+    linked = {run.alarm_id, *(uuid.UUID(x["alarm_id"]) for x in (verdict.get("chain") or {}).get("alarms") or [])}
+    own = await analyses.outcomes(db, found[0])
     for a in sorted(alarms, key=event_at):
         outcome = line.outcome if a.id in linked else own.get(a.id)
         line.alarms.append(AlarmLine(a.external_ref or "", a.title, truth[a.id]["expected"], outcome, a.id in linked,

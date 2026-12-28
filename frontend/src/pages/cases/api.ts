@@ -2,17 +2,6 @@ import type { AlarmState, InvestigationSummary, Severity } from "../../api/types
 
 export type CaseView = "to_verify" | "awaiting" | "needs_analyst" | "failed" | "running" | "open" | "mine" | "all";
 
-/** The case's lead alarm: the one whose investigation built the case; its verdict, state and owner are the case's. */
-export interface CaseLead {
-  id: string;
-  ref: string | null;
-  state: AlarmState;
-  outcome: string | null;
-  owner: { id: string; name: string } | null;
-  version: number;
-  investigation: InvestigationSummary | null;
-}
-
 export interface CaseItem {
   id: string;
   number: number;
@@ -23,7 +12,7 @@ export interface CaseItem {
   name: string | null;
   subjects: string[];
   reason: "chain" | "manual" | "duplicate" | "grouping";
-  /** to_verify until the analyst approves the lead's verdict, then confirmed. */
+  /** to_verify until the analyst approves its verdict, then confirmed. */
   status: "to_verify" | "confirmed";
   /** Its alarms still to verify (duplicates excluded). */
   to_verify: number;
@@ -33,8 +22,14 @@ export interface CaseItem {
   tactics: string[];
   first_event_at: string | null;
   last_event_at: string | null;
-  lead_alarm_id: string | null;
-  lead: CaseLead | null;
+  /** The case's own; its open alarms follow them. */
+  state: AlarmState;
+  outcome: string | null;
+  owner: { id: string; name: string } | null;
+  /** Its latest investigation, which gives its verdict. */
+  investigation: InvestigationSummary | null;
+  /** The alarm its verdict is about: the most serious threat found. */
+  main_alarm_id: string | null;
   organization_id: string;
   organization: string | null;
   version: number;
@@ -90,7 +85,7 @@ export interface CaseDetail extends CaseItem {
   /** The closed, old or full case this one continues. */
   continues: { id: string; ref: string } | null;
   merge_proposals: MergeProposal[];
-  /** Approving the lead's verdict sends the update to every alarm it confirms (else to the lead's only). */
+  /** Approving its verdict sends the update to every alarm it confirms (else to the main one only). */
   applies_verdict: boolean;
   /** The alarms the verdict assessed and left out leave the case at the approval (a guardrail). */
   drops_left_out: boolean;

@@ -579,6 +579,10 @@ export interface InvestigationStep {
 
 export interface Investigation {
   id: string;
+  /** What it is about; of a case, the alarm of its main threat. */
+  alarm_id: string;
+  /** It gives the verdict of this case. */
+  case_id: string | null;
   trigger: "manual" | "automatic" | "case";
   status: "queued" | "running" | "succeeded" | "failed";
   mode: string;

@@ -12,7 +12,7 @@ from simulator import state
 from app.ai import engine
 from app.investigation.source_query import check_limits
 from app.sync import outbox
-from tests.conftest import make_alarm, owner_conn, sign_in
+from tests.conftest import case_as_lead, make_alarm, owner_conn, sign_in
 from tests.test_ai import _provider, world
 from tests.test_investigation import Fakes, _triage, simulated  # noqa: F401  (fixture)
 
@@ -343,11 +343,12 @@ async def test_an_alarm_that_arrived_after_the_investigation_keeps_the_case_open
     late, case = make_alarm(w["tid"], w["bo"], w["k"], "Arrived later"), uuid.uuid4()
     with owner_conn() as c:
         c.execute("INSERT INTO cases (id, tenant_id, organization_id, title, subjects, reason, severity, alarm_count, status,"
-                  " version, lead_alarm_id) VALUES (%s, %s, %s, 'x', '[]', 'grouping', 'high', 2, 'to_verify', 1, %s)",
+                  " version, main_alarm_id) VALUES (%s, %s, %s, 'x', '[]', 'grouping', 'high', 2, 'to_verify', 1, %s)",
                   (case, w["tid"], w["bo"], w["alarm"]))
         c.execute("UPDATE alarms SET case_id = %s, case_status = 'to_verify' WHERE id = ANY(%s)", (case, [w["alarm"], late]))
+    case_as_lead(case)
     r = await client.post(f"/api/v1/alarms/{w['alarm']}/investigations/{inv['id']}/approve", json={"version": inv["version"]})
     assert r.status_code == 204, r.text
     assert _alarm(w["alarm"]) == ("closed", "benign") and _alarm(late) == ("new", None)
     with owner_conn() as c:
-        assert c.execute("SELECT lead_alarm_id FROM cases WHERE id = %s", (case,)).fetchone()[0] == late
+        assert c.execute("SELECT state FROM cases WHERE id = %s", (case,)).fetchone()[0] == "new"  # open, for that one

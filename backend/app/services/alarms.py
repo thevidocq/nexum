@@ -11,10 +11,10 @@ from typing import Any
 from sqlalchemy import case, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.cases import duplicates
+from app.cases import charge, duplicates
 from app.cases.duplicates import alarm_label
-from app.cases.locks import cases_of, lock_cases, lock_series
-from app.cases.membership import refresh, relead
+from app.cases.locks import alarms_in, cases_of, lock_cases, lock_series
+from app.cases.membership import refresh
 from app.core.errors import AppError, Conflict, Forbidden, Invalid
 from app.core.logging import emit
 from app.core.permissions import Perm, has, is_tenant_wide
@@ -72,10 +72,28 @@ def _not_an_occurrence(alarm: Alarm) -> None:
                       "The alarm is an occurrence of another one: it is handled with its series.")
 
 
+async def _hold(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID) -> None:
+    """Lock the alarm's case and its alarms (the lock order of app/cases/locks.py): what changes on one changes on all."""
+    case_id = (await get_alarm(db, actor, alarm_id)).case_id
+    if case_id is not None:
+        await lock_cases(db, [case_id])
+        await lock_series(db, await alarms_in(db, [case_id]))
+
+
+async def _did(db: AsyncSession, actor: Actor, alarm: Alarm, type_: str, body: str, details: dict) -> None:
+    """The journal entry of a change of owner or state, on the alarm and on those of its case, which follow it."""
+    db.add(_entry(alarm, actor, type_, body, details))
+    await charge.align_of(db, alarm, actor=actor, entry={"type": type_, "body": body, "details": details})
+
+
 # --- Ownership -----------------------------------------------------------------
+#
+# In a case the owner and the state are the case's (app/cases/charge.py): taking, assigning, releasing or moving one of its
+# alarms does it to the case.
 
 async def take(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID) -> Alarm:
     _require(actor, Perm.ALARM_HANDLE)
+    await _hold(db, actor, alarm_id)
     alarm = await get_alarm(db, actor, alarm_id)
     _not_an_occurrence(alarm)
     before_state = alarm.state
@@ -98,8 +116,8 @@ async def take(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID) -> Alarm:
         emit("alarm.ownership.conflict", alarm_id=alarm.id)
         raise Conflict("ownership_conflict", "Another analyst took this alarm first.", owner=owner)
     await db.refresh(alarm)
-    db.add(_entry(alarm, actor, "assignment", f"{actor.name or actor.label} took ownership",
-                  {"event": "taken", "user": actor.name or actor.label, "from_state": before_state, "to_state": alarm.state}))
+    await _did(db, actor, alarm, "assignment", f"{actor.name or actor.label} took ownership",
+               {"event": "taken", "user": actor.name or actor.label, "from_state": before_state, "to_state": alarm.state})
     await _record(db, actor, "alarm.ownership.taken", alarm, {"state": [before_state, alarm.state]})
     return alarm
 
@@ -126,6 +144,7 @@ async def separate(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, version:
 
 async def release(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, version: int) -> Alarm:
     _require(actor, Perm.ALARM_HANDLE)
+    await _hold(db, actor, alarm_id)
     alarm = await get_alarm(db, actor, alarm_id)
     if not alarm_states.is_open(alarm.state):
         raise Invalid("alarm_closed", "The alarm is closed.")  # who closed it stays its owner
@@ -134,8 +153,8 @@ async def release(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, version: 
     _must_own(actor, alarm)
     before = (alarm.state, alarm.owner_id)
     await _guarded_update(db, alarm, version, {"owner_id": None, "state": alarm_states.state_after_release(alarm.state)})
-    db.add(_entry(alarm, actor, "assignment", f"{actor.name or actor.label} released ownership",
-                  {"event": "released", "user": actor.name or actor.label, "from_state": before[0], "to_state": alarm.state}))
+    await _did(db, actor, alarm, "assignment", f"{actor.name or actor.label} released ownership",
+               {"event": "released", "user": actor.name or actor.label, "from_state": before[0], "to_state": alarm.state})
     await _record(db, actor, "alarm.ownership.released", alarm, {"owner_id": [before[1], None],
                                                                    "state": [before[0], alarm.state]})
     return alarm
@@ -144,6 +163,8 @@ async def release(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, version: 
 async def release_alarms_of(db: AsyncSession, actor: Actor, user: User) -> int:
     """The user is about to be deleted: the open alarms they own go back to the queue, as when they release them (the
     database would only clear the owner, and leave them in charge of nobody)."""
+    await lock_cases(db, (await db.scalars(select(Alarm.case_id).where(
+        Alarm.owner_id == user.id, Alarm.tenant_id == user.tenant_id, Alarm.case_id.is_not(None)))).all())
     owned = (await db.scalars(select(Alarm).where(Alarm.owner_id == user.id, Alarm.tenant_id == user.tenant_id,
                                                   Alarm.state.in_(alarm_states.OPEN_STATES))
                               .order_by(Alarm.id).with_for_update())).all()  # all before the first audit record
@@ -155,11 +176,14 @@ async def release_alarms_of(db: AsyncSession, actor: Actor, user: User) -> int:
                       {"event": "released", "user": user.display_name, "from_state": before, "to_state": alarm.state}))
         await _record(db, actor, "alarm.ownership.released", alarm, {
             "owner_id": [user.id, None], "state": [before, alarm.state], "reason": "user_deleted"})
+    for alarm in {a.case_id: a for a in owned if a.case_id is not None}.values():
+        await charge.align_of(db, alarm, actor=actor)
     return len(owned)
 
 
 async def assign(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, user_id: uuid.UUID, version: int) -> Alarm:
     _require(actor, Perm.ALARM_ASSIGN_ANY)
+    await _hold(db, actor, alarm_id)
     alarm = await get_alarm(db, actor, alarm_id)
     if alarm.state == "closed":
         raise Invalid("alarm_closed", "The alarm is closed.")
@@ -177,9 +201,9 @@ async def assign(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, user_id: u
     await _guarded_update(db, alarm, version, {
         "owner_id": target.id, "state": alarm_states.state_after_take(alarm.state),
         "acknowledged_at": alarm.acknowledged_at or now(), "owner_active_at": now()})
-    db.add(_entry(alarm, actor, "assignment", f"{actor.name or actor.label} assigned to {target.display_name}",
-                  {"event": "assigned", "user": actor.name or actor.label, "assignee": target.display_name,
-                   "from_state": before[0], "to_state": alarm.state}))
+    await _did(db, actor, alarm, "assignment", f"{actor.name or actor.label} assigned to {target.display_name}",
+               {"event": "assigned", "user": actor.name or actor.label, "assignee": target.display_name,
+                "from_state": before[0], "to_state": alarm.state})
     await _record(db, actor, "alarm.ownership.assigned", alarm, {"owner_id": [before[1], target.id],
                                                                    "assignee": target.display_name,
                                                                    "state": [before[0], alarm.state]})
@@ -191,6 +215,7 @@ async def assign(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, user_id: u
 async def change_state(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, target: str, version: int,
                        note: str | None) -> Alarm:
     _require(actor, Perm.ALARM_HANDLE)
+    await _hold(db, actor, alarm_id)
     alarm = await get_alarm(db, actor, alarm_id)
     _must_own(actor, alarm)
     _not_an_occurrence(alarm)
@@ -199,8 +224,8 @@ async def change_state(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, targ
                       current=alarm.state, target=target)
     before = alarm.state
     await _guarded_update(db, alarm, version, {"state": target, "owner_active_at": now()})
-    db.add(_entry(alarm, actor, "state_change", note or f"{before} -> {target}",
-                  {"event": "state_changed", "from": before, "to": target, "note": bool(note)}))
+    await _did(db, actor, alarm, "state_change", note or f"{before} -> {target}",
+               {"event": "state_changed", "from": before, "to": target, "note": bool(note)})
     await _record(db, actor, "alarm.state.changed", alarm, {"state": [before, target]})
     return alarm
 
@@ -208,7 +233,7 @@ async def change_state(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, targ
 async def close(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, outcome: str, note: str, version: int,
                 duplicate_of: uuid.UUID | None) -> Alarm:
     _require(actor, Perm.ALARM_CLOSE)
-    # Its case first (the lock order of app/cases/locks.py): closing a case's lead hands the case to another alarm.
+    # Its case first (the lock order of app/cases/locks.py): closing its last open alarm closes it.
     case_id = (await get_alarm(db, actor, alarm_id)).case_id
     await lock_cases(db, [case_id])
     await lock_series(db, [alarm_id])  # with its occurrences, closed with it
@@ -255,19 +280,19 @@ async def close(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, outcome: st
 
 
 async def _update_case(db: AsyncSession, actor: Actor, alarm: Alarm, *, counted: bool = True) -> None:
-    """The alarm's case after its change (the case is locked): an open alarm leads it; and, when the alarm became or was
-    a duplicate (`counted` False: duplicates are not counted among a case's alarms), its number, severity and name."""
+    """The alarm's case after its change (the case is locked): its state; and, when the alarm became or was a
+    duplicate (`counted` False: duplicates are not counted among a case's alarms), its number, severity and name."""
     case = await db.get(Case, alarm.case_id) if alarm.case_id is not None else None
     if case is None:
         return
-    await relead(db, case, actor)
+    await charge.align(db, case, actor=actor)
     if not counted:
         await refresh(db, case)
 
 
 async def reopen(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, note: str, version: int) -> Alarm:
     _require(actor, Perm.ALARM_REOPEN)
-    # Its case first (the lock order of app/cases/locks.py): the alarm may lead it again.
+    # Its case first (the lock order of app/cases/locks.py): it is open again.
     await lock_cases(db, [(await get_alarm(db, actor, alarm_id)).case_id])
     alarm = await get_alarm(db, actor, alarm_id, for_update=True)
     if alarm.state != "closed":
@@ -312,7 +337,8 @@ async def add_entry(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, type_: 
                        target_id=alarm.id, target_label=(alarm.external_ref or "") + " " + alarm.title[:200],
                        changes={"entry_id": str(entry.id), "type": type_, "organization_visible": organization_visible})
     if alarm.owner_id == actor.user_id:  # the owner acting on its own alarm resets the stalled clock
-        await db.execute(update(Alarm).where(Alarm.id == alarm.id).values(owner_active_at=now())
+        same = (Alarm.case_id == alarm.case_id) & (Alarm.owner_id == actor.user_id) if alarm.case_id else Alarm.id == alarm.id
+        await db.execute(update(Alarm).where(same).values(owner_active_at=now())
                          .execution_options(synchronize_session=False))
     await db.refresh(entry)
     return entry
@@ -373,9 +399,7 @@ async def bulk_act(db: AsyncSession, actor: Actor, action: str, alarm_ids: list[
     # other, whatever their order, never a deadlock.
     await lock_cases(db, await cases_of(db, alarm_ids))
     await lock_series(db, alarm_ids)
-    # The leads of cases last: the last alarm closed leads a closed case, which keeps its investigation's verdict.
-    leads = set((await db.scalars(select(Case.lead_alarm_id).where(Case.lead_alarm_id.in_(alarm_ids)))).all())
-    for alarm_id in sorted(dict.fromkeys(alarm_ids), key=lambda i: i in leads):  # de-duplicated, order kept
+    for alarm_id in dict.fromkeys(alarm_ids):  # de-duplicated, order kept
         try:
             async with db.begin_nested():  # a failure rolls back only this alarm, never the whole batch
                 await act(db, actor, action, alarm_id, user_id=user_id, outcome=outcome, note=note)

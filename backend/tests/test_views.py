@@ -48,7 +48,7 @@ async def _views(client, w: dict, path: str, views: tuple, **filters) -> dict:
         by_severity = (await client.get(f"/api/v1/{path}/severity-counts", params=params)).json()
         if "severity" not in filters:
             assert sum(by_severity.values()) == len(rows), (path, view)
-        out[view] = {w["names"][r["id"] if path == "alarms" else r["lead_alarm_id"]] for r in rows}
+        out[view] = {w["names"][r["id"] if path == "alarms" else r["main_alarm_id"]] for r in rows}
     return out
 
 
@@ -78,10 +78,11 @@ async def test_an_investigation_that_failed_has_its_own_view_and_the_counts_foll
         for lead in ids:
             other = make_alarm(w["tid"], w["org"], w["k"], "other", "low")
             cid = c.execute("INSERT INTO cases (id, tenant_id, organization_id, title, subjects, reason, severity, status, "
-                            "lead_alarm_id, alarm_count, version) SELECT gen_random_uuid(), tenant_id, organization_id, title, "
+                            "main_alarm_id, alarm_count, version) SELECT gen_random_uuid(), tenant_id, organization_id, title, "
                             "'[\"h\"]', 'grouping', severity, 'confirmed', id, 2, 1 FROM alarms WHERE id = %s RETURNING id",
                             (lead,)).fetchone()[0]
             c.execute("UPDATE alarms SET case_id = %s, case_status = 'confirmed' WHERE id = ANY(%s)", (cid, [lead, other]))
+            c.execute("UPDATE ai_runs SET case_id = %s WHERE alarm_id = %s", (cid, lead))
     out = await _views(client, w, "cases", CASE_VIEWS)
     assert out["awaiting"] == {"awaiting"} and out["needs_analyst"] == {"analyst"}
     assert out["failed"] == {"failed", "stopped"} and out["running"] == {"running"} and len(out["all"]) == 5

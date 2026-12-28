@@ -28,7 +28,6 @@ export function NewCase() {
   const [step, setStep] = useState<Step>("data");
   const [data, setData] = useState<Data>({ organization: "", name: "", owner: "me", note: "" });
   const [picked, setPicked] = useState<AlarmListItem[]>([]);
-  const [lead, setLead] = useState("");
   const [investigate, setInvestigate] = useState(true);
   const at = STEPS.indexOf(step);
   const reachable = (s: Step) => s === "data" || (!!data.organization && (s === "alarms" || picked.length >= MIN_ALARMS));
@@ -39,9 +38,8 @@ export function NewCase() {
   };
   const toggle = (a: AlarmListItem) => setPicked((was) => (was.some((x) => x.id === a.id) ? was.filter((x) => x.id !== a.id)
     : was.length < MAX_ALARMS ? [...was, a] : was));
-  const leading = picked.some((a) => a.id === lead) ? lead : first(picked);  // the chosen one, unless it was removed
   const create = useCreate();
-  const save = () => create.mutate({ alarm_ids: picked.map((a) => a.id), lead_alarm_id: leading, name: data.name.trim(), note: data.note.trim(),
+  const save = () => create.mutate({ alarm_ids: picked.map((a) => a.id), name: data.name.trim(), note: data.note.trim(),
     owner_id: data.owner === "me" ? me!.id : data.owner || null, investigate: investigate && can("ai.use") });
   return (
     <>
@@ -54,7 +52,7 @@ export function NewCase() {
         </ol>
         {step === "data" && <DataStep data={data} onChange={change} />}
         {step === "alarms" && <AlarmsStep organization={data.organization} picked={picked} onToggle={toggle} onClear={() => setPicked([])} />}
-        {step === "review" && <ReviewStep data={data} picked={picked} lead={leading} onLead={setLead} onRemove={toggle}
+        {step === "review" && <ReviewStep data={data} picked={picked} onRemove={toggle}
           investigate={investigate} onInvestigate={setInvestigate} />}
         {step === "review" && create.error && <div className="wizard-error"><ErrorAlert error={create.error} /></div>}
         <div className="wizard-foot">
@@ -69,7 +67,7 @@ export function NewCase() {
   );
 }
 
-interface NewCaseBody { alarm_ids: string[]; lead_alarm_id: string; name: string; note: string; owner_id: string | null; investigate: boolean }
+interface NewCaseBody { alarm_ids: string[]; name: string; note: string; owner_id: string | null; investigate: boolean }
 
 /** Creates the case and opens it. The same content sent again (a lost answer) gives back the case already created. */
 function useCreate() {
@@ -97,7 +95,6 @@ function useCreate() {
 }
 
 const when = (a: AlarmListItem) => a.source_created_at ?? a.created_at;
-const first = (alarms: AlarmListItem[]) => [...alarms].sort((a, b) => when(a).localeCompare(when(b)))[0]?.id ?? "";
 
 function useOrganizations() {
   return useQuery({ queryKey: ["organizations"], queryFn: () => api.get<Organization[]>("/api/v1/organizations") });
@@ -220,8 +217,8 @@ function AlarmCells({ a }: { a: AlarmListItem }) {
   );
 }
 
-function ReviewStep({ data, picked, lead, onLead, onRemove, investigate, onInvestigate }: {
-  data: Data; picked: AlarmListItem[]; lead: string; onLead: (id: string) => void; onRemove: (a: AlarmListItem) => void; investigate: boolean; onInvestigate: (v: boolean) => void;
+function ReviewStep({ data, picked, onRemove, investigate, onInvestigate }: {
+  data: Data; picked: AlarmListItem[]; onRemove: (a: AlarmListItem) => void; investigate: boolean; onInvestigate: (v: boolean) => void;
 }) {
   const { t } = useTranslation();
   const { me, can } = useAuth();
@@ -242,16 +239,15 @@ function ReviewStep({ data, picked, lead, onLead, onRemove, investigate, onInves
       </div></div>
       <div className="pgroup">
         <h3 className="pgroup-h">{t("cases.alarms_title")}<span>{t("cases.alarms_n", { count: picked.length })}</span></h3>
-        <p className="hint muted" style={{ margin: "0 0 8px", fontSize: 12 }}>{t("cases.wizard.lead_hint")}</p>
+        <p className="hint muted" style={{ margin: "0 0 8px", fontSize: 12 }}>{t("cases.wizard.start_hint")}</p>
       </div>
       <div className="table-wrap">
         <table className="tbl queue">
-          <colgroup><col style={{ width: 84 }} /><col className="c-sev" /><col className="c-id" /><col /><col className="c-age" /><col style={{ width: 70 }} /></colgroup>
-          <thead><tr><th>{t("cases.lead")}</th><th>{t("alarm.severity")}</th><th>{t("alarms.col_id")}</th><th>{t("alarms.col_alarm")}</th><th>{t("alarm.age")}</th><th /></tr></thead>
+          <colgroup><col className="c-sev" /><col className="c-id" /><col /><col className="c-age" /><col style={{ width: 70 }} /></colgroup>
+          <thead><tr><th>{t("alarm.severity")}</th><th>{t("alarms.col_id")}</th><th>{t("alarms.col_alarm")}</th><th>{t("alarm.age")}</th><th /></tr></thead>
           <tbody>
             {rows.map((a) => (
               <tr key={a.id} className={`sev-row ${a.severity}`}>
-                <td><input type="radio" name="lead" checked={a.id === lead} onChange={() => onLead(a.id)} aria-label={`${t("cases.lead")}: ${a.external_ref ?? a.title}`} /></td>
                 <AlarmCells a={a} />
                 <td className="mono muted" title={formatDateTime(when(a))}>{formatRelative(when(a))}</td>
                 <td><button type="button" className="link-btn" onClick={() => onRemove(a)}>{t("cases.detach")}</button></td>

@@ -21,7 +21,7 @@ import { useAuth } from "../../auth/AuthContext";
  *  Closing the incident stays a separate action of the analyst. `scope`: the case's name and alarm count on
  *  a case page. `extra`: shown at the bottom of the band (the playbooks). `kase`: on a case page, the case, whose
  *  alarms to verify the approval confirms or takes out. */
-export function VerdictCard({ run, inv, source, canDecide, scope, notice, failure, extra, changed, kase, inCase, alarmId }: {
+export function VerdictCard({ run, inv, source, canDecide, scope, notice, failure, extra, changed, kase, inCase }: {
   run: Investigation;
   inv: InvestigationApi;
   source: string;
@@ -35,9 +35,8 @@ export function VerdictCard({ run, inv, source, canDecide, scope, notice, failur
   /** The verdict changed after the analyst's request or rejection: what it was before. */
   changed?: string;
   kase?: CaseDetail;
-  /** On the page of the alarm `alarmId`: the case it is in, named with a link; its alarms are chosen on its page. */
+  /** On the page of an alarm: the case it is in, named with a link; its alarms are chosen on its page. */
   inCase?: CaseDetail;
-  alarmId?: string;
 }) {
   // A failed source update can be sent again after the alarm is closed (approve, close, then the source refuses).
   const canResend = useAuth().can("alarm.handle");
@@ -53,8 +52,8 @@ export function VerdictCard({ run, inv, source, canDecide, scope, notice, failur
   const [rejecting, setRejecting] = useState(false);
   const [acking, setAcking] = useState<{ comment?: string } | null>(null);
   const open = run.review_state === "awaiting" || run.review_state === "needs_analyst";
-  // The case this verdict decides: the case page's, or the one the alarm leads.
-  const decides = kase ?? (inCase && inCase.lead_alarm_id === alarmId ? inCase : undefined);
+  // The case this verdict decides: the case page's, or the alarm's when it is that case's verdict.
+  const decides = kase ?? (inCase && run.case_id === inCase.id ? inCase : undefined);
   const pending = decides && v && open ? pendingOf(decides, v) : [];
   // Only the analyst's changes are kept; every other alarm follows the verdict (linked: checked), so a case read
   // before the verdict linked its alarms never takes them out by mistake.
@@ -68,15 +67,15 @@ export function VerdictCard({ run, inv, source, canDecide, scope, notice, failur
 
   // Approved, and the case is still open with alarms that nobody decided: a new verdict decides them.
   const arrived = kase && run.review_state === "approved"
-    ? kase.alarms.filter((a) => !a.duplicate_of && a.case_status === "to_verify" && a.id !== kase.lead_alarm_id && a.state !== "closed") : [];
+    ? kase.alarms.filter((a) => !a.duplicate_of && a.case_status === "to_verify" && a.id !== kase.main_alarm_id && a.state !== "closed") : [];
 
   const update = run.approved_update ?? v.source_update;
   const error = inv.approve.error ?? inv.reject.error ?? inv.resend.error;
   const note = !run.source_accepts_updates ? "investigation.note_no_updates"
     : run.source_update_policy === "never" ? "investigation.note_manual" : "investigation.approve_note";
-  // With a case, the incidents the approval updates: the lead's, those the analyst put in it and the alarms it confirms.
+  // With a case, the incidents the approval updates: the main alarm's, those the analyst put in it and the alarms it confirms.
   const others = decides ? [...alreadyConfirmed(decides), ...pending.filter((p) => chosen.has(p.id))] : [];
-  const refs = [decides?.lead?.ref, ...others.map((a) => a.ref)].map((r) => r ?? "—");
+  const refs = [decides?.alarms.find((a) => a.id === decides.main_alarm_id)?.ref, ...others.map((a) => a.ref)].map((r) => r ?? "—");
   const toCase = note === "investigation.approve_note" && !!decides?.applies_verdict && refs.length > 1;
   // What the comment starts with: as it was sent or, before the approval, as it will be with the alarms chosen now.
   const head = open ? (toCase && decides ? caseHead(decides, others) : null) : run.approved_update?.head;

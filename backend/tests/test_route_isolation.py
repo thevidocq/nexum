@@ -82,7 +82,7 @@ PERMISSIONS: dict[Perm | tuple[Perm, ...], str] = {
         GET {ALARM} | GET {ALARM}/related | GET {ALARM}/raw | GET {ALARM}/journal | GET {ALARM}/investigations
         GET {RUN}/trace | GET /api/v1/review | GET /api/v1/review/counts | GET {ALARM}/playbook-runs
         GET /api/v1/cases | GET /api/v1/cases/severity-counts | GET /api/v1/cases/counts | GET /api/v1/cases/trend
-        GET {CASE} | GET {CASE}/journal | GET /api/v1/tuning""",
+        GET {CASE} | GET {CASE}/journal | GET {CASE}/investigations | GET /api/v1/tuning""",
     Perm.ALARM_HANDLE: f"""
         POST /api/v1/alarms/bulk | POST {ALARM}/take | POST {ALARM}/separate | POST {ALARM}/release | POST {ALARM}/state
         POST {ALARM}/journal | POST {RUN}/approve | POST {RUN}/reject | POST {RUN}/steps/{{seq}}/run
@@ -93,7 +93,7 @@ PERMISSIONS: dict[Perm | tuple[Perm, ...], str] = {
     Perm.ALARM_ASSIGN_ANY: f"GET /api/v1/alarms/assignable | POST {ALARM}/assign | GET {ALARM}/assignees",
     Perm.ALARM_CLOSE: f"POST {ALARM}/close",
     Perm.ALARM_REOPEN: f"POST {ALARM}/reopen",
-    Perm.AI_USE: f"POST {ALARM}/investigations | POST /api/v1/investigations/bulk | POST {RUN}/stop",
+    Perm.AI_USE: f"POST {ALARM}/investigations | POST {CASE}/investigations | POST /api/v1/investigations/bulk | POST {RUN}/stop",
     Perm.PLAYBOOK_RUN: f"""
         GET {ALARM}/playbooks | POST {ALARM}/playbook-runs | POST {ALARM}/playbook-runs/{{item_id}}/resend""",
 }
@@ -164,11 +164,11 @@ IN_BODY: dict[str, tuple[dict, set[str]]] = {
                                           "case_ids": ["{case_id}"]}, {"none"}),
     "POST /api/v1/cases/bulk user_id": ({"action": "assign", "user_id": "{user_id}", "case_ids": ["{own:case_id}"]},
                                         {"none"}),
-    "POST /api/v1/cases alarm_ids": ({"alarm_ids": ["{alarm_id}", "{own:alarm_id}"], "lead_alarm_id": "{own:alarm_id}"},
+    "POST /api/v1/cases alarm_ids": ({"alarm_ids": ["{alarm_id}", "{own:alarm_id}"], "main_alarm_id": "{own:alarm_id}"},
                                      {"alarm_not_found"}),
-    "POST /api/v1/cases lead_alarm_id": ({"alarm_ids": ["{alarm_id}", "{own:alarm_id}"], "lead_alarm_id": "{alarm_id}"},
+    "POST /api/v1/cases main_alarm_id": ({"alarm_ids": ["{alarm_id}", "{own:alarm_id}"], "main_alarm_id": "{alarm_id}"},
                                          {"alarm_not_found"}),
-    "POST /api/v1/cases owner_id": ({"alarm_ids": ["{own:single}", "{own:free}"], "lead_alarm_id": "{own:single}",
+    "POST /api/v1/cases owner_id": ({"alarm_ids": ["{own:single}", "{own:free}"], "main_alarm_id": "{own:single}",
                                      "owner_id": "{user_id}"}, {"invalid_assignee", "forbidden"}),
     f"POST {CASE}/alarms alarm_id": ({"version": 1, "alarm_id": "{alarm_id}"}, {"alarm_not_found"}),
     f"POST {CASE}/merge other_id": ({"version": 1, "other_id": "{case_id}", "other_version": 1}, {"case_not_found"}),
@@ -230,7 +230,7 @@ async def objects(tid: uuid.UUID, org: uuid.UUID, tag: str) -> dict[str, str]:
         c.execute("INSERT INTO sessions (id, user_id, token_hash, expires_at, last_seen_at) "
                   "VALUES (%s,%s,%s, now() + interval '1 hour', now())", (session, user, tag.ljust(64, "0")))
     async with session_scope("tenant", tid) as db:
-        case = CaseRow(**link, lead_alarm_id=a1, title=f"Case {tag}", reason="manual", severity="high", alarm_count=2)
+        case = CaseRow(**link, main_alarm_id=a1, title=f"Case {tag}", reason="manual", severity="high", alarm_count=2)
         other = CaseRow(**link, title=f"Other {tag}", reason="manual", severity="high")
         rid = uuid.uuid4()
         run = AiRun(id=rid, **link, alarm_id=a1, mode="llm", trigger="manual", kind="investigation", investigation_id=rid,

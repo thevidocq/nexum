@@ -1,18 +1,17 @@
 """Actions on several cases at once (the selection of the case list): the same as on a selection of alarms.
 
-A case has no owner, state or outcome of its own: assigning or closing it acts on its open alarms. The alarms that repeat
-another one follow it, so they are not acted on. An investigation of a case is its lead alarm's."""
+Each case as from its page (app.cases.actions)."""
 
 import uuid
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.cases import actions, service
+from app.cases import actions
 from app.cases.locks import alarms_in, lock_cases, lock_series
-from app.core.errors import AppError, Invalid
+from app.core.errors import AppError
+from app.core.permissions import Perm
 from app.investigation import service as investigations
 from app.models import AiRun
-from app.services import alarms
 from app.services.context import Actor
 
 
@@ -25,13 +24,10 @@ async def act(db: AsyncSession, actor: Actor, action: str, case_ids: list[uuid.U
     await lock_series(db, await alarms_in(db, case_ids))
     for case_id in dict.fromkeys(case_ids):
         try:
-            async with db.begin_nested():
-                case = await service.get_case(db, actor, case_id)
-                found = await actions.open_alarms(db, case)
-                if not found:
-                    raise Invalid("case_closed", "The case has no open alarms.")
-                for alarm in found:
-                    await alarms.act(db, actor, action, alarm.id, user_id=user_id, outcome=outcome, note=note)
+            async with db.begin_nested():  # a failure rolls back only this case, never the whole batch
+                case_action = "take" if action == "assign" and user_id == actor.user_id \
+                    and not actor.can(Perm.ALARM_ASSIGN_ANY) else action
+                await actions.act(db, actor, case_id, case_action, user_id=user_id, outcome=outcome, note=note or "")
             done += 1
         except AppError as exc:
             skipped[str(case_id)] = exc.code
@@ -39,16 +35,13 @@ async def act(db: AsyncSession, actor: Actor, action: str, case_ids: list[uuid.U
 
 
 async def investigate(db: AsyncSession, actor: Actor, case_ids: list[uuid.UUID]) -> tuple[list[AiRun], dict[str, str]]:
-    """Start the investigation of each case's lead alarm. Returns the runs and {case id: error code} for the skipped."""
-    leads: dict[uuid.UUID, uuid.UUID] = {}
+    """Start the investigation of each case. Returns the runs and {case id: error code} for the skipped."""
+    started: list[AiRun] = []
     skipped: dict[str, str] = {}
     for case_id in dict.fromkeys(case_ids):
         try:
-            case = await service.get_case(db, actor, case_id)
-            if case.lead_alarm_id is None:
-                raise Invalid("case_closed", "The case has no open alarms.")
-            leads[case.lead_alarm_id] = case.id
+            async with db.begin_nested():
+                started.append((await investigations.start_case(db, actor, case_id))[0])
         except AppError as exc:
             skipped[str(case_id)] = exc.code
-    started, refused = await investigations.start_many(db, actor, list(leads))
-    return started, skipped | {str(leads[uuid.UUID(a)]): code for a, code in refused.items()}
+    return started, skipped

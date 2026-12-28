@@ -9,6 +9,8 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.cases import charge
+from app.cases.locks import lock_cases
 from app.models import Alarm, JournalEntry, Tenant
 from app.services import audit
 from app.services.context import system_actor
@@ -22,9 +24,10 @@ async def release_stalled(db: AsyncSession) -> dict:
                                 .where(Tenant.stalled_release_hours > 0, Tenant.status == "active"))).all()
     for tenant_id, release_hours in tenants:
         cutoff = now - timedelta(hours=release_hours)
-        rows = (await db.scalars(select(Alarm).where(
-            Alarm.tenant_id == tenant_id, Alarm.state == "acknowledged", Alarm.owner_id.isnot(None),
-            func.coalesce(Alarm.owner_active_at, Alarm.acknowledged_at) < cutoff)
+        stalled = (Alarm.tenant_id == tenant_id, Alarm.state == "acknowledged", Alarm.owner_id.isnot(None),
+                   func.coalesce(Alarm.owner_active_at, Alarm.acknowledged_at) < cutoff)
+        await lock_cases(db, (await db.scalars(select(Alarm.case_id).where(*stalled, Alarm.case_id.is_not(None)))).all())
+        rows = (await db.scalars(select(Alarm).where(*stalled)
             # All before the first audit record (app/cases/locks.py); one being worked on now is not stalled.
             .order_by(Alarm.id).with_for_update(skip_locked=True))).all()
         for alarm in rows:
@@ -45,6 +48,7 @@ async def release_stalled(db: AsyncSession) -> dict:
                                target_type="alarm", target_id=alarm.id,
                                target_label=(alarm.external_ref or "") + " " + alarm.title[:200],
                                changes={"idle_hours": idle_h, "from_owner": str(previous)})
+            await charge.align_of(db, alarm)  # the case goes back to the queue whole
             released += 1
     if released:
         await db.commit()

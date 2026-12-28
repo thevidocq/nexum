@@ -83,7 +83,7 @@ async def _mixed(client, **correlation):
     _set(out["Ransomware"], severity="critical")
     await _group()
     case_id = _row(w["alarm"], "case_id")
-    assert _case(case_id, "lead_alarm_id") == w["alarm"] and _case(case_id, "alarm_count") == 5
+    assert _case(case_id, "main_alarm_id") == w["alarm"] and _case(case_id, "alarm_count") == 5
     await sign_in(client, "admin@acme.test")
     await _settings(client, **correlation)
     return w, out, case_id
@@ -97,7 +97,8 @@ def _runs(where="true"):
 
 
 async def _start(client, alarm):
-    r = await client.post(f"/api/v1/alarms/{alarm}/investigations")
+    """The investigation of the alarm's case."""
+    r = await client.post(f"/api/v1/cases/{_row(alarm, 'case_id')}/investigations")
     assert r.status_code == 201, r.text
     return uuid.UUID(r.json()["id"])
 
@@ -125,7 +126,7 @@ async def test_each_threat_of_a_case_is_investigated_then_the_case(client, simul
     assert await engine.run_analysis(lead, transport=agent) == "succeeded"
     given = agent.given["case"]
     # The verdict is about the most serious threat, which leads the case; the story is that of all of them, in time order.
-    assert given["alarm"] == "Ransomware" and _case(case_id, "lead_alarm_id") == a["Ransomware"]
+    assert given["alarm"] == "Ransomware" and _case(case_id, "main_alarm_id") == a["Ransomware"]
     assert sorted(given["candidates"]) == ["Rule", "Rule again", "Travel", "Travel again"]
     travel, rule, ransomware = given["analyses"]
     assert rule["title"] == "Rule" and rule["summary"] == "About Rule." and rule["key"].startswith("ALARM-")
@@ -228,9 +229,9 @@ async def test_an_alarm_that_joins_later_is_the_only_one_analysed(client, simula
     new = uuid.uuid4()
     with owner_conn() as c:  # the follow-up Nexum makes for it (app.cases.case_runs)
         c.execute("INSERT INTO ai_runs (id, tenant_id, organization_id, alarm_id, mode, trigger, status, kind, question, "
-                  "investigation_id, requested_label, input_tokens, output_tokens) SELECT %s, tenant_id, organization_id, "
-                  "alarm_id, mode, 'automatic', 'queued', kind, 'New alarms', investigation_id, 'automatic', 0, 0 "
-                  "FROM ai_runs WHERE id = %s", (new, lead))
+                  "investigation_id, case_id, requested_label, input_tokens, output_tokens) SELECT %s, tenant_id, "
+                  "organization_id, alarm_id, mode, 'automatic', 'queued', kind, 'New alarms', investigation_id, case_id, "
+                  "'automatic', 0, 0 FROM ai_runs WHERE id = %s", (new, lead))
     agent = Agent()
     assert await engine.run_analysis(new, transport=agent) == "waiting"
     [part] = _runs(f"r.case_run_id = '{new}'")
@@ -265,7 +266,7 @@ async def test_every_alarm_of_a_case_is_done_again_when_asked(client, simulated)
     for p in _runs("r.trigger = 'case'"):
         await engine.run_analysis(p["id"], transport=Agent())
     await engine.run_analysis(lead, transport=Agent())
-    r = await client.post(f"/api/v1/alarms/{a['Ransomware']}/investigations", json={"whole_case": True})
+    r = await client.post(f"/api/v1/cases/{_row(a['Ransomware'], 'case_id')}/investigations", json={"whole_case": True})
     assert r.status_code == 201, r.text
     again = uuid.UUID(r.json()["id"])
     parts = _runs(f"r.case_run_id = '{again}'")
@@ -317,7 +318,7 @@ async def test_attacks_left_out_together_become_a_case(client, simulated, monkey
     w, a, case_id = await _left_out(client, automatic=True)
     new = _row(a["Rule"], "case_id")
     assert new and new != case_id and {_row(a[x], "case_id") for x in ("Rule again", "Travel", "Travel again")} == {new}
-    assert _case(new, "alarm_count") == 4 and _case(new, "status") == "to_verify" and _case(new, "lead_alarm_id") == a["Travel"]
+    assert _case(new, "alarm_count") == 4 and _case(new, "status") == "to_verify" and _case(new, "main_alarm_id") == a["Travel"]
     states = {x["title"]: x["review_state"] for x in _runs("r.trigger = 'case'")}
     assert states == {"Travel": "awaiting", "Rule": "in_case", "Rule again": "in_case",
                       "Ransomware": "in_case"}  # the new lead's stands meanwhile; the ransomware's is the case's, approved
@@ -371,14 +372,14 @@ async def test_the_verdict_is_about_an_attack_before_what_is_more_severe_but_leg
     w, a, case_id = await _mixed(client)
     lead, about = await _verdict_of(client, a, Travel=("benign", "low"), Ransomware=("benign", "critical"),
                                     Rule=("true_positive_malicious", "medium"))
-    assert about == "Rule" and _case(case_id, "lead_alarm_id") == a["Rule"]
+    assert about == "Rule" and _case(case_id, "main_alarm_id") == a["Rule"]
 
 
 async def test_whoever_has_the_case_keeps_it_when_the_verdict_moves(client, simulated):  # noqa: F811
     w, a, case_id = await _mixed(client)
     assert (await client.post(f"/api/v1/alarms/{a['Travel']}/take")).status_code == 200
     _, about = await _verdict_of(client, a)
-    assert about == "Ransomware" and _case(case_id, "lead_alarm_id") == a["Ransomware"]
+    assert about == "Ransomware" and _case(case_id, "main_alarm_id") == a["Ransomware"]
     assert _row(a["Ransomware"], "owner_id") == _row(a["Travel"], "owner_id") is not None
     assert _row(a["Ransomware"], "state") == _row(a["Travel"], "state") != "new"
 
@@ -389,7 +390,7 @@ async def test_the_verdict_can_be_kept_on_the_lead(client, simulated):  # noqa: 
     version = (await client.get(url)).json()["version"]
     r = await client.patch(f"{url}/case_main_threat", json={"version": version, "active": False})
     assert r.status_code == 200, r.text
-    assert (await _verdict_of(client, a))[1] == "Travel" and _case(case_id, "lead_alarm_id") == a["Travel"]
+    assert (await _verdict_of(client, a))[1] == "Travel" and _case(case_id, "main_alarm_id") == a["Travel"]
 
 
 async def test_a_sign_in_from_another_address_has_an_analysis_of_its_own(client, simulated):  # noqa: F811
@@ -441,7 +442,7 @@ async def test_the_verdict_stays_with_the_lead_when_nothing_is_an_attack(client,
     w, a, case_id = await _mixed(client)
     lead, about = await _verdict_of(client, a, Travel=("benign", "low"), Ransomware=("benign", "critical"),
                                     Rule=("benign", "low"))
-    assert about == "Travel" and _case(case_id, "lead_alarm_id") == a["Travel"]
+    assert about == "Travel" and _case(case_id, "main_alarm_id") == a["Travel"]
     assert [x["of_case"] for x in _runs("r.trigger <> 'case'")] == [True]
 
 

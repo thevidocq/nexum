@@ -1,14 +1,14 @@
 """An approved verdict closes what it decided (docs/DESIGN.md, *Approval*; the guardrail `close_on_approval`): the alarm
-and, for a case's lead, the case's other confirmed alarms, with the verdict's outcome. The case is closed when none of its
-alarms is open: one that arrived after the investigation stays open, to verify, and leads it."""
+and, for the verdict of a case, the case's other confirmed alarms, with its outcome. The case is closed when none of its
+alarms is open: one that arrived after the investigation stays open, to verify."""
 
 import uuid
 
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.cases import duplicates
-from app.cases.membership import alarm_label, relead
+from app.cases import charge, duplicates
+from app.cases.membership import alarm_label
 from app.domain.alarm_states import OPEN_STATES
 from app.models import Alarm, Case, JournalEntry
 from app.services import audit
@@ -16,7 +16,7 @@ from app.services.context import Actor, system_actor
 
 
 async def confirmed_open(db: AsyncSession, alarm: Alarm) -> list[Alarm]:
-    """The other open alarms confirmed in the alarm's case, by number: those the verdict of its lead decides."""
+    """The other open alarms confirmed in the alarm's case, by number: those its verdict decides."""
     if alarm.case_id is None:
         return []
     found = (await db.scalars(select(Alarm).where(
@@ -51,5 +51,5 @@ async def close(db: AsyncSession, alarm: Alarm, others: list[Alarm], outcome: st
         await duplicates.close_for(db, a, label, with_case=False, send=False, why=f"{alarm_label(a)} was closed")
     case = await db.get(Case, alarm.case_id) if done and alarm.case_id is not None else None
     if case is not None:
-        await relead(db, case, actor)
+        await charge.align(db, case, actor=actor)
     return done

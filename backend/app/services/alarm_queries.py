@@ -90,8 +90,8 @@ def like_pattern(value: str) -> str:
 
 
 def latest_run(column, alarm=Alarm):
-    """A column of the investigation that stands, for the alarm of the outer query."""
-    return (select(column).where(AiRun.alarm_id == alarm.id, AiRun.kind == "investigation", standing.counts())
+    """A column of the investigation that stands, for the alarm or the case of the outer query."""
+    return (select(column).where(standing.of_row(alarm), AiRun.kind == "investigation", standing.counts())
             .order_by(AiRun.created_at.desc()).limit(1).correlate(alarm).scalar_subquery())
 
 
@@ -281,7 +281,7 @@ async def view_counts(db: AsyncSession, actor: Actor, f: Filters) -> dict[str, i
     cutoff = await stalled_cutoff_for(db, actor)
     # One pass for all of them: the filters (a search above all) cost far more than telling the views apart.
     run = (select(AiRun.status, AiRun.review_state)
-           .where(AiRun.alarm_id == Alarm.id, AiRun.kind == "investigation", standing.counts())
+           .where(standing.of_row(Alarm), AiRun.kind == "investigation", standing.counts())
            .order_by(AiRun.created_at.desc()).limit(1).correlate(Alarm).lateral())
     views: tuple[View, ...] = (*VIEWS, "all")
     counted = [func.count(Alarm.id).filter(true(), *in_view(v, actor, cutoff, run.c.status, run.c.review_state)) for v in views]

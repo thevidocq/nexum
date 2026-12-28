@@ -5,7 +5,7 @@ import uuid
 from app.cases import service
 from app.core.db import session_scope
 from app.models import AiRun
-from tests.conftest import make_alarm, make_user, owner_conn, sign_in
+from tests.conftest import case_as_lead, make_alarm, make_user, owner_conn, sign_in
 from tests.test_ai import world
 
 
@@ -15,7 +15,7 @@ async def _case(w, title: str, *, state: str = "new", severity: str = "medium", 
     case_id = uuid.uuid4()
     with owner_conn() as c:
         c.execute("INSERT INTO cases (id, tenant_id, organization_id, title, reason, severity, status, alarm_count, version, "
-                  "lead_alarm_id) VALUES (%s,%s,%s,%s,'grouping',%s,%s,1,1,%s)",
+                  "main_alarm_id) VALUES (%s,%s,%s,%s,'grouping',%s,%s,1,1,%s)",
                   (case_id, w["tid"], w["bo"], title, severity, status, lead))
         c.execute("UPDATE alarms SET case_id = %s, state = %s, outcome = %s, owner_id = %s WHERE id = %s",
                   (case_id, state, "false_positive" if state == "closed" else None, owner, lead))
@@ -29,6 +29,7 @@ async def _case(w, title: str, *, state: str = "new", severity: str = "medium", 
                          status=run[0], trigger="manual", mode="llm", requested_label="t",
                          investigation_id=run_id, review_state=run[1]))
             await db.commit()
+    case_as_lead(case_id)
     return case_id
 
 

@@ -17,8 +17,9 @@ CASE_STATUSES = ("to_verify", "confirmed")
 
 class Case(Base):
     """A group of alarms. `reason`: grouping (at arrival), chain (linked by the investigation), manual (changed by an
-    analyst). `status`: to_verify until the analyst approves the lead's verdict, then confirmed.
-    `lead_alarm_id`: the alarm whose investigation built the case; its verdict is the case's. `subjects`: the
+    analyst). `status`: to_verify until the analyst approves its verdict, then confirmed.
+    `main_alarm_id`: the alarm its verdict is about, the most serious threat found (before a verdict, the first one); its
+    runs are those with its `case_id` (app.models.ai). `subjects`: the
     entities the case is named after (accounts first, then hosts), shown as "Alarms correlated on <subjects>".
     The alarms point to it (`case_id`)."""
 
@@ -28,7 +29,8 @@ class Case(Base):
         CheckConstraint("status IN ('to_verify', 'confirmed')", name="status"),
         CheckConstraint("severity IN ('critical', 'high', 'medium', 'low')", name="severity"),
         Index("ix_cases_tenant_updated", "tenant_id", "updated_at"),
-        Index("ix_cases_lead_alarm", "lead_alarm_id", postgresql_where="lead_alarm_id IS NOT NULL"),
+        Index("ix_cases_main_alarm", "main_alarm_id", postgresql_where="main_alarm_id IS NOT NULL"),
+        Index("ix_cases_owner", "owner_id", postgresql_where="owner_id IS NOT NULL"),
         Index("ix_cases_continues", "continues_case_id", postgresql_where="continues_case_id IS NOT NULL"),
     )
 
@@ -38,8 +40,14 @@ class Case(Base):
                                                  nullable=False, index=True)
     organization_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True),
                                                        ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False)
-    lead_alarm_id: Mapped[uuid.UUID | None] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("alarms.id", ondelete="SET NULL", use_alter=True, name="fk_cases_lead_alarm_id_alarms"))
+    main_alarm_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("alarms.id", ondelete="SET NULL", use_alter=True, name="fk_cases_main_alarm_id_alarms"))
+    # Who is in charge of it, where it stands and how it ended: its own, and its open alarms have the same (app.cases.charge,
+    # the only writer). `state`: as an alarm's (app.domain.alarm_states), closed when none of its alarms is open.
+    owner_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"))
+    state: Mapped[str] = mapped_column(String(24), nullable=False, default="new", server_default="new")
+    outcome: Mapped[str | None] = mapped_column(String(32))
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     name: Mapped[str | None] = mapped_column(String(200))  # given by the analyst; none: named after its subjects
     title: Mapped[str] = mapped_column(String(500), nullable=False)  # the name, or its English form, for logs and audit
     subjects: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)

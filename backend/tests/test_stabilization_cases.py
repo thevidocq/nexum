@@ -6,10 +6,11 @@ import uuid
 
 from app.cases import chains, grouping
 from app.cases.keys import full_key, short_key
+from app.cases.membership import main_alarm
 from app.connectors.base import Entity, NormalizedAlarm
 from app.core.db import session_scope
 from app.ingestion.store import PageResult, existing_for, store_page
-from app.models import Alarm, Connector
+from app.models import Alarm, Case, Connector
 from app.services.stalled import release_stalled
 from app.tuning import service as tuning
 from tests.conftest import make_alarm, owner_conn, sign_in
@@ -31,9 +32,15 @@ async def _two_in_a_case(client):
     first = _alarm(w, "Inbox rule", hours_ago=2, account="a.ferri")
     await _group()
     case_id = _row(w["alarm"], "case_id")
-    assert case_id and _case(case_id, "lead_alarm_id") == first
+    assert case_id and _case(case_id, "main_alarm_id") == first
     await sign_in(client, "admin@acme.test")
     return w, first, w["alarm"], case_id
+
+
+async def _goes_on_from(w, case_id):
+    """The alarm the next investigation of the case would start from."""
+    async with session_scope("tenant", w["tid"]) as db:
+        return (await main_alarm(db, await db.get(Case, case_id))).id
 
 
 async def _open_views(client, case_id):
@@ -42,34 +49,34 @@ async def _open_views(client, case_id):
     return counts, listed
 
 
-async def test_a_reopened_alarm_leads_a_case_whose_lead_is_closed(client):
+async def test_a_reopened_alarm_opens_its_case_again(client):
     w, first, second, case_id = await _two_in_a_case(client)
     await _close(client, first)
     await _close(client, second)
     r = await client.post(f"{A}/{second}/reopen", json={"note": "Seen again.", "version": _row(second, "version")})
     assert r.status_code == 200, r.text
-    assert _case(case_id, "lead_alarm_id") == second
+    assert _case(case_id, "state") != "closed" and await _goes_on_from(w, case_id) == second
 
 
-async def test_the_last_alarm_closed_still_leads_its_case(client):
+async def test_a_case_is_closed_with_its_last_alarm(client):
     w, first, second, case_id = await _two_in_a_case(client)
     await _close(client, first)
-    assert _case(case_id, "lead_alarm_id") == second
+    assert _case(case_id, "state") != "closed" and await _goes_on_from(w, case_id) == second
     await _close(client, second)
-    assert _case(case_id, "lead_alarm_id") == second
+    assert (_case(case_id, "state"), _case(case_id, "outcome")) == ("closed", "benign")
 
 
-async def test_an_open_alarm_added_to_a_closed_case_leads_it(client):
+async def test_an_open_alarm_added_to_a_closed_case_opens_it(client):
     w, first, second, case_id = await _two_in_a_case(client)
     await _close(client, first)
     await _close(client, second)
     new = _alarm(w, "Something else", account="m.rossi")
     r = await client.post(f"{C}/{case_id}/alarms", json={"alarm_id": str(new), "version": _case(case_id, "version")})
     assert r.status_code == 200, r.text
-    assert _case(case_id, "lead_alarm_id") == new
+    assert _case(case_id, "state") != "closed" and await _goes_on_from(w, case_id) == new
 
 
-async def test_a_closed_case_that_takes_an_open_one_is_led_by_an_open_alarm(client):
+async def test_a_closed_case_that_takes_an_open_one_is_open(client):
     w, first, second, case_id = await _two_in_a_case(client)
     await _close(client, first)
     await _close(client, second)
@@ -80,7 +87,7 @@ async def test_a_closed_case_that_takes_an_open_one_is_led_by_an_open_alarm(clie
     r = await client.post(f"{C}/{case_id}/merge", json={"other_id": str(other), "version": _case(case_id, "version"),
                                                         "other_version": _case(other, "version")})
     assert r.status_code == 200, r.text
-    assert _case(case_id, "lead_alarm_id") == x
+    assert _case(case_id, "state") != "closed" and await _goes_on_from(w, case_id) == x
     counts, listed = await _open_views(client, case_id)
     assert listed["to_verify"] == [str(case_id)]
     assert _case(case_id, "reason") == "manual"
@@ -185,7 +192,7 @@ async def test_two_analysts_closing_the_same_alarms_in_opposite_order(client):
     assert {_row(uuid.UUID(i), "state") for i in ids} == {"closed"}
 
 
-async def test_an_alarm_closed_during_its_investigation_leads_no_case(client):
+async def test_an_alarm_closed_during_its_investigation_leaves_the_case_open(client):
     w = _world()
     other = _alarm(w, "Inbox rule", hours_ago=1, account="m.rossi")
     await sign_in(client, "admin@acme.test")
@@ -193,7 +200,7 @@ async def test_an_alarm_closed_during_its_investigation_leads_no_case(client):
     async with session_scope("tenant", w["tid"]) as db:
         case = await chains.propose(db, w["alarm"], {"chain": {"role": "x", "alarms": [{"alarm_id": str(other), "role": "y"}]}})
         await db.commit()
-    assert _case(case.id, "lead_alarm_id") == other
+    assert _case(case.id, "state") == "new" and await _goes_on_from(w, case.id) == other
 
 
 async def test_an_import_and_an_analyst_on_the_same_alarms_never_deadlock(client):
@@ -317,7 +324,7 @@ async def _case_of_six(client):
     rest = [w["alarm"], *[_alarm(w, f"Alarm {i}", hours_ago=1, account="a.ferri") for i in range(4)]]
     await _group()
     case_id = _row(lead, "case_id")
-    assert case_id and _case(case_id, "lead_alarm_id") == lead
+    assert case_id and _case(case_id, "main_alarm_id") == lead
     await sign_in(client, "admin@acme.test")
     return w, lead, rest, case_id
 
@@ -327,7 +334,7 @@ async def test_a_case_closed_from_a_selection_keeps_its_lead(client):
     _, lead, _, case_id = await _case_of_six(client)
     r = await client.post(f"{C}/bulk", json={**close, "case_ids": [str(case_id)]})
     assert r.status_code == 200 and r.json()["done"] == 1, r.text
-    assert _case(case_id, "lead_alarm_id") == lead
+    assert _case(case_id, "main_alarm_id") == lead
 
 
 async def test_a_case_whose_alarms_are_closed_from_a_selection_keeps_its_lead(client):
@@ -335,7 +342,7 @@ async def test_a_case_whose_alarms_are_closed_from_a_selection_keeps_its_lead(cl
     _, lead, rest, case_id = await _case_of_six(client)
     r = await client.post(f"{A}/bulk", json={**close, "alarm_ids": [str(a) for a in [lead, *rest]]})
     assert r.status_code == 200 and r.json()["done"] == 6, r.text
-    assert _case(case_id, "lead_alarm_id") == lead
+    assert _case(case_id, "main_alarm_id") == lead
 
 
 async def _while_another_acts(w, alarm, request):

@@ -120,11 +120,12 @@ class AiRun(Base):
     __table_args__ = (
         CheckConstraint("status IN ('queued', 'running', 'succeeded', 'failed')", name="status"),
         # At most one queued or running run per alarm (migration 0029).
-        # One at a time; the analysis made for a case goes on beside the case's own run on the same alarm.
+        # One at a time for an alarm, and one for a case: the case's run is about one of its alarms, which may have its own.
         Index("uq_ai_runs_one_active", "alarm_id", unique=True,
-              postgresql_where="status IN ('queued', 'running') AND trigger <> 'case'"),
-        Index("uq_ai_runs_one_active_case", "alarm_id", unique=True,
-              postgresql_where="status IN ('queued', 'running') AND trigger = 'case'"),
+              postgresql_where="status IN ('queued', 'running') AND case_id IS NULL"),
+        Index("uq_ai_runs_one_active_case", "case_id", unique=True,
+              postgresql_where="status IN ('queued', 'running') AND case_id IS NOT NULL"),
+        Index("ix_ai_runs_case", "case_id", "created_at", postgresql_where="case_id IS NOT NULL"),
         CheckConstraint("mode IN ('mentis', 'llm', 'hybrid')", name="mode"),
         CheckConstraint("trigger IN ('manual', 'automatic', 'case')", name="trigger"),
         CheckConstraint("kind IN ('analysis', 'question', 'investigation')", name="kind"),
@@ -155,6 +156,8 @@ class AiRun(Base):
     # follow-up (or a rejection investigated again) continues an investigation; starting again begins a new one.
     investigation_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("ai_runs.id", ondelete="CASCADE"), index=True)
+    # The case it gives the verdict of; none: it is about its alarm alone (also an alarm of a case: decided with the case).
+    case_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("cases.id", ondelete="SET NULL"))
     # The investigation of a case this one is made for (app.cases.analyses): that run waits for it. And, on that run, how
     # many it waits for (None: not decided yet).
     case_run_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("ai_runs.id", ondelete="SET NULL"))

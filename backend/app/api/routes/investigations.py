@@ -12,7 +12,7 @@ from app.api.deps import Signed, require
 from app.api.schemas import Out
 from app.cases import case_runs, left_out
 from app.connectors.contract import SOAR
-from app.core.errors import Forbidden, NotFound
+from app.core.errors import Forbidden, Invalid, NotFound
 from app.core.permissions import Perm
 from app.integrations import instances as integration_instances
 from app.investigation import review, service, trace
@@ -33,6 +33,8 @@ class StepOut(Out):
 
 class InvestigationOut(Out):
     id: uuid.UUID
+    alarm_id: uuid.UUID  # what it is about; of a case, its main alarm
+    case_id: uuid.UUID | None = None  # it gives the verdict of this case
     trigger: str
     status: str
     mode: str
@@ -74,7 +76,19 @@ def _ai(s: Signed) -> None:
 async def list_investigations(alarm_id: uuid.UUID, s: Signed = Depends(require(Perm.ALARM_READ))) -> list[InvestigationOut]:
     if not s.actor.can(Perm.AI_USE):
         return []
-    found = await service.list_with_steps(s.db, s.actor, alarm_id)
+    return await _shown(await service.list_with_steps(s.db, s.actor, alarm_id))
+
+
+@router.get("/cases/{case_id}/investigations", response_model=list[InvestigationOut])
+async def list_case_investigations(case_id: uuid.UUID, s: Signed = Depends(require(Perm.ALARM_READ))) -> list[InvestigationOut]:
+    """The investigations that give the verdict of the case, newest first. Each is read, approved, rejected or stopped at the
+    address of the alarm it is about (`alarm_id`)."""
+    if not s.actor.can(Perm.AI_USE):
+        return []
+    return await _shown(await service.of_case(s.db, s.actor, case_id))
+
+
+async def _shown(found: service.Investigations) -> list[InvestigationOut]:
     live = await run_control.activities([run.id for run, _ in found.runs if run.status == "running"])
     return [InvestigationOut.model_validate(run).model_copy(update={
         "steps": [StepOut.model_validate(x) for x in steps], "source_update": outbox.view(found.updates.get(run.id)),
@@ -137,19 +151,34 @@ async def read_trace(alarm_id: uuid.UUID, run_id: uuid.UUID, s: Signed = Depends
 
 class StartIn(BaseModel):
     request: str | None = Field(None, max_length=4000)  # a follow-up request; none: a new investigation
-    whole_case: bool = False  # a new investigation of a case: its other alarms again too
+
+
+class StartCaseIn(StartIn):
+    whole_case: bool = False  # from the beginning: its alarms again too
 
 
 @router.post("/alarms/{alarm_id}/investigations", response_model=InvestigationOut, status_code=201)
 async def start_investigation(alarm_id: uuid.UUID, body: StartIn | None = None,
                               s: Signed = Depends(require(Perm.AI_USE))) -> InvestigationOut:
-    others: list[uuid.UUID] = []
+    """Of the alarm alone; one of a case is decided with it."""
     if body and body.request is not None:
         run = await review.follow_up(s.db, s.actor, alarm_id, body.request)
-    elif body and body.whole_case:
-        run, others = await service.start_whole_case(s.db, s.actor, alarm_id)
     else:
         run = await service.start(s.db, s.actor, alarm_id)
+    await s.db.commit()
+    await runs.enqueue(run.id)
+    return InvestigationOut.model_validate(run)
+
+
+@router.post("/cases/{case_id}/investigations", response_model=InvestigationOut, status_code=201)
+async def start_case_investigation(case_id: uuid.UUID, body: StartCaseIn | None = None,
+                                   s: Signed = Depends(require(Perm.AI_USE))) -> InvestigationOut:
+    """The verdict of the case: a new investigation, or a request on the one it has."""
+    body = body or StartCaseIn()
+    if body.request is not None and not body.request.strip():
+        raise Invalid("investigation_request_required", "Write what the agent should look into.")
+    run, others = await service.start_case(s.db, s.actor, case_id, whole=body.whole_case,
+                                           question=body.request.strip() if body.request else None)
     await s.db.commit()
     for run_id in (*others, run.id):
         await runs.enqueue(run_id)
@@ -179,19 +208,19 @@ class ApproveIn(BaseModel):
     version: int
     comment: str | None = Field(None, max_length=8000)  # none: as proposed
     acknowledge_check: bool = False  # the analyst has seen the issues of the verdict check (needed in block mode)
-    # On a case's lead: the alarms to verify the analyst confirms in the case (none: as the verdict links them).
+    # Of a case: the alarms to verify the analyst confirms in the case (none: as the verdict links them).
     case_alarms: list[uuid.UUID] | None = Field(None, max_length=200)
-    # On a case's lead: the alarms to verify the analyst takes out of the case (the others follow the verdict).
+    # Of a case: the alarms to verify the analyst takes out of the case (the others follow the verdict).
     case_alarms_out: list[uuid.UUID] | None = Field(None, max_length=200)
 
 
 @router.post("/alarms/{alarm_id}/investigations/{run_id}/approve", status_code=204)
 async def approve(alarm_id: uuid.UUID, run_id: uuid.UUID, body: ApproveIn, s: Signed = Depends(HANDLE)) -> Response:
     _ai(s)
-    led = await case_runs.leads(s.db, alarm_id)
+    case_id = await review.case_of(s.db, run_id)
     await review.approve(s.db, s.actor, alarm_id, run_id, body.version, body.comment, body.acknowledge_check,
                          body.case_alarms, body.case_alarms_out)
-    follow = await case_runs.after_decision(s.db, alarm_id, led)  # alarms that joined the case while the verdict waited
+    follow = await case_runs.after_decision(s.db, case_id)  # alarms that joined the case while the verdict waited
     started = left_out.started(s.db)
     await s.db.commit()
     for run_id_ in (follow, *started):
@@ -211,7 +240,7 @@ async def reject(alarm_id: uuid.UUID, run_id: uuid.UUID, body: RejectIn, s: Sign
     _ai(s)
     again = await review.reject(s.db, s.actor, alarm_id, run_id, body.version, body.reason, body.investigate_again)
     # Rejected without a new run: the alarms that joined the case while the verdict waited are assessed now.
-    follow = await case_runs.after_decision(s.db, alarm_id) if again is None else None
+    follow = await case_runs.after_decision(s.db, await review.case_of(s.db, run_id)) if again is None else None
     await s.db.commit()
     for run_id_ in (again.id if again is not None else None, follow):
         if run_id_:

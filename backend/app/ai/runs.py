@@ -81,28 +81,30 @@ async def stop_all(by: str) -> tuple[int, int]:
     return len(rows) - len(running), len(running)
 
 
-async def request(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, question: str | None = None) -> AiRun:
-    """An investigation of the alarm by the agent, or (with `question`) an analyst's follow-up request on it."""
+async def request(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, question: str | None = None,
+                  case: Case | None = None) -> AiRun:
+    """An investigation of the alarm by the agent, or (with `question`) an analyst's follow-up request on it. `case`: it is
+    the case's, about this alarm of it."""
     kind = "investigation"
     alarm = await get_alarm(db, actor, alarm_id)
-    busy = await db.scalar(select(AiRun).where(AiRun.alarm_id == alarm.id, AiRun.status.in_(("queued", "running")))
-                           .order_by(AiRun.trigger == "case").limit(1))  # the case's before the analysis made for it
+    case_id = case.id if case is not None else None
+    busy = await db.scalar(select(AiRun).where(standing.of(alarm.id, case_id), AiRun.status.in_(("queued", "running"))).limit(1))
     if busy and not await _gives_way(db, actor, alarm, busy):
         raise Conflict("ai_analysis_running", "An AI analysis of this alarm is already running.")
     conf = await ai_settings.resolve(db, alarm.tenant_id, alarm.organization_id)
-    # A follow-up continues the alarm's current investigation; without a question, or with the reason of a rejection, a
-    # new investigation begins.
+    # A follow-up continues the current investigation; without a question, or with the reason of a rejection, a new
+    # investigation begins.
     run_id = uuid.uuid4()
-    after_rejection = bool(question) and await standing.rejected_for(db, alarm.id, question or "") is not None
+    after_rejection = bool(question) and await standing.rejected_for(db, alarm.id, case_id, question or "") is not None
     current = await db.scalar(select(AiRun.investigation_id).where(
-        AiRun.alarm_id == alarm.id, AiRun.kind == "investigation").order_by(AiRun.created_at.desc()).limit(1)) \
+        standing.of(alarm.id, case_id), AiRun.kind == "investigation").order_by(AiRun.created_at.desc()).limit(1)) \
         if question and not after_rejection else None
     run = AiRun(id=run_id, tenant_id=alarm.tenant_id, organization_id=alarm.organization_id, alarm_id=alarm.id,
-                mode=conf.mode, trigger="manual", status="queued", requested_by=actor.user_id,
+                mode=conf.mode, trigger="manual", status="queued", requested_by=actor.user_id, case_id=case_id,
                 kind=kind, question=question, investigation_id=current or run_id,
                 requested_label=actor.name or actor.label or "user")
     try:
-        async with db.begin_nested():  # the database keeps one active run per alarm (two requests at once)
+        async with db.begin_nested():  # the database keeps one active run per alarm and per case (two requests at once)
             db.add(run)
             await db.flush()
     except IntegrityError as exc:
@@ -126,9 +128,9 @@ async def _candidates(db: AsyncSession, since: datetime, holding: dict) -> Async
                    Alarm.case_id, Alarm.created_at)
             .where(Alarm.created_at >= since, Alarm.state == "new", Alarm.duplicate_of.is_(None),  # duplicates follow
                    Alarm.organization_id.in_(working.organizations()),
-                   # Grouped first (app.cases.grouping); in a case, only its lead is investigated (the case's run).
+                   # Grouped first (app.cases.grouping); a case is investigated as one, starting from one alarm.
                    Alarm.grouping_checked_at.is_not(None),
-                   or_(Alarm.case_id.is_(None), exists().where(Case.id == Alarm.case_id, Case.lead_alarm_id == Alarm.id)),
+                   or_(Alarm.case_id.is_(None), exists().where(Case.id == Alarm.case_id, Case.main_alarm_id == Alarm.id)),
                    ~exists().where(AiRun.alarm_id == Alarm.id),
                    guardrail_rules.not_held(holding),
                    *([tuple_(Alarm.created_at, Alarm.id) > after] if after else []))
@@ -160,7 +162,7 @@ async def queue_automatic(db: AsyncSession) -> dict:
         run_id = uuid.uuid4()
         run = AiRun(id=run_id, tenant_id=tenant_id, organization_id=org_id, alarm_id=alarm_id, mode=conf.mode,
                     trigger="automatic", status="queued", requested_label="automatic", kind="investigation",
-                    investigation_id=run_id)
+                    investigation_id=run_id, case_id=case_id)
         try:
             async with db.begin_nested():  # a run started meanwhile (the case's investigation, an analyst)
                 db.add(run)

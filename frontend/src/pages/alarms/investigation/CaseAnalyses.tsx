@@ -15,15 +15,15 @@ export function CaseAnalyses({ analyses }: { analyses: CaseAnalysis[] }) {
 }
 
 /** The same list on the analysis page, the verdict of the case last: the one chosen is shown under it. */
-export function CaseAnalysisPicker({ analyses, lead, chosen, onChoose }: {
-  analyses: CaseAnalysis[]; lead: CaseAnalysis; chosen: string; onChoose: (runId: string) => void;
+export function CaseAnalysisPicker({ analyses, verdict, chosen, onChoose }: {
+  analyses: CaseAnalysis[]; verdict: CaseAnalysis; chosen: string; onChoose: (runId: string) => void;
 }) {
   const { t } = useTranslation();
   return (
     <section className="panel case-picker">
-      {[...analyses, lead].map((a) => (
+      {[...analyses, verdict].map((a) => (
         <button key={a.run_id} type="button" aria-pressed={a.run_id === chosen} onClick={() => onChoose(a.run_id)}>
-          <span>{a === lead ? t("investigation.case_verdict") : <Name a={a} />}</span><State a={a} />
+          <span>{a === verdict ? t("investigation.case_verdict") : <Name a={a} />}</span><State a={a} />
         </button>
       ))}
     </section>

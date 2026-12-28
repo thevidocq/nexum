@@ -177,7 +177,7 @@ async def test_investigation_builds_the_case_and_approval_closes_duplicates(clie
     assert case["ref"].startswith("CASE-") and case["alarm_count"] == 2 and case["duplicate_count"] == 1
     assert case["subjects"] == ["a.ferri@bancaorizzonte.it", "BO-WS-0114"]
     assert case["title"] == "Alarms correlated on a.ferri@bancaorizzonte.it and BO-WS-0114"
-    assert case["tactics"] == ["InitialAccess", "Persistence"] and case["lead"]["id"] == str(w["alarm"])
+    assert case["tactics"] == ["InitialAccess", "Persistence"] and case["main_alarm_id"] == str(w["alarm"])
     assert (await client.get("/api/v1/cases", params={"view": "mine"})).json() == []
     assert (await client.get("/api/v1/cases/counts")).json()["awaiting"] == 1
     detail = (await client.get(f"/api/v1/cases/{case_id}")).json()

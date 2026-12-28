@@ -27,7 +27,7 @@ import { type CaseItem, type CaseView, tacticLabel } from "./api";
 
 import { useCaseName } from "./name";
 
-// To verify comes from grouping at arrival (no AI needed); the other decisions come from the lead's investigation.
+// To verify comes from grouping at arrival (no AI needed); the other decisions come from its investigation.
 const DECIDE: CaseView[] = ["awaiting", "needs_analyst", "failed", "running"];
 const WORK: CaseView[] = ["to_verify", "open", "mine"];
 const REST: CaseView[] = ["all"];
@@ -37,9 +37,9 @@ const READ = 500; // cases read at a time
 const REFRESH_MS = 30_000;
 
 /** Cases: the alarms of one threat, grouped at arrival or linked by the investigation, by view (to verify; what waits
- *  for a decision, by the lead alarm's investigation; the open ones; mine; all). Each row: the case's name from its
+ *  for a decision, by its investigation; the open ones; mine; all). Each row: the case's name from its
  *  entities, its organization, alarms and tactics in time order, its composition (to verify or confirmed), then the
- *  lead alarm's verdict, state and owner. */
+ *  verdict, state and owner. */
 export function Cases() {
   const { t } = useTranslation();
   const { can } = useAuth();
@@ -183,9 +183,9 @@ export function Cases() {
                   </td>
                   <td>{c.to_verify > 0 ? t("cases.composition_to_verify", { count: c.to_verify, total: c.alarm_count })
                     : t(`cases.status_${c.status}`)}</td>
-                  {withAi && <AiVerdictCell inv={c.lead?.investigation ?? null} />}
-                  <td title={c.lead ? t(`state.${c.lead.state}`) : undefined}>{c.lead ? <StateTag state={c.lead.state} /> : "—"}</td>
-                  <td className={c.lead?.owner ? "" : "unassigned"} title={c.lead?.owner?.name}>{c.lead?.owner?.name ?? t("alarm.unassigned")}</td>
+                  {withAi && <AiVerdictCell inv={c.investigation} />}
+                  <td title={t(`state.${c.state}`)}><StateTag state={c.state} /></td>
+                  <td className={c.owner ? "" : "unassigned"} title={c.owner?.name}>{c.owner?.name ?? t("alarm.unassigned")}</td>
                   <td className="mono muted" title={formatDateTime(c.created_at)}>{formatRelative(c.created_at)}</td>
                 </tr>
               ))}

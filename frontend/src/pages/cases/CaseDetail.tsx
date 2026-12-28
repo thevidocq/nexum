@@ -8,8 +8,8 @@ import { useListAddress } from "../../components/listAddress";
 import { AlarmPage } from "../alarms/Detail";
 import type { CaseDetail as Detail } from "./api";
 
-/** One case: the page of its lead alarm (verdict, screening, timeline, actions) with the case's header, figures and
- *  overview (chain, entities). Keyed by the lead alarm, as the alarm page is. */
+/** One case: its verdict, state, owner and actions, on the page an alarm has, with the case's header, figures and overview
+ *  (chain, entities). The alarm its verdict is about gives the page its source. */
 export function CaseDetail() {
   const { t } = useTranslation();
   const { id = "" } = useParams();
@@ -21,16 +21,16 @@ export function CaseDetail() {
   const last = useRef<Detail | null>(null);
   if (q.data) last.current = q.data;
   // Dissolved or merged while open (an approval took out its alarms, another analyst merged it): back to the former
-  // lead alarm, or to the cases, with a note.
+  // main alarm, or to the cases, with a note.
   useEffect(() => {
     if (!(q.error instanceof ApiError && q.error.status === 404 && q.error.code === "case_not_found")) return;
     toast.success(t("cases.gone"));
-    const lead = last.current?.lead_alarm_id;
-    navigate(lead ? `/alarms/${lead}` : listAddress("/cases"), { replace: true });
+    const main = last.current?.main_alarm_id;
+    navigate(main ? `/alarms/${main}` : listAddress("/cases"), { replace: true });
   }, [q.error]); // eslint-disable-line react-hooks/exhaustive-deps
   if (q.error && !(q.data && isPassing(q.error))) return <ErrorAlert error={q.error} />; // else the page stays (AlarmPage)
   if (!q.data) return <div className="muted">{t("common.loading")}</div>;
-  const lead = q.data.lead_alarm_id ?? q.data.alarms.find((a) => !a.duplicate_of)?.id;
-  if (!lead) return <div className="alert error">{t("cases.no_alarms")}</div>;
-  return <AlarmPage key={lead} id={lead} kase={q.data} caseError={q.error} />;
+  const main = q.data.main_alarm_id ?? q.data.alarms.find((a) => !a.duplicate_of)?.id;
+  if (!main) return <div className="alert error">{t("cases.no_alarms")}</div>;
+  return <AlarmPage key={q.data.id} id={main} kase={q.data} caseError={q.error} />;
 }

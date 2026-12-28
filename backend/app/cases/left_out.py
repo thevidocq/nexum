@@ -1,5 +1,5 @@
 """The attacks an approved verdict leaves out of its case (docs/DESIGN.md, *A case: every alarm investigated*). The
-verdict is about one threat, the lead's; another attack in the same case (two alarms of a stolen account beside a failed
+verdict is about one threat; another attack in the same case (two alarms of a stolen account beside a failed
 brute force) would leave it one alarm at a time. Those that share an account or a host go together into a case of their
 own instead, and its verdict starts where the organization's investigations start on their own. An alarm alone, or that
 is no attack, leaves with its own verdict to approve."""
@@ -10,7 +10,6 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai import settings as ai_settings
-from app.ai import standing
 from app.cases import analyses, case_runs
 from app.cases.keys import IDENTITY, MACHINE, keys
 from app.cases.membership import join, new_case, refresh
@@ -21,9 +20,9 @@ from app.services.context import Actor
 STARTED = "case_runs_started"  # in the session's `info`: the runs to hand to the workers after the commit
 
 
-async def attacks(db: AsyncSession, lead: Alarm) -> set[uuid.UUID]:
-    """The case's other alarms that their own investigation found an attack: read before any leaves the case."""
-    return {k for k, outcome in (await analyses.outcomes(db, lead)).items() if outcome == analyses.ATTACK and k != lead.id}
+async def attacks(db: AsyncSession, case: Case) -> set[uuid.UUID]:
+    """The alarms of the case that their own investigation found an attack: read before any leaves the case."""
+    return {k for k, outcome in (await analyses.outcomes(db, case)).items() if outcome == analyses.ATTACK}
 
 
 async def _together(db: AsyncSession, alarms: list[Alarm]) -> list[list[Alarm]]:
@@ -58,8 +57,6 @@ async def regroup(db: AsyncSession, case: Case, left: list[Alarm], actor: Actor 
             await join(db, new, a, status="to_verify", reason="grouping")
         await refresh(db, new)
         run_id = await case_runs.request_verdict(db, new)
-        # Decided with the case again. The lead's own verdict stays the one to decide until the case has its own.
-        await standing.hold(db, [a.id for a in alarms if a.id != new.lead_alarm_id])
         if run_id:
             db.info.setdefault(STARTED, []).append(run_id)
         made.append(new)

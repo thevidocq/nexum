@@ -3,16 +3,17 @@ import { useEffect, useRef } from "react";
 import { ApiError, api } from "../../api/client";
 import type { Investigation, InvestigationStep, SourceUpdate } from "../../api/types";
 
-/** The alarm's investigations (newest first) with their steps; polled while one is going on. */
-/** The alarm's investigations and their actions. `onStarted`: an investigation (or a follow-up) was just started
+/** The investigations of the alarm, or with `caseId` those of the case (newest first), with their steps and their
+ *  actions; polled while one is going on. `onStarted`: an investigation (or a follow-up) was just started
  *  here: the page shows its trace. */
-export function useInvestigations(alarmId: string, enabled = true, onStarted?: () => void) {
+export function useInvestigations(alarmId: string, enabled = true, onStarted?: () => void, caseId?: string) {
   const qc = useQueryClient();
-  const key = ["investigations", alarmId];
+  const key = ["investigations", caseId ?? alarmId];
+  const at = caseId ? `/api/v1/cases/${caseId}/investigations` : `/api/v1/alarms/${alarmId}/investigations`;
   const list = useQuery({
     queryKey: key,
     enabled,
-    queryFn: () => api.get<Investigation[]>(`/api/v1/alarms/${alarmId}/investigations`),
+    queryFn: () => api.get<Investigation[]>(at),
     // Every 2.5 s while a run or a source update is going on; every 15 s otherwise, so that an investigation started
     // elsewhere (automatically, by a colleague) shows up without a reload.
     refetchInterval: (q) => (q.state.data?.some((r) => r.status === "queued" || r.status === "running"
@@ -43,35 +44,36 @@ export function useInvestigations(alarmId: string, enabled = true, onStarted?: (
   }, [active]); // eslint-disable-line react-hooks/exhaustive-deps
   // Changed by someone else (409): the run is read again, so a retry uses its new version.
   const stale = (e: Error) => { if (e instanceof ApiError && e.status === 409) void done(); };
-  const base = `/api/v1/alarms/${alarmId}/investigations`;
+  /** A run is at the address of the alarm it is about. */
+  const of = (run: Investigation) => `/api/v1/alarms/${run.alarm_id}/investigations/${run.id}`;
   const start = useMutation({
     // `wholeCase`: of a case, its other alarms are investigated again too.
     mutationFn: (request?: string | { wholeCase: true }) =>
-      api.post<Investigation>(base, typeof request === "object" ? { whole_case: true } : request ? { request } : {}),
+      api.post<Investigation>(at, typeof request === "object" ? { whole_case: true } : request ? { request } : {}),
     onSuccess: () => { onStarted?.(); return done(); },
   });
   const approve = useMutation({
     mutationFn: (v: { run: Investigation; comment?: string; acknowledge?: boolean; caseAlarms?: string[];
       caseAlarmsOut?: string[] }) =>
-      api.post(`${base}/${v.run.id}/approve`, { version: v.run.version, comment: v.comment,
+      api.post(`${of(v.run)}/approve`, { version: v.run.version, comment: v.comment,
         acknowledge_check: v.acknowledge ?? false, case_alarms: v.caseAlarms, case_alarms_out: v.caseAlarmsOut }),
     onSuccess: done,
     onError: stale,
   });
   const reject = useMutation({
     mutationFn: (v: { run: Investigation; reason: string; again: boolean }) =>
-      api.post(`${base}/${v.run.id}/reject`, { version: v.run.version, reason: v.reason, investigate_again: v.again }),
+      api.post(`${of(v.run)}/reject`, { version: v.run.version, reason: v.reason, investigate_again: v.again }),
     onSuccess: done,
     onError: stale,
   });
   const runHeld = useMutation({
     mutationFn: (v: { run: Investigation; step: InvestigationStep; query?: string }) =>
-      api.post<InvestigationStep>(`${base}/${v.run.id}/steps/${v.step.seq}/run`, { version: v.step.version, query: v.query }),
+      api.post<InvestigationStep>(`${of(v.run)}/steps/${v.step.seq}/run`, { version: v.step.version, query: v.query }),
     onSuccess: done,
   });
   const dismissHeld = useMutation({
     mutationFn: (v: { run: Investigation; step: InvestigationStep }) =>
-      api.post(`${base}/${v.run.id}/steps/${v.step.seq}/dismiss`, { version: v.step.version }),
+      api.post(`${of(v.run)}/steps/${v.step.seq}/dismiss`, { version: v.step.version }),
     onSuccess: done,
   });
   const resend = useMutation({
@@ -80,7 +82,7 @@ export function useInvestigations(alarmId: string, enabled = true, onStarted?: (
     onError: stale,
   });
   const stop = useMutation({
-    mutationFn: (run: Investigation) => api.post(`${base}/${run.id}/stop`, {}),
+    mutationFn: (run: Investigation) => api.post(`${of(run)}/stop`, {}),
     onSuccess: done,
     onError: stale,
   });

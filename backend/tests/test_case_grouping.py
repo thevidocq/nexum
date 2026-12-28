@@ -9,7 +9,7 @@ from app.ai import runs
 from app.cases import case_runs, chains, grouping
 from app.core.db import session_scope
 from app.models import AiRun, Alarm, Case
-from tests.conftest import make_alarm, make_organization, make_user, owner_conn, sign_in
+from tests.conftest import case_as_lead, make_alarm, make_organization, make_user, owner_conn, sign_in
 from tests.test_ai import world
 
 H = {"X-Nexum-Client": "web"}
@@ -75,7 +75,7 @@ async def test_alarms_sharing_an_entity_form_a_case_to_verify(client):
     assert case_id and _row(sam, "case_id") == case_id
     assert _row(far_ip, "case_id") is None and _row(other, "case_id") is None
     assert _case(case_id, "status") == "to_verify" and _case(case_id, "reason") == "grouping"
-    assert _case(case_id, "lead_alarm_id") == sam  # the earliest by event time leads
+    assert _case(case_id, "main_alarm_id") == sam  # the earliest by event time leads
     assert _row(sam, "case_status") == "to_verify" and _row(w["alarm"], "case_status") == "to_verify"
     assert _row(far_ip, "grouping_checked_at") is not None  # looked at once
     near_ip = _alarm(w, "Proxy block again", hours_ago=1, ip="185.220.101.4")
@@ -204,11 +204,12 @@ async def test_a_joining_alarm_takes_the_case_owner(client):
     first = _alarm(w, "Inbox rule", hours_ago=1, account="a.ferri")
     await _group()
     case_id = _row(w["alarm"], "case_id")
-    _set(_case(case_id, "lead_alarm_id"), owner_id=owner, state="acknowledged", acknowledged_at=NOW)
+    _set(_case(case_id, "main_alarm_id"), owner_id=owner, state="acknowledged", acknowledged_at=NOW)
+    case_as_lead(case_id)
     taken = _alarm(w, "Token theft", hours_ago=0.5, account="a.ferri@bancaorizzonte.it")
     _set(taken, owner_id=other_owner, state="acknowledged", acknowledged_at=NOW)
     await _group()
-    assert _row(taken, "case_id") == case_id and _row(taken, "owner_id") == owner
+    assert _row(taken, "case_id") == case_id and _row(taken, "owner_id") == owner == _row(first, "owner_id")
     with owner_conn() as c:
         events = [r[0] for r in c.execute("SELECT details->>'event' FROM journal_entries WHERE alarm_id = %s",
                                           (taken,)).fetchall()]
@@ -225,7 +226,7 @@ async def test_the_case_investigation_runs_once_and_follows_up_what_arrived_mean
     first = _alarm(w, "Inbox rule", hours_ago=1, account="a.ferri")
     out = await _group()
     case_id = _row(w["alarm"], "case_id")
-    lead = _case(case_id, "lead_alarm_id")
+    lead = _case(case_id, "main_alarm_id")
     assert out["investigations"] == 1
     with owner_conn() as c:
         [(run_id, alarm_id, question)] = c.execute("SELECT id, alarm_id, question FROM ai_runs").fetchall()
@@ -246,7 +247,7 @@ async def test_the_case_investigation_runs_once_and_follows_up_what_arrived_mean
     with owner_conn() as c:
         c.execute("UPDATE ai_runs SET review_state = 'approved' WHERE id = %s", (run_id,))
     async with session_scope("tenant", w["tid"]) as db:
-        follow = await case_runs.after_decision(db, lead)
+        follow = await case_runs.after_decision(db, case_id)
         await db.commit()
     assert follow is not None
     with owner_conn() as c:
@@ -260,7 +261,7 @@ async def test_approval_confirms_the_case_and_takes_out_what_the_verdict_left_ou
     unrelated = _alarm(w, "Printer error", hours_ago=0.8, host="BO-WS-0114")
     await _group()
     case_id = _row(w["alarm"], "case_id")
-    lead = _case(case_id, "lead_alarm_id")
+    lead = _case(case_id, "main_alarm_id")
     later = _alarm(w, "Token theft", hours_ago=0.2, account="a.ferri")
     await _group()
     assert _row(later, "case_id") == case_id
@@ -268,7 +269,7 @@ async def test_approval_confirms_the_case_and_takes_out_what_the_verdict_left_ou
     verdict = {"chain": {"alarms": [{"alarm_id": str(a)} for a in pending if a != unrelated],
                          "assessed": [str(a) for a in pending]}}
     async with session_scope("tenant", w["tid"]) as db:
-        confirmed = await chains.confirm(db, await db.get(Alarm, lead), verdict, "Ana")
+        confirmed = await chains.confirm(db, await db.get(Alarm, lead), case_id, verdict, "Ana")
         await db.commit()
     assert {a.id for a in confirmed} == {a for a in pending if a != unrelated}
     assert _case(case_id, "status") == "confirmed" and _row(lead, "case_status") == "confirmed"
@@ -288,14 +289,14 @@ async def test_the_analyst_chooses_the_case_alarms_at_approval(client):
     a2 = _alarm(w, "Token theft", hours_ago=0.5, account="a.ferri")
     await _group()
     case_id = _row(w["alarm"], "case_id")
-    lead = _case(case_id, "lead_alarm_id")
+    lead = _case(case_id, "main_alarm_id")
     others = [a for a in (w["alarm"], a1, a2) if a != lead]
     verdict = {"chain": {"alarms": [{"alarm_id": str(a)} for a in others], "assessed": [str(a) for a in others]}}
     later = _alarm(w, "Mailbox export", hours_ago=0.1, account="a.ferri")
     await _group()
     assert _row(later, "case_id") == case_id
     async with session_scope("tenant", w["tid"]) as db:
-        await chains.confirm(db, await db.get(Alarm, lead), verdict, "Ana", chosen=[others[0]], dropped=[others[1]])
+        await chains.confirm(db, await db.get(Alarm, lead), case_id, verdict, "Ana", chosen=[others[0]], dropped=[others[1]])
         await db.commit()
     assert _row(others[0], "case_status") == "confirmed" and _row(others[1], "case_id") is None
     assert _row(later, "case_status") == "to_verify"  # not assessed and not chosen: stays to verify

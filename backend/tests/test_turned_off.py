@@ -90,7 +90,7 @@ async def test_a_case_of_an_organization_that_is_off_starts_no_investigation(cli
     await client.patch("/api/v1/ai/settings", json={"version": t["version"], "sections": {
         "automatic": {"enabled": True, "min_severity": "low"}}})
     async with session_scope("tenant", w["tid"]) as db:
-        case = Case(tenant_id=w["tid"], organization_id=w["bo"], lead_alarm_id=w["alarm"], title="C", severity="high",
+        case = Case(tenant_id=w["tid"], organization_id=w["bo"], main_alarm_id=w["alarm"], title="C", severity="high",
                     reason="grouping")
         db.add(case)
         await db.flush()

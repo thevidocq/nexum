@@ -91,7 +91,7 @@ DEFAULTS: dict[str, dict[str, Any]] = {
     # `close_duplicates`: at an approval, the alarms that repeat the approved one are closed also in the source, only in
     # Nexum, or not. `case_left_out`: the case alarms the verdict assessed and left out leave the case at the approval.
     # `duplicate_address`: the same detection on the same entity from another public IP address is no duplicate.
-    # `case_main_threat`: the verdict of a case is about the most serious threat found, not about its lead's.
+    # `case_main_threat`: the verdict of a case is about the most serious threat found, not about the one it began with.
     # `auto_needs_data`, `auto_needs_check`: no automatic approval of a verdict reached without reading any log, or whose
     # check by the checker model could not run.
     "guardrails": {"invented_values": True, "main_alarm": True, "evidence_steps": True, "confidence_check": True,

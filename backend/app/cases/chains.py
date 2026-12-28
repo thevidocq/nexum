@@ -5,8 +5,8 @@
   (any of their forms: app.cases.keys), hubs and alarms taken out of the case excluded; those sharing more values,
   then the closest in time; given in time order, each with a key (ALARM-1, ALARM-2, ...).
 - `propose`, when the investigation ends: its chain is a proposal. The linked alarms join the investigated alarm's
-  case as to verify (a new case led by it when it has none); a linked alarm in another case gives a merge proposal.
-- `confirm`, when the analyst (or the approval policy) approves the lead's verdict: the case is confirmed; each alarm
+  case as to verify (a new case that begins with it when it has none); a linked alarm in another case gives a merge proposal.
+- `confirm`, when the analyst (or the approval policy) approves the case's verdict: the case is confirmed; each alarm
   to verify that the verdict links is confirmed, each one it assessed and left out is taken out of the case (and
   never rejoins it automatically); alarms that joined after the investigation started stay to verify.
 """
@@ -20,6 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai import settings as ai_settings
 from app.cases import assessed as already
+from app.cases import charge
 from app.cases.keys import sharing
 from app.cases.locks import alarms_in, cases_of, lock_alarms, lock_cases, lock_series
 from app.cases.membership import (
@@ -33,7 +34,6 @@ from app.cases.membership import (
     new_case,
     propose_merge,
     refresh,
-    relead,
     subjects_of,
     tactics,
     take_out,
@@ -62,7 +62,8 @@ async def candidates(db: AsyncSession, alarm: Alarm, only: set[str] | None = Non
     if alarm.case_id is not None:
         pending = [a for a in await members(db, alarm.case_id) if a.id != alarm.id and a.case_status == "to_verify"]
         # Those not assessed yet first: a case with more than the limit is assessed a part at a time.
-        done = await already.seen(db, alarm)
+        case = await db.get(Case, alarm.case_id)
+        done = await already.seen(db, case) if case is not None else set()
         pending.sort(key=lambda a: str(a.id) in done)
     entities = [(e.type, e.value) for e in (await db.scalars(
         select(AlarmEntity).where(AlarmEntity.alarm_id == alarm.id))).all()]
@@ -142,24 +143,24 @@ async def propose(db: AsyncSession, alarm_id: uuid.UUID, verdict: dict[str, Any]
             continue
         if await join(db, case, a, status="to_verify", reason="chain", role=roles.get(a.id)):
             count += 1
-    await relead(db, case)  # the investigated alarm was closed meanwhile: an open one leads
     await refresh(db, case)
     return case
 
 
-async def confirm(db: AsyncSession, alarm: Alarm, verdict: dict[str, Any], label: str, actor: Actor | None = None,
-                  chosen: list[uuid.UUID] | None = None, dropped: list[uuid.UUID] | None = None) -> list[Alarm]:
-    """At the approval of the lead's verdict: the case is confirmed and each alarm to verify decided. The analyst's
-    explicit choices win (`chosen`: confirm, `dropped`: take out); otherwise as the verdict says: linked, confirmed;
-    assessed and left out, taken out; not assessed (arrived after the run), still to verify. An alarm the analyst
-    did not see (the page was older than the verdict) follows the verdict. Returns the alarms newly confirmed, the
-    lead aside. Nothing for an alarm that is not the lead of a case."""
-    if alarm.case_id is None:
+async def confirm(db: AsyncSession, alarm: Alarm, case_id: uuid.UUID | None, verdict: dict[str, Any], label: str,
+                  actor: Actor | None = None, chosen: list[uuid.UUID] | None = None,
+                  dropped: list[uuid.UUID] | None = None) -> list[Alarm]:
+    """At the approval of the verdict of the case `case_id`, about `alarm`: the case is confirmed and each alarm to verify
+    decided. The analyst's explicit choices win (`chosen`: confirm, `dropped`: take out); otherwise as the verdict says:
+    linked, confirmed; assessed and left out, taken out; not assessed (arrived after the run), still to verify. An alarm the
+    analyst did not see (the page was older than the verdict) follows the verdict. Returns the alarms newly confirmed,
+    `alarm` aside. No case: the verdict is about the alarm alone."""
+    if case_id is None:
         await lock_series(db, [alarm.id])  # those that repeat it are closed by the approval
         return []
-    case = await db.scalar(select(Case).where(Case.id == alarm.case_id).with_for_update())
-    await lock_series(db, [alarm.id, *await alarms_in(db, [alarm.case_id])])
-    if case is None or case.lead_alarm_id != alarm.id:
+    case = await db.scalar(select(Case).where(Case.id == case_id).with_for_update())
+    await lock_series(db, [alarm.id, *await alarms_in(db, [case_id])])
+    if case is None:
         return []
     chain = verdict.get("chain") or {}
     linked = {str(x.get("alarm_id")) for x in chain.get("alarms") or []}
@@ -169,7 +170,7 @@ async def confirm(db: AsyncSession, alarm: Alarm, verdict: dict[str, Any], label
     conf = await ai_settings.resolve(db, alarm.tenant_id, alarm.organization_id)
     drop_left_out = conf.values["guardrails"]["case_left_out"]
     from app.cases import left_out  # builds on the case's runs, which build on this module's
-    attacks = await left_out.attacks(db, alarm)
+    attacks = await left_out.attacks(db, case)
     confirmed: list[Alarm] = []
     left: list[Alarm] = []
     for a in await members(db, case.id):
@@ -200,6 +201,7 @@ async def confirm(db: AsyncSession, alarm: Alarm, verdict: dict[str, Any], label
         from app.cases.service import dissolve  # the analyst's operations build on this module
         await dissolve(db, actor or system_actor(), case, await _all(db, case.id))
         return []
+    await charge.align(db, case, actor=actor)
     await refresh(db, case)
     await audit.record(db, actor or system_actor(), "case.confirmed", tenant_id=case.tenant_id, target_type="case",
                        target_id=case.id, target_label=case_label(case),

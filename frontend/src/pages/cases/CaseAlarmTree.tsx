@@ -21,7 +21,6 @@ export function CaseAlarmTree({ kase, canWrite }: { kase: CaseDetail; canWrite: 
   const { t } = useTranslation();
   const phone = usePhone();
   const { phases: list, elsewhere } = phases(kase);
-  const lead = kase.lead_alarm_id;
   const node = (a: CaseAlarm, grouped = false) => <AlarmNode key={a.id} kase={kase} alarm={a} canWrite={canWrite} grouped={grouped} />;
   return (
     <div className="pgroup">
@@ -38,13 +37,13 @@ export function CaseAlarmTree({ kase, canWrite }: { kase: CaseDetail; canWrite: 
           const name = p.tactic ? tacticLabel(p.tactic) : t("cases.no_tactic");
           return (
             <TreeNode key={p.tactic} name={name} open={i === 0 || kase.alarm_count <= ALL_OPEN} className="top" row={<>
-              <span className="tree-name strong">{name}</span><Count alarms={p.alarms} lead={lead} />
+              <span className="tree-name strong">{name}</span><Count alarms={p.alarms} />
               <span className="tree-time">{formatShort(p.alarms[0].first_event_at)}</span>{canWrite && <span className="tree-act" />}</>}>
               {p.groups.map((g) => g.alarms.length === 1 ? node(g.alarms[0]) : (
                 <TreeNode key={g.title} name={g.title} row={<>
                   <SeverityLabel severity={SEVERITIES.find((s) => g.alarms.some((a) => a.severity === s)) ?? g.alarms[0].severity} />
                   <span className="tree-name strong" title={g.title}>{g.title}</span>
-                  {phone ? <span className="tree-count">{g.alarms.length}</span> : <Count alarms={g.alarms} lead={lead} />}
+                  {phone ? <span className="tree-count">{g.alarms.length}</span> : <Count alarms={g.alarms} />}
                   <span className="tree-time">{formatShort(g.alarms[0].first_event_at)}</span>{canWrite && <span className="tree-act" />}</>}>
                   {g.alarms.map((a) => node(a, true))}
                 </TreeNode>
@@ -63,9 +62,9 @@ export function CaseAlarmTree({ kase, canWrite }: { kase: CaseDetail; canWrite: 
 }
 
 /** How many alarms, and how many of them the analyst has to decide. */
-function Count({ alarms, lead }: { alarms: CaseAlarm[]; lead: string | null }) {
+function Count({ alarms }: { alarms: CaseAlarm[] }) {
   const { t } = useTranslation();
-  const n = toVerify(alarms, lead);
+  const n = toVerify(alarms);
   return <span className="tree-count">{t("cases.alarms_n", { count: alarms.length })}{n > 0 && <> · <b>{t("cases.n_to_verify", { count: n })}</b></>}</span>;
 }
 
@@ -92,7 +91,7 @@ function AlarmNode({ kase, alarm: a, canWrite, grouped }: { kase: CaseDetail; al
   });
   const dups = kase.alarms.filter((d) => d.duplicate_of?.id === a.id);
   const others = a.mitre_tactics.slice(1).map(tacticLabel).join(", ");
-  const inCase = a.id === kase.lead_alarm_id ? t("cases.lead") : t(`cases.member_${a.case_status ?? "confirmed"}`);
+  const inCase = a.id === kase.main_alarm_id && kase.investigation?.status === "succeeded" ? t("cases.main_threat") : t(`cases.member_${a.case_status ?? "confirmed"}`);
   const time = formatShort(a.first_event_at);
   const takeOut = canWrite && a.state !== "closed" && (
     <button type="button" className="link-btn" disabled={busy} onClick={() => detach.mutate()}>{t("cases.detach")}</button>
