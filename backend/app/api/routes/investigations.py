@@ -7,7 +7,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, Query, Response
 from pydantic import BaseModel, Field
 
-from app.ai import run_control, runs
+from app.ai import run_control, runs, turns
 from app.api.deps import Signed, require
 from app.api.schemas import Out
 from app.cases import case_runs, left_out
@@ -64,6 +64,7 @@ class InvestigationOut(Out):
     source_accepts_updates: bool | None = None
     closes_on_approval: str | None = None  # source | nexum | off
     analyses: list[dict[str, Any]] = []  # a case's run: the investigations of its other alarms, and how they go
+    queue: dict[str, int] | None = None  # queued: its place {position, total}
     activity: dict[str, Any] | None = None  # running: what the run is doing now {kind, detail, since}
 
 
@@ -90,11 +91,16 @@ async def list_case_investigations(case_id: uuid.UUID, s: Signed = Depends(requi
 
 async def _shown(found: service.Investigations) -> list[InvestigationOut]:
     live = await run_control.activities([run.id for run, _ in found.runs if run.status == "running"])
+    analyses = [a for listed in found.analyses.values() for a in listed]
+    places = await turns.places([run.id for run, _ in found.runs if run.status == "queued"]
+                                + [uuid.UUID(a["run_id"]) for a in analyses if a["status"] == "queued"])
+    for a in analyses:
+        a["queue"] = places.get(uuid.UUID(a["run_id"]))
     return [InvestigationOut.model_validate(run).model_copy(update={
         "steps": [StepOut.model_validate(x) for x in steps], "source_update": outbox.view(found.updates.get(run.id)),
         "source_update_policy": found.policy, "source_accepts_updates": found.source_accepts_updates,
         "closes_on_approval": found.closes,
-        "analyses": found.analyses.get(run.id, []), "activity": live.get(run.id)})
+        "analyses": found.analyses.get(run.id, []), "queue": places.get(run.id), "activity": live.get(run.id)})
         for run, steps in found.runs]
 
 

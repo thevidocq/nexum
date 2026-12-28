@@ -33,6 +33,7 @@ from app.ai.prompts import ORIGINAL, Prompts
 from app.investigation import check_values, verdict_text
 from app.investigation.tools import UNDETERMINED
 
+QUOTES = " «»“”\"."  # a statement quoted by the checker is quoted here once
 MODES = ("warn", "block", "off")
 MAX_ISSUES = 10
 MAX_IMPORTANT = MAX_MINOR = 4  # statements of the checker's report, as its prompt asks
@@ -243,7 +244,7 @@ def judge_issues(args: dict[str, Any] | None) -> tuple[list[dict[str, Any]], lis
             continue
         if u.get("finding") == "shown":
             continue
-        statement, reason = verdict_text.text(u["statement"], 300), verdict_text.text(u.get("reason"), 400)
+        statement, reason = verdict_text.text(u["statement"], 300).strip(QUOTES) or "…", verdict_text.text(u.get("reason"), 400)
         text = f"«{statement}»: {reason}" if reason else statement
         key = " ".join(text.casefold().split())
         if key in seen:

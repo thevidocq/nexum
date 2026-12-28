@@ -54,7 +54,8 @@ function Name({ a }: { a: CaseAnalysis }) {
 function State({ a }: { a: CaseAnalysis }) {
   const { t } = useTranslation();
   if (a.status === "running") return <span className="with-spinner accent-text"><span className="spinner" aria-hidden="true" />{t("investigation.out_running")}</span>;
-  if (a.status === "queued") return <span className="muted">{t("investigation.out_queued")}</span>;
+  if (a.status === "queued") return (
+    <span className="muted">{a.queue ? t("investigation.out_queued_at", { ...a.queue }) : t("investigation.out_queued")}</span>);
   if (a.status === "succeeded") return <span>{analysisOutcome(a, t)}</span>;
   return <span className="danger-text">{t(a.error_code === "stopped" ? "investigation.out_stopped" : "investigation.out_failed")}</span>;
 }

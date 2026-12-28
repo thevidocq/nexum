@@ -11,6 +11,7 @@ import { formatDateTime, formatNumber } from "../../../i18n";
 import type { CaseDetail } from "../../cases/api";
 import { CaseAnalysisPicker, currentAnalysis, waitsForAlarms } from "../investigation/CaseAnalyses";
 import { isBusy, runsOf, standingRun } from "../investigation/steps";
+import { activityText } from "../RunActivity";
 import { useInvestigations } from "../useInvestigation";
 import { ExchangeDetail } from "./ExchangeDetail";
 import { Lanes } from "./Lanes";
@@ -111,7 +112,7 @@ function RunAnalysis({ alarmId, run, inv, source, alarmRef }: {
   const at = useMoment(running, () => Math.max(0, Date.now() + (q.data?.skew ?? 0) - start), end);
   if (q.error && !(q.data && isPassing(q.error))) return <ErrorAlert error={q.error} />;
   if (!q.data) return <div className="muted">{t("common.loading")}</div>;
-  if (run.status === "queued") return <div className="empty">{t(waitsForAlarms(run) ? "investigation.starts_after_alarms" : "investigation.activity_queued")}</div>;
+  if (run.status === "queued") return <div className="empty">{waitsForAlarms(run) ? t("investigation.starts_after_alarms") : activityText(run, t)}</div>;
   if (exchanges.length === 0) return <div className="empty">{t("analysis.empty")}</div>;
 
   const begun = begunAt(exchanges, at);

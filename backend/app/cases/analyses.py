@@ -236,7 +236,8 @@ async def _create(db: AsyncSession, run: AiRun, again: bool) -> list[uuid.UUID]:
         guardrail_events.record(db, "case_analyses", tenant_id=run.tenant_id, organization_id=run.organization_id,
                                 alarm_id=g.first.id, detail=case_label(case))
     created: list[uuid.UUID] = []
-    for g in [*own, *todo[:limit]]:
+    order = [*own, *todo[:limit]]
+    for i, g in enumerate(order):
         busy = await db.scalar(select(AiRun.id).where(AiRun.alarm_id == g.first.id, AiRun.case_id.is_(None),
                                                       AiRun.status.in_(ACTIVE)).limit(1))
         if busy:  # already going on (an analyst's, or one of a case's run that was stopped): the case waits for it
@@ -249,7 +250,8 @@ async def _create(db: AsyncSession, run: AiRun, again: bool) -> list[uuid.UUID]:
                              alarm_id=g.first.id, mode=conf.mode, trigger=TRIGGER, status="queued", kind="investigation",
                              requested_by=run.requested_by, requested_label=run.requested_label, case_run_id=run.id,
                              # Before the verdict it is made for: that one is the alarm's latest, also where both are.
-                             created_at=run.created_at - timedelta(microseconds=1)))
+                             # In the order they start (app.ai.turns).
+                             created_at=run.created_at - timedelta(microseconds=len(order) - i)))
                 await db.flush()
         except IntegrityError:
             continue  # started meanwhile

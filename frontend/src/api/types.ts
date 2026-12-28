@@ -620,7 +620,11 @@ export interface Investigation {
   analyses?: CaseAnalysis[];
   /** Running: what the run is doing now (since: epoch seconds). */
   activity?: { kind: "model" | "mentis" | "query"; detail: string | null; since: number } | null;
+  /** Queued: its place in the platform's queue, 1 is the next one to start. */
+  queue?: QueuePlace | null;
 }
+
+export interface QueuePlace { position: number; total: number }
 
 /** An alarm of a case in its classification (`data.alarms` of the step). */
 export interface CaseAlarmLine {
@@ -645,6 +649,8 @@ export interface CaseAnalysis {
   error_code: string | null;
   started_at: string | null;
   finished_at: string | null;
+  /** Queued: its place in the platform's queue. */
+  queue?: QueuePlace | null;
 }
 
 export interface SourceUpdate {

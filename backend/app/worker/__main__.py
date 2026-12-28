@@ -13,7 +13,7 @@ import uuid
 
 from redis.exceptions import RedisError
 
-from app.ai.engine import run_analysis
+from app.ai.engine import run_in_turn
 from app.core.db import dispose_engine
 from app.core.heartbeat import HEARTBEAT_EVERY, beat
 from app.core.logging import bind_context, clear_context, configure_logging, emit, emit_error
@@ -42,7 +42,7 @@ class Worker:
         bind_context(job_id=message_id, connector_id=connector_id or None)
         try:
             if fields.get("kind") == "analysis":
-                await run_analysis(uuid.UUID(fields["run_id"]))
+                await run_in_turn(uuid.UUID(fields["run_id"]))
                 return
             if fields.get("kind") == "schema":
                 try:

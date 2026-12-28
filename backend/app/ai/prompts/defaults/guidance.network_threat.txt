@@ -1,6 +1,7 @@
 What to verify:
 - Traffic of the source address: destinations, ports, volume, time pattern; what was allowed and what was blocked.
 - The process and the account behind it on the source host.
+- When some connections of a scan were allowed: the sign-ins and the programs on those hosts afterwards, before you say whether it moved on.
 - Hosts that talked to the same external address or domain.
 - Whether the source is internal, a known scanner or an asset of the organization.
 

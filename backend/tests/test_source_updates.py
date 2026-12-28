@@ -106,7 +106,7 @@ async def test_approval_sends_the_comment_once(client, simulated):  # noqa: F811
     assert await outbox.deliver(uuid.UUID(item["id"]), transport=Source()) == "sent"
     assert await outbox.deliver(uuid.UUID(item["id"]), transport=Source()) == "skipped"  # a duplicate job
     labels, comments = await _comments(w)
-    assert labels == [] and comments == ["Nexum: true_positive_malicious."]  # no labels: the AI proposes none
+    assert labels == [] and comments == ["Nexum: malicious true positive."]  # no labels: the AI proposes none
     inv = (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[0]
     assert inv["source_update"]["status"] == "sent" and inv["source_update"]["attempts"] == 1
     journal = (await client.get(f"/api/v1/alarms/{w['alarm']}/journal")).json()

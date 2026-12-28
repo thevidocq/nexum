@@ -44,7 +44,7 @@ from app.core.db import session_scope
 from app.core.logging import emit
 from app.guardrails import rules as guardrail_rules
 from app.integrations import instances as integration_instances
-from app.investigation import case_alarms, mentis_questions, questions, verdict_check, verdict_text
+from app.investigation import case_alarms, mentis_questions, own_names, questions, verdict_check, verdict_text
 from app.investigation import schema as source_schema
 from app.investigation.linked import LinkedAlarms, names_incident
 from app.investigation.review import result_data
@@ -156,6 +156,7 @@ class InvestigationRunner(Runner):
         self.checker: ProviderAccess | None = None
         self.alarm_context: dict[str, Any] = {}
         self.check_language = "English"
+        self.report_language = "en"
         self.alarm_severity: str | None = None
         self.queries_ok = 0
         self.queries_held = 0
@@ -510,6 +511,7 @@ class InvestigationRunner(Runner):
                         "this alarm matches one of them, say so and check what differs before concluding.",
                 "alarms": known_fp}
         self.alarm_context, self.check_language = context, LANG.get(language, "English")
+        self.report_language = language
         messages: list[dict[str, Any]] = [
             {"role": "system", "content": _prompt(language, org.name, source_label, query_language, limits, names,
                                                   conf.values["approval"]["queries"] == "approval",
@@ -1119,6 +1121,7 @@ class InvestigationRunner(Runner):
                 "approval_policy": "query_approval", "relative_time": "alarm_time"}.get(outcome.reason or "")
 
     def _verdict(self, r: dict[str, Any]) -> dict[str, Any]:
+        r = own_names.plain(r, self.report_language)
         confidence = _confidence(r.get("confidence"))
         evidence = []
         for n, e in enumerate(_items(r.get("evidence"))[:20], 1):
