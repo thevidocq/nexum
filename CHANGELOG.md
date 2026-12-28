@@ -7,6 +7,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ## [Unreleased]
 
 ### Added
+- **The composition of a case is one tree:** *Same attack*, *Unrelated*, *To assess* and *Linked cases*, with only the first open; each alarm is one line and says why it is there when opened. They were three tables, two boxes and a section at the bottom of the overview. *Linked cases* joins those with the same attack (found by the verdict) and those with entities in common (proposed when an alarm matched both); with no verdict yet, it is under the figures of the case.
+- In the verdict of a case, the alarms that are not part of the attack are under *Unrelated* (it was *Something else*).
+- The answers to the questions of an investigation no longer name steps (*(step 4) (step 15)*).
+- *Chain of the case* is no longer in the *Investigation* tab of a case: its alarms are in the *Overview* and, with the reason, in the verdict.
 - **The main threat of a case is chosen by the severity its investigations gave:** it was read under a wrong name, so the alarm's original severity was used, and a failed brute force (medium when it came in) went before a beacon and an audit turned off that the investigations had found critical. The case's verdict also reads that severity for each alarm now. A case already investigated keeps its verdict until it is redone.
 - A reason taken from a sentence that goes through several alarms shows only the piece about each.
 - A case that turned out to be legitimate no longer calls its alarms *Same attack* and *Main threat*: they are *Same activity* and *Main alarm*.

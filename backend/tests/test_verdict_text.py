@@ -50,5 +50,6 @@ def test_a_source_without_markdown_gets_plain_text():
 
 
 def test_steps_in_a_row_go_with_their_commas():
+    assert text("Two allows prove no logon (step 4) (step 15).", 1000) == "Two allows prove no logon."
     assert text("Under Program Files (step 5), (step 6),(step 7), [step 8]. Next, a (step 2) b, c (step 3), and d.", 1000) \
         == "Under Program Files. Next, a b, c, and d."

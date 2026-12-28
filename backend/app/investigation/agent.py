@@ -1330,7 +1330,7 @@ class InvestigationRunner(Runner):
             ok = questions.is_answered(a)
             out.append({"question": item["question"], "source": item["source"], "by": item["by"],
                         "status": a["status"] if ok else "unverified",
-                        "answer": str(a.get("answer") or "")[:1000] if ok else None,
+                        "answer": verdict_text.text(a.get("answer"), 1000) if ok else None,
                         "steps": self._shown(a.get("steps")) if ok else []})
         return out
 

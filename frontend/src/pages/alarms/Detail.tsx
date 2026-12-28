@@ -21,6 +21,7 @@ import { AlarmProperties } from "./AlarmProperties";
 import { Overview } from "./Overview";
 import { AttackGraphTab } from "./investigation/AttackGraphTab";
 import { RawPanel } from "./RawPanel";
+import { LinkedCases } from "../cases/LinkedCases";
 import { CaseOverview } from "../cases/CaseOverview";
 import { shortName, useCaseName } from "../cases/name";
 import type { CaseDetail } from "../cases/api";
@@ -188,6 +189,8 @@ export function AlarmPage({ id, kase, caseError }: { id: string; kase?: CaseDeta
 
       <ErrorAlert error={q.error ?? caseError} />
       <AlarmProperties alarm={a} kase={kase} />
+      {/* In the verdict when there is one to read; else here, in the same place of the page. */}
+      {kase && !(withAi && (inv.list.isLoading || standingRun(runs)?.result?.verdict)) && <LinkedCases kase={kase} canWrite={can("alarm.handle") && open} panel />}
 
       {occurrence && <SeriesBand alarm={a} />}
       {withAi && !occurrence && (
