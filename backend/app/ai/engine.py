@@ -357,6 +357,28 @@ async def _take(run_id: uuid.UUID) -> AiRun | str:
         await asyncio.sleep(WAIT_FOR_SLOT_S)
 
 
+async def run_in_turn(run_id: uuid.UUID) -> str:
+    """A job of the worker: one free place, one investigation, the first of the queue (app.ai.turns). When that is not the
+    run of this job, this one goes back to the queue: no job is lost, and a run handed over twice is taken once."""
+    from app.ai import runs, turns
+    from app.ai.settings import parallel_runs
+    from app.cases import analyses
+    if await analyses.waits(run_id):  # a case's analyses join the queue at once, not when a place is free
+        return "waiting"
+    while True:
+        async with session_scope("platform") as pdb:
+            queue = await turns.waiting(pdb)
+            running = await pdb.scalar(select(func.count()).select_from(AiRun).where(AiRun.status == "running"))
+        if run_id not in queue:
+            return await run_analysis(run_id)  # taken, stopped, or not to start now: it says which
+        if running < await parallel_runs():
+            break
+        await asyncio.sleep(WAIT_FOR_SLOT_S)
+    if queue[0] != run_id:
+        await runs.enqueue(run_id)
+    return await run_analysis(queue[0])
+
+
 async def run_analysis(run_id: uuid.UUID, transport: httpx.AsyncBaseTransport | None = None) -> str:
     """Run one queued investigation (worker). Returns the final status. Safe to call twice: a run is taken once."""
     from app.cases import analyses  # cases build on the investigation's results
