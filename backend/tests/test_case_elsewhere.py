@@ -26,7 +26,8 @@ async def test_the_case_says_where_its_attack_goes_on(client):
     async def found():
         return (await client.get(f"{C}/{one}")).json()["same_attack"]
 
-    assert await found() == [{"case_id": str(two), "ref": f"CASE-{_case(two, 'number')}", "version": _case(two, "version"),
+    assert await found() == [{"case_id": str(two), "ref": f"CASE-{_case(two, 'number')}", "name": None,
+                              "subjects": ["m.rossi"], "version": _case(two, "version"),
                               "alarms": [{"id": str(x), "ref": _row(x, "external_ref"), "title": "Ransomware"}]}]
     assert (await client.get(f"{C}/{two}")).json()["same_attack"] == []  # it has no verdict
     _set(x, state="closed", outcome="benign")

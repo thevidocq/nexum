@@ -7,10 +7,8 @@ import { type CaseDetail, tacticLabel } from "./api";
 import { CaseAlarmTree } from "./CaseAlarmTree";
 import { CaseEntityTree } from "./CaseEntityTree";
 import { formatSpan } from "./name";
-import { MergeProposals } from "./MergeProposals";
 
-/** A case at a glance: tactics in time order, window, products, then its entities and the other cases it has something in
- *  common with. Its alarms are here once decided or with no verdict: until then the verdict has them, with what it says. */
+/** A case at a glance: tactics in time order, window, products, then its entities. Its alarms are here once decided or with no verdict: until then the verdict has them, with what it says. */
 export function CaseOverview({ kase, canWrite, runs }: {
   kase: CaseDetail; canWrite: boolean; runs?: Investigation[];
 }) {
@@ -37,7 +35,6 @@ export function CaseOverview({ kase, canWrite, runs }: {
       </div>
       {!deciding && <CaseAlarmTree kase={kase} canWrite={canWrite} />}
       <CaseEntityTree kase={kase} />
-      <MergeProposals kase={kase} canWrite={canWrite} />
     </section>
   );
 }

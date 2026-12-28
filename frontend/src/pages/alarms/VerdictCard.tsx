@@ -12,8 +12,8 @@ import { Modal } from "../../components/Modal";
 import { formatDateTime, formatDuration } from "../../i18n";
 import type { InvestigationApi } from "./useInvestigation";
 import { alreadyConfirmed, caseHead, confirmedOpen, CaseComposition, pendingOf } from "../cases/CaseComposition";
+import { LinkedCases } from "../cases/LinkedCases";
 import type { CaseDetail } from "../cases/api";
-import { SameAttack } from "../cases/MergeProposals";
 import { SEVERITIES } from "../../components/AlarmBits";
 import { useAuth } from "../../auth/AuthContext";
 
@@ -149,7 +149,6 @@ export function VerdictCard({ run, inv, source, canDecide, scope, notice, failur
           {notice && <div className="vband-notice">{notice}</div>}
           {failure}
           {!!v.rules?.length && <div className="vband-why"><div><span className="k">{t("investigation.why_rules", { count: v.rules.length })}</span> {v.rules.join(", ")}</div></div>}
-          {kase && <SameAttack kase={kase} canWrite={canDecide} />}
           {kase && open && <CaseComposition kase={kase} verdict={v} pending={pending} chosen={chosen} readOnly={!canDecide}
             onRedo={() => inv.start.mutate(undefined)} redoing={inv.start.isPending}
             onToggle={(id, on) => setOverrides((m) => {
@@ -158,6 +157,7 @@ export function VerdictCard({ run, inv, source, canDecide, scope, notice, failur
               if (pending.find((p) => p.id === id)?.linked === on) next.delete(id); else next.set(id, on);
               return next;
             })} />}
+          {kase && !open && <LinkedCases kase={kase} canWrite={canDecide} />}
           {mode === "view" && (
             <div className="vband-update">
               <div className="vband-update-title">{t(run.review_state === "approved" ? "investigation.approved_update_title" : "investigation.update_title", { source })}</div>

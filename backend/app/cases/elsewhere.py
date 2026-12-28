@@ -40,7 +40,7 @@ async def same_attack(db: AsyncSession, case: Case) -> list[dict[str, Any]]:
         .order_by(Case.number, Alarm.first_event_at))).tuples().all()
     found: dict[uuid.UUID, dict[str, Any]] = {}
     for other, alarm in rows:
-        item = found.setdefault(other.id, {"case_id": str(other.id), "ref": case_label(other), "version": other.version,
-                                           "alarms": []})
+        item = found.setdefault(other.id, {"case_id": str(other.id), "ref": case_label(other), "name": other.name,
+                                           "subjects": other.subjects or [], "version": other.version, "alarms": []})
         item["alarms"].append({"id": str(alarm.id), "ref": alarm_label(alarm), "title": alarm.title})
     return list(found.values())

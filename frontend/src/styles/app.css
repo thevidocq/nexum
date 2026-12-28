@@ -1151,38 +1151,30 @@ pre.query { margin: 8px 0 0; padding: 10px 12px; border-radius: 6px; background:
 .phase-mark .phase-change { color: var(--muted); margin-left: 6px; }
 
 /* The alarms of a case in its verdict: by what they are, each part with what the approval does. */
-.case-parts { margin-top: 14px; border: 1px solid var(--row-border); border-radius: 8px; overflow: hidden; background: var(--panel); }
-.case-part + .case-part { border-top: 1px solid var(--row-border); }
-.case-part h3 { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 16px; margin: 0; padding: 9px 14px; font-size: 13px; font-weight: 600;
-  color: var(--text-strong); background: color-mix(in srgb, var(--text) 3%, transparent); }
-.case-part h3 i { margin-left: 8px; font-style: normal; font-weight: 400; color: var(--muted); }
-.case-part h3 .effect { display: flex; gap: 12px; font-size: 12.5px; font-weight: 400; color: var(--muted); }
-.case-part ul { list-style: none; margin: 0; padding: 0; }
-.case-part li { display: grid; grid-template-columns: 18px minmax(0, 5fr) minmax(0, 6fr); gap: 0 12px; padding: 9px 14px; border-top: 1px solid var(--row-border); font-size: 13px; line-height: 1.45; }
-.case-part li.bare { grid-template-columns: 18px minmax(0, 1fr) auto; }
-.case-part li > .link-btn { align-self: start; font-size: 13px; }
-.case-part li input { margin: 1px 0 0; align-self: start; }
-.case-part li a { color: var(--text-strong); text-decoration: none; overflow-wrap: anywhere; }
-.case-part li a .mono { font-size: 12.5px; color: var(--text-2); }
-@media (hover: hover) { .case-part li a:hover { text-decoration: underline; } }
-.case-part li p { margin: 0; color: var(--text-2); overflow-wrap: anywhere; }
-.case-part .meta { display: flex; flex-wrap: wrap; gap: 0 12px; margin-top: 2px; font-size: 12px; color: var(--muted); }
-.case-part .meta .sev { font-size: 12px; }
-.case-part .meta .is-main { color: var(--text); font-weight: 500; }
-.case-part .more { padding: 8px 14px 10px 44px; font-size: 13px; }
-.same-attack { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-top: 14px; padding: 10px 14px; border: 1px solid color-mix(in srgb, var(--warn) 45%, var(--border));
-  border-radius: 8px; font-size: 13px; line-height: 1.45; }
-.same-attack > div { flex: 1 1 260px; min-width: 0; overflow-wrap: anywhere; }
-.same-attack b { font-weight: 600; color: var(--text-strong); }
+/* The composition of a case, and its linked cases: one tree. */
+.linked { margin-top: 14px; }
+.panel.linked { padding: 12px 16px 6px; }
+.linked .tree-count b { color: var(--text-strong); }
+.linked .tree > li > .tree-row > .tree-id { width: 72px; }
+.linked-act { flex: none; display: grid; grid-template-columns: 48px 52px; gap: 8px; margin-left: 8px; font-size: 13px; }
+.tree-note .linked-act { margin: 0; }
+.composition { margin-top: 18px; }
+.composition .top > .tree-row { min-height: 38px; border-radius: 0; }
+.composition .tree > .top + .top { border-top: 1px solid var(--row-border); }
+.composition .tree-name i { margin-left: 6px; font-style: normal; font-weight: 400; color: var(--muted); }
+.composition .tree-row input { flex: none; margin: 0; }
+@media (max-width: 760px) {
+  .linked .tree ul .tree-name { white-space: normal; overflow-wrap: anywhere; }
+  .linked .tree ul .tree-row { align-items: flex-start; padding: 9px 0; line-height: 20px; }
+  .linked .tree ul .tree-leaf { margin-top: 10px; }
+  .composition .tree ul .tree-row input { margin-top: 3px; }
+  .composition .tree ul .tree-row .sev { margin-top: 6px; line-height: 9px; }
+  .composition .tree ul .tree-toggle { margin-top: 1px; }
+}
 .vband-more { margin-top: 12px; }
 .vband-more > summary { width: fit-content; cursor: pointer; font-size: 13px; color: var(--text-2); }
 .vband-more > summary:hover { color: var(--text-strong); }
 .comment-head { margin-bottom: 8px; font-size: 13px; }
-@media (max-width: 760px) { .case-part li:not(.bare) { grid-template-columns: 18px minmax(0, 1fr); } .case-part li p { grid-column: 2; margin-top: 4px; } }
-.merge-row { display: flex; align-items: baseline; gap: 4px 16px; flex-wrap: wrap; padding: 7px 0; border-top: 1px solid var(--row-border); font-size: 13.5px; }
-.pgroup-h + .merge-row { border-top: 0; }
-.merge-row > span:first-child { flex: 1 1 240px; min-width: 0; overflow-wrap: anywhere; }
-.merge-actions { display: flex; gap: 16px; }
 
 
 /* Account page: one column of setting rows */

@@ -1,8 +1,11 @@
-import { useState } from "react";
+import { Fragment, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import type { Outcome, Verdict } from "../../api/types";
 import { SeverityLabel } from "../../components/AlarmBits";
+import { Tree, TreeNode } from "../../components/Tree";
+import { usePhone } from "../../components/usePhone";
+import { LinkedCases } from "./LinkedCases";
 import type { CaseAlarm, CaseDetail } from "./api";
 import { formatShort } from "./name";
 import { useDetach } from "./useDetach";
@@ -54,60 +57,66 @@ export function partsOf(kase: CaseDetail, pending: Pending[]): [Part, CaseAlarm[
   return (["same", "other", "later"] as Part[]).map((x): [Part, CaseAlarm[]] => [x, alarms.filter((a) => part(a) === x)]).filter(([, list]) => list.length > 0);
 }
 
-/** Of a long part, the alarms shown before *Show all*. */
-const SHOWN = 4;
-
-/** The alarms of the case, once, by what the verdict says they are; beside each part, what the approval does with it. Those
- *  to verify are checked as the investigation proposes: approving confirms the checked ones; the assessed ones left
- *  unchecked leave the case (`drops_left_out`; else only those the analyst unchecks), the others stay in it. */
+/** The case in one tree: its alarms by what the verdict says they are, each part with what the approval does with it, then
+ *  the other cases tied to it. Only the attack is open at first. Those to verify are checked as the investigation proposes:
+ *  approving confirms the checked ones; the assessed ones left unchecked leave the case (`drops_left_out`; else only those
+ *  the analyst unchecks), the others stay in it. */
 export function CaseComposition({ kase, verdict, pending, chosen, onToggle, readOnly, onRedo, redoing }: {
   kase: CaseDetail; verdict: Verdict; pending: Pending[]; chosen: Set<string>; onToggle: (id: string, on: boolean) => void;
   readOnly: boolean; onRedo: () => void; redoing: boolean;
 }) {
   const { t } = useTranslation();
-  const { busy, detach } = useDetach(kase);
-  const [all, setAll] = useState<Set<Part>>(() => new Set());
   const by = new Map(pending.map((p) => [p.id, p]));
   const attack = verdict.outcome === ATTACK;  // what turned out to be legitimate is not called an attack
   const title: Record<Part, string> = { same: t(attack ? "cases.part_same" : "cases.part_same_activity"), other: t("cases.part_other"), later: t("cases.part_later") };
   const effect = (part: Part, count: number) => part === "same" ? t("cases.effect_same", { count })
     : part === "other" && kase.drops_left_out ? t("cases.effect_leave", { count }) : t("cases.effect_stay", { count });
   return (
-    <div className="case-parts">
-      {partsOf(kase, pending).map(([part, list]) => {
-        const shown = all.has(part) || list.length <= SHOWN + 1 ? list : list.slice(0, SHOWN);
-        return (
-          <section key={part} className={`case-part ${part}`}>
-            <h3><span>{title[part]}<i>{list.length}</i></span><span className="effect">{effect(part, list.length)}
-              {part === "later" && !readOnly && <button type="button" className="link-btn" disabled={redoing} onClick={onRedo}>{t("cases.assess_now")}</button>}</span></h3>
-            <ul>
-              {shown.map((a) => {
-                const p = by.get(a.id), main = a.id === kase.main_alarm_id;
-                const reason = main ? verdict.chain?.role : p?.reason ?? (p?.linked ? p.role : null);
-                const again = kase.alarms.filter((d) => d.duplicate_of?.id === a.id).length;
-                return (
-                  <li key={a.id} className={reason ? "" : "bare"}>
-                    <input type="checkbox" aria-label={a.ref ?? a.title} checked={p ? chosen.has(a.id) : true} disabled={readOnly || !p}
-                      onChange={() => onToggle(a.id, !chosen.has(a.id))} />
-                    <div className="what">
-                      <Link to={`/alarms/${a.id}`}><span className="mono">{a.ref ?? "—"}</span> {a.title}</Link>
-                      <div className="meta"><SeverityLabel severity={a.severity} /><span>{formatShort(a.first_event_at)}</span>
-                        {main && <span className="is-main">{t(attack ? "cases.main_threat" : "cases.main_alarm")}</span>}
-                        {again > 0 && <span>{t("cases.plus_duplicates", { count: again })}</span>}
-                        {part === "other" && p?.own?.outcome && <span className={p.own.outcome === ATTACK ? "danger-text" : undefined}>
-                          {t(`outcome.${p.own.outcome}`)} {Math.round((p.own.confidence ?? 0) * 100)}%</span>}</div>
-                    </div>
-                    {reason && <p>{reason}</p>}
-                    {part === "later" && !readOnly && <button type="button" className="link-btn" disabled={busy} onClick={() => detach.mutate(a.id)}>{t("cases.detach")}</button>}
-                  </li>
-                );
-              })}
-            </ul>
-            {shown.length < list.length && <button type="button" className="link-btn more" onClick={() => setAll((s) => new Set(s).add(part))}>
-              {t("cases.show_all_alarms", { count: list.length })}</button>}
-          </section>
-        );
-      })}
+    <div className="linked composition">
+      <h3 className="pgroup-h">{t("cases.composition")}</h3>
+      <Tree>
+        {partsOf(kase, pending).map(([part, list]) => (
+          <TreeNode key={part} name={title[part]} open={part === "same"} className="top" row={<>
+            <span className="tree-name strong">{title[part]} <i>{list.length}</i></span>
+            <span className="tree-count">{effect(part, list.length)}</span></>}>
+            {part === "later" && !readOnly && <li className="tree-note">
+              <button type="button" className="link-btn" disabled={redoing} onClick={onRedo}>{t("cases.assess_now")}</button></li>}
+            {list.map((a) => {
+              const p = by.get(a.id), main = a.id === kase.main_alarm_id;
+              return <PartAlarm key={a.id} kase={kase} alarm={a} checked={p ? chosen.has(a.id) : true}
+                onToggle={readOnly || !p ? undefined : () => onToggle(a.id, !chosen.has(a.id))} canTakeOut={part === "later" && !readOnly}
+                reason={(main ? verdict.chain?.role : p?.reason ?? (p?.linked ? p.role : null)) || null}
+                note={main ? <b>{t(attack ? "cases.main_threat" : "cases.main_alarm")}</b> : part === "other" && p?.own?.outcome
+                  ? <span className={p.own.outcome === ATTACK ? "danger-text" : undefined}>{t(`outcome.${p.own.outcome}`)} {Math.round((p.own.confidence ?? 0) * 100)}%</span> : null} />;
+            })}
+          </TreeNode>
+        ))}
+        <LinkedCases kase={kase} canWrite={!readOnly} node />
+      </Tree>
     </div>
+  );
+}
+
+/** An alarm of a part. Opened: why it is there and, on a phone, what the row has no room for. */
+function PartAlarm({ kase, alarm: a, checked, onToggle, canTakeOut, reason, note }: {
+  kase: CaseDetail; alarm: CaseAlarm; checked: boolean; onToggle?: () => void; canTakeOut: boolean; reason: string | null; note: ReactNode;
+}) {
+  const { t } = useTranslation();
+  const phone = usePhone();
+  const { busy, detach } = useDetach(kase);
+  const again = kase.alarms.filter((d) => d.duplicate_of?.id === a.id).length;
+  const more = [phone && note, phone && formatShort(a.first_event_at), again > 0 && t("cases.plus_duplicates", { count: again }),
+    canTakeOut && <button type="button" className="link-btn" disabled={busy} onClick={() => detach.mutate(a.id)}>{t("cases.detach")}</button>].filter(Boolean);
+  return (
+    <TreeNode name={`${a.ref ?? ""} ${a.title}`.trim()} row={<>
+      <input type="checkbox" aria-label={a.ref ?? a.title} checked={checked} disabled={!onToggle} onClick={(e) => e.stopPropagation()} onChange={onToggle} />
+      <SeverityLabel severity={a.severity} />
+      <Link className="mono tree-id" to={`/alarms/${a.id}`}>{a.ref ?? "—"}</Link>
+      <Link className="tree-name" to={`/alarms/${a.id}`} title={a.title}>{a.title}</Link>
+      {!phone && <><span className="tree-count">{note}</span><span className="tree-time">{formatShort(a.first_event_at)}</span></>}</>}>
+      {(reason || more.length > 0) && <li className="tree-note">
+        {reason && <p>{reason}</p>}
+        {more.length > 0 && <p className="muted">{more.map((x, i) => <Fragment key={i}>{i > 0 && " · "}{x}</Fragment>)}</p>}</li>}
+    </TreeNode>
   );
 }
