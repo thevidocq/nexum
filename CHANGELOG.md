@@ -7,6 +7,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ## [Unreleased]
 
 ### Added
+- **A verdict no longer names Nexum's own tools and codes:** the comment for the source said *related_alarms returned no alarms*, and the reason of a changed category *from identity_access to ransomware_impact*. They are written in the language of the report; commands and queries stay as they were run.
+- **A scan with allowed connections is followed up:** the guidance for network threats asks for the sign-ins and the programs on the hosts it reached (tenants with a customized guidance keep theirs).
+- A statement reported by the verdict check is quoted once (it was *««…».»*).
 - **The investigations start in order, and the pages say in which:** beside each one waiting there is its place (*In queue 3 of 7*; 1 is the next one), in the list of a case's analyses, in the band of an alarm and on the analysis page. They started at random among those waiting; now first asked, first started, and those of a case in its order (docs/DESIGN.md, *Running, stopping, recovery*).
 - **The composition of a case is one tree:** *Same attack*, *Unrelated*, *To assess* and *Linked cases*, with only the first open; each alarm is one line and says why it is there when opened. They were three tables, two boxes and a section at the bottom of the overview. *Linked cases* joins those with the same attack (found by the verdict) and those with entities in common (proposed when an alarm matched both); with no verdict yet, it is under the figures of the case.
 - In the verdict of a case, the alarms that are not part of the attack are under *Unrelated* (it was *Something else*).
