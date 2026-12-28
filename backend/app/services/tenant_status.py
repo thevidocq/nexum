@@ -34,6 +34,9 @@ from app.services import system_status
 
 LAST_SEEN = timedelta(days=30)  # how far back the last answer and last error of a service are looked for
 
+# A service that answers again is operational once it has had no error for this long; the errors of the day stay counted.
+RECOVERED_AFTER = timedelta(hours=1)
+
 # How long work may wait before its activity is degraded, then failing.
 WAIT_LIMITS = {
     "analyses": (timedelta(minutes=10), timedelta(minutes=60)),
@@ -50,7 +53,7 @@ async def tenant_status(db: AsyncSession, tenant_id: uuid.UUID, scope: frozenset
     since = now - timedelta(hours=24)
     platform = await _platform()
     ai, tokens = await _ai(db, tenant_id, scope, now, since)
-    integrations = await _integrations(db, tenant_id, scope, since)
+    integrations = await _integrations(db, tenant_id, scope, now, since)
     pipeline = await _pipeline(db, tenant_id, scope, now, since)
     sources = (await db.execute(select(ConnectorState.health, func.count())
                                 .select_from(Connector).outerjoin(ConnectorState)
@@ -96,12 +99,12 @@ def _in(column: Any, scope: frozenset[uuid.UUID] | None) -> list[Any]:
     return [] if scope is None else [column.in_(list(scope))]
 
 
-def _service_state(requests: int, errors: int, last_ok: datetime | None, last_error: datetime | None) -> str:
+def _service_state(requests: int, now: datetime, last_ok: datetime | None, last_error: datetime | None) -> str:
     if not requests:
         return "idle"
     if last_error and (last_ok is None or last_error > last_ok):
         return "failing"  # its latest request failed
-    return "errors" if errors else "ok"
+    return "errors" if last_error and now - last_error < RECOVERED_AFTER else "ok"
 
 
 async def _ai(db: AsyncSession, tenant_id: uuid.UUID, scope: frozenset[uuid.UUID] | None, now: datetime,
@@ -174,14 +177,14 @@ async def _ai(db: AsyncSession, tenant_id: uuid.UUID, scope: frozenset[uuid.UUID
         acc = await providers.access(db, tenant_id, pid)
         n, e, p95, tok = stats.get(("llm", pid), (0, 0, None, 0))
         lo, le, _ = last.get(("llm", pid), (None, None, None))
-        state = "unconfigured" if acc is None else _service_state(n, e, lo, le)  # set but gone or disabled
+        state = "unconfigured" if acc is None else _service_state(n, now, lo, le)  # set but gone or disabled
         label = f"{acc.name} · {acc.model}" if acc else ""
         out.append(_row(f"llm:{pid}", "llm", what, label, state, lo, le, codes.get(("llm", pid)), (n, e, p95, tok)))
     url = conf.values["mentis"]["url"]
     if url:
         n, e, p95, _ = stats.get(("mentis", ""), (0, 0, None, 0))
         lo, le, _ = last.get(("mentis", ""), (None, None, None))
-        out.append(_row("mentis:", "mentis", ["knowledge"], url, _service_state(n, e, lo, le), lo, le,
+        out.append(_row("mentis:", "mentis", ["knowledge"], url, _service_state(n, now, lo, le), lo, le,
                         codes.get(("mentis", "")), (n, e, p95, 0)))
     return out, {"today": tokens_today, "limit": conf.values["limits"]["tokens_per_day"]}
 
@@ -195,7 +198,7 @@ def _row(key: str, kind: str, uses: list[str], label: str, status: str, last_ok:
 
 
 async def _integrations(db: AsyncSession, tenant_id: uuid.UUID, scope: frozenset[uuid.UUID] | None,
-                        since: datetime) -> list[dict[str, Any]]:
+                        now: datetime, since: datetime) -> list[dict[str, Any]]:
     """Each enabled integration, by what Nexum sent through it (its playbook runs)."""
     rows = (await db.execute(select(Integration, Organization.name).join(Organization)
                              .where(Integration.tenant_id == tenant_id, Integration.enabled.is_(True),
@@ -216,12 +219,7 @@ async def _integrations(db: AsyncSession, tenant_id: uuid.UUID, scope: frozenset
             code = await db.scalar(select(OutboxItem.last_error_code).where(
                 OutboxItem.integration_id == inst.id, OutboxItem.status == "dead")
                 .order_by(OutboxItem.failed_at.desc().nulls_last()).limit(1))
-        if not (n_sent or n_dead):
-            state = "idle"
-        elif last_dead and (last_sent is None or last_dead > last_sent):
-            state = "failing"
-        else:
-            state = "errors" if n_dead else "ok"
+        state = _service_state(n_sent + n_dead, now, last_sent, last_dead)
         plugin = integration_registry.get(inst.plugin)
         out.append({"id": inst.id, "name": inst.name, "organization": {"id": inst.organization_id, "name": org_name},
                     "plugin_label": plugin.manifest.label if plugin else inst.plugin, "status": state,
@@ -230,11 +228,12 @@ async def _integrations(db: AsyncSession, tenant_id: uuid.UUID, scope: frozenset
     return out
 
 
-def _activity(name: str, now: datetime, oldest: datetime | None, failed: int, **values: Any) -> dict[str, Any]:
+def _activity(name: str, now: datetime, oldest: datetime | None, failed: int, moving: bool = False,
+              **values: Any) -> dict[str, Any]:
     """failing / degraded when its work waits too long (that degrades the stack); degraded when something failed
-    in 24 h (shown on its own row only)."""
+    in 24 h (shown on its own row only). `moving`: a long queue that goes on is not late."""
     degraded_after, failing_after = WAIT_LIMITS.get(name, (None, None))
-    waited = now - oldest if oldest else None
+    waited = now - oldest if oldest and not moving else None
     if waited and failing_after and waited > failing_after:
         state, late = "failing", True
     elif waited and degraded_after and waited > degraded_after:
@@ -257,7 +256,7 @@ async def _pipeline(db: AsyncSession, tenant_id: uuid.UUID, scope: frozenset[uui
                func.min(AiRun.created_at).filter(AiRun.status == "queued", func.coalesce(AiRun.case_analyses, 0) == 0))
         .where(AiRun.tenant_id == tenant_id, *_in(AiRun.organization_id, scope),
                or_(AiRun.status.in_(("queued", "running")), AiRun.finished_at >= recent)))).one()
-    out.append(_activity("analyses", now, oldest, failed, waiting=queued, running=running, last_at=last))
+    out.append(_activity("analyses", now, oldest, failed, moving=running > 0, waiting=queued, running=running, last_at=last))
 
     pending, oldest, last = (await db.execute(
         select(func.count().filter(Alarm.grouping_checked_at.is_(None)),

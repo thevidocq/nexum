@@ -61,15 +61,17 @@ export function partsOf(kase: CaseDetail, pending: Pending[]): [Part, CaseAlarm[
  *  the other cases tied to it. Only the attack is open at first. Those to verify are checked as the investigation proposes:
  *  approving confirms the checked ones; the assessed ones left unchecked leave the case (`drops_left_out`; else only those
  *  the analyst unchecks), the others stay in it. */
-export function CaseComposition({ kase, verdict, pending, chosen, onToggle, readOnly, onRedo, redoing }: {
+export function CaseComposition({ kase, verdict, pending, chosen, onToggle, readOnly, closes, onRedo, redoing }: {
   kase: CaseDetail; verdict: Verdict; pending: Pending[]; chosen: Set<string>; onToggle: (id: string, on: boolean) => void;
   readOnly: boolean; onRedo: () => void; redoing: boolean;
+  /** The approval closes the alarms: not without an outcome, nor when the organization leaves it to the analyst. */
+  closes: boolean;
 }) {
   const { t } = useTranslation();
   const by = new Map(pending.map((p) => [p.id, p]));
   const attack = verdict.outcome === ATTACK;  // what turned out to be legitimate is not called an attack
   const title: Record<Part, string> = { same: t(attack ? "cases.part_same" : "cases.part_same_activity"), other: t("cases.part_other"), later: t("cases.part_later") };
-  const effect = (part: Part, count: number) => part === "same" ? t("cases.effect_same", { count })
+  const effect = (part: Part, count: number) => part === "same" ? t(closes ? "cases.effect_same" : "cases.effect_open", { count })
     : part === "other" && kase.drops_left_out ? t("cases.effect_leave", { count }) : t("cases.effect_stay", { count });
   return (
     <div className="linked composition">

@@ -1,5 +1,8 @@
 """System status of the tenant: the stack as it serves the tenant, every model in use, no other tenant's data."""
 
+from datetime import UTC, datetime, timedelta
+
+from app.services.tenant_status import _activity
 from tests.conftest import make_organization, make_tenant, owner_conn, sign_in
 from tests.test_ai import _provider, world
 
@@ -46,6 +49,18 @@ async def test_every_model_in_use_is_listed_with_its_state(client):
     assert row["uses"] == ["default", "verdict_check"] and row["label"] == "Local vLLM · qwen"
     assert row["status"] == "failing" and row["last_error_code"] == "timeout"  # its latest request failed
     assert row["requests_24h"] == 2 and row["errors_24h"] == 1
+    for ago, state in ((10, "errors"), (90, "ok")):  # it answered again since: operational an hour after the error
+        with owner_conn() as c:
+            c.execute("UPDATE ai_requests SET created_at = now() - make_interval(mins => %s) WHERE outcome = 'failed' "
+                      "AND tenant_id = %s", (ago, w["tid"]))
+        [row] = [s for s in (await client.get("/api/v1/status")).json()["ai"] if s["kind"] == "llm"]
+        assert (row["status"], row["errors_24h"]) == (state, 1)
+
+
+def test_a_queue_that_moves_is_not_late():
+    now = datetime.now(UTC)
+    assert _activity("analyses", now, now - timedelta(hours=2), 0)["status"] == "failing"
+    assert _activity("analyses", now, now - timedelta(hours=2), 0, moving=True)["status"] == "ok"
 
 
 async def test_another_tenants_integrations_never_show(client):

@@ -149,7 +149,7 @@ export function VerdictCard({ run, inv, source, canDecide, scope, notice, failur
           {notice && <div className="vband-notice">{notice}</div>}
           {failure}
           {!!v.rules?.length && <div className="vband-why"><div><span className="k">{t("investigation.why_rules", { count: v.rules.length })}</span> {v.rules.join(", ")}</div></div>}
-          {kase && open && <CaseComposition kase={kase} verdict={v} pending={pending} chosen={chosen} readOnly={!canDecide}
+          {kase && open && <CaseComposition kase={kase} verdict={v} pending={pending} chosen={chosen} readOnly={!canDecide} closes={willClose}
             onRedo={() => inv.start.mutate(undefined)} redoing={inv.start.isPending}
             onToggle={(id, on) => setOverrides((m) => {
               const next = new Map(m);

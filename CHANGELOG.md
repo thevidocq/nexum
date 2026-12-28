@@ -7,6 +7,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ## [Unreleased]
 
 ### Added
+- A case's verdict without an outcome says that its alarms stay open; the composition said *Closes with the verdict*, which the approval never did.
+- **System status no longer shows an error that is over:** a model, Mentis or an integration that answers again is *Operational* after an hour without errors (the day's errors stay in their column). A credit that ran out in the morning and was topped up showed *0 / 3* all day.
+- A long queue of investigations that goes on is no longer *Degraded* or *Failing* for how long the last ones wait.
 - **A verdict no longer names Nexum's own tools and codes:** the comment for the source said *related_alarms returned no alarms*, and the reason of a changed category *from identity_access to ransomware_impact*. They are written in the language of the report; commands and queries stay as they were run.
 - **A scan with allowed connections is followed up:** the guidance for network threats asks for the sign-ins and the programs on the hosts it reached (tenants with a customized guidance keep theirs).
 - A statement reported by the verdict check is quoted once (it was *««…».»*).
