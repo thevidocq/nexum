@@ -2,7 +2,17 @@
 
 import uuid
 
-from tests.conftest import make_alarm, make_connector, make_organization, make_tenant, make_user, owner_conn, sign_in
+from tests.conftest import (
+    case_as_lead,
+    make_alarm,
+    make_connector,
+    make_organization,
+    make_tenant,
+    make_user,
+    owner_conn,
+    sign_in,
+)
+from tests.test_alarms import browser  # noqa: F401
 
 
 def _case(tid, org, k, name: str) -> dict:
@@ -10,7 +20,7 @@ def _case(tid, org, k, name: str) -> dict:
     lead, second, repeat = (make_alarm(tid, org, k, f"{name} {n}") for n in ("lead", "second", "repeat"))
     with owner_conn() as c:
         cid = c.execute("INSERT INTO cases (id, tenant_id, organization_id, title, subjects, reason, severity, status, "
-                        "lead_alarm_id, alarm_count, version) VALUES (gen_random_uuid(), %s, %s, %s, '[\"h\"]', 'grouping', "
+                        "main_alarm_id, alarm_count, version) VALUES (gen_random_uuid(), %s, %s, %s, '[\"h\"]', 'grouping', "
                         "'high', 'to_verify', %s, 2, 1) RETURNING id", (tid, org, name, lead)).fetchone()[0]
         c.execute("UPDATE alarms SET case_id = %s, case_status = 'to_verify' WHERE id = ANY(%s)", (cid, [lead, second]))
         c.execute("UPDATE alarms SET case_id = %s, duplicate_of = %s, state = 'in_series' WHERE id = %s", (cid, lead, repeat))
@@ -66,12 +76,14 @@ async def test_cases_are_assigned_and_closed_with_all_their_open_alarms(client):
 
 async def test_a_case_is_acted_on_whole_or_not_at_all_and_only_in_scope(client):
     w = _world()
-    with owner_conn() as c:  # an alarm of the case is a colleague's
-        c.execute("UPDATE alarms SET owner_id = %s, state = 'acknowledged' WHERE id = %s", (w["ben"], w["one"]["second"]))
+    with owner_conn() as c:  # the case is a colleague's
+        c.execute("UPDATE alarms SET owner_id = %s, state = 'acknowledged' WHERE case_id = %s AND state = 'new'",
+                  (w["ben"], w["one"]["id"]))
+    case_as_lead(w["one"]["id"])
     await sign_in(client, "ana@acme.test")
     out = (await _bulk(client, w["one"], w["two"], w["other"], action="assign", user_id=str(w["ana"]))).json()
     assert out["done"] == 1 and set(out["skipped"]) == {w["one"]["id"], w["other"]["id"]}
-    assert out["skipped"][w["one"]["id"]] == "ownership_conflict" and _alarms(w["one"])["lead"][1] is None
+    assert out["skipped"][w["one"]["id"]] == "ownership_conflict" and _alarms(w["one"])["lead"][1] == w["ben"]
     assert _alarms(w["two"])["second"][1] == w["ana"]  # an analyst takes, without the right to assign to others
     out = (await _bulk(client, w["two"], action="assign", user_id=str(w["ben"]))).json()
     assert out["done"] == 0
@@ -91,7 +103,7 @@ async def test_the_case_page_acts_on_every_open_alarm_of_the_case(client):
     await sign_in(client, "ana@acme.test")
     out = await _act(client, w["one"], action="take")
     a = _alarms(w["one"])
-    assert out.status_code == 200 and out.json()["lead"]["state"] == "acknowledged", out.text
+    assert out.status_code == 200 and out.json()["state"] == "acknowledged", out.text
     assert a["lead"][:2] == a["second"][:2] == ("acknowledged", w["ana"])
     await _act(client, w["one"], action="state", state="escalated", note="")
     a = _alarms(w["one"])
@@ -106,20 +118,34 @@ async def test_the_case_page_acts_on_every_open_alarm_of_the_case(client):
     done = await _act(client, w["one"], action="close", outcome="benign", note="Planned work")
     a = _alarms(w["one"])
     assert done.status_code == 200 and a["lead"][0] == a["second"][0] == a["repeat"][0] == "closed", done.text
-    assert done.json()["lead_alarm_id"] == str(w["one"]["lead"])  # the lead stays: its verdict is the case's
+    assert done.json()["main_alarm_id"] == str(w["one"]["lead"])  # the lead stays: its verdict is the case's
     assert (await _act(client, w["one"], action="take")).json()["error"]["code"] == "case_closed"
 
 
-async def test_a_case_is_taken_with_a_colleague_s_alarm_left_to_them(client):
+async def test_an_alarm_of_a_case_is_worked_on_with_its_case(client):
+    """Whichever alarm the analyst acts on, from its own page or from the queue: a case has one owner and one state."""
     w = _world()
-    with owner_conn() as c:
-        c.execute("UPDATE alarms SET owner_id = %s, state = 'acknowledged' WHERE id = %s", (w["ben"], w["one"]["second"]))
+    one = w["one"]
     await sign_in(client, "ana@acme.test")
-    assert (await _act(client, w["one"], action="take")).status_code == 200
-    a = _alarms(w["one"])
-    assert a["lead"][1] == w["ana"] and a["second"][1] == w["ben"]
-    refused = await _act(client, w["one"], action="close", outcome="benign", note="x")
-    assert refused.json()["error"]["code"] == "not_owner" and _alarms(w["one"])["lead"][0] == "acknowledged"  # all or none
+    assert (await client.post(f"/api/v1/alarms/{one['second']}/take")).status_code == 200
+    a, page = _alarms(one), (await client.get(f"/api/v1/cases/{one['id']}")).json()
+    assert a["lead"][:2] == a["second"][:2] == ("acknowledged", w["ana"]) and a["repeat"][0] == "in_series"
+    assert page["state"] == "acknowledged" and page["owner"]["id"] == str(w["ana"]) and page["outcome"] is None
+    version = (await client.get(f"/api/v1/alarms/{one['lead']}")).json()["version"]
+    assert (await client.post(f"/api/v1/alarms/{one['lead']}/state", json={
+        "state": "escalated", "version": version, "note": ""})).status_code == 200
+    assert _alarms(one)["second"][0] == "escalated"
+    async with browser() as other:
+        await sign_in(other, "ben@acme.test")
+        assert (await other.post(f"/api/v1/alarms/{one['second']}/take")).json()["error"]["code"] == "ownership_conflict"
+        assert (await _act(other, one, action="close", outcome="benign", note="x")).json()["error"]["code"] == "not_owner"
+    # Closing one alarm leaves the case open; closing the last one closes it, with its worst outcome.
+    for n, (key, outcome) in enumerate((("lead", "true_positive_malicious"), ("second", "benign"))):
+        version = (await client.get(f"/api/v1/alarms/{one[key]}")).json()["version"]
+        r = await client.post(f"/api/v1/alarms/{one[key]}/close", json={"outcome": outcome, "note": "x", "version": version})
+        page = (await client.get(f"/api/v1/cases/{one['id']}")).json()
+        assert r.status_code == 200 and page["state"] == ("closed" if n else "escalated"), r.text
+    assert page["outcome"] == "true_positive_malicious" and page["owner"]["id"] == str(w["ana"])
 
 
 async def test_the_timeline_of_a_case_is_that_of_all_its_alarms(client):

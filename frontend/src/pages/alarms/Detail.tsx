@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useParams, useSearchParams } from "react-router-dom";
@@ -52,9 +52,8 @@ export function AlarmDetail() {
   return <AlarmPage key={id} id={id} />;
 }
 
-/** The alarm page; with `kase`, the page of that case, built on its lead alarm (the one whose investigation built
- *  the case: its verdict, state and owner are the case's): the case's name and figures in the header, the chain and
- *  the entities of all its alarms in the overview. `caseError`: the case could not be read again. */
+/** The alarm page; with `kase`, the page of that case: its verdict, state and owner, its name and figures in the
+ *  header, the chain and the entities of all its alarms in the overview; `id` is the alarm its verdict is about. `caseError`: the case could not be read again. */
 export function AlarmPage({ id, kase, caseError }: { id: string; kase?: CaseDetail; caseError?: unknown }) {
   const { t } = useTranslation();
   const { me, can } = useAuth();
@@ -64,14 +63,19 @@ export function AlarmPage({ id, kase, caseError }: { id: string; kase?: CaseDeta
   const withAi = can("ai.use");
   const [tab, setTab] = useState<Tab>(() => initialTab(params.get("tab"), withAi));
   const [focus, setFocus] = useState<{ seq: number; at: number }>();
-  const inv = useInvestigations(id, withAi, () => setTab("investigation"));
-  const runs = inv.list.data ?? [];
+  const inv = useInvestigations(id, withAi, () => setTab("investigation"), kase?.id);
+  // On the page of an alarm of a case, its own investigation; the case's only when it has none, to read, not to decide.
+  const all = inv.list.data ?? [];
+  const own = all.filter((r) => !r.case_id && r.review_state !== "superseded");
+  const runs = kase || own.length === 0 ? all : own;
   // The original event, in a panel on the right.
   const [raw, setRaw] = useState(false);
   const closeRaw = useCallback(() => setRaw(false), []);
   const [dialog, setDialogState] = useState<"close" | "assign" | "reopen" | AlarmState | null>(null);
-  const q = useQuery({ queryKey: ["alarm", id], queryFn: () => api.get<Alarm>(`/api/v1/alarms/${id}`), refetchInterval: 30_000 });
-  const a = q.data;
+  const q = useQuery({ queryKey: ["alarm", id], queryFn: () => api.get<Alarm>(`/api/v1/alarms/${id}`), refetchInterval: 30_000,
+    placeholderData: kase ? keepPreviousData : undefined });  // the verdict of the case moved to another alarm: the page stays
+  // Of a case, the state and the owner are its own.
+  const a = q.data && kase ? { ...q.data, state: kase.state, outcome: kase.outcome as Alarm["outcome"], owner: kase.owner } : q.data;
   const caseName = useCaseName();
   const listAddress = useListAddress();
   // On the alarm's own page, the case it is in: its verdict names it and says which incidents the approval updates.
@@ -187,7 +191,7 @@ export function AlarmPage({ id, kase, caseError }: { id: string; kase?: CaseDeta
         <InvestigationBand alarmId={a.id} runs={runs} inv={inv} source={source} canDecide={can("alarm.handle") && open}
           canStart={can("alarm.handle") && open} canRunPlaybooks={can("playbook.run") && open}
           scope={kase ? t("cases.scope", { ref: kase.ref, count: kase.alarm_count }) : undefined}
-          newOccurrences={a.series} kase={kase} inCase={a.case ? inCase : undefined} />
+          newOccurrences={a.series} kase={kase} inCase={!kase && a.case ? inCase : undefined} />
       )}
 
       <div className="tabs page-tabs" role="tablist">
@@ -200,7 +204,7 @@ export function AlarmPage({ id, kase, caseError }: { id: string; kase?: CaseDeta
 
       <div className="alarm-body">
         {tab === "overview" && kase && (
-          <CaseOverview kase={kase} lead={a} canWrite={can("alarm.handle")} runs={withAi ? runs : undefined} />
+          <CaseOverview kase={kase} main={a} canWrite={can("alarm.handle")} runs={withAi ? runs : undefined} />
         )}
         {tab === "overview" && !kase && (
           <Overview alarm={a} occurrence={params.get("occurrence")} onOpenRaw={() => setRaw(true)} />

@@ -4,7 +4,7 @@ import type { CaseDetail } from "./api";
 import { caseHead, pendingOf } from "./CaseComposition";
 
 const alarm = (id: string, ref: string | null) => ({ id, ref, title: `Title ${id}`, duplicate_of: null, case_status: "to_verify" });
-const kase = { ref: "CASE-164", lead_alarm_id: "m", lead: { ref: "#1349" },
+const kase = { ref: "CASE-164", main_alarm_id: "m",
   alarms: [alarm("m", "#1349"), alarm("a", "#1333"), alarm("b", "#99"), alarm("c", null)] } as unknown as CaseDetail;
 
 it("the first line names the lead, then the others by number", () => {

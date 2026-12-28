@@ -72,7 +72,7 @@ def verdict(alarm, desc: bool) -> list[Key]:
     """As the *AI verdict* column reads: what waits for a decision first, then the running, the decided and the failed
     ones; the same ones by outcome."""
     def latest(column):
-        return (select(column).where(AiRun.alarm_id == alarm.id, AiRun.kind == "investigation", standing.counts())
+        return (select(column).where(standing.of_row(alarm), AiRun.kind == "investigation", standing.counts())
                 .order_by(AiRun.created_at.desc()).limit(1).correlate(alarm).scalar_subquery())
 
     stage = case((AiRun.status.in_(("queued", "running")), 2), (AiRun.status == "failed", 5),

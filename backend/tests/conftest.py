@@ -206,3 +206,13 @@ def make_alarm(tenant_id: uuid.UUID, organization_id: uuid.UUID, connector_id: u
             (aid, tenant_id, organization_id, connector_id, external_id or str(aid), f"#{str(aid)[:4]}", title, severity,
              created, created, created))
     return aid
+
+
+def case_as_lead(case_id) -> None:
+    """The case with the owner, the state and the investigations a test wrote on its main alarm, as if they had been set
+    through the service."""
+    with owner_conn() as c:
+        c.execute("UPDATE cases c SET owner_id = a.owner_id, state = a.state, outcome = a.outcome FROM alarms a "
+                  "WHERE a.id = c.main_alarm_id AND c.id = %s", (case_id,))
+        c.execute("UPDATE ai_runs r SET case_id = c.id FROM cases c WHERE r.alarm_id = c.main_alarm_id AND c.id = %s "
+                  "AND r.trigger <> 'case'", (case_id,))

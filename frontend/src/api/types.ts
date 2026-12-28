@@ -501,8 +501,9 @@ export interface TenantStatus {
 
 // --- Investigation agent ------------------------------------------------------------------------------------
 
-/** `in_case`: made for the case the alarm is in, whose verdict decides it. */
-export type ReviewState = "awaiting" | "needs_analyst" | "approved" | "rejected" | "in_case";
+/** `in_case`: made for the case the alarm is in, whose verdict decides it. `superseded`: the verdict of a case whose main
+ *  alarm left it. */
+export type ReviewState = "awaiting" | "needs_analyst" | "approved" | "rejected" | "in_case" | "superseded";
 export type ReviewView = "awaiting" | "needs_analyst" | "running" | "approved_today" | "all";
 export type StepKind = "request" | "triage" | "plan" | "query" | "context" | "lookup" | "related" | "verdict" | "analysis";
 export type StepStatus = "ok" | "running" | "held" | "dismissed" | "refused" | "failed";
@@ -579,6 +580,10 @@ export interface InvestigationStep {
 
 export interface Investigation {
   id: string;
+  /** What it is about; of a case, the alarm of its main threat. */
+  alarm_id: string;
+  /** It gives the verdict of this case. */
+  case_id: string | null;
   trigger: "manual" | "automatic" | "case";
   status: "queued" | "running" | "succeeded" | "failed";
   mode: string;

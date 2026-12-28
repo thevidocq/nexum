@@ -11,7 +11,7 @@ import pytest
 from app.cases import case_runs, chains
 from app.core.db import session_scope
 from app.models import AiRun
-from tests.conftest import make_alarm, make_user, owner_conn, sign_in
+from tests.conftest import case_as_lead, make_alarm, make_user, owner_conn, sign_in
 from tests.test_ai import world
 from tests.test_case_grouping import NOW, H, _alarm, _case, _group, _row, _set, _settings, _world
 
@@ -42,7 +42,7 @@ async def test_no_loop_of_follow_ups_without_an_assessment(client):
         _finish(run_id, verdict)
         async with session_scope("tenant", w["tid"]) as db:
             assert await case_runs.after_run(db, await db.get(AiRun, run_id)) is None
-    pending = [str(a) for a in (w["alarm"],) if a != _case(case_id, "lead_alarm_id")]
+    pending = [str(a) for a in (w["alarm"],) if a != _case(case_id, "main_alarm_id")]
     # The model gave no chain, but the candidates were offered: seen, so no follow-up either.
     _finish(run_id, {"chain": {"role": None, "alarms": [], "assessed": [], "offered": pending
                                + [str(x) for x in _members(case_id)]}})
@@ -81,14 +81,14 @@ async def test_the_lead_leaving_its_case_hands_it_to_the_earliest_alarm(client):
     third = _alarm(w, "Token theft", hours_ago=0.5, account="a.ferri")
     await _group()
     case_id = _row(w["alarm"], "case_id")
-    lead = _case(case_id, "lead_alarm_id")
+    lead = _case(case_id, "main_alarm_id")
     await sign_in(client, "admin@acme.test")
     version = (await client.get(f"/api/v1/cases/{case_id}")).json()["version"]
     r = await client.post(f"/api/v1/cases/{case_id}/alarms/{lead}/detach", json={"version": version}, headers=H)
     assert r.status_code == 200, r.text
-    new_lead = _case(case_id, "lead_alarm_id")
+    new_lead = _case(case_id, "main_alarm_id")
     assert new_lead != lead and _row(new_lead, "case_id") == case_id
-    assert r.json()["lead"]["id"] == str(new_lead)
+    assert r.json()["main_alarm_id"] == str(new_lead)
     assert {second, third, w["alarm"]} - {lead} == set(_members(case_id))
 
 
@@ -99,7 +99,8 @@ async def test_the_owner_takeover_records_the_previous_owner_and_acknowledges(cl
     _alarm(w, "Inbox rule", hours_ago=1, account="a.ferri")
     await _group()
     case_id = _row(w["alarm"], "case_id")
-    _set(_case(case_id, "lead_alarm_id"), owner_id=ana, state="acknowledged", acknowledged_at=NOW)
+    _set(_case(case_id, "main_alarm_id"), owner_id=ana, state="acknowledged", acknowledged_at=NOW)
+    case_as_lead(case_id)
     taken = _alarm(w, "Token theft", hours_ago=0.5, account="a.ferri")
     _set(taken, owner_id=bob, state="acknowledged", acknowledged_at=NOW)
     fresh = _alarm(w, "Mailbox export", hours_ago=0.4, account="a.ferri")
@@ -149,7 +150,7 @@ async def test_case_search_by_entity_reference_and_number(client):
     digest = "9" * 64
     with owner_conn() as c:
         number = c.execute(
-            "INSERT INTO cases (id, tenant_id, organization_id, title, reason, severity, alarm_count, version, lead_alarm_id) "
+            "INSERT INTO cases (id, tenant_id, organization_id, title, reason, severity, alarm_count, version, main_alarm_id) "
             "VALUES (gen_random_uuid(), %s, %s, 'Alarms correlated on a.ferri', 'grouping', 'high', 2, 1, %s) RETURNING number",
             (w["tid"], w["bo"], first)).fetchone()[0]
         c.execute("UPDATE alarms SET case_id = (SELECT id FROM cases WHERE number = %s), external_ref = '#88001' WHERE id = %s",

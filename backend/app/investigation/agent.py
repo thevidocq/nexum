@@ -433,7 +433,7 @@ class InvestigationRunner(Runner):
             check_conf = conf.values["verdict_check"]
             checker = (await access(db, run.tenant_id, check_conf["provider_id"])
                        if check_conf["provider_id"] and check_conf["mode"] != "off" else None)
-            for_case = run.trigger == analyses.TRIGGER  # one of the case's analyses: about its own alarm
+            for_case = analyses.alone(run, alarm)  # about its own alarm, not the case
             case_context = await case_service.context_for(db, alarm, alone=for_case) if alarm else None
             self.candidates = await chains.candidates(db, alarm, await analyses.covered(db, alarm) if for_case else None) \
                 if alarm and alarm.duplicate_of is None else []
@@ -1004,7 +1004,7 @@ class InvestigationRunner(Runner):
         if self.investigation != self.run.id:
             return None
         async with session_scope("tenant", self.run.tenant_id) as db:
-            before = await standing.rejected_for(db, self.run.alarm_id, reason, self.run.created_at)
+            before = await standing.rejected_for(db, self.run.alarm_id, self.run.case_id, reason, self.run.created_at)
         if before is None:
             return None
         self.rejected_investigation = before.investigation_id

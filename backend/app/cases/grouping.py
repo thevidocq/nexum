@@ -12,7 +12,7 @@ hubs excluded, counted within `idle_hours` of the alarm) with alarms of the same
   common, and merging the other is proposed (never done);
 - for a case that is closed, too old or full: a new case linked to it ("continues CASE-n"), or with
   `closed_case` = `reopen`, the closed case itself when it is neither too old nor full;
-- with no case, but open alarms in no case that match: a new case to verify with them, led by the earliest;
+- with no case, but open alarms in no case that match: a new case to verify with them, which begins with the earliest;
 - an alarm never rejoins a case it was taken out of.
 
 A grouping starts the case's investigation (app.cases.case_runs). A failure leaves the alarm alone, is logged as
@@ -174,7 +174,7 @@ async def group(db: AsyncSession, alarm_id: uuid.UUID) -> dict[str, Any]:
         return {}
     alone.sort(key=lambda a: (-len(near[a.id]), abs((event_at(a) - at).total_seconds()), str(a.id)))
     picked = [alarm.id, *[a.id for a in alone[:rules["max_alarms"] - 1]]]
-    # Locked and read again: an alarm another writer put in a case meanwhile stays out (and never leads this case).
+    # Locked and read again: an alarm another writer put in a case meanwhile stays out (and never begins this case).
     fresh = list((await lock_alarms(db, picked)).values())
     group_ = sorted([a for a in fresh if a.case_id is None and a.duplicate_of is None
                      and (a.id == alarm.id or a.state in OPEN_STATES)], key=lambda a: (event_at(a), str(a.id)))
@@ -182,11 +182,11 @@ async def group(db: AsyncSession, alarm_id: uuid.UUID) -> dict[str, Any]:
         if continues is not None and group_:
             await _follow(db, alarm, continues)
         return {}
-    lead = group_[0]
+    first = group_[0]
     if continues is None:  # an alarm that was alone followed one
         followed = next((a.follows_case_id for a in group_ if a.follows_case_id), None)
         continues = await db.get(Case, followed) if followed else None
-    case = await new_case(db, lead, reason="grouping", continues=continues)
+    case = await new_case(db, first, reason="grouping", continues=continues)
     for a in group_:
         await join(db, case, a, status="to_verify", reason="grouping")
     await refresh(db, case)

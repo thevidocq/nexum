@@ -1,7 +1,7 @@
 """Cases for analysts: list, read, create, take an alarm out of its case (it never rejoins it automatically), add one
 (confirmed), merge two cases of one organization, dismiss a merge proposal. Every change is a conditional update on
-the case's `version`, with its audit record and journal entries, in one transaction. A case's verdict, state and
-owner are those of its lead alarm (the one whose investigation is the case's)."""
+the case's `version`, with its audit record and journal entries, in one transaction. A case has its own
+owner and state (app.cases.charge) and its own verdict (the runs with its `case_id`)."""
 
 import re
 import uuid
@@ -12,11 +12,13 @@ from sqlalchemy import Text, delete, func, literal, or_, select, update
 from sqlalchemy import case as case_expression
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import aliased, defer
+from sqlalchemy.orm import defer
 
 from app.ai import standing
+from app.cases import charge
 from app.cases.locks import alarms_in, lock_alarms, lock_series
-from app.cases.membership import alarm_label, case_label, join, new_case, refresh, relead, tactics, take_out
+from app.cases.membership import alarm_label, case_label, join, new_case, refresh, set_main, tactics, take_out
+from app.cases.timing import event_at
 from app.core.errors import Conflict, Forbidden, Invalid, NotFound
 from app.core.permissions import Perm
 from app.domain.alarm_states import OPEN_STATES
@@ -34,7 +36,6 @@ MIN_ALARMS = 2  # a case left with one alarm is dissolved
 VIEWS = ("to_verify", "awaiting", "needs_analyst", "failed", "running", "open", "mine", "all")
 TREND_HOURS = 24
 CASE_NUMBER = re.compile(r"(?:case-?|#)?\s*(\d{1,18})", re.IGNORECASE | re.ASCII)
-Lead = aliased(Alarm)  # the alarm whose investigation is the case's
 
 
 def _scoped(actor: Actor, q):
@@ -51,19 +52,18 @@ def view(case: Case, organization: str | None, alarms: list[Alarm]) -> dict[str,
     return {"id": str(case.id), "number": case.number, "ref": case_label(case), "title": case.title,
             "name": case.name, "subjects": case.subjects or [], "reason": case.reason, "severity": case.severity,
             "status": case.status,
-            # the alarms to decide (the lead's verdict decides them; the lead itself is not one of them)
-            "to_verify": sum(a.case_status == "to_verify" and a.id != case.lead_alarm_id for a in chain),
+            "to_verify": sum(a.case_status == "to_verify" for a in chain),  # those its verdict has to decide
             "alarm_count": len(chain), "duplicate_count": len(alarms) - len(chain),
             "tactics": tactics(chain), "first_event_at": min(times) if times else None,
             "last_event_at": max(times) if times else None,
-            "lead_alarm_id": str(case.lead_alarm_id) if case.lead_alarm_id else None,
+            "state": case.state, "outcome": case.outcome,
+            "main_alarm_id": str(case.main_alarm_id) if case.main_alarm_id else None,
             "organization_id": str(case.organization_id), "organization": organization, "version": case.version,
             "created_at": case.created_at, "updated_at": case.updated_at}
 
 
 def _order(sort: str) -> list[Key]:
-    """The keys of the list's order: the column, then the newest first. The state, the owner and the verdict are the
-    lead alarm's."""
+    """The keys of the list's order: the column, then the newest first."""
     column, desc = list_order.parse(sort, list_order.CASE_COLUMNS)
     if column == "severity":
         rank = {s: len(SEVERITIES) - n for n, s in enumerate(SEVERITIES)}
@@ -76,14 +76,13 @@ def _order(sort: str) -> list[Key]:
         keys = [*list_order.values(list_order.text(first), desc), Key(list_order.text(func.coalesce(second, "")), desc)]
     elif column == "composition":
         to_verify = (select(func.count(Alarm.id)).where(Alarm.case_id == Case.id, Alarm.case_status == "to_verify",
-                                                        Alarm.duplicate_of.is_(None),
-                                                        Alarm.id.is_distinct_from(Case.lead_alarm_id))
+                                                        Alarm.duplicate_of.is_(None))
                      .correlate(Case).scalar_subquery())
         keys = [Key(to_verify, desc)]
     elif column == "verdict":
-        keys = list_order.verdict(Lead, desc)
+        keys = list_order.verdict(Case, desc)
     elif column == "state":
-        keys = list_order.state(Lead, desc)
+        keys = list_order.state(Case, desc)
     elif column == "owner":
         keys = list_order.values(list_order.text(User.display_name), desc)
     else:
@@ -123,44 +122,42 @@ def _filtered(query, *, severity: list[str] | None = None, organization_id: list
 
 
 def _to_verify():
-    """An alarm of the case to decide; the lead's verdict decides them, so it is not one of them."""
-    return select(Alarm.id).where(Alarm.case_id == Case.id, Alarm.case_status == "to_verify", Alarm.duplicate_of.is_(None),
-                                  Alarm.id.is_distinct_from(Case.lead_alarm_id)).exists()
+    """An alarm of the case that its verdict has to decide."""
+    return select(Alarm.id).where(Alarm.case_id == Case.id, Alarm.case_status == "to_verify",
+                                  Alarm.duplicate_of.is_(None)).exists()
 
 
 def _in_view(query, view: str, actor: Actor):
-    """The cases of a view: by the lead alarm's investigation (seen by who sees the verdicts), state and owner. The
-    query joins the lead."""
+    """The cases of a view: by its investigation (seen by who sees the verdicts), state and owner."""
     if view == "all":
         return query
     if view == "open":
-        return query.where(select(Alarm.id).where(Alarm.case_id == Case.id, Alarm.state.in_(OPEN_STATES)).exists())
-    query = query.where(Lead.state.in_(OPEN_STATES))
+        return query.where(Case.state != "closed")
+    query = query.where(Case.state != "closed")
     if view == "to_verify":
         return query.where(or_(Case.status == "to_verify", _to_verify()))
     if view == "mine":
-        return query.where(Lead.owner_id == actor.user_id)
+        return query.where(Case.owner_id == actor.user_id)
     if not actor.can(Perm.AI_USE):
         return query.where(literal(False))
-    status = latest_run(AiRun.status, Lead)
+    status = latest_run(AiRun.status, Case)
     if view == "running":
         return query.where(status.in_(("queued", "running")))
     if view == "failed":
         return query.where(status == "failed")
-    return query.where(status == "succeeded", latest_run(AiRun.review_state, Lead) == view)
+    return query.where(status == "succeeded", latest_run(AiRun.review_state, Case) == view)
 
 
 def _listed(actor: Actor, view: str, *columns: Any, **filters: Any):
     """The cases of a view with the list's filters: what the list shows and what its counts count."""
-    query = _scoped(actor, select(*columns).join(Organization, Organization.id == Case.organization_id)
-                    .outerjoin(Lead, Lead.id == Case.lead_alarm_id))
+    query = _scoped(actor, select(*columns).join(Organization, Organization.id == Case.organization_id))
     return _filtered(_in_view(query, view, actor), **filters)
 
 
 async def list_cases(db: AsyncSession, actor: Actor, *, view: str = "open", sort: str = list_order.DEFAULT,
                      limit: int = PAGE_LISTED, **filters: Any) -> list[tuple[Case, str, list[Alarm]]]:
     """The first `limit` cases of a view with their alarms (`_filtered`), sorted by any column, as the alarm queue."""
-    query = _listed(actor, view, Case, Organization.name, **filters).outerjoin(User, User.id == Lead.owner_id)
+    query = _listed(actor, view, Case, Organization.name, **filters).outerjoin(User, User.id == Case.owner_id)
     rows = (await db.execute(query.order_by(*list_order.ordering(_order(sort))).limit(limit))).all()
     members: dict[uuid.UUID, list[Alarm]] = {c.id: [] for c, _ in rows}
     if rows:
@@ -209,15 +206,18 @@ async def detach(db: AsyncSession, actor: Actor, case_id: uuid.UUID, alarm_id: u
     if alarm is None:
         raise NotFound("alarm_not_in_case", "This alarm is not in the case.")
     await lock_series(db, await alarms_in(db, [case.id]))  # a case left with one alarm frees that one too
-    await take_out(db, case, alarm, by=actor.name or actor.label or "", actor=actor)
+    lost = await take_out(db, case, alarm, by=actor.name or actor.label or "", actor=actor)
     rest = await case_alarms(db, case.id)
     if sum(a.duplicate_of is None for a in rest) <= 1:
         await dissolve(db, actor, case, rest)
         return None
     await _manual(db, case)
-    if alarm.id == case.lead_alarm_id:  # the lead left: the case's investigation continues on its earliest alarm
-        await relead(db, case, actor)
+    await charge.align(db, case, actor=actor)
     await refresh(db, case)
+    if lost:  # as when two cases are merged: a new verdict, where the investigations start on their own
+        from app.cases import case_runs, left_out
+        if run_id := await case_runs.request_verdict(db, case):
+            db.info.setdefault(left_out.STARTED, []).append(run_id)
     return case
 
 
@@ -228,6 +228,7 @@ async def dissolve(db: AsyncSession, actor: Actor, case: Case, rest: list[Alarm]
         await db.execute(update(Case).where(Case.continues_case_id == case.id).values(continues_case_id=case.continues_case_id))
     await db.execute(update(Alarm).where(Alarm.case_id == case.id).values(case_id=None, case_role=None,
                                                                           case_status=None))
+    await standing.give_back(db, case.id)
     await standing.release(db, [a.id for a in rest])
     for a in rest:
         db.add(_entry(a, actor, f"Case {case_label(case)} dissolved.", {"event": "case_left", "case": case_label(case)}))
@@ -263,13 +264,21 @@ async def merge(db: AsyncSession, actor: Actor, case_id: uuid.UUID, other_id: uu
             (CaseMergeProposal.case_id == other.id) & (CaseMergeProposal.other_case_id == case.id)))
         .values(status="merged", decided_label=actor.name or actor.label, updated_at=func.now()))
     await _carry_over(db, actor, case, other)
-    led = other.lead_alarm_id
+    # The verdict of the merged case is not this one's: only a case with no investigation of its own takes it. The others
+    # are decided with this case.
+    led = other.main_alarm_id
+    taken = not await db.scalar(select(AiRun.id).where(AiRun.case_id == case.id).limit(1)) and await db.scalar(
+        select(AiRun.id).where(AiRun.case_id == other.id).limit(1)) is not None
+    if not taken:
+        await standing.give_back(db, other.id)
+    else:
+        await db.execute(update(AiRun).where(AiRun.case_id == other.id).values(case_id=case.id))
+        await set_main(db, case, await db.get(Alarm, led) if led else None)
+    await standing.hold(db, [a.id for a in moved])
     await db.delete(other)
-    await relead(db, case, actor)  # this case was closed: an open alarm of the other one leads
+    await charge.align(db, case, actor=actor)
     await _manual(db, case)
     await refresh(db, case)
-    if led is not None and led != case.lead_alarm_id:
-        await standing.hold(db, [led])  # decided with this case now
     await db.flush()
     # The verdict there is knows nothing of the alarms that came: a new one, where the investigations start on their own;
     # elsewhere the page says which alarms it does not assess, and the analyst asks for it.
@@ -305,16 +314,14 @@ async def _carry_over(db: AsyncSession, actor: Actor, case: Case, other: Case) -
             p.other_case_id = case.id
     await db.flush()
 
-async def create(db: AsyncSession, actor: Actor, alarm_ids: list[uuid.UUID], lead_id: uuid.UUID, *, name: str = "",
+async def create(db: AsyncSession, actor: Actor, alarm_ids: list[uuid.UUID], *, name: str = "",
                  owner_id: uuid.UUID | None = None, note: str = "") -> Case:
     """A case an analyst builds: at least two open alarms of one organization, in no case, confirmed (their choice). It
-    is to verify until the lead's verdict is approved, as every case. `owner_id`: who is in charge of it, so of its lead
-    and of its other alarms; without the permission to assign, those a colleague has keep their owner."""
+    is to verify until its verdict is approved, as every case. `owner_id`: who is in charge of it, so of its alarms; without
+    the permission to assign, one that a colleague has is refused."""
     wanted = set(alarm_ids)
     if len(wanted) < MIN_ALARMS:
         raise Invalid("case_too_small", "A case needs at least two alarms.")
-    if lead_id not in wanted:
-        raise Invalid("case_lead_missing", "The lead is one of the case's alarms.")
     scope = actor.organization_scope()
     found = await lock_alarms(db, wanted)
     chosen = [a for a in found.values() if a.tenant_id == actor.tenant_id and (scope is None or a.organization_id in scope)]
@@ -330,25 +337,28 @@ async def create(db: AsyncSession, actor: Actor, alarm_ids: list[uuid.UUID], lea
             raise Invalid("case_alarm_duplicate", f"The alarm {ref} follows the one it repeats: add that one.", ref=ref)
         if alarm.state not in OPEN_STATES:
             raise Invalid("case_alarm_closed", f"The alarm {ref} is closed.", ref=ref)
-    lead = found[lead_id]
+    # It begins with the most severe, the earliest of them: its investigation finds which one it is about.
+    chosen.sort(key=lambda a: (SEVERITIES.index(a.severity), event_at(a), str(a.id)))
     if owner_id is not None:
-        for alarm in sorted(chosen, key=lambda a: a.id != lead_id):
+        for alarm in chosen:
             if alarm.owner_id == owner_id:
                 continue
             if actor.can(Perm.ALARM_ASSIGN_ANY):
                 await alarms.assign(db, actor, alarm.id, owner_id, alarm.version)
             elif owner_id != actor.user_id:
                 raise Forbidden("forbidden", "You cannot assign alarms to others.")
-            elif alarm.owner_id is None or alarm.id == lead_id:  # a colleague's lead is refused, as when it is taken
+            else:  # a colleague's is refused, as when it is taken
                 await alarms.take(db, actor, alarm.id)
-    case = await new_case(db, lead, reason="manual", name=name.strip() or None, actor=actor)
-    for alarm in [lead, *(a for a in chosen if a.id != lead_id)]:
+    elif len({a.owner_id for a in chosen if a.owner_id}) > 1 and not actor.can(Perm.ALARM_ASSIGN_ANY):
+        raise Conflict("ownership_conflict", "The alarms have different owners: a case has one.")
+    case = await new_case(db, chosen[0], reason="manual", name=name.strip() or None, actor=actor)
+    for alarm in chosen:
         if not await join(db, case, alarm, status="confirmed", reason="manual", by=actor.name or actor.label or "",
-                          actor=actor, takes_owner=False):
+                          actor=actor):
             raise Conflict("case_alarm_taken", "The alarm is already in a case.", ref=alarm_label(alarm))
     await refresh(db, case)
     if note.strip():
-        await alarms.add_entry(db, actor, lead_id, "note", note, False)
+        await alarms.add_entry(db, actor, chosen[0].id, "note", note, False)
     return case
 
 
@@ -375,7 +385,7 @@ async def add_alarm(db: AsyncSession, actor: Actor, case_id: uuid.UUID, alarm_id
                                                                      "case_id": str(case.id), "reason": "manual"}))
     await audit.record(db, actor, "case.alarm.added", tenant_id=case.tenant_id, target_type="case", target_id=case.id,
                        target_label=case_label(case), changes={"alarm_id": str(alarm.id), "reason": "manual"})
-    await relead(db, case, actor)  # added to a closed case: it leads
+    await charge.align(db, case, actor=actor)
     await _manual(db, case)
     await refresh(db, case)
     return case
@@ -461,8 +471,7 @@ async def trend(db: AsyncSession, actor: Actor, organization_id: list[uuid.UUID]
 
     start = datetime.now(UTC).replace(minute=0, second=0, microsecond=0) - timedelta(hours=TREND_HOURS - 1)
     hour = func.date_trunc("hour", Case.created_at)
-    open_case = (select(func.count(Alarm.id)).where(Alarm.case_id == Case.id, Alarm.state.in_(OPEN_STATES))
-                 .scalar_subquery() > 0)
+    open_case = Case.state != "closed"
     # As the view *To verify*: also a confirmed case that alarms joined since.
     # To verify, as the view: also a confirmed case that alarms joined since.
     by_sev = dict((await db.execute(base(Case.severity, func.count(Case.id))

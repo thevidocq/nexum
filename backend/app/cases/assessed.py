@@ -3,7 +3,7 @@
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import AiRun, Alarm
+from app.models import AiRun, Case
 
 
 def in_chain(chain: dict | None) -> set[str]:
@@ -18,14 +18,14 @@ def decided(chain: dict | None) -> set[str]:
         str(x["alarm_id"]) for x in (chain or {}).get("left_out") or [] if x.get("alarm_id")}
 
 
-async def seen(db: AsyncSession, lead: Alarm) -> set[str]:
-    """By every run of the lead's current investigation; a rejected verdict opens them all again."""
-    current = select(AiRun.investigation_id).where(AiRun.alarm_id == lead.id, AiRun.kind == "investigation") \
+async def seen(db: AsyncSession, case: Case) -> set[str]:
+    """By every run of the case's current investigation; a rejected verdict opens them all again."""
+    current = select(AiRun.investigation_id).where(AiRun.case_id == case.id, AiRun.kind == "investigation") \
         .order_by(AiRun.created_at.desc()).limit(1).scalar_subquery()
     out: set[str] = set()
     for state, chain in (await db.execute(
             select(AiRun.review_state, AiRun.result["verdict"]["chain"]).where(
-                AiRun.alarm_id == lead.id, AiRun.investigation_id == current, AiRun.status == "succeeded")
+                AiRun.case_id == case.id, AiRun.investigation_id == current, AiRun.status == "succeeded")
             .order_by(AiRun.created_at.desc()))).all():
         if state == "rejected":
             break

@@ -115,7 +115,7 @@ async def test_case_counters_follow_the_organization_filter(client):
             aid = c.execute("SELECT id FROM alarms WHERE organization_id = %s", (oid,)).fetchone()[0]
             cid = uuid.uuid4()
             c.execute("INSERT INTO cases (id, tenant_id, organization_id, number, title, severity, status, subjects, "
-                      "lead_alarm_id, reason, alarm_count, version) "
+                      "main_alarm_id, reason, alarm_count, version) "
                       "VALUES (%s,%s,%s,%s,'Case','high','to_verify','[]',%s,'grouping',1,1)",
                       (cid, w["tid"], oid, n, aid))
             c.execute("UPDATE alarms SET case_id = %s WHERE id = %s", (cid, aid))

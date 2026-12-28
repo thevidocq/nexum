@@ -12,7 +12,7 @@ export function pendingOf(kase: CaseDetail, verdict: Verdict): Pending[] {
   const reasons = new Map([...(verdict.chain?.alarms ?? []), ...(verdict.chain?.left_out ?? [])].map((x) => [x.alarm_id, x.reason || null]));
   // One of another case that the verdict left out, whose case was merged since, is decided too (backend: `assessed.decided`).
   const assessed = new Set([...(verdict.chain?.assessed ?? []), ...(verdict.chain?.left_out ?? []).map((x) => x.alarm_id)]);
-  return kase.alarms.filter((a) => !a.duplicate_of && a.case_status === "to_verify" && a.id !== kase.lead_alarm_id)
+  return kase.alarms.filter((a) => !a.duplicate_of && a.case_status === "to_verify" && a.id !== kase.main_alarm_id)
     .map((a) => ({ id: a.id, ref: a.ref, title: a.title, linked: linked.has(a.id), role: linked.get(a.id) || null,
       assessed: assessed.has(a.id), reason: reasons.get(a.id) ?? null,
       own: a.investigation?.status === "succeeded" ? a.investigation : null }));
@@ -26,17 +26,17 @@ export const attacksLeftOut = (pending: Pending[], chosen: Set<string>, leaves: 
   pending.filter((p) => !chosen.has(p.id) && leaves(p) && p.own?.outcome === ATTACK);
 
 /** The first line Nexum puts on a comment sent to several incidents of a case (backend: `case_head`), as it will be with
- *  the alarms chosen now: the lead's, then the others by number. */
+ *  the alarms chosen now: the main one, then the others by number. */
 export function caseHead(kase: CaseDetail, others: { ref: string | null; title: string }[]): string {
   const name = (a: { ref: string | null; title: string }) => a.ref ?? a.title;
-  const lead = kase.alarms.find((a) => a.id === kase.lead_alarm_id);
+  const main = kase.alarms.find((a) => a.id === kase.main_alarm_id);
   const rest = others.map(name).sort((a, b) => a.length - b.length || a.localeCompare(b));
-  return `**Nexum ${kase.ref}** · ${[...(lead ? [name(lead)] : []), ...rest].join(", ")}`;
+  return `**Nexum ${kase.ref}** · ${[...(main ? [name(main)] : []), ...rest].join(", ")}`;
 }
 
 /** The case's other alarms already confirmed and still open: the approval closes them with it. */
 export function confirmedOpen(kase: CaseDetail) {
-  return kase.alarms.filter((a) => !a.duplicate_of && a.case_status === "confirmed" && a.id !== kase.lead_alarm_id && a.state !== "closed");
+  return kase.alarms.filter((a) => !a.duplicate_of && a.case_status === "confirmed" && a.id !== kase.main_alarm_id && a.state !== "closed");
 }
 
 /** Those an analyst put in the case, confirmed from the start: the approval updates them too, unless they had their own. */

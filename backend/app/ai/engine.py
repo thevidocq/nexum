@@ -365,7 +365,6 @@ async def run_analysis(run_id: uuid.UUID, transport: httpx.AsyncBaseTransport | 
     run = await _take(run_id)
     if not isinstance(run, AiRun):
         return run
-    for_case = run.trigger == analyses.TRIGGER  # the case's verdict decides: nothing follows from this one alone
     bind_context(tenant_id=run.tenant_id, alarm_id=run.alarm_id, run_id=run.id)
     if run.kind != "investigation":  # an analysis or a question of the retired assistant, queued before 0.6
         async with session_scope("tenant", run.tenant_id) as db:
@@ -393,10 +392,16 @@ async def run_analysis(run_id: uuid.UUID, transport: httpx.AsyncBaseTransport | 
     # What the review queue shows: a verdict to approve, or work for an analyst.
     verdict = (values.get("result") or {}).get("verdict") if values["status"] == "succeeded" else None
     async with session_scope("tenant", run.tenant_id) as db:
+        # As they are now: the alarm may have joined or left a case meanwhile, and the run become the case's.
+        run = await db.get(AiRun, run.id, populate_existing=True) or run
+        # About one alarm of a case: the case's verdict decides, nothing follows from this one alone.
+        alarm = await db.get(Alarm, run.alarm_id)
+        gone = run.of_case and (alarm is None or alarm.case_id != run.case_id or run.case_id is None)  # it left the case
+        for_case = gone or analyses.alone(run, alarm)
         if values["status"] == "failed":
             values["review_state"] = None if for_case else await standing.state_when_failed(db, run, values.get("error_code"))
         elif for_case:
-            values["review_state"] = "in_case"
+            values["review_state"] = "superseded" if gone else "in_case"
         else:
             values["review_state"] = "awaiting" if verdict and not verdict["needs_analyst"] else "needs_analyst"
         # Only a run still running is ended here: one already ended as interrupted (lease lost) is left as it is.
@@ -465,18 +470,13 @@ async def _after_case_analysis(run: AiRun) -> None:
             now_run = await db.get(AiRun, run.id)
             if now_run is None:
                 return
-            if now_run.trigger == analyses.TRIGGER:
-                alarm = await db.get(Alarm, run.alarm_id)
-                if alarm is not None and alarm.case_id is None:  # it left the case while it was analysed
-                    await standing.release(db, [alarm.id])
-                    await db.commit()
         await analyses.ended(now_run)
     except Exception as exc:  # noqa: BLE001 - the scheduler hands the case's run over again
         emit_error("case.analyses.failed", exc, run_id=str(run.id))
 
 
 async def _case_follow_up(run: AiRun) -> None:
-    """After a run of a case's lead: the alarms that joined the case meanwhile are assessed in one follow-up."""
+    """After a run of a case: the alarms that joined the case meanwhile are assessed in one follow-up."""
     from app.ai import runs as ai_runs
     from app.cases import case_runs  # cases build on the investigation's results
     try:
@@ -485,7 +485,7 @@ async def _case_follow_up(run: AiRun) -> None:
             next_run = await case_runs.after_run(db, ended) if ended is not None else None
             if next_run is None and ended is not None and ended.review_state == "approved":
                 # Approved by the policy at the end of the run: the decision is made, as when an analyst approves.
-                next_run = await case_runs.after_decision(db, ended.alarm_id)
+                next_run = await case_runs.after_decision(db, ended.case_id)
             await db.commit()
         if next_run:
             await ai_runs.enqueue(next_run)

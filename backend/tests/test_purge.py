@@ -28,7 +28,7 @@ async def _fill(tid, org, connector, title):
     async with session_scope("platform") as db:
         case, run, note = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
         db.add(Case(id=case, tenant_id=tid, organization_id=org, title=title, subjects=[], reason="manual", severity="high",
-                    alarm_count=2, lead_alarm_id=a))
+                    alarm_count=2, main_alarm_id=a))
         db.add(AiRun(id=run, investigation_id=run, tenant_id=tid, organization_id=org, alarm_id=a, kind="investigation",
                      mode="hybrid", trigger="manual", status="succeeded", requested_label="t"))
         db.add(JournalEntry(id=note, tenant_id=tid, alarm_id=a, author_label="t", type="note", body="x"))

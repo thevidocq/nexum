@@ -152,7 +152,7 @@ def _case(w, other) -> uuid.UUID:
     """A case of the world's alarm, its lead, and another."""
     case = uuid.uuid4()
     with owner_conn() as c:
-        c.execute("INSERT INTO cases (id, tenant_id, organization_id, number, title, reason, lead_alarm_id, severity, version, "
+        c.execute("INSERT INTO cases (id, tenant_id, organization_id, number, title, reason, main_alarm_id, severity, version, "
                   "alarm_count, status) VALUES (%s,%s,%s,1,'c','grouping',%s,'high',1,2,'to_verify')",
                   (case, w["tid"], w["bo"], w["alarm"]))
         c.execute("UPDATE alarms SET case_id = %s, case_status = 'to_verify' WHERE id IN (%s, %s)", (case, w["alarm"], other))
@@ -277,30 +277,32 @@ async def test_an_approved_verdict_is_not_asked_again_about_the_same_alarms(clie
     """The alarms the verdict left out stay in the case (guardrail off): the approval starts no new investigation."""
     w = world()
     other = make_alarm(w["tid"], w["bo"], w["k"], "Credential dumping")
-    _case(w, other)
+    case = _case(w, other)
     await sign_in(client, "admin@acme.test")
     await _turn_on(client)
     run = uuid.uuid4()
     with owner_conn() as c:
         c.execute("INSERT INTO ai_runs (id, tenant_id, organization_id, alarm_id, mode, trigger, status, kind, investigation_id, "
-                  "requested_label, review_state, result, version, input_tokens, output_tokens) VALUES (%s,%s,%s,%s,'llm',"
-                  "'automatic','succeeded','investigation',%s,'automatic',%s,%s,1,0,0)",
+                  "requested_label, review_state, result, version, input_tokens, output_tokens, case_id) VALUES (%s,%s,%s,%s,"
+                  "'llm','automatic',"
+                  "'succeeded','investigation',%s,'automatic',%s,%s,1,0,0,%s)",
                   (run, w["tid"], w["bo"], w["alarm"], run, state,
-                   json.dumps({"verdict": {"chain": {"alarms": [], "assessed": [], "offered": [str(other)]}}})))
+                   json.dumps({"verdict": {"chain": {"alarms": [], "assessed": [], "offered": [str(other)]}}}), case))
     async with session_scope("tenant", w["tid"]) as db:
-        assert (await case_runs.after_decision(db, w["alarm"]) is not None) is again
+        assert (await case_runs.after_decision(db, case) is not None) is again
 
 
-async def _approved(w, offered: list) -> None:
+async def _approved(w, case, offered: list) -> None:
     run = uuid.uuid4()
     with owner_conn() as c:
         first = c.execute("SELECT investigation_id FROM ai_runs WHERE alarm_id = %s LIMIT 1", (w["alarm"],)).fetchone()
         c.execute("DELETE FROM ai_runs WHERE status = 'queued'")
         c.execute("INSERT INTO ai_runs (id, tenant_id, organization_id, alarm_id, mode, trigger, status, kind, investigation_id, "
-                  "requested_label, review_state, result, version, input_tokens, output_tokens, created_at) VALUES (%s,%s,%s,%s,"
-                  "'llm','automatic','succeeded','investigation',%s,'automatic','approved',%s,1,0,0,clock_timestamp())",
+                  "requested_label, review_state, result, version, input_tokens, output_tokens, created_at, case_id) "
+                  "VALUES (%s,%s,%s,%s,'llm',"
+                  "'automatic','succeeded','investigation',%s,'automatic','approved',%s,1,0,0,clock_timestamp(),%s)",
                   (run, w["tid"], w["bo"], w["alarm"], first[0] if first else run,
-                   json.dumps({"verdict": {"chain": {"alarms": [], "assessed": [], "offered": offered}}})))
+                   json.dumps({"verdict": {"chain": {"alarms": [], "assessed": [], "offered": offered}}}), case))
 
 
 async def test_a_case_above_the_limit_is_assessed_a_part_at_a_time_and_ends(client):
@@ -320,9 +322,9 @@ async def test_a_case_above_the_limit_is_assessed_a_part_at_a_time_and_ends(clie
         async with session_scope("tenant", w["tid"]) as db:
             offered = [c["alarm_id"] for c in await chains.candidates(db, await db.get(Alarm, w["alarm"]))]
         given += offered
-        await _approved(w, offered)
+        await _approved(w, case, offered)
         async with session_scope("tenant", w["tid"]) as db:
-            again = await case_runs.after_decision(db, w["alarm"])
+            again = await case_runs.after_decision(db, case)
             await db.commit()
         if again is None:
             break

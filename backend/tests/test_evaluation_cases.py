@@ -84,7 +84,7 @@ async def test_the_cases_are_started_and_compared(client, simulator, monkeypatch
     assert await cli.eval_command("report", cases=True) == 1
     assert await cli.eval_command("start", cases=True) == 0 and "6 cases under investigation" in capsys.readouterr().out
     with owner_conn() as c:  # each group is one case, led by its first alarm; no alarm repeats another
-        rows = c.execute("SELECT a.external_ref, a.case_id, a.duplicate_of, k.lead_alarm_id = a.id FROM alarms a "
+        rows = c.execute("SELECT a.external_ref, a.case_id, a.duplicate_of, k.main_alarm_id = a.id FROM alarms a "
                          "JOIN cases k ON k.id = a.case_id ORDER BY 1").fetchall()
     assert len(rows) == 20 and not any(r[2] for r in rows)
     assert [r[0] for r in rows if r[3]] == ["#2201", "#2205", "#2209", "#2212", "#2216", "#2218"]

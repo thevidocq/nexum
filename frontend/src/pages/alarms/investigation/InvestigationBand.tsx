@@ -124,7 +124,7 @@ export function InvestigationBand({ alarmId, runs, inv, source, canDecide, canSt
     <CitationsProvider citations={citationsOf(runsOf(runs, latest.investigation_id))}>
       <VerdictCard key={`${latest.id}:${latest.version}`} run={latest} inv={inv} source={source} canDecide={canDecide}
         scope={scope} changed={changed} notice={after ? t("investigation.new_occurrences", { count: after }) : undefined}
-        kase={kase} inCase={inCase} alarmId={alarmId}
+        kase={kase} inCase={inCase}
         failure={lost && (
           <div className="vband-lost" role="note">
             <div><b>{t(lost.error_code === "stopped" ? "investigation.follow_up_stopped" : "investigation.follow_up_failed")}</b>

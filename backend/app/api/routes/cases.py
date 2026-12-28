@@ -18,8 +18,7 @@ from app.cases import bulk as case_bulk
 from app.cases import left_out, service
 from app.core.errors import Forbidden, Invalid
 from app.core.permissions import Perm
-from app.investigation import service as investigations
-from app.investigation.service import summaries
+from app.investigation.service import case_summaries, summaries
 from app.models import Alarm, AlarmEntity, Case, Organization, User
 from app.services import idempotency, list_order
 from app.services.alarms import MAX_BULK
@@ -55,7 +54,6 @@ class AddIn(BaseModel):
 
 class CaseIn(BaseModel):
     alarm_ids: list[uuid.UUID] = Field(min_length=1, max_length=MAX_BULK)
-    lead_alarm_id: uuid.UUID
     name: str = Field(default="", max_length=200)
     owner_id: uuid.UUID | None = None
     note: str = Field(default="", max_length=4000)
@@ -75,14 +73,9 @@ def _alarm(a: Alarm, inv: dict | None, refs: dict[uuid.UUID, str | None], update
             "duplicate_of": {"id": str(a.duplicate_of), "ref": refs.get(a.duplicate_of)} if a.duplicate_of else None}
 
 
-async def _lead(s: Signed, case: Case, alarms: list[Alarm], found: dict) -> dict[str, Any] | None:
-    lead = next((a for a in alarms if a.id == case.lead_alarm_id), None)
-    if lead is None:
-        return None
-    owner = await s.db.scalar(select(User.display_name).where(User.id == lead.owner_id)) if lead.owner_id else None
-    return {"id": str(lead.id), "ref": lead.external_ref, "state": lead.state, "outcome": lead.outcome,
-            "owner": {"id": str(lead.owner_id), "name": owner} if lead.owner_id and owner else None,
-            "version": lead.version, "investigation": found.get(lead.id)}
+def _owner(case: Case, names: dict[uuid.UUID | None, str | None]) -> dict[str, Any] | None:
+    name = names.get(case.owner_id)
+    return {"id": str(case.owner_id), "name": name} if name else None
 
 
 def _filters(
@@ -112,30 +105,32 @@ def _view(view: str = Query("open")) -> str:
 async def list_cases(view: str = Depends(_view), sort: str = Query(list_order.DEFAULT, max_length=20),
                      limit: int = Query(service.PAGE_LISTED, ge=1, le=service.MAX_LISTED),
                      filters: dict = Depends(_filters), s: Signed = Depends(READ)) -> list[dict[str, Any]]:
-    """The first `limit` cases by view (awaiting | needs_analyst | failed | running: by the lead alarm's investigation;
-    mine: the lead alarm is mine; open: at least one open alarm; all), with optional severity, organization, source,
-    search and time-range filters; sorted by any column, as the alarm queue. How many there are: `/cases/counts`."""
+    """The first `limit` cases by view (awaiting | needs_analyst | failed | running: by its investigation; mine; open; all),
+    with optional severity, organization, source, search and time-range filters; sorted by any column, as the alarm
+    queue. How many there are: `/cases/counts`."""
     rows = await service.list_cases(s.db, s.actor, view=view, limit=limit,
                                     sort=list_order.allowed(sort, ai=s.actor.can(Perm.AI_USE)), **filters)
-    leads = [c.lead_alarm_id for c, _, _ in rows if c.lead_alarm_id]
-    found = await summaries(s.db, leads) if s.actor.can(Perm.AI_USE) else {}
-    return [{**service.view(case, org, alarms), "lead": await _lead(s, case, alarms, found)} for case, org, alarms in rows]
+    found = await case_summaries(s.db, [c.id for c, _, _ in rows]) if s.actor.can(Perm.AI_USE) else {}
+    names = dict((await s.db.execute(select(User.id, User.display_name).where(
+        User.id.in_({c.owner_id for c, _, _ in rows if c.owner_id})))).tuples().all())
+    return [{**service.view(case, org, alarms), "owner": _owner(case, names), "investigation": found.get(case.id)}
+            for case, org, alarms in rows]
 
 
 @router.post("/cases", status_code=201)
 async def create(body: CaseIn, request: Request, s: Signed = Depends(HANDLE),
                  idempotency_key: str | None = Header(None, alias="Idempotency-Key")) -> Response:
     """A case built by hand from open alarms of one organization that are in no case. With `investigate`, the
-    investigation of its lead starts; when it cannot (`investigation_refused`, its code), the case is created all the same."""
+    investigation starts; when it cannot (`investigation_refused`, its code), the case is created all the same."""
     if body.investigate and not s.actor.can(Perm.AI_USE):
         raise Forbidden("forbidden", "You cannot start investigations.")
     key = idempotency.check_key(idempotency_key)
     sig = idempotency.signature("POST", request.url.path, body)
     if key and (stored := await idempotency.lookup(s.db, s.user.id, key, sig)):
         return JSONResponse(stored[1], status_code=stored[0])
-    case = await service.create(s.db, s.actor, body.alarm_ids, body.lead_alarm_id, name=body.name,
+    case = await service.create(s.db, s.actor, body.alarm_ids, name=body.name,
                                 owner_id=body.owner_id, note=body.note)
-    started, refused = await investigations.start_many(s.db, s.actor, [body.lead_alarm_id]) if body.investigate else ([], {})
+    started, refused = await case_bulk.investigate(s.db, s.actor, [case.id]) if body.investigate else ([], {})
     out = {"id": str(case.id), "ref": service.case_label(case), "investigation_refused": next(iter(refused.values()), None)}
     if key:
         await idempotency.store(s.db, s.user.id, s.actor.tenant_id, key, sig, 201, out)
@@ -166,7 +161,7 @@ async def trend(organization_id: list[uuid.UUID] | None = Query(None), s: Signed
 
 @router.post("/cases/bulk")
 async def bulk(body: BulkCasesIn, s: Signed = Depends(HANDLE)) -> BulkActOut:
-    """Act on a selection of cases (up to 100): investigate their lead alarms, or assign or close all their open
+    """Act on a selection of cases (up to 100): investigate them, or assign or close all their open
     alarms. A case that cannot be acted on is skipped with its reason; the rest go ahead."""
     if body.action == "investigate":
         if not s.actor.can(Perm.AI_USE):
@@ -200,11 +195,13 @@ async def _detail(s: Signed, case: Case) -> dict[str, Any]:
     products = list(dict.fromkeys(p for a in alarms if not a.duplicate_of for p in a.products or []))
     continues = await s.db.get(Case, case.continues_case_id) if case.continues_case_id else None
     conf = await ai_settings.resolve(s.db, case.tenant_id, case.organization_id)
-    return {**service.view(case, org.name if org else None, alarms), "lead": await _lead(s, case, alarms, found),
+    owner = await s.db.scalar(select(User.display_name).where(User.id == case.owner_id)) if case.owner_id else None
+    return {**service.view(case, org.name if org else None, alarms), "owner": _owner(case, {case.owner_id: owner}),
+            "investigation": (await case_summaries(s.db, [case.id])).get(case.id) if s.actor.can(Perm.AI_USE) else None,
             "products": products, "entities": entities,
             "continues": {"id": str(continues.id), "ref": service.case_label(continues)} if continues else None,
             "merge_proposals": await service.merge_proposals(s.db, case),
-            # What approving the lead's verdict does: the update goes to every alarm it confirms, or to the lead's only.
+            # What approving its verdict does: the update goes to every alarm it confirms, or to the main one only.
             "applies_verdict": conf.values["correlation"]["apply_verdict_to_case"],
             "drops_left_out": conf.values["guardrails"]["case_left_out"],
             "one_source": len({a.connector_id for a in alarms}) <= 1,
@@ -240,7 +237,10 @@ async def journal(case_id: uuid.UUID, s: Signed = Depends(READ)) -> list[CaseJou
 async def detach(case_id: uuid.UUID, alarm_id: uuid.UUID, body: VersionIn, s: Signed = Depends(HANDLE)) -> dict[str, Any]:
     case = await service.detach(s.db, s.actor, case_id, alarm_id, body.version)
     out = await _detail(s, case) if case else {"dissolved": True}
+    started = left_out.started(s.db)
     await s.db.commit()
+    for run_id in started:
+        await inv_runs.enqueue(run_id)
     return out
 
 
