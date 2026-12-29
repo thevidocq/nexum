@@ -89,6 +89,11 @@ def like_pattern(value: str) -> str:
     return "%" + value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
 
 
+def by_reference(term: str, alarm=Alarm):
+    """Alarms with this reference of the source, with or without the `#` it is written with ("1441" finds "#1441")."""
+    return alarm.external_ref.in_((term, f"#{term.lstrip('#')}"))
+
+
 def latest_run(column, alarm=Alarm):
     """A column of the investigation that stands, for the alarm or the case of the outer query."""
     return (select(column).where(standing.of_row(alarm), AiRun.kind == "investigation", standing.counts())
@@ -150,11 +155,11 @@ def apply_filters(q: Select, f: Filters, actor: Actor, stalled_cutoff: datetime 
         term = f.q.strip()
         q = q.where(or_(
             Alarm.title.ilike(like_pattern(term), escape="\\"),
-            Alarm.external_ref == term,
+            by_reference(term),
             Alarm.external_id == term,
             # A reference of one of its occurrences finds the series.
             exists().where(and_(Occurrence.duplicate_of == Alarm.id,
-                                or_(Occurrence.external_ref == term, Occurrence.external_id == term))),
+                                or_(by_reference(term, Occurrence), Occurrence.external_id == term))),
             exists().where(and_(AlarmEntity.alarm_id == Alarm.id, AlarmEntity.value.ilike(like_pattern(term), escape="\\"))),
         ))
     if f.related_to:

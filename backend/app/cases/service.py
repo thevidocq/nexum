@@ -24,7 +24,7 @@ from app.core.permissions import Perm
 from app.domain.alarm_states import OPEN_STATES
 from app.models import AiRun, Alarm, AlarmEntity, Case, CaseExclusion, CaseMergeProposal, JournalEntry, Organization, User
 from app.services import alarms, audit, list_order
-from app.services.alarm_queries import latest_run, like_pattern
+from app.services.alarm_queries import by_reference, latest_run, like_pattern
 from app.services.context import Actor
 from app.services.list_order import Key
 from app.services.timespan import position
@@ -106,7 +106,7 @@ def _filtered(query, *, severity: list[str] | None = None, organization_id: list
         conds = [Case.title.ilike(like, escape="\\"), func.cast(Case.subjects, Text).ilike(like, escape="\\"),
                  Organization.name.ilike(like, escape="\\"),
                  select(Alarm.id).where(Alarm.case_id == Case.id, or_(
-                     Alarm.external_ref == term,
+                     by_reference(term),
                      select(AlarmEntity.id).where(AlarmEntity.alarm_id == Alarm.id,
                                                   AlarmEntity.value.ilike(like, escape="\\")).exists())).exists()]
         if number := CASE_NUMBER.fullmatch(term):  # "CASE-14", "14"; not the digits of a host, an address or a hash

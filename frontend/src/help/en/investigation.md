@@ -62,4 +62,4 @@ The reason for an interruption is shown at the top. The most frequent causes are
 
 ## Subsequent investigations
 
-*Start again* runs a new investigation, independent of the previous one. The selector *Investigation 2 of 3* gives access to all of them.
+*Start again* runs a new investigation, independent of the previous one. Investigations are numbered from the first (*Investigation #1*, *Investigation #2*) and the selector gives access to all of them.

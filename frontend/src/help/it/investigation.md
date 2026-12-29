@@ -62,4 +62,4 @@ In caso di interruzione il motivo è riportato in alto. Le cause più frequenti 
 
 ## Indagini successive
 
-*Avvia di nuovo* esegue una nuova indagine, indipendente dalla precedente. Il selettore *Indagine 2 di 3* consente di consultarle tutte.
+*Avvia di nuovo* esegue una nuova indagine, indipendente dalla precedente. Le indagini sono numerate dalla prima (*Indagine #1*, *Indagine #2*) e il selettore consente di consultarle tutte.
