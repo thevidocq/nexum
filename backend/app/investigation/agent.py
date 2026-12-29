@@ -593,7 +593,10 @@ class InvestigationRunner(Runner):
                 "threat: outcome, severity, category and comment are those of the attack this alarm is part of, told from its "
                 "first event, even when another alarm came first. The summary says it, then what each other alarm of the case "
                 "is, by its number, and whether it belongs to it. In the comment, name every account and host the attack "
-                "reached, those found here included:\n"
+                "reached, those found here included"
+                + (". This case has one threat and it has been investigated: go on from there, never from the beginning. Look "
+                   "only for what it left open and for whether the alarms in `with` are the same activity, their own events "
+                   "included; with nothing left to look for, give the verdict" if len(self.case_analyses) == 1 else "") + ":\n"
                 + json.dumps(self.case_analyses, ensure_ascii=False, default=str)[:40000]}
 
     def _case_context(self, context: dict[str, Any]) -> dict[str, Any]:

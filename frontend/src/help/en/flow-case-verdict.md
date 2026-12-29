@@ -8,7 +8,7 @@ start 1.1 layers Case to analyse | Two or more related alarms.
 alike 1.2 copy Equivalent alarms | Grouped in a single investigation.
 each 2.3 search Alarm investigations | One per alarm, with its own questions, queries and verdict.
 rank 1.4 activity Main threat | Attacks first, then undetermined outcomes, then severity.
-links 2.5 plug Case investigation | Classification and search for the links between the alarms.
+links 2.5 plug Case investigation | Assessment of the outcomes and further checks.
 verdict 2.6 file Single verdict | On the main threat, with the assessment of every alarm.
 check 1.7 shield Verdict check | Control of the values and evidence cited.
 decide 3.8! user Decision | Approval, editing or rejection of the verdict.
@@ -28,7 +28,8 @@ again > open : No
 
 ## Processing rules
 
-- **Individual analyses first.** Progress is shown by *Alarms of the case 3/7*. The verdict of the case is produced when all the analyses are complete.
+- **Individual analyses first.** The *AI investigation* panel separates two stages: *Analysis of the alarms*, with its progress (*3 of 7 completed*), and *Investigation of the case*, which starts once they are complete, in three steps: *Assessment of the outcomes* (the whole picture and the open questions), *Further checks* (searches in the logs for what is missing only) and one *Verdict*.
+- **Outcomes acquired.** An alarm already analysed is not analysed again: its outcome is acquired and the investigation of the case goes on from it, also when all the alarms concern the same threat. *Analyse the case and every alarm again* repeats the individual analyses too.
 - **State of the alarms.** During the investigation of the case the *Alarms* section of the Overview gives the state of each one: *In progress*, *In queue* with its place, the outcome if already analysed, *Assessed in this investigation* or *Assessed with* the number of the equivalent alarm.
 - **Equivalent alarms.** Alarms raised by the same rule on the same account or host share one investigation.
 - **Reuse of analyses.** An alarm already analysed is not analysed again, unless its verdict was rejected.
@@ -39,7 +40,7 @@ again > open : No
 
 **The new investigation is not automatic.** In the rejection dialog the analyst decides whether to start it, with the option *Start a new investigation considering this reason*:
 
-- **If selected**, the investigation of the case restarts from the classification, based on the reason given. Valid individual analyses are reused.
+- **If selected**, the investigation of the case restarts from the assessment of the outcomes, based on the reason given. Valid individual analyses are reused.
 - **If not selected**, the verdict remains rejected and the case remains open, handled manually.
 
 ## Composition of the case
