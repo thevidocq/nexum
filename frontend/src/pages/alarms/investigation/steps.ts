@@ -120,7 +120,7 @@ export function investigationsOf(runs: Investigation[]): Investigation[] {
 /** The investigations to choose from, newest first. An alarm's own analysis made for its case's verdict is in the list
  *  of *Show analysis*, not another investigation. */
 export function ownInvestigations(runs: Investigation[]): Investigation[] {
-  const parts = new Set(runs.flatMap((r) => (r.analyses ?? []).map((a) => a.run_id)));
+  const parts = new Set(runs.flatMap((r) => (r.analyses ?? []).filter((a) => !a.kept).map((a) => a.run_id)));
   return investigationsOf(runs).filter((r) => !parts.has(r.id));
 }
 

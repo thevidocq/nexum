@@ -32,5 +32,7 @@ describe("the number of an investigation", () => {
     const ofCase = run("d", { investigation_id: "d", analyses: [{ run_id: "c" }] });
     expect(investigationNumber([ofCase, second, first], "d")).toBe(2);
     expect(investigationNumber([ofCase, second, first], "c")).toBeNull();
+    const kept = run("d", { investigation_id: "d", analyses: [{ run_id: "c", kept: true }] });
+    expect(investigationNumber([kept, second, first], "c")).toBe(2); // made before the case, not for it
   });
 });

@@ -29,6 +29,8 @@ again > open : No
 ## Processing rules
 
 - **Individual analyses first.** Progress is shown by *Alarms of the case 3/7*. The verdict of the case is produced when all the analyses are complete.
+- **List of the alarms.** During the investigation of the case all its alarms are listed, each with its state: *In progress*, *In queue*, *Already analysed* (with the outcome) or *Assessed in this investigation*. *Also covers* names the equivalent alarms.
+- **Redoing the verdict.** *Redo the case's verdict* runs the investigation of the case again, with new queries, and reuses the analyses of the individual alarms. *Redo every alarm and the verdict* repeats those as well.
 - **Equivalent alarms.** Alarms raised by the same rule on the same account or host share one investigation.
 - **Reuse of analyses.** An alarm already analysed is not analysed again, unless its verdict was rejected.
 - **Maximum number.** Up to 8 investigations per case, in addition to that of the main alarm, in order of severity. The other alarms are assessed in the verdict of the case.

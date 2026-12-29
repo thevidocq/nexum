@@ -161,6 +161,45 @@ async def test_each_threat_of_a_case_is_investigated_then_the_case(client, simul
     assert len(_runs("r.trigger = 'case'")) == 3
 
 
+async def test_the_page_lists_every_alarm_of_the_case_whatever_is_analysed_now(client, simulated):  # noqa: F811
+    w, a, case_id = await _mixed(client)
+    ref = {k: _row(v, "external_ref") for k, v in a.items()}
+
+    async def lines(run_id):
+        page = (await client.get(f"/api/v1/cases/{case_id}/investigations")).json()
+        run = next(r for r in page if r["id"] == str(run_id))
+        return {x["title"]: (x["status"], x["kept"], x["with"]) for x in run["analyses"]}
+    alike = {"Travel": [ref["Travel again"]], "Rule": [ref["Rule again"]], "Ransomware": []}
+    first = await _start(client, a["Travel"])
+    await engine.run_analysis(first, transport=Agent())
+    assert await lines(first) == {k: ("queued", False, v) for k, v in alike.items()}
+    for p in _runs("r.trigger = 'case'"):
+        await engine.run_analysis(p["id"], transport=Agent())
+    await engine.run_analysis(first, transport=Agent())
+    done = await lines(first)
+    assert done == {k: ("succeeded", False, v) for k, v in alike.items()}
+    # The verdict made again: nothing to analyse, and the page still says which alarms there are and what is known of each.
+    again = await _start(client, a["Travel"])
+    with owner_conn() as c:  # planned, and taken by a worker
+        c.execute("UPDATE ai_runs SET case_analyses = 0, status = 'running', started_at = now() WHERE id = %s", (again,))
+    kept = {k: ("succeeded", True, v) for k, v in alike.items()}
+    assert await lines(again) == kept
+    # An alarm that joins meanwhile is not known to it.
+    late = _alarm(w, "Export", hours_ago=-0.5, account="a.ferri")
+    _set(late, mitre_tactics=["Exfiltration"])
+    await _group()
+    assert _row(late, "case_id") == case_id and await lines(again) == kept
+    # One whose analysis was rejected or never made is assessed by the case's investigation itself.
+    with owner_conn() as c:
+        c.execute("UPDATE ai_runs SET review_state = 'rejected' WHERE alarm_id = %s AND trigger = 'case'", (a["Rule"],))
+        c.execute("UPDATE ai_runs SET status = 'queued', started_at = NULL, case_analyses = NULL WHERE id = %s", (again,))
+    assert await lines(again) == {}  # not planned yet
+    with owner_conn() as c:
+        c.execute("UPDATE ai_runs SET status = 'running', started_at = now(), case_analyses = 0 WHERE id = %s", (again,))
+    now = await lines(again)
+    assert now["Rule"] == ("here", False, [ref["Rule again"]]) and now["Travel"] == kept["Travel"] and now["Export"][0] == "here"
+
+
 async def test_the_verdict_of_an_alarm_that_leaves_the_case_is_its_own_to_decide(client, simulated):  # noqa: F811
     w, a, case_id = await _mixed(client)
     lead = await _start(client, a["Travel"])

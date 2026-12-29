@@ -616,7 +616,7 @@ export interface Investigation {
   /** What an approval closes, and where. */
   closes_on_approval?: "source" | "nexum" | "off" | null;
   source_accepts_updates: boolean | null;
-  /** On a case's run: the investigations of its other alarms, which it waits for. */
+  /** On a case's run: the alarms of the case, each with its own investigation. */
   analyses?: CaseAnalysis[];
   /** Running: what the run is doing now (since: epoch seconds). */
   activity?: { kind: "model" | "mentis" | "query"; detail: string | null; since: number } | null;
@@ -639,11 +639,17 @@ export interface CaseAlarmLine {
 }
 
 export interface CaseAnalysis {
-  run_id: string;
+  /** None for an alarm with no investigation of its own (`here`). */
+  run_id: string | null;
   alarm_id: string;
   ref: string | null;
   title: string;
-  status: Investigation["status"];
+  /** `here`: the case's investigation itself assesses it. */
+  status: Investigation["status"] | "here";
+  /** Investigated before this run, and not again. */
+  kept?: boolean;
+  /** The alarms like it, which its investigation stands for. */
+  with?: string[];
   outcome: Outcome | null;
   confidence: number | null;
   error_code: string | null;

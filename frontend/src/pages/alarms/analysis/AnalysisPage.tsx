@@ -10,7 +10,7 @@ import { ErrorAlert } from "../../../components/Feedback";
 import { Icon } from "../../../components/Icon";
 import { formatDateTime, formatNumber } from "../../../i18n";
 import type { CaseDetail } from "../../cases/api";
-import { CaseAnalysisPicker, currentAnalysis, waitsForAlarms } from "../investigation/CaseAnalyses";
+import { CaseAnalysisPicker, currentAnalysis, investigated, waitsForAlarms } from "../investigation/CaseAnalyses";
 import { investigationNumber, isBusy, runsOf, standingRun } from "../investigation/steps";
 import { activityText } from "../RunActivity";
 import { useInvestigations } from "../useInvestigation";
@@ -43,9 +43,10 @@ export function AnalysisPage() {
   const back = `${caseId ? `/cases/${caseId}` : `/alarms/${id}`}${run && !isBusy(run) ? "?tab=investigation" : ""}`;
   const ref = caseId ? kase.data?.ref ?? "" : alarm.data.external_ref ?? alarm.data.title;
   // A case's verdict comes after the investigations of its alarms: all of them are here, and the one going on is shown.
-  const several = !!run?.analyses?.length;
-  const others = runs.filter((r) => !run?.analyses?.some((a) => a.run_id === r.id)); // the alarm's own analysis is in the list
-  const all = run && several ? [...run.analyses!, { ...run, run_id: run.id, alarm_id: run.alarm_id, ref: alarm.data.external_ref, title: alarm.data.title,
+  const parts = investigated(run?.analyses ?? []);
+  const several = parts.length > 0;
+  const others = runs.filter((r) => !parts.some((a) => !a.kept && a.run_id === r.id)); // the alarm's own analysis is in the list
+  const all = run && several ? [...parts, { ...run, run_id: run.id, alarm_id: run.alarm_id, ref: alarm.data.external_ref, title: alarm.data.title,
     outcome: run.result?.verdict?.outcome ?? null, confidence: run.result?.verdict?.confidence ?? null }] : [];
   const shown = all.find((a) => a.run_id === chosen) ?? all.find((a) => run && a.run_id === currentAnalysis(run));
   return (
@@ -65,7 +66,7 @@ export function AnalysisPage() {
         <Link className="btn analysis-back" to={back}><Icon name="arrow-left" size={15} /> {t(caseId ? "analysis.back_case" : "analysis.back")}</Link>
       </div>
       <ErrorAlert error={error} />
-      {run && several && <CaseAnalysisPicker analyses={run.analyses!} verdict={all.at(-1)!} chosen={shown!.run_id} onChoose={choose} />}
+      {run && several && <CaseAnalysisPicker analyses={parts} verdict={all.at(-1)!} chosen={shown!.run_id} onChoose={choose} />}
       {!run ? <div className="empty">{t("investigation.none")}</div>
         : <AlarmAnalysis key={shown?.run_id ?? run.id} alarmId={shown?.alarm_id ?? run.alarm_id} runId={shown?.run_id ?? run.id} />}
     </div>

@@ -27,7 +27,7 @@ from app.core.db import session_scope
 from app.core.logging import emit, emit_error
 from app.domain.alarm_states import OPEN_STATES
 from app.guardrails import events as guardrail_events
-from app.models import AiRun, Alarm, AlarmEntity, Case
+from app.models import AiRun, Alarm, AlarmEntity, Case, InvestigationStep
 from app.models.connectors import SEVERITIES
 from app.services import audit, history, working
 from app.services.context import system_actor
@@ -358,20 +358,80 @@ async def results(db: AsyncSession, run: AiRun) -> list[dict[str, Any]]:
     return out
 
 
-async def listed(db: AsyncSession, run_ids: list[uuid.UUID]) -> dict[uuid.UUID, list[dict[str, Any]]]:
-    """The analyses each run started or waited for, for its page."""
-    if not run_ids:
-        return {}
-    out: dict[uuid.UUID, list[dict[str, Any]]] = {}
-    for r, ref, title in (await db.execute(
-            select(AiRun, Alarm.external_ref, Alarm.title).join(Alarm, Alarm.id == AiRun.alarm_id)
+def _line(run: AiRun, alarm: Alarm, same: list[Alarm], kept: bool) -> dict[str, Any]:
+    v = (run.result or {}).get("verdict") or {} if run.status == "succeeded" else {}
+    return {"run_id": str(run.id), "alarm_id": str(alarm.id), "ref": alarm.external_ref, "title": alarm.title,
+            "status": run.status, "kept": kept, "outcome": v.get("outcome"), "confidence": v.get("confidence"),
+            "error_code": run.error_code, "started_at": run.started_at, "finished_at": run.finished_at,
+            "with": [a.external_ref or a.title[:300] for a in same]}
+
+
+async def _made(db: AsyncSession, run_ids: list[uuid.UUID]) -> dict[uuid.UUID, list[tuple[AiRun, Alarm]]]:
+    """The analyses each run started or waited for."""
+    out: dict[uuid.UUID, list[tuple[AiRun, Alarm]]] = {}
+    for r, alarm in (await db.execute(
+            select(AiRun, Alarm).join(Alarm, Alarm.id == AiRun.alarm_id)
             .where(AiRun.case_run_id.in_(run_ids)).order_by(AiRun.created_at, Alarm.external_ref))).all():
-        v = (r.result or {}).get("verdict") or {} if r.status == "succeeded" else {}
-        out.setdefault(r.case_run_id, []).append({
-            "run_id": str(r.id), "alarm_id": str(r.alarm_id), "ref": ref, "title": title, "status": r.status,
-            "outcome": v.get("outcome"), "confidence": v.get("confidence"), "error_code": r.error_code,
-            "started_at": r.started_at, "finished_at": r.finished_at})
+        out.setdefault(r.case_run_id, []).append((r, alarm))
     return out
+
+
+async def _going(db: AsyncSession, run: AiRun, made: list[tuple[AiRun, Alarm]]) -> list[dict[str, Any]]:
+    """Every alarm of the case while its run goes on, in time order: analysed for this run, analysed before and not again
+    (`kept`), or with no analysis of its own (status `here`: this investigation assesses it)."""
+    found = await _case_of(db, run)
+    if found is None:
+        return [_line(r, a, [], False) for r, a in made]
+    all_ = await groups(db, found[1])
+    if run.started_at is not None:  # what joined meanwhile is not known to this run
+        all_ = [Group(old[0], old[1:]) for g in all_ if (old := [a for a in g.alarms if a.created_at <= run.started_at])]
+    known = await _verdicts(db, [a for g in all_ for a in g.alarms])
+    mine = {a.id: r for r, a in made}
+    out: list[dict[str, Any]] = []
+    for g in all_:
+        of = next((a for a in g.alarms if a.id in mine), None) or _found(g, known)
+        if of is None:
+            alone_, same = g.first, g.others
+            out.append({"run_id": None, "alarm_id": str(alone_.id), "ref": alone_.external_ref, "title": alone_.title,
+                        "status": "here", "kept": False, "outcome": None, "confidence": None, "error_code": None,
+                        "started_at": None, "finished_at": None, "with": [a.external_ref or a.title[:300] for a in same]})
+            continue
+        its = mine.get(of.id) or known[of.id]
+        apart = _not_the_same((its.result or {}).get("verdict") or {}) if its.status == "succeeded" else {}
+        out.append(_line(its, of, [a for a in g.alarms if a.id != of.id and str(a.id) not in apart], of.id not in mine))
+    shown = {x["alarm_id"] for x in out}
+    return out + [_line(r, a, [], False) for r, a in made if str(a.id) not in shown]  # it left the case meanwhile
+
+
+async def listed(db: AsyncSession, items: list[AiRun],
+                 steps: dict[uuid.UUID, list[InvestigationStep]]) -> dict[uuid.UUID, list[dict[str, Any]]]:
+    """The alarms of the case with their analyses, for the page of each run that decides a case. While it goes on, as they
+    are now; once it ended, as it was given them (its steps)."""
+    ofs = [r for r in items if r.case_id is not None and r.case_analyses is not None]
+    if not ofs:
+        return {}
+    made = await _made(db, [r.id for r in ofs])
+    out: dict[uuid.UUID, list[dict[str, Any]]] = {}
+    for run in ofs:
+        mine = made.get(run.id, [])
+        if run.status in ACTIVE:
+            out[run.id] = await _going(db, run, mine)
+            continue
+        given = {s.data.get("run_id"): s.data for s in steps.get(run.id, []) if s.kind == "analysis"}
+        lines = []
+        for r, a in mine:
+            same = (given.pop(str(r.id), None) or {}).get("with") or []
+            lines.append({**_line(r, a, [], False), "with": _same(same)})
+        for run_id, d in given.items():
+            lines.append({"run_id": run_id, "alarm_id": d.get("alarm_id"), "ref": d.get("ref"), "title": d.get("title"),
+                          "status": "succeeded", "kept": True, "outcome": d.get("outcome"), "confidence": d.get("confidence"),
+                          "error_code": None, "started_at": None, "finished_at": None, "with": _same(d.get("with") or [])})
+        out[run.id] = lines
+    return out
+
+
+def _same(others: list[dict[str, Any]]) -> list[str]:
+    return [x.get("ref") or x.get("title") or "" for x in others if not x.get("not_the_same")]
 
 
 async def stop(db: AsyncSession, run_id: uuid.UUID, by: str) -> list[uuid.UUID]:
