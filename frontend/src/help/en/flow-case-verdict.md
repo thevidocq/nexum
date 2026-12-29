@@ -28,7 +28,7 @@ again > open : No
 
 ## Processing rules
 
-- **Individual analyses first.** The *AI investigation* panel says what is being analysed: first *Analysis of the alarms*, with its progress (*3 of 7 completed*), then *Analysis of the case*, in three steps: *Classification* (the whole picture and the open questions), *Screening* (searches in the logs for what is missing only) and one *Verdict*. The timeline of the alarms gives the phase of each (*In progress · Screening*).
+- **Individual analyses first.** The *AI investigation* panel shows the phases of the case: *Classification* (the whole picture and the open questions), *Screening* (searches in the logs for what is missing only) and one *Verdict*. While individual alarms are being analysed the case stays at *Classification*, which uses their outcomes. The alarms being analysed are marked *In progress* in the *Alarms* section; the phases of each are on its own page.
 - **Outcomes acquired.** An alarm already analysed is not analysed again: its outcome is acquired and the analysis of the case starts from it, also when all the alarms concern the same threat. *Analyse the case and every alarm again* repeats the individual analyses too.
 - **State of the alarms.** During the investigation of the case the *Alarms* section of the Overview gives the state of each one: *In progress*, *In queue* with its place, the outcome if already analysed, *Assessed in this investigation* or *Assessed with* the number of the equivalent alarm.
 - **Equivalent alarms.** Alarms raised by the same rule on the same account or host share one investigation.

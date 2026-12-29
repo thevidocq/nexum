@@ -646,8 +646,6 @@ export interface CaseAnalysis {
   title: string;
   /** `here`: the case's investigation itself assesses it. */
   status: Investigation["status"] | "here";
-  /** Running: where it is. */
-  phase?: "classification" | "screening" | "verdict";
   /** Investigated before this run, and not again. */
   kept?: boolean;
   /** The alarms like it, which its investigation stands for. */

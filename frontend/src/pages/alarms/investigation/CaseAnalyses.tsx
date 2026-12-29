@@ -50,15 +50,10 @@ function Same({ a }: { a: CaseAnalysis }) {
   return a.with?.length ? <span className="muted case-same">{t("investigation.case_same", { refs: a.with.join(", ") })}</span> : null;
 }
 
-/** Literal keys, so the i18n check sees them. */
-function phaseLabel(phase: NonNullable<CaseAnalysis["phase"]>, t: (key: string) => string): string {
-  return { classification: t("investigation.phase_classification"), screening: t("investigation.phase_screening"), verdict: t("investigation.phase_verdict") }[phase];
-}
-
 /** Where the investigation of an alarm is, while the verdict of its case is made. */
 export function AnalysisState({ a }: { a: CaseAnalysis }) {
   const { t } = useTranslation();
-  if (a.status === "running") return <span className="with-spinner accent-text"><span className="spinner" aria-hidden="true" />{t("investigation.out_running")}{a.phase && ` · ${phaseLabel(a.phase, t)}`}</span>;
+  if (a.status === "running") return <span className="with-spinner accent-text"><span className="spinner" aria-hidden="true" />{t("investigation.out_running")}</span>;
   if (a.status === "queued") return (
     <span className="muted">{a.queue ? t("investigation.out_queued_at", { ...a.queue }) : t("investigation.out_queued")}</span>);
   if (a.status === "here") return <span className="muted">{t("investigation.case_here")}</span>;

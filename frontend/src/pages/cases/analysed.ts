@@ -26,17 +26,3 @@ export function analysisGoing(a: Pick<CaseAlarm, "id" | "ref">, going: CaseAnaly
   const other = a.ref ? going.find((x) => x.with?.includes(a.ref!)) : undefined;
   return { withRef: other?.ref ?? undefined };
 }
-
-/** How many alarms of the case are analysed while its investigation goes on, of those analysed before it: duplicates and
- *  those the investigation of the case itself assesses are not among them. */
-export function analysedOf(alarms: Pick<CaseAlarm, "id" | "ref" | "investigation" | "duplicate_of">[], going: CaseAnalysis[]): { done: number; total: number } {
-  let done = 0, total = 0;
-  for (const a of alarms.filter((x) => !x.duplicate_of)) {
-    const { own, withRef } = analysisGoing(a, going);
-    const its = own ?? going.find((x) => withRef !== undefined && x.ref === withRef);
-    if (!its && !isAnalysed(a)) continue;
-    total += 1;
-    if ((!own && isAnalysed(a)) || (its && its.status !== "queued" && its.status !== "running")) done += 1;
-  }
-  return { done, total };
-}

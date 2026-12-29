@@ -28,7 +28,7 @@ again > open : No
 
 ## Regole di elaborazione
 
-- **Precedenza alle analisi individuali.** Il riquadro *Indagine AI* indica che cosa è in analisi: prima *Analisi allarmi*, con l'avanzamento (*3 di 7 completati*), poi *Analisi caso*, con tre passaggi: *Classificazione* (quadro complessivo e domande aperte), *Screening* (ricerche nei log sui soli elementi mancanti) e *Verdetto* unico. La cronologia degli allarmi riporta la fase di ciascuno (*In corso · Screening*).
+- **Precedenza alle analisi individuali.** Il riquadro *Indagine AI* riporta le fasi del caso: *Classificazione* (quadro complessivo e domande aperte), *Screening* (ricerche nei log sui soli elementi mancanti) e *Verdetto* unico. Finché sono in corso analisi di singoli allarmi, il caso resta in *Classificazione*, che ne utilizza gli esiti. Gli allarmi in analisi sono indicati con *In corso* nella sezione *Allarmi*; le fasi di ciascuno sono riportate nella relativa pagina.
 - **Esiti acquisiti.** Un allarme già analizzato non viene analizzato di nuovo: il suo esito è acquisito e l'analisi del caso parte da quello, anche quando tutti gli allarmi riguardano la stessa minaccia. Per ripetere anche le analisi individuali è disponibile *Rianalizza il caso e tutti gli allarmi*.
 - **Stato degli allarmi.** Durante l'indagine del caso la sezione *Allarmi* della Panoramica riporta lo stato di ciascuno: *In corso*, *In coda* con la posizione, l'esito se già analizzato, *Valutato in questa indagine* oppure *Valutato con* il numero dell'allarme equivalente.
 - **Allarmi equivalenti.** Gli allarmi generati dalla stessa regola sullo stesso account o host condividono una sola indagine.
