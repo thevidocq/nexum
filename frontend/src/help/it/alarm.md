@@ -23,7 +23,8 @@ Sono mostrati soltanto i comandi consentiti dal ruolo dell'utente e dallo stato 
 
 Si trova sotto i dettagli dell'allarme e riporta, in base all'avanzamento:
 
-- **Avvia**, se non è stata eseguita alcuna indagine.
+- **Avvia**, se non è stata eseguita alcuna indagine. Se l'allarme fa parte di un caso, una finestra chiede che cosa analizzare: *Analisi allarme* avvia la sola analisi dell'allarme, *Intero caso* avvia l'analisi del caso e ne apre la pagina. Gli allarmi già analizzati non vengono analizzati di nuovo.
+- **Caso in analisi**, con il collegamento al caso, se ne è in corso l'analisi.
 - **Classificazione › Screening › Verdetto**, durante l'indagine, con il comando *Interrompi*.
 - **In coda 2 di 5**, se l'indagine è in attesa di esecuzione.
 - **Il verdetto proposto**, con i comandi di decisione descritti in [Verdetto e approvazione](?topic=verdict).

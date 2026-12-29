@@ -16,6 +16,7 @@ import { InvestigationTab } from "./investigation/InvestigationTab";
 import { SeriesBand } from "./investigation/SeriesBand";
 import { isBusy, standingRun } from "./investigation/steps";
 import { JournalTab } from "./JournalTab";
+import { caseGoing, useStartAlarm } from "./investigation/useStartAlarm";
 import { useInvestigations } from "./useInvestigation";
 import { AlarmProperties } from "./AlarmProperties";
 import { Overview } from "./Overview";
@@ -80,8 +81,10 @@ export function AlarmPage({ id, kase, caseError }: { id: string; kase?: CaseDeta
   const caseName = useCaseName();
   const listAddress = useListAddress();
   // On the alarm's own page, the case it is in: its verdict names it and says which incidents the approval updates.
-  const inCase = useQuery({ queryKey: ["case", a?.case?.id], enabled: !kase && withAi && !!a?.case,
-    queryFn: () => api.get<CaseDetail>(`/api/v1/cases/${a!.case!.id}`), refetchInterval: 30_000 }).data;
+  const caseQuery = useQuery({ queryKey: ["case", a?.case?.id], enabled: !kase && withAi && !!a?.case,
+    queryFn: () => api.get<CaseDetail>(`/api/v1/cases/${a!.case!.id}`), refetchInterval: 30_000 });
+  const inCase = caseQuery.data;
+  const starting = useStartAlarm(inv, !kase && a?.case ? inCase : undefined);
 
   const refresh = (updated?: Alarm) => {
     if (updated) qc.setQueryData(["alarm", id], updated);
@@ -136,6 +139,7 @@ export function AlarmPage({ id, kase, caseError }: { id: string; kase?: CaseDeta
   // Start again from *More* once the latest investigation has a verdict (while it runs, the band has Stop; when it
   // failed or never ran, the band has the action).
   const canRestart = withAi && !occurrence && can("alarm.handle") && open && !isBusy(runs[0])
+    && !(!kase && a.case && caseGoing(inCase))
     && standingRun(runs)?.status === "succeeded";
   // A case of several alarms: only its verdict, from what is known of the others, or every alarm from the beginning.
   const several = (kase?.alarms.filter((x) => !x.duplicate_of).length ?? 0) > 1;
@@ -148,7 +152,7 @@ export function AlarmPage({ id, kase, caseError }: { id: string; kase?: CaseDeta
     ...(handled && a.owner && canAct ? [{ group: gOwner, label: t("alarm.release"), disabled: act.isPending,
       onSelect: () => act.mutate({ path: "release", body: { version: a.version } }) }] : []),
     ...(canRestart ? [{ group: gAi, label: t(several ? "investigation.menu_case_verdict" : "investigation.menu_start_again"),
-      disabled: inv.start.isPending, onSelect: () => inv.start.mutate(undefined) }] : []),
+      disabled: inv.start.isPending || caseQuery.isLoading, onSelect: starting.start }] : []),
     ...(canRestart && several ? [{ group: gAi, label: t("investigation.menu_case_whole"), disabled: inv.start.isPending,
       onSelect: () => inv.start.mutate({ wholeCase: true }) }] : []),
     ...(occurrence && open && can("alarm.handle") ? [{ group: gSeries, label: t("alarm.separate"), disabled: act.isPending,
@@ -197,7 +201,7 @@ export function AlarmPage({ id, kase, caseError }: { id: string; kase?: CaseDeta
         <InvestigationBand alarmId={a.id} runs={runs} inv={inv} source={source} canDecide={can("alarm.handle") && open}
           canStart={can("alarm.handle") && open} canRunPlaybooks={can("playbook.run") && open}
           scope={kase?.ref}
-          newOccurrences={a.series} kase={kase} inCase={!kase && a.case ? inCase : undefined} />
+          newOccurrences={a.series} kase={kase} inCase={!kase && a.case ? inCase : undefined} onStart={caseQuery.isLoading ? undefined : starting.start} />
       )}
 
       <div className="tabs page-tabs" role="tablist">
@@ -228,6 +232,7 @@ export function AlarmPage({ id, kase, caseError }: { id: string; kase?: CaseDeta
         )}
       </div>
 
+      {starting.dialog}
       {raw && <RawPanel alarmId={a.id} reference={a.external_ref ?? ""} sourceUrl={a.external_url}
         source={source} onClose={closeRaw} />}
       {dialog === "close" && <CloseDialog alarm={a} pending={act.isPending} error={act.error}

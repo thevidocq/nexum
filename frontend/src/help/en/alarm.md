@@ -23,7 +23,8 @@ Only the commands permitted by the user's role and by the alarm's state are show
 
 Located below the alarm's details. Depending on progress it shows:
 
-- **Start**, if no investigation has been run.
+- **Start**, if no investigation has been run. If the alarm is part of a case, a window asks what to analyse: *Analysis of the alarm* starts the analysis of the alarm only, *Whole case* starts the analysis of the case and opens its page. Alarms already analysed are not analysed again.
+- **Case being analysed**, with the link to the case, if its analysis is in progress.
 - **Classification › Screening › Verdict**, during the investigation, with the command *Stop*.
 - **In queue 2 of 5**, if the investigation awaits execution.
 - **The proposed verdict**, with the decision commands described in [Verdict and approval](?topic=verdict).

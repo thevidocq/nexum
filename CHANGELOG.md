@@ -7,6 +7,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ## [Unreleased]
 
 ### Added
+- **Starting the analysis of an alarm that is in a case asks what to analyse:** the alarm alone or the whole case, with how many of its alarms are analysed already and whether a new verdict replaces the one there is. It started the alarm alone, without saying that the case could be analysed. The case chosen, its page opens; while the case is being analysed the alarm's page says so, with the link, in place of *Start*. Not for a follow-up request, a rejected verdict's reason or several alarms started from the queue.
 - **One standard for what the AI band says:** what is being analysed (*Analysis of the alarms*, *Analysis of the case*, *Analysis of the alarm*) and, on one line under it, how many alarms are done or the phases *Classification › Screening › Verdict*, with the same names for a case and an alarm, also in the *Investigation* tab. It replaces the two stages and *Assessment of the outcomes* / *Further checks*, never released.
 - **The progress of a case counts its alarms**, not the analyses (one stands for the alarms like it), without duplicates: it said *1 of 3* of a case of four alarms.
 - **The timeline says the phase of each alarm being analysed** (*In progress · Screening*): `phase` in the analyses of a case's investigation.
