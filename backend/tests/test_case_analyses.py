@@ -167,7 +167,8 @@ async def test_the_page_lists_every_alarm_of_the_case_whatever_is_analysed_now(c
 
     async def lines(run_id):
         page = (await client.get(f"/api/v1/cases/{case_id}/investigations")).json()
-        return {x["title"]: (x["status"], x["kept"], x["with"]) for x in next(r for r in page if r["id"] == str(run_id))["analyses"]}
+        run = next(r for r in page if r["id"] == str(run_id))
+        return {x["title"]: (x["status"], x["kept"], x["with"]) for x in run["analyses"]}
     alike = {"Travel": [ref["Travel again"]], "Rule": [ref["Rule again"]], "Ransomware": []}
     first = await _start(client, a["Travel"])
     await engine.run_analysis(first, transport=Agent())
