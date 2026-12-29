@@ -21,7 +21,8 @@ _Last updated: 2026-12-05. Part of the design; `docs/DESIGN.md` links here._
 ### Late and missed records
 
 - **Overlap window:** every fetch re-reads a configurable window before the cursor (default 10 minutes), because sources index records late. The upsert absorbs the overlap.
-- **Reconciliation:** a scheduled job (default daily, per connector) compares the source's count of alarms in the past 48 h with Nexum's and re-fetches the gap. Differences are a platform event (`connector.reconciliation.mismatch`).
+- **Pages by change time, never by position:** a source goes on changing while its pages are read, and an incident that changes leaves its place, so a page counted by position would skip the one at its edge. Sentinel and Splunk are asked, page after page, for what changed from the last change read; SecOps lists its cases by creation, so its list is read whole and the cursor never passes the start of the reading. Every connector is tested with a source that changes between its pages (`backend/tests/test_source_paging.py`); a new connector is added there.
+- **Reconciliation (planned, not implemented):** a scheduled job (per connector) that compares the source's count of alarms in the past 48 h with Nexum's and re-fetches the gap. Its platform event is already in the catalogue (`connector.reconciliation.mismatch`) and is never sent today.
 
 ### Malformed records
 
@@ -58,7 +59,7 @@ Implemented for the investigation's approved updates (comment and tags on the so
 | Circuit breaker | Opens after 5 consecutive failed runs; probes every 5 min (half-open); closes on success |
 | Authentication | Tokens cached until expiry and refreshed proactively; an `auth_failed` stops retries and marks the connector failing |
 | Isolation | Per-connector concurrency limit (1 fetch run at a time); one slow source never delays another |
-| Pagination | Each page committed with its cursor (see above) |
+| Pagination | Pages by change time; each page committed with its cursor (see above) |
 
 ### Connector health
 
