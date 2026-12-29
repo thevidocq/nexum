@@ -45,7 +45,7 @@ export function useStartAlarm(inv: InvestigationApi, inCase?: CaseDetail): { sta
   return { start, dialog: (
     <Modal title={t("investigation.in_case_title", { ref: inCase.ref })} onClose={() => setAsking(false)} footer={<>
       <button className="btn" type="button" disabled={whole.isPending}
-        onClick={() => { setAsking(false); inv.start.mutate(undefined); }}>{t("investigation.what_alarm")}</button>
+        onClick={() => { setAsking(false); inv.start.mutate(undefined); }}>{t("investigation.in_case_alarm")}</button>
       <button className="btn primary" type="button" disabled={whole.isPending}
         onClick={() => whole.mutate(inCase.id)}>{t("investigation.in_case_whole")}</button>
     </>}>

@@ -7,20 +7,20 @@ import { Icon } from "../../../components/Icon";
 import { formatDateTime } from "../../../i18n";
 import { RunActivity } from "../RunActivity";
 import type { InvestigationApi } from "../useInvestigation";
-import { analysedOf, isAnalysed } from "../../cases/analysed";
+import { isAnalysed } from "../../cases/analysed";
 import type { CaseDetail } from "../../cases/api";
 import { VerdictCard } from "../VerdictCard";
 import { AnalysisLink } from "../analysis/AnalysisLink";
-import { investigated, waitsForAlarms } from "./CaseAnalyses";
+import { waitsForAlarms } from "./CaseAnalyses";
 import { caseGoing } from "./useStartAlarm";
 import { PlaybooksPanel } from "./PlaybooksPanel";
 import { isBusy, runsOf, standingRun } from "./steps";
 import { failureText, verdictLabel } from "./StepTable";
 
 /** The AI band under the alarm's title, on every tab: the one place that shows where the investigation stands.
- *  Running: what is being analysed (the alarms of the case, the case, the alarm) and, under it, how far it is: how many
- *  alarms are done, or the phases (classification, screening, verdict), the same for a case and an alarm; with the one
- *  spinner, the time and Stop. Where each alarm is, the timeline of the overview says. Done: the
+ *  Running: the phases of what the page is about, the case or the alarm (classification, screening, verdict), with the one
+ *  spinner, the time and Stop. Those of a case are its own: while its alarms are analysed it is at the classification,
+ *  which needs their outcomes; which alarms are being analysed, the timeline of the overview says. Done: the
  *  verdict to decide on. Failed or stopped: why, and Start again; a follow-up that failed leaves the verdict it was
  *  to continue, with why and Try again. None yet: Start. */
 export function InvestigationBand({ alarmId, runs, inv, source, canDecide, canStart, canRunPlaybooks, scope,
@@ -68,9 +68,7 @@ export function InvestigationBand({ alarmId, runs, inv, source, canDecide, canSt
     );
   }
   if (isBusy(latest)) {
-    const own = investigated(latest.analyses ?? []);
     const waiting = waitsForAlarms(latest);
-    const alarms = (kase ?? inCase)?.alarms;
     const phase = phaseOf(latest);
     // Asked once: the worker takes some seconds to stop it, and a second request would be a second entry in the timeline.
     const stopping = !inv.stop.isError && inv.stop.variables?.id === latest.id;
@@ -93,8 +91,7 @@ export function InvestigationBand({ alarmId, runs, inv, source, canDecide, canSt
           <div className="vband-main">
             <div className="vband-label">{t("investigation.band_title")}
               <span className="sep">·</span>{t("investigation.started_by", { who: latest.requested_label, when: formatDateTime(latest.created_at) })}</div>
-            <div className="vband-what">{t(waiting ? "investigation.what_alarms" : kase || own.length ? "investigation.what_case" : "investigation.what_alarm")}</div>
-            {!waiting ? phases : alarms && <div className="muted">{t("investigation.what_alarms_done", { ...analysedOf(alarms, own) })}</div>}
+            {phases}
           </div>
           <div className="vband-actions">
             <AnalysisLink alarmId={alarmId} runId={latest.id} caseId={kase?.id} />

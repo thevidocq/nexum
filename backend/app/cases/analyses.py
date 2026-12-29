@@ -427,9 +427,7 @@ async def listed(db: AsyncSession, items: list[AiRun],
     for run in ofs:
         mine = made.get(run.id, [])
         if run.status in ACTIVE:
-            lines = await _going(db, run, mine)
-            phase = await phases(db, [uuid.UUID(x["run_id"]) for x in lines if x["status"] == "running"])
-            out[run.id] = [{**x, "phase": phase[uuid.UUID(x["run_id"])]} if x["status"] == "running" else x for x in lines]
+            out[run.id] = await _going(db, run, mine)
             continue
         given = {s.data.get("run_id"): s.data for s in steps.get(run.id, []) if s.kind == "analysis"}
         lines = []
@@ -441,21 +439,6 @@ async def listed(db: AsyncSession, items: list[AiRun],
                           "status": "succeeded", "kept": True, "outcome": d.get("outcome"), "confidence": d.get("confidence"),
                           "error_code": None, "started_at": None, "finished_at": None, "with": _same(d.get("with") or [])})
         out[run.id] = lines
-    return out
-
-
-async def phases(db: AsyncSession, run_ids: list[uuid.UUID]) -> dict[uuid.UUID, str]:
-    """Where each running investigation is: `classification` until its classification is stored, `verdict` once that is
-    being written, `screening` between them."""
-    out = dict.fromkeys(run_ids, "classification")
-    if not run_ids:
-        return out
-    for run_id, kind in (await db.execute(
-            select(InvestigationStep.run_id, InvestigationStep.kind).distinct()
-            .where(InvestigationStep.run_id.in_(run_ids), InvestigationStep.kind.in_(("triage", "verdict")),
-                   (InvestigationStep.kind == "verdict") | (InvestigationStep.status != "running")))).all():
-        if kind == "verdict" or out[run_id] == "classification":
-            out[run_id] = "verdict" if kind == "verdict" else "screening"
     return out
 
 

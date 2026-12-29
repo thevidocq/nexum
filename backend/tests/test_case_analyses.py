@@ -161,34 +161,6 @@ async def test_each_threat_of_a_case_is_investigated_then_the_case(client, simul
     assert len(_runs("r.trigger = 'case'")) == 3
 
 
-async def test_the_page_says_where_each_running_analysis_is(client, simulated):  # noqa: F811
-    w, a, case_id = await _mixed(client)
-    lead = await _start(client, a["Travel"])
-    await engine.run_analysis(lead, transport=Agent())
-    part = next(p["id"] for p in _runs("r.trigger = 'case'") if p["title"] == "Rule")
-
-    async def phases():
-        page = (await client.get(f"/api/v1/cases/{case_id}/investigations")).json()
-        return {x["title"]: x.get("phase") for x in next(r for r in page if r["id"] == str(lead))["analyses"]}
-
-    def step(seq, kind, status="ok"):
-        with owner_conn() as c:
-            c.execute("INSERT INTO investigation_steps (id, tenant_id, alarm_id, run_id, seq, kind, status, data, version)"
-                      " SELECT gen_random_uuid(), tenant_id, alarm_id, id, %s, %s, %s, '{}', 1 FROM ai_runs"
-                      " WHERE id = %s", (seq, kind, status, part))
-    assert await phases() == {"Travel": None, "Rule": None, "Ransomware": None}  # queued
-    with owner_conn() as c:
-        c.execute("UPDATE ai_runs SET status = 'running', started_at = now() WHERE id = %s", (part,))
-    assert await phases() == {"Travel": None, "Rule": "classification", "Ransomware": None}
-    step(1, "triage", "running")
-    assert (await phases())["Rule"] == "classification"
-    with owner_conn() as c:
-        c.execute("UPDATE investigation_steps SET status = 'ok' WHERE run_id = %s", (part,))
-    assert (await phases())["Rule"] == "screening"
-    step(2, "verdict")
-    assert (await phases())["Rule"] == "verdict"
-
-
 async def test_the_page_lists_every_alarm_of_the_case_whatever_is_analysed_now(client, simulated):  # noqa: F811
     w, a, case_id = await _mixed(client)
     ref = {k: _row(v, "external_ref") for k, v in a.items()}
