@@ -63,7 +63,7 @@ class InvestigationOut(Out):
     source_update_policy: str | None = None  # approval | automatic | never
     source_accepts_updates: bool | None = None
     closes_on_approval: str | None = None  # source | nexum | off
-    analyses: list[dict[str, Any]] = []  # a case's run: the investigations of its other alarms, and how they go
+    analyses: list[dict[str, Any]] = []  # a case's run: its alarms, and how the investigation of each goes
     queue: dict[str, int] | None = None  # queued: its place {position, total}
     activity: dict[str, Any] | None = None  # running: what the run is doing now {kind, detail, since}
 
@@ -95,7 +95,7 @@ async def _shown(found: service.Investigations) -> list[InvestigationOut]:
     places = await turns.places([run.id for run, _ in found.runs if run.status == "queued"]
                                 + [uuid.UUID(a["run_id"]) for a in analyses if a["status"] == "queued"])
     for a in analyses:
-        a["queue"] = places.get(uuid.UUID(a["run_id"]))
+        a["queue"] = places.get(uuid.UUID(a["run_id"])) if a["run_id"] else None
     return [InvestigationOut.model_validate(run).model_copy(update={
         "steps": [StepOut.model_validate(x) for x in steps], "source_update": outbox.view(found.updates.get(run.id)),
         "source_update_policy": found.policy, "source_accepts_updates": found.source_accepts_updates,

@@ -71,7 +71,7 @@ class Investigations:
     policy: str  # approval policy for source updates: approval | automatic | never
     source_accepts_updates: bool
     closes: str  # what an approval closes: source | nexum | off
-    analyses: dict[uuid.UUID, list[dict]]  # per run of a case: the investigations of its other alarms
+    analyses: dict[uuid.UUID, list[dict]]  # per run of a case: its alarms, with their investigations
 
 
 async def list_with_steps(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID) -> Investigations:
@@ -102,7 +102,7 @@ async def _listed(db: AsyncSession, alarm: Alarm, which: Any) -> Investigations:
                           policy=(await review.approval_policy(db, alarm))["source_updates"],
                           source_accepts_updates=await review.source_accepts_updates(db, alarm),
                           closes=await review.closes_on_approval(db, alarm),
-                          analyses=await analyses.listed(db, [r.id for r in items if r.case_analyses]))
+                          analyses=await analyses.listed(db, items, steps))
 
 
 async def summaries(db: AsyncSession, alarm_ids: list[uuid.UUID]) -> dict[uuid.UUID, dict]:

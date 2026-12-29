@@ -1295,7 +1295,10 @@ textarea.input.prompts-text { field-sizing: content; min-height: 200px; max-heig
 .case-analyses { list-style: none; margin: 10px 0 0; padding: 0; border-top: 1px solid var(--border); font-size: 13px; }
 .case-analyses li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 16px; padding: 6px 16px; border-bottom: 1px solid var(--border); }
 .case-analyses li:last-child { border-bottom: 0; }
-.case-analyses a { min-width: 0; overflow-wrap: anywhere; }
+.case-analyses li > span:first-child { min-width: 0; }
+.case-analyses a { overflow-wrap: anywhere; }
+/* The alarms like the one of the line, under its title. */
+.case-same { display: block; font-size: 12px; }
 .case-lines { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
 .case-lines li { overflow-wrap: anywhere; }
 .case-lines .sep { margin: 0 6px; }

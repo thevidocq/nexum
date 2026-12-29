@@ -7,6 +7,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ## [Unreleased]
 
 ### Added
+- **While a case is investigated, every alarm of it is listed**, in the band of the case and in *Show analysis*: in progress, waiting, *Already analysed* with its outcome, or *Assessed in this investigation*, and under each the alarms like it (*Also covers #1352*). Only those analysed at that moment were listed, so redoing the verdict of a case showed none and it was not clear that its alarms had been analysed.
 - **Investigations have a number** (*Investigation #1*, *#2*, from the first), the same in the Investigation tab and in *Show analysis*; a follow-up says the investigation it continues.
 - **An incident is found by its number without the `#`:** searching `1441` in the queue or in the cases finds *#1441*; it found nothing before.
 - **The guide is written in a professional register**, in both languages: it speaks of roles (the analyst, the SOC lead, the Tenant admin), never to "you" or of "colleagues", with procedures in the infinitive in Italian. All 35 topics were rewritten; a test keeps the register.

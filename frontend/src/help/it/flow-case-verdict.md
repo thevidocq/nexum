@@ -29,6 +29,8 @@ again > open : No
 ## Regole di elaborazione
 
 - **Precedenza alle analisi individuali.** L'avanzamento è indicato da *Allarmi del caso 3/7*. Il verdetto del caso viene elaborato al termine di tutte le analisi.
+- **Elenco degli allarmi.** Durante l'indagine del caso sono elencati tutti gli allarmi, ciascuno con il proprio stato: *In corso*, *In coda*, *Già analizzato* (con l'esito) oppure *Valutato in questa indagine*. *Vale anche per* indica gli allarmi equivalenti.
+- **Rifacimento del verdetto.** *Rifai il verdetto del caso* esegue di nuovo l'indagine del caso, con nuove query, e riutilizza le analisi dei singoli allarmi. *Rifai tutti gli allarmi e il verdetto* ripete anche queste ultime.
 - **Allarmi equivalenti.** Gli allarmi generati dalla stessa regola sullo stesso account o host condividono una sola indagine.
 - **Riutilizzo delle analisi.** Un allarme già analizzato non viene rianalizzato, salvo rifiuto del relativo verdetto.
 - **Numero massimo.** Sono previste fino a 8 indagini per caso, oltre a quella dell'allarme principale, in ordine di severità. Gli altri allarmi sono valutati nel verdetto del caso.
