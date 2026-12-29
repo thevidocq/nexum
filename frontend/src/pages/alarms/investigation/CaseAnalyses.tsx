@@ -1,25 +1,13 @@
 import { useTranslation } from "react-i18next";
-import { Link } from "react-router-dom";
 import type { CaseAnalysis, Investigation } from "../../../api/types";
 import { analysisOutcome } from "./StepTable";
-
-/** Every alarm of the case while its verdict is made: where its investigation is, with a link to it. */
-export function CaseAnalyses({ analyses }: { analyses: CaseAnalysis[] }) {
-  return (
-    <ul className="case-analyses">
-      {analyses.map((a) => (
-        <li key={a.alarm_id}><span><Link to={`/alarms/${a.alarm_id}`}><Name a={a} /></Link><Same a={a} /></span><State a={a} /></li>
-      ))}
-    </ul>
-  );
-}
 
 /** The investigations among them: those to count and to open. */
 export function investigated(analyses: CaseAnalysis[]): (CaseAnalysis & { run_id: string })[] {
   return analyses.filter((a): a is CaseAnalysis & { run_id: string } => a.run_id !== null);
 }
 
-/** The same list on the analysis page, the verdict of the case last: the one chosen is shown under it. */
+/** The analyses of a case on the analysis page, the verdict of the case last: the one chosen is shown under it. */
 export function CaseAnalysisPicker({ analyses, verdict, chosen, onChoose }: {
   analyses: CaseAnalysis[]; verdict: CaseAnalysis & { run_id: string }; chosen: string; onChoose: (runId: string) => void;
 }) {
@@ -28,7 +16,7 @@ export function CaseAnalysisPicker({ analyses, verdict, chosen, onChoose }: {
     <section className="panel case-picker">
       {[...investigated(analyses), verdict].map((a) => (
         <button key={a.run_id} type="button" aria-pressed={a.run_id === chosen} onClick={() => onChoose(a.run_id)}>
-          <span>{a === verdict ? t("investigation.case_verdict") : <><Name a={a} /><Same a={a} /></>}</span><State a={a} />
+          <span>{a === verdict ? t("investigation.case_verdict") : <><Name a={a} /><Same a={a} /></>}</span><AnalysisState a={a} />
         </button>
       ))}
     </section>
@@ -62,7 +50,8 @@ function Same({ a }: { a: CaseAnalysis }) {
   return a.with?.length ? <span className="muted case-same">{t("investigation.case_same", { refs: a.with.join(", ") })}</span> : null;
 }
 
-function State({ a }: { a: CaseAnalysis }) {
+/** Where the investigation of an alarm is, while the verdict of its case is made. */
+export function AnalysisState({ a }: { a: CaseAnalysis }) {
   const { t } = useTranslation();
   if (a.status === "running") return <span className="with-spinner accent-text"><span className="spinner" aria-hidden="true" />{t("investigation.out_running")}</span>;
   if (a.status === "queued") return (

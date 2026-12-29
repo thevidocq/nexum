@@ -10,13 +10,14 @@ import { isAnalysed } from "../../cases/analysed";
 import type { CaseDetail } from "../../cases/api";
 import { VerdictCard } from "../VerdictCard";
 import { AnalysisLink } from "../analysis/AnalysisLink";
-import { CaseAnalyses, investigated, waitsForAlarms } from "./CaseAnalyses";
+import { investigated, waitsForAlarms } from "./CaseAnalyses";
 import { PlaybooksPanel } from "./PlaybooksPanel";
 import { isBusy, runsOf, standingRun } from "./steps";
 import { failureText, verdictLabel } from "./StepTable";
 
 /** The AI band under the alarm's title, on every tab: the one place that shows where the investigation stands.
- *  Running: its phases (classification, screening, verdict) with the one spinner, the time and Stop. Done: the
+ *  Running: its phases (classification, screening, verdict) with the one spinner, the time and Stop; the alarms of a
+ *  case, each with where it is, are in the timeline of its overview. Done: the
  *  verdict to decide on. Failed or stopped: why, and Start again; a follow-up that failed leaves the verdict it was
  *  to continue, with why and Try again. None yet: Start. */
 export function InvestigationBand({ alarmId, runs, inv, source, canDecide, canStart, canRunPlaybooks, scope,
@@ -50,8 +51,7 @@ export function InvestigationBand({ alarmId, runs, inv, source, canDecide, canSt
     );
   }
   if (isBusy(latest)) {
-    const analyses = latest.analyses ?? [];
-    const own = investigated(analyses);
+    const own = investigated(latest.analyses ?? []);
     const ended = own.filter((a) => a.status === "succeeded" || a.status === "failed").length;
     const waiting = waitsForAlarms(latest);
     const phase = phaseOf(latest);
@@ -82,7 +82,6 @@ export function InvestigationBand({ alarmId, runs, inv, source, canDecide, canSt
             <RunActivity run={latest} waiting={waiting} stopping={stopping} onStop={() => inv.stop.mutate(latest)} />
           </div>
         </div>
-        {analyses.length > 0 && <CaseAnalyses analyses={analyses} />}
         <ErrorAlert error={inv.stop.error} />
       </section>
     );

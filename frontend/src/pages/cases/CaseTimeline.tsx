@@ -2,8 +2,10 @@ import { type ReactNode, type MouseEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { SEVERITIES } from "../../components/AlarmBits";
+import type { CaseAnalysis, InvestigationSummary } from "../../api/types";
 import { Icon } from "../../components/Icon";
-import { analysisText, isAnalysed } from "./analysed";
+import { AnalysisState } from "../alarms/investigation/CaseAnalyses";
+import { analysisGoing, analysisText, isAnalysed } from "./analysed";
 import { type CaseAlarm, type CaseDetail, tacticLabel } from "./api";
 import { timeline } from "./chain";
 import { formatDay, formatTime } from "./name";
@@ -13,20 +15,20 @@ import { useDetach } from "./useDetach";
 const SHOWN = 10;
 
 /** The case's alarms in time order, one light line each: when, severity, number and title (the way to the alarm), what
- *  its analysis found. The rest of what the case knows of it opens under the line. */
-export function CaseTimeline({ kase, canWrite }: { kase: CaseDetail; canWrite: boolean }) {
+ *  its analysis found or, while the case is investigated (`going`), where it is, with its place in the queue. The rest of what the case knows of it opens under the line. */
+export function CaseTimeline({ kase, canWrite, going }: { kase: CaseDetail; canWrite: boolean; going: CaseAnalysis[] }) {
   const { t } = useTranslation();
   const [all, setAll] = useState(false);
   const entries = timeline(kase);
-  const shown = all ? entries : entries.slice(0, SHOWN);
+  const shown = all ? entries : entries.filter((e, i) => i < SHOWN || e.some((a) => analysisGoing(a, going).own?.status === "running"));
   return (
     <div className="pgroup">
       <h3 className="pgroup-h">{t("cases.alarms_title")}
         <span>{kase.duplicate_count ? `${kase.alarm_count} ${t("cases.plus_duplicates", { count: kase.duplicate_count })}` : kase.alarm_count}</span>
       </h3>
       <ol className="tline">
-        {shown.map((e) => e.length === 1 ? <Entry key={e[0].id} kase={kase} alarm={e[0]} canWrite={canWrite} />
-          : <Together key={e[0].id} kase={kase} alarms={e} canWrite={canWrite} />)}
+        {shown.map((e) => e.length === 1 ? <Entry key={e[0].id} kase={kase} alarm={e[0]} canWrite={canWrite} going={going} />
+          : <Together key={e[0].id} kase={kase} alarms={e} canWrite={canWrite} going={going} />)}
       </ol>
       {shown.length < entries.length && (
         <button type="button" className="link-btn tline-all" onClick={() => setAll(true)}>{t("cases.show_all_alarms", { count: kase.alarm_count })}</button>
@@ -37,7 +39,7 @@ export function CaseTimeline({ kase, canWrite }: { kase: CaseDetail; canWrite: b
 
 /** A line of the timeline: a click anywhere but on a link or a button opens what is under it. */
 function Line({ at, severity, name, title, number, result, children }: {
-  at: string; severity: CaseAlarm["severity"]; name: string; title: ReactNode; number?: ReactNode; result: string; children: ReactNode;
+  at: string; severity: CaseAlarm["severity"]; name: string; title: ReactNode; number?: ReactNode; result: ReactNode; children: ReactNode;
 }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
@@ -57,9 +59,10 @@ function Line({ at, severity, name, title, number, result, children }: {
   );
 }
 
-function Entry({ kase, alarm: a, canWrite }: { kase: CaseDetail; alarm: CaseAlarm; canWrite: boolean }) {
+function Entry({ kase, alarm: a, canWrite, going }: { kase: CaseDetail; alarm: CaseAlarm; canWrite: boolean; going: CaseAnalysis[] }) {
   const { t } = useTranslation();
   const { busy, detach } = useDetach(kase);
+  const { own, withRef } = analysisGoing(a, going);
   const duplicates = kase.alarms.filter((d) => d.duplicate_of?.id === a.id);
   const main = a.id === kase.main_alarm_id && kase.investigation?.status === "succeeded";
   const facts = [
@@ -70,7 +73,8 @@ function Entry({ kase, alarm: a, canWrite }: { kase: CaseDetail; alarm: CaseAlar
       : t(`cases.member_${a.case_status ?? "confirmed"}`)}`,
   ];
   return (
-    <Line at={a.first_event_at} severity={a.severity} name={`${a.ref ?? ""} ${a.title}`.trim()} result={analysisText(a, t)}
+    <Line at={a.first_event_at} severity={a.severity} name={`${a.ref ?? ""} ${a.title}`.trim()} result={own?.status === "succeeded" ? analysisText({ investigation: { ...own, review_state: null, open_questions: 0, status: "succeeded" } as InvestigationSummary }, t)
+        : own ? <AnalysisState a={own} /> : withRef ? t("investigation.case_with", { ref: withRef }) : analysisText(a, t)}
       number={<Link className="mono" to={`/alarms/${a.id}`}>{a.ref ?? "—"}</Link>}
       title={<Link to={`/alarms/${a.id}`} title={a.title}><span className="mono">{a.ref ?? "—"}</span> {a.title}</Link>}>
       {a.role && <p>{a.role}</p>}
@@ -86,15 +90,17 @@ function Entry({ kase, alarm: a, canWrite }: { kase: CaseDetail; alarm: CaseAlar
 }
 
 /** Alarms with the same title, one after the other: one line, that opens on each of them. */
-function Together({ kase, alarms, canWrite }: { kase: CaseDetail; alarms: CaseAlarm[]; canWrite: boolean }) {
+function Together({ kase, alarms, canWrite, going }: { kase: CaseDetail; alarms: CaseAlarm[]; canWrite: boolean; going: CaseAnalysis[] }) {
   const { t } = useTranslation();
   const { title, first_event_at } = alarms[0];
+  const now = alarms.map((a) => analysisGoing(a, going).own).filter((x) => x?.status === "running" || x?.status === "queued");
+  const at = now.find((x) => x!.status === "running") ?? now[0];
   const count = t("cases.alarms_n", { count: alarms.length });
   return (
     <Line at={first_event_at} name={title} title={<span title={title}>{title}</span>}
       severity={SEVERITIES.find((s) => alarms.some((a) => a.severity === s)) ?? alarms[0].severity}
-      result={`${count} · ${t("cases.n_analysed", { count: alarms.filter(isAnalysed).length })}`}>
-      <ol className="tline">{alarms.map((a) => <Entry key={a.id} kase={kase} alarm={a} canWrite={canWrite} />)}</ol>
+      result={<>{count} · {at ? <AnalysisState a={at} /> : t("cases.n_analysed", { count: alarms.filter(isAnalysed).length })}</>}>
+      <ol className="tline">{alarms.map((a) => <Entry key={a.id} kase={kase} alarm={a} canWrite={canWrite} going={going} />)}</ol>
     </Line>
   );
 }
