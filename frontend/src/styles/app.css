@@ -1009,6 +1009,15 @@ pre.query { margin: 8px 0 0; padding: 10px 12px; border-radius: 6px; background:
 .vband-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-left: auto; }
 .vband > .alert { margin: 0 16px 12px; }
 .phases { list-style: none; margin: 2px 0 0; padding: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 14px; }
+/* The two stages of a case's investigation: the analyses of its alarms, then its own, with its phases. */
+.stages { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 20px; margin: 2px 0 0; font-size: 14px; line-height: 20px; }
+.vband-main:has(> .stages) { flex-basis: 620px; }
+.stages dt { display: flex; align-items: center; gap: 6px; color: var(--muted); }
+.stages dt.now { color: var(--text-strong); font-weight: 600; }
+.stages dt.wait, .stages dt.wait + dd { opacity: .7; }
+.stages dd { margin: 0; color: var(--muted); font-size: 13px; }
+.stages .phases { margin: 0; font-size: 13px; }
+@media (max-width: 760px) { .stages { grid-template-columns: minmax(0, 1fr); gap: 0; } .stages dd { margin-bottom: 8px; } }
 .phases li { display: inline-flex; align-items: center; gap: 6px; }
 .phases li + li::before { content: "›"; color: var(--muted); margin-right: 4px; }
 .phases li.done { color: var(--muted); }

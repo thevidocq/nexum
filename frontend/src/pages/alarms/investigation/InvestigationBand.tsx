@@ -16,8 +16,9 @@ import { isBusy, runsOf, standingRun } from "./steps";
 import { failureText, verdictLabel } from "./StepTable";
 
 /** The AI band under the alarm's title, on every tab: the one place that shows where the investigation stands.
- *  Running: its phases (classification, screening, verdict) with the one spinner, the time and Stop; the alarms of a
- *  case, each with where it is, are in the timeline of its overview. Done: the
+ *  Running: its phases (classification, screening, verdict) with the one spinner, the time and Stop. Of a case
+ *  whose alarms have analyses of their own, the two stages: those analyses, then the investigation of the case with its
+ *  phases; where each alarm is, the timeline of the overview says. Done: the
  *  verdict to decide on. Failed or stopped: why, and Start again; a follow-up that failed leaves the verdict it was
  *  to continue, with why and Try again. None yet: Start. */
 export function InvestigationBand({ alarmId, runs, inv, source, canDecide, canStart, canRunPlaybooks, scope,
@@ -60,22 +61,31 @@ export function InvestigationBand({ alarmId, runs, inv, source, canDecide, canSt
     // Literal keys, so the i18n check sees them.
     const label: Record<Phase, string> = { classification: t("investigation.phase_classification"),
       screening: t("investigation.phase_screening"), verdict: t("investigation.phase_verdict") };
+    const phases = (
+      <ol className="phases">
+        {PHASES.map((p, i) => (
+          <li key={p} className={i < PHASES.indexOf(phase) ? "done" : p === phase ? "now" : "wait"}>
+            {i < PHASES.indexOf(phase) && <Icon name="check" size={14} />}
+            {label[p]}
+          </li>
+        ))}
+      </ol>
+    );
     return (
       <section className="vband">
         <div className="vband-top">
           <div className="vband-main">
             <div className="vband-label">{t("investigation.band_title")}
               <span className="sep">·</span>{t("investigation.started_by", { who: latest.requested_label, when: formatDateTime(latest.created_at) })}</div>
-            <ol className="phases">
-              {own.length > 0 && <li className={waiting ? "now" : "done"}>{!waiting && <Icon name="check" size={14} />}
-                {t("investigation.phase_case_analyses", { done: ended, total: own.length })}</li>}
-              {PHASES.map((p, i) => (
-                <li key={p} className={waiting ? "wait" : i < PHASES.indexOf(phase) ? "done" : p === phase ? "now" : "wait"}>
-                  {i < PHASES.indexOf(phase) && <Icon name="check" size={14} />}
-                  {label[p]}
-                </li>
-              ))}
-            </ol>
+            {own.length === 0 ? phases : (
+              <dl className="stages">
+                <dt className={waiting ? "now" : undefined}>{!waiting && <Icon name="check" size={14} />}{t("investigation.stage_alarms")}</dt>
+                <dd>{waiting ? t("investigation.stage_alarms_going", { done: ended, total: own.length })
+                  : t(own.every((a) => a.kept) ? "investigation.stage_alarms_acquired" : "investigation.stage_done")}</dd>
+                <dt className={waiting ? "wait" : "now"}>{t("investigation.stage_case")}</dt>
+                <dd>{waiting ? t("investigation.stage_case_after") : phases}</dd>
+              </dl>
+            )}
           </div>
           <div className="vband-actions">
             <AnalysisLink alarmId={alarmId} runId={latest.id} caseId={kase?.id} />

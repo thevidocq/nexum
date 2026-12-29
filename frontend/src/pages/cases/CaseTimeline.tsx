@@ -74,7 +74,7 @@ function Entry({ kase, alarm: a, canWrite, going }: { kase: CaseDetail; alarm: C
   ];
   return (
     <Line at={a.first_event_at} severity={a.severity} name={`${a.ref ?? ""} ${a.title}`.trim()} result={own?.status === "succeeded" ? analysisText({ investigation: { ...own, review_state: null, open_questions: 0, status: "succeeded" } as InvestigationSummary }, t)
-        : own ? <AnalysisState a={own} /> : withRef ? t("investigation.case_with", { ref: withRef }) : analysisText(a, t)}
+        : own ? <AnalysisState a={own} /> : withRef && !isAnalysed(a) ? t("investigation.case_with", { ref: withRef }) : analysisText(a, t)}
       number={<Link className="mono" to={`/alarms/${a.id}`}>{a.ref ?? "—"}</Link>}
       title={<Link to={`/alarms/${a.id}`} title={a.title}><span className="mono">{a.ref ?? "—"}</span> {a.title}</Link>}>
       {a.role && <p>{a.role}</p>}

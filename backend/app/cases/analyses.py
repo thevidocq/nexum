@@ -5,8 +5,9 @@ verdict with all of them in hand, about the most serious threat found (`cases.ma
 alarm, the outcome of the worst.
 
 Alarms of the same threat (the same detection, or a MITRE tactic in common, on the same account or host) are one
-analysis: the first of them is investigated and the others are assessed with it. A case of one threat has no analyses:
-the case's run is its investigation. An alarm that already has a verdict that was not rejected is not investigated
+analysis: the first of them is investigated and the others are assessed with it. A case of one threat not investigated yet
+has no analyses: the case's run is its investigation; when one of its alarms has a verdict, the case's run goes on from
+it. An alarm that already has a verdict that was not rejected is not investigated
 again, unless the whole case is. At most `case_analyses` start for one run beside that of the alarm it starts from (0: none)."""
 
 import uuid
@@ -97,6 +98,15 @@ def _found(group: Group, known: dict[uuid.UUID, AiRun]) -> Alarm | None:
     return next((a for a in group.alarms if a.id in known), None)
 
 
+async def _known(db: AsyncSession, run: AiRun, all_: list[Group]) -> dict[uuid.UUID, AiRun]:
+    """The verdicts the case's run goes on from. In a case of one threat, not that of the investigation the run itself
+    continues: it has it already."""
+    known = await _verdicts(db, [a for g in all_ for a in g.alarms])
+    if len(all_) < 2:
+        return {k: r for k, r in known.items() if r.investigation_id != run.investigation_id}
+    return known
+
+
 def _not_the_same(verdict: dict[str, Any]) -> dict[str, str | None]:
     """The alarms of its group that an investigation found to be something else, with the reason."""
     return {x.get("alarm_id"): x.get("reason") for x in (verdict.get("chain") or {}).get("left_out") or []}
@@ -166,7 +176,7 @@ async def _settle(db: AsyncSession, run: AiRun) -> None:
         return
     alarm, case = found
     all_ = await groups(db, case)
-    if len(all_) < 2 or not await _verdicts(db, [a for g in all_ for a in g.alarms]):
+    if not await _known(db, run, all_):
         return
     await db.execute(update(AiRun).where(AiRun.id == run.id).values(of_case=True))
     if run.question and run.trigger == "manual":
@@ -224,9 +234,11 @@ async def _create(db: AsyncSession, run: AiRun, again: bool) -> list[uuid.UUID]:
     if not limit:
         return []
     all_ = await groups(db, case)
-    if len(all_) < 2:
-        return []  # one threat: this run is its investigation
-    known = {} if again else await _verdicts(db, [a for g in all_ for a in g.alarms])
+    known = await _known(db, run, all_)
+    if len(all_) < 2 and not (again and known):
+        return []  # one threat: this run is its investigation, or goes on from the one there is
+    if again:
+        known = {}
     main = next((g for g in all_ if any(a.id == alarm.id for a in g.alarms)), all_[0])
     todo = [g for g in all_ if g is not main and _found(g, known) is None]
     todo.sort(key=lambda g: min(SEVERITIES.index(a.severity) for a in g.alarms))  # the most severe first
@@ -333,9 +345,7 @@ async def results(db: AsyncSession, run: AiRun) -> list[dict[str, Any]]:
         return []
     alarm, case = found
     all_ = await groups(db, case)
-    if len(all_) < 2:
-        return []
-    known = await _verdicts(db, [a for g in all_ for a in g.alarms])
+    known = await _known(db, run, all_)
     out = []
     for g in sorted(all_, key=lambda x: (event_at(x.first), str(x.first.id))):
         of = _found(g, known)
@@ -351,8 +361,10 @@ async def results(db: AsyncSession, run: AiRun) -> list[dict[str, Any]]:
             "events": [{k: e.get(k) for k in ("title", "at", "status", "entities")} for e in v.get("events") or []][:10],
             "open_questions": [q.get("question") for q in v.get("questions") or []
                                if q.get("status") in ("inconclusive", "unverified")][:5],
-            # The group's other alarms, assessed with this one: with the reason of those found to be something else.
+            # The group's other alarms, assessed with this one: with the verdict of those that have their own, and the
+            # reason of those found to be something else.
             "with": [{"ref": a.external_ref, "title": a.title[:300],
+                      **({"outcome": known[a.id].result["verdict"].get("outcome")} if a.id in known else {}),
                       **({"not_the_same": left_out[str(a.id)]} if left_out.get(str(a.id)) else {})}
                      for a in g.alarms if a.id != of.id]})
     return out

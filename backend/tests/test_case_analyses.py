@@ -313,6 +313,58 @@ async def test_every_alarm_of_a_case_is_done_again_when_asked(client, simulated)
     assert await engine.run_analysis(again, transport=Agent()) == "waiting"
 
 
+async def _one_threat(client):
+    """A case of one threat: two brute force alarms on one server, the first one already investigated on its own."""
+    w = _world()
+    _set(w["alarm"], title="Brute force", rule_name="Brute force", mitre_tactics=["CredentialAccess"])
+    second = _alarm(w, "Brute force again", hours_ago=-0.1, account="a.ferri")
+    _set(second, rule_name="Brute force", mitre_tactics=["CredentialAccess"])
+    await sign_in(client, "admin@acme.test")
+    await _settings(client)
+    r = await client.post(f"/api/v1/alarms/{w['alarm']}/investigations")
+    assert r.status_code == 201, r.text
+    own = uuid.UUID(r.json()["id"])
+    assert await engine.run_analysis(own, transport=Agent()) == "succeeded"
+    await _group()
+    assert _row(w["alarm"], "case_id") == _row(second, "case_id") is not None
+    return w["alarm"], second, own
+
+
+async def test_a_case_of_one_threat_goes_on_from_the_investigation_there_is(client, simulated):  # noqa: F811
+    first, _, own = await _one_threat(client)
+    agent = Agent()
+    run = await _start(client, first)
+    assert await engine.run_analysis(run, transport=agent) == "succeeded"
+    assert not _runs("r.trigger = 'case'")  # nothing is investigated again
+    (given,) = agent.given["case"]["analyses"]
+    assert given["main"] and given["summary"] == "About Brute force."
+    assert [x["title"] for x in given["with"]] == ["Brute force again"]
+    assert _runs(f"r.id = '{run}'")[0]["of_case"]
+    page = next(x for x in (await client.get(f"/api/v1/alarms/{first}/investigations")).json() if x["id"] == str(run))
+    assert [(x["run_id"], x["kept"]) for x in page["analyses"]] == [(str(own), True)]
+
+
+async def test_a_case_of_one_threat_is_investigated_from_the_beginning_when_asked(client, simulated):  # noqa: F811
+    first, _, _ = await _one_threat(client)
+    r = await client.post(f"/api/v1/cases/{_row(first, 'case_id')}/investigations", json={"whole_case": True})
+    assert r.status_code == 201, r.text
+    assert [p["title"] for p in _runs(f"r.case_run_id = '{r.json()['id']}'")] == ["Brute force"]
+
+
+async def test_a_case_of_one_threat_without_a_verdict_is_one_investigation(client, simulated):  # noqa: F811
+    w = _world()
+    _set(w["alarm"], title="Brute force", rule_name="Brute force", mitre_tactics=["CredentialAccess"])
+    second = _alarm(w, "Brute force again", hours_ago=-0.1, account="a.ferri")
+    _set(second, rule_name="Brute force", mitre_tactics=["CredentialAccess"])
+    await _group()
+    await sign_in(client, "admin@acme.test")
+    await _settings(client)
+    agent = Agent()
+    run = await _start(client, w["alarm"])
+    assert await engine.run_analysis(run, transport=agent) == "succeeded"
+    assert "case" not in agent.given and not _runs(f"r.id = '{run}'")[0]["of_case"] and not _runs("r.trigger = 'case'")
+
+
 async def test_the_console_stops_every_investigation(client, simulated, capsys):  # noqa: F811
     w, a, case_id = await _mixed(client)
     lead = await _start(client, a["Travel"])

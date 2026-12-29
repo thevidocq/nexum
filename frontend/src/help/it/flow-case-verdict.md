@@ -28,7 +28,8 @@ again > open : No
 
 ## Regole di elaborazione
 
-- **Precedenza alle analisi individuali.** L'avanzamento è indicato da *Allarmi del caso 3/7*. Il verdetto del caso viene elaborato al termine di tutte le analisi.
+- **Precedenza alle analisi individuali.** Il riquadro *Indagine AI* distingue due fasi: *Analisi degli allarmi*, con l'avanzamento (*3 di 7 completate*), e *Indagine del caso*, che si avvia al loro completamento e produce il verdetto unico.
+- **Esiti acquisiti.** Un allarme già analizzato non viene analizzato di nuovo: il suo esito è acquisito e l'indagine del caso prosegue da quello, anche quando tutti gli allarmi riguardano la stessa minaccia. Per ripetere anche le analisi individuali è disponibile *Rianalizza il caso e tutti gli allarmi*.
 - **Stato degli allarmi.** Durante l'indagine del caso la sezione *Allarmi* della Panoramica riporta lo stato di ciascuno: *In corso*, *In coda* con la posizione, l'esito se già analizzato, *Valutato in questa indagine* oppure *Valutato con* il numero dell'allarme equivalente.
 - **Allarmi equivalenti.** Gli allarmi generati dalla stessa regola sullo stesso account o host condividono una sola indagine.
 - **Riutilizzo delle analisi.** Un allarme già analizzato non viene rianalizzato, salvo rifiuto del relativo verdetto.
