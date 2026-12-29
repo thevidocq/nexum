@@ -154,7 +154,8 @@ async def confirm(db: AsyncSession, alarm: Alarm, case_id: uuid.UUID | None, ver
     decided. The analyst's explicit choices win (`chosen`: confirm, `dropped`: take out); otherwise as the verdict says:
     linked, confirmed; assessed and left out, taken out; not assessed (arrived after the run), still to verify. An alarm the
     analyst did not see (the page was older than the verdict) follows the verdict. Returns the alarms newly confirmed,
-    `alarm` aside. No case: the verdict is about the alarm alone."""
+    `alarm` aside. A decided case stays, even with one alarm left: it is the record of the decision. No case: the verdict
+    is about the alarm alone."""
     if case_id is None:
         await lock_series(db, [alarm.id])  # those that repeat it are closed by the approval
         return []
@@ -196,11 +197,6 @@ async def confirm(db: AsyncSession, alarm: Alarm, case_id: uuid.UUID | None, ver
                      .values(case_status="confirmed"))
     was = case.status
     await db.execute(update(Case).where(Case.id == case.id).values(status="confirmed"))
-    rest = await members(db, case.id)
-    if len(rest) <= 1:
-        from app.cases.service import dissolve  # the analyst's operations build on this module
-        await dissolve(db, actor or system_actor(), case, await _all(db, case.id))
-        return []
     await charge.align(db, case, actor=actor)
     await refresh(db, case)
     await audit.record(db, actor or system_actor(), "case.confirmed", tenant_id=case.tenant_id, target_type="case",
@@ -211,8 +207,6 @@ async def confirm(db: AsyncSession, alarm: Alarm, case_id: uuid.UUID | None, ver
     return confirmed
 
 
-async def _all(db: AsyncSession, case_id: uuid.UUID) -> list[Alarm]:
-    return list((await db.scalars(select(Alarm).where(Alarm.case_id == case_id))).all())
 
 
 __all__ = ["candidates", "propose", "confirm", "refresh", "case_label", "case_title", "tactics", "subjects_of",

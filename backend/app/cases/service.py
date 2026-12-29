@@ -32,7 +32,7 @@ from app.services.timespan import position
 SEVERITIES = ("critical", "high", "medium", "low")
 PAGE_LISTED = 500  # cases in one answer of the list, unless it asks for more
 MAX_LISTED = 10_000
-MIN_ALARMS = 2  # a case left with one alarm is dissolved
+MIN_ALARMS = 2  # a case not decided yet that is left with one alarm is dissolved
 VIEWS = ("to_verify", "awaiting", "needs_analyst", "failed", "running", "open", "mine", "all")
 TREND_HOURS = 24
 CASE_NUMBER = re.compile(r"(?:case-?|#)?\s*(\d{1,18})", re.IGNORECASE | re.ASCII)
@@ -199,7 +199,8 @@ def _entry(alarm: Alarm, actor: Actor, body: str, details: dict) -> JournalEntry
 
 
 async def detach(db: AsyncSession, actor: Actor, case_id: uuid.UUID, alarm_id: uuid.UUID, version: int) -> Case | None:
-    """Take an alarm out of its case. A case left with one alarm is dissolved (returns None)."""
+    """Take an alarm out of its case. A case not decided yet is dissolved when one alarm is left; a decided one, the
+    record of the decision, only when none is (returns None)."""
     case = await get_case(db, actor, case_id, for_update=True)
     await _bump(db, case, version)
     alarm = await db.scalar(select(Alarm).where(Alarm.id == alarm_id, Alarm.case_id == case.id))
@@ -208,7 +209,7 @@ async def detach(db: AsyncSession, actor: Actor, case_id: uuid.UUID, alarm_id: u
     await lock_series(db, await alarms_in(db, [case.id]))  # a case left with one alarm frees that one too
     lost = await take_out(db, case, alarm, by=actor.name or actor.label or "", actor=actor)
     rest = await case_alarms(db, case.id)
-    if sum(a.duplicate_of is None for a in rest) <= 1:
+    if sum(a.duplicate_of is None for a in rest) < (1 if case.status == "confirmed" else MIN_ALARMS):
         await dissolve(db, actor, case, rest)
         return None
     await _manual(db, case)

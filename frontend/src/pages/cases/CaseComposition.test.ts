@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import type { Verdict } from "../../api/types";
 import type { CaseDetail } from "./api";
-import { caseHead, partsOf, pendingOf } from "./CaseComposition";
+import { caseHead, partsOf, pendingOf, undecidedOf } from "./CaseComposition";
 
 const alarm = (id: string, ref: string | null) => ({ id, ref, title: `Title ${id}`, duplicate_of: null, case_status: "to_verify" });
 const kase = { ref: "CASE-164", main_alarm_id: "m",
@@ -23,4 +23,13 @@ it("each alarm is once, by what the verdict says it is, the main threat first", 
   const verdict = { chain: { role: null, alarms: [{ alarm_id: "a", ref: "#1333", title: "", role: "C2" }], assessed: ["a", "b"] } } as unknown as Verdict;
   const parts = partsOf(kase, pendingOf(kase, verdict)).map(([part, list]) => [part, list.map((a) => a.id)]);
   expect(parts).toEqual([["same", ["m", "a"]], ["other", ["b"]], ["later", ["c"]]]);
+});
+
+it("the approval leaves in the case those that arrived after the verdict, not those it left out or the analyst decided", () => {
+  const verdict = { chain: { role: null, alarms: [{ alarm_id: "a", ref: "#1333", title: "", role: "C2" }], assessed: ["a", "b"] } } as unknown as Verdict;
+  const left = (drops: boolean, overrides: [string, boolean][] = []) =>
+    undecidedOf({ drops_left_out: drops }, pendingOf(kase, verdict), new Map(overrides)).map((p) => p.id);
+  expect(left(true)).toEqual(["c"]);
+  expect(left(false)).toEqual(["b", "c"]); // the organization keeps in the case those left out
+  expect(left(true, [["c", true]])).toEqual([]); // the analyst decided it
 });

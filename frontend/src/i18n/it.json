@@ -1882,6 +1882,10 @@
     "bulk_close_to_verify_other": "{{count}} allarmi sono ancora da verificare e vengono chiusi anche loro.",
     "closes_alarms_one": "Chiude {{ref}} con il suo allarme aperto: {{refs}}.",
     "closes_alarms_other": "Chiude {{ref}} con i suoi {{count}} allarmi aperti, tutti con questo esito: {{refs}}.",
+    "joined_title": "Nuovi allarmi nel caso",
+    "joined_text_one": "{{refs}} non è incluso nel verdetto.",
+    "joined_text_other": "{{refs}} non sono inclusi nel verdetto.",
+    "joined_open": "Con l'approvazione il caso resta aperto.",
     "arrived_after_approval_one": "{{refs}} non è deciso da questo verdetto, già approvato. Rianalizzare il caso oppure rimuovere l'allarme dal caso.",
     "arrived_after_approval_other": "{{count}} allarmi non sono decisi da questo verdetto, già approvato: {{refs}}. Rianalizzare il caso oppure rimuovere gli allarmi dal caso.",
     "close_confirm": "Chiudi caso"

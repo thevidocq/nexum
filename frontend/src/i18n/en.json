@@ -1882,6 +1882,10 @@
     "bulk_close_to_verify_other": "{{count}} alarms are still to verify and are closed too.",
     "closes_alarms_one": "Closes {{ref}} with its open alarm: {{refs}}.",
     "closes_alarms_other": "Closes {{ref}} with its {{count}} open alarms, all with this outcome: {{refs}}.",
+    "joined_title": "New alarms in the case",
+    "joined_text_one": "{{refs}} is not included in the verdict.",
+    "joined_text_other": "{{refs}} are not included in the verdict.",
+    "joined_open": "With the approval the case stays open.",
     "arrived_after_approval_one": "This verdict, already approved, does not decide {{refs}}. Analyse the case again, or remove the alarm from it.",
     "arrived_after_approval_other": "This verdict, already approved, does not decide {{count}} alarms: {{refs}}. Analyse the case again, or remove the alarms from it.",
     "close_confirm": "Close case"
