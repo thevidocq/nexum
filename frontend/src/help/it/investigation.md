@@ -4,7 +4,7 @@ La scheda documenta il percorso che ha condotto al verdetto. Ogni affermazione d
 
 ## Avvio di un'indagine
 
-- **Dalla pagina dell'allarme:** *Avvia* oppure *Altro › Avvia di nuovo l'indagine*.
+- **Dalla pagina dell'allarme:** *Avvia* oppure *Altro › Avvia di nuovo l'indagine*. Se l'allarme fa parte di un caso, viene chiesto se analizzare il solo allarme (*Analisi allarme*) o l'*Intero caso*.
 - **Dalla coda:** selezione degli allarmi e comando *Avvia indagine*.
 - **Automatico:** se l'analisi automatica è attiva per l'organizzazione.
 
@@ -53,6 +53,8 @@ Pagina di dettaglio sull'esecuzione dell'indagine:
 - **Mappa:** l'agente e i sistemi interrogati.
 - **Linea del tempo:** durata di ogni scambio, con evidenza di quelli non riusciti.
 - **Registro:** elenco completo, con durata e token.
+
+Per un caso, in alto è presente la cronologia dei suoi allarmi con lo stato di ciascuna analisi (*In corso*, *In coda* con la posizione, oppure l'esito) e, come ultima riga, il caso con la data di creazione. Selezionando una riga viene mostrata la relativa analisi.
 
 Durante l'indagine la pagina si aggiorna in tempo reale.
 

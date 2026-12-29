@@ -4,7 +4,7 @@ The tab documents the path that led to the verdict. Every statement of the agent
 
 ## Starting an investigation
 
-- **From the alarm page:** *Start* or *More › Start the investigation again*.
+- **From the alarm page:** *Start* or *More › Start the investigation again*. If the alarm is part of a case, a window asks whether to analyse the alarm only (*Analysis of the alarm*) or the *Whole case*.
 - **From the queue:** selection of the alarms and command *Start investigation*.
 - **Automatic:** if automatic analysis is active for the organization.
 
@@ -53,6 +53,8 @@ Detail page on the execution of the investigation:
 - **Map:** the agent and the systems queried.
 - **Timeline:** duration of each exchange, with the failed ones highlighted.
 - **Log:** complete list, with duration and tokens.
+
+For a case, the timeline of its alarms is at the top, with the state of each analysis (*In progress*, *In queue* with its place, or the outcome) and, as the last line, the case with its creation date. Selecting a line shows its analysis.
 
 During the investigation the page is updated in real time.
 

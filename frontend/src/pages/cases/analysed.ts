@@ -9,12 +9,17 @@ export function isAnalysed(a: Pick<CaseAlarm, "investigation">): boolean {
   return inv?.status === "succeeded" && inv.review_state !== "rejected" && inv.review_state !== "superseded";
 }
 
+/** A verdict in a line of a list: "Malicious 95%". */
+export function shortOutcome(v: { outcome?: string | null; confidence?: number | null }, t: T): string {
+  return `${v.outcome ? t(`outcome_short.${v.outcome}`) : t("investigation.undetermined")} ${Math.round((v.confidence ?? 0) * 100)}%`;
+}
+
 /** Where the analysis of an alarm of the case is: its verdict, or why there is none. */
 export function analysisText(a: Pick<CaseAlarm, "investigation">, t: T): string {
   const inv = a.investigation;
   if (!inv) return t("cases.not_analysed");
   if (inv.review_state === "rejected" || inv.review_state === "superseded") return t(`review.state_${inv.review_state}`);
-  if (inv.status === "succeeded") return `${inv.outcome ? t(`outcome_short.${inv.outcome}`) : t("investigation.undetermined")} ${Math.round((inv.confidence ?? 0) * 100)}%`;
+  if (inv.status === "succeeded") return shortOutcome(inv, t);
   if (inv.status === "failed") return t(inv.error_code === "stopped" ? "investigation.out_stopped" : "investigation.out_failed");
   return t(inv.status === "running" ? "investigation.out_running" : "investigation.out_queued");
 }

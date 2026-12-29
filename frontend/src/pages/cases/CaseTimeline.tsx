@@ -2,7 +2,7 @@ import { type ReactNode, type MouseEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { SEVERITIES } from "../../components/AlarmBits";
-import type { CaseAnalysis, InvestigationSummary } from "../../api/types";
+import type { CaseAnalysis } from "../../api/types";
 import { Icon } from "../../components/Icon";
 import { AnalysisState } from "../alarms/investigation/CaseAnalyses";
 import { analysisGoing, analysisText, isAnalysed } from "./analysed";
@@ -73,8 +73,7 @@ function Entry({ kase, alarm: a, canWrite, going }: { kase: CaseDetail; alarm: C
       : t(`cases.member_${a.case_status ?? "confirmed"}`)}`,
   ];
   return (
-    <Line at={a.first_event_at} severity={a.severity} name={`${a.ref ?? ""} ${a.title}`.trim()} result={own?.status === "succeeded" ? analysisText({ investigation: { ...own, review_state: null, open_questions: 0, status: "succeeded" } as InvestigationSummary }, t)
-        : own ? <AnalysisState a={own} /> : withRef && !isAnalysed(a) ? t("investigation.case_with", { ref: withRef }) : analysisText(a, t)}
+    <Line at={a.first_event_at} severity={a.severity} name={`${a.ref ?? ""} ${a.title}`.trim()} result={own ? <AnalysisState a={own} /> : withRef && !isAnalysed(a) ? t("investigation.case_with", { ref: withRef }) : analysisText(a, t)}
       number={<Link className="mono" to={`/alarms/${a.id}`}>{a.ref ?? "—"}</Link>}
       title={<Link to={`/alarms/${a.id}`} title={a.title}><span className="mono">{a.ref ?? "—"}</span> {a.title}</Link>}>
       {a.role && <p>{a.role}</p>}
