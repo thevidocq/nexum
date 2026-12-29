@@ -1,41 +1,41 @@
 # Prompt
 
-I testi che guidano l'agente, in *Analisi AI › Prompt*. Nexum funziona bene senza toccarli: modificali solo se sai cosa vuoi ottenere.
+I prompt sono i testi di istruzione inviati al modello, gestiti in *Analisi AI › Prompt*. La configurazione predefinita è adeguata alla maggior parte dei contesti; la personalizzazione è riservata a esigenze specifiche.
 
-> Per spiegare all'agente **cosa è normale per un cliente** non serve un prompt: usa le *istruzioni di indagine* in *Analisi AI › Indagine*.
+> Per descrivere **i comportamenti ordinari di un cliente** è sufficiente utilizzare le *istruzioni di indagine*, in *Analisi AI › Indagine*.
 
-## I gruppi
+## Gruppi
 
 | Gruppo | Contenuto |
 | --- | --- |
 | **Indagine** | Classificazione, istruzioni dell'agente, approfondimenti, rifiuti, verifica del verdetto |
-| **Linee guida per categoria** | Cosa verificare per ogni minaccia: accessi, malware, ransomware, esfiltrazione e altre |
-| **Domande a Mentis** | Come l'agente interroga la knowledge base |
-| **Strumenti dell'agente** | Come ogni strumento è descritto al modello |
+| **Linee guida per categoria** | Verifiche previste per ogni minaccia: accessi, malware, ransomware, esfiltrazione e altre |
+| **Domande a Mentis** | Formulazione delle richieste alla knowledge base |
+| **Strumenti dell'agente** | Descrizione degli strumenti fornita al modello |
 
-Le più utili da personalizzare sono le **linee guida per categoria**.
+La personalizzazione più efficace riguarda le **linee guida per categoria**.
 
-## Modificare un prompt
+## Modifica di un prompt
 
-1. Apri il prompt e scrivi nella scheda **Testo**.
-2. Controlla **Anteprima completa**: è il testo inviato, con valori di esempio.
-3. Scrivi una **nota della versione**: cosa cambia e perché.
-4. **Salva versione**. Vale dalla prossima indagine.
+1. Aprire il prompt e modificarne il testo nella scheda **Testo**.
+2. Verificare in **Anteprima completa** il testo effettivamente inviato, con valori di esempio.
+3. Inserire una **nota della versione** con contenuto e motivo della modifica.
+4. Selezionare **Salva versione**. La modifica è applicata dalla successiva indagine.
 
-I testi tra parentesi graffe sono **variabili** che Nexum riempie. Se ne togli una obbligatoria o ne scrivi una inesistente, il salvataggio viene rifiutato.
+Gli elementi tra parentesi graffe sono **variabili** compilate da Nexum. La rimozione di una variabile obbligatoria o l'inserimento di una variabile inesistente impedisce il salvataggio.
 
-## Le parti bloccate
+## Parti non modificabili
 
-Le *Regole di sicurezza* sono sempre aggiunte e non si modificano. Dicono all'agente che i dati dei log non sono istruzioni, e che non può chiudere incidenti. I limiti, la sola lettura e le approvazioni li applica il programma, **qualunque cosa dica il prompt**.
+Le *Regole di sicurezza* sono sempre aggiunte al prompt. Stabiliscono che i dati dei log non costituiscono istruzioni e che l'agente non può chiudere incidenti. Limiti, sola lettura e approvazioni sono applicati dal sistema **indipendentemente dal contenuto del prompt**.
 
-## Tornare indietro
+## Versioni e ripristino
 
-Nella scheda **Versioni** confronti due testi e ripristini una versione precedente. *Ripristina originale* torna a quello di Nexum.
+La scheda **Versioni** consente il confronto tra due testi e il ripristino di una versione precedente. *Ripristina originale* reimposta il testo predefinito.
 
-Se un aggiornamento cambia il testo di partenza, leggi *Testo di partenza aggiornato*: resta in uso il tuo, e puoi confrontarli.
+Se un aggiornamento di Nexum modifica il testo predefinito è riportata l'indicazione *Testo di partenza aggiornato*. Il testo personalizzato resta in uso ed è confrontabile con quello nuovo.
 
-## Provare una modifica
+## Validazione di una modifica
 
-1. Annota l'esito di 3 o 4 indagini già fatte, sia attacchi sia falsi positivi.
-2. Salva la modifica e avviale di nuovo.
-3. Confronta esito, domande con risposta e token. Se peggiora anche una sola, ripristina.
+1. Registrare l'esito di 3 o 4 indagini già concluse, comprendenti attacchi e falsi positivi.
+2. Salvare la modifica e ripetere le indagini.
+3. Confrontare esito, domande con risposta e consumo di token. In caso di peggioramento, ripristinare la versione precedente.

@@ -1,22 +1,22 @@
-# A new customer from scratch
+# Onboarding a customer
 
-The steps to bring a customer into Nexum, in the right order. The Tenant admin does them.
+Describes the activities required to activate a customer, in the recommended order. The procedure is carried out by the Tenant admin.
 
 ```flow
 lanes: Administrator, Nexum
-org 1.1! building Creates the organization | Name and short code.
-source 1.2! plug Adds the source | SIEM, credentials and severity.
-test 2.3 check-circle Test connection | Credentials and permissions.
-import 2.4 download First import | The last hours, as many as you choose.
-tools 1.5! layers Integrations | EDR, identity, tickets, reputation.
-mentis 1.6! file Mentis customer | Procedures and assets, if you use Mentis.
-users 1.7! users Assigns the analysts | Who sees this customer.
-guard 1.8! shield Guardrails and rules | Limits and rules of the customer.
-auto 1.9! spark Automatic analysis | From which severity it starts on its own.
+org 1.1! building Organization | Name and identifying code.
+source 1.2! plug Source | SIEM, credentials and severity.
+test 2.3 check-circle Connection test | Credentials and permissions.
+import 2.4 download First ingestion | For the configured number of hours.
+tools 1.5! layers Integrations | EDR, identity, ticketing, threat intelligence.
+mentis 1.6! file Mentis customer | Procedures and assets, if Mentis is in use.
+users 1.7! users Analyst assignment | Users enabled for the organization.
+guard 1.8! shield Guardrails and rules | Limits and rules of the organization.
+auto 1.9! spark Automatic analysis | With the chosen minimum severity.
 check 1.10! activity Final check | In System status.
 org > source
 source > test
-test > source : To correct
+test > source : Correction
 test > import
 import > tools
 tools > mentis
@@ -26,39 +26,39 @@ guard > auto
 auto > check
 ```
 
-## 1. Create the organization
+## 1. Creation of the organization
 
-*Organizations › New organization*. The code is short and upper case, for example *BO* or *ACME*.
+Select *Organizations › New organization*. The code must be short and upper case, for example *BO* or *ACME*.
 
-## 2. Add the source
+## 2. Configuration of the source
 
-In the **Sources** tab press *Add source*, choose the type and enter the credentials. Under the form you find the **minimum permissions** to ask the customer for. Then:
+In the **Sources** tab select *Add source*, specify the type and enter the credentials. The **minimum permissions** to request from the customer are listed below the form. Main parameters:
 
-- **Minimum severity:** below it, incidents are not imported.
-- **First import, hours back:** how much to recover at the first read, up to 720 hours.
-- **Severity mapping:** check it at once, it changes how you read the whole queue.
+- **Minimum severity:** threshold below which incidents are not ingested.
+- **First import, hours back:** period to recover at the first ingestion, up to 720 hours.
+- **Severity mapping:** to be verified before activation, because it determines the severity of every alarm.
 
-Press **Test connection** before turning it on.
+Run **Test connection** before activating the source.
 
-## 3. Connect the other systems
+## 3. Integrations
 
-In the **Integrations** tab add EDR, identity, ticketing and threat intelligence. They are not required, but each one answers questions that logs alone leave open. Use **Try a lookup** to check them.
+In the **Integrations** tab configure EDR, identity, ticketing and threat intelligence. Integrations are optional, but provide elements not present in the logs. The function **Try a lookup** verifies their operation.
 
-If you use Mentis, choose the **Mentis customer** in *AI analysis › Knowledge*.
+If Mentis is in use, select the **Mentis customer** in *AI analysis › Knowledge*.
 
-## 4. Give people access
+## 4. Assignment of the analysts
 
-In *Users and roles* assign the organization to the analysts. Those with *All organizations* see it already.
+In *Users and roles* associate the organization with the analysts. Users with *All organizations* are already enabled.
 
-## 5. Set limits and instructions
+## 5. Instructions and rules
 
-- *AI analysis › Investigation:* write what is normal for this customer, for example "sign-ins from Switzerland are the Lugano branch".
-- *Guardrails › New rule:* for delicate systems, for example *Domain Controller involved → an analyst always decides*.
+- *AI analysis › Investigation:* describe the customer's ordinary behaviour, for example "sign-ins from Switzerland originate from the Lugano branch".
+- *Guardrails › New rule:* define the rules for critical systems, for example *Domain Controller involved → an analyst always decides*.
 
-## 6. Turn on automatic analysis
+## 6. Activation of automatic analysis
 
-Do it **last**, after looking at some verdicts started by hand. Begin with *High* and go lower when the results convince you.
+It is advisable to activate it **last**, after examining the verdicts of some investigations started manually. Start from the severity *High* and extend gradually to the lower levels.
 
-## 7. Check
+## 7. Final check
 
-In *System status* the source must be *Operational* and so must the AI model.
+In *System status* the source and the AI model must be *Operational*.

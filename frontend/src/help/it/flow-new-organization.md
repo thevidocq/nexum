@@ -1,22 +1,22 @@
-# Nuovo cliente da zero
+# Attivazione di un nuovo cliente
 
-I passi per portare un cliente in Nexum, nell'ordine giusto. Li fa l'Amministratore tenant.
+Descrive le attività necessarie all'attivazione di un cliente, nell'ordine consigliato. La procedura è a cura dell'Amministratore tenant.
 
 ```flow
 lanes: Amministratore, Nexum
-org 1.1! building Crea l'organizzazione | Nome e codice breve.
-source 1.2! plug Aggiunge la sorgente | SIEM, credenziali e severità.
+org 1.1! building Organizzazione | Nome e codice identificativo.
+source 1.2! plug Sorgente | SIEM, credenziali e severità.
 test 2.3 check-circle Test connessione | Credenziali e permessi.
-import 2.4 download Primo import | Le ultime ore, quante ne scegli.
-tools 1.5! layers Integrazioni | EDR, identità, ticket, reputazione.
-mentis 1.6! file Cliente Mentis | Procedure e asset, se usi Mentis.
-users 1.7! users Assegna gli analisti | Chi vede questo cliente.
-guard 1.8! shield Guardrail e regole | Limiti e regole del cliente.
-auto 1.9! spark Analisi automatica | Da quale severità parte da sola.
+import 2.4 download Prima acquisizione | Per il numero di ore configurato.
+tools 1.5! layers Integrazioni | EDR, identità, ticketing, threat intelligence.
+mentis 1.6! file Cliente Mentis | Procedure e asset, se Mentis è in uso.
+users 1.7! users Assegnazione analisti | Utenti abilitati all'organizzazione.
+guard 1.8! shield Guardrail e regole | Limiti e regole dell'organizzazione.
+auto 1.9! spark Analisi automatica | Con la severità minima scelta.
 check 1.10! activity Controllo finale | In Stato del sistema.
 org > source
 source > test
-test > source : Da correggere
+test > source : Correzione
 test > import
 import > tools
 tools > mentis
@@ -26,39 +26,39 @@ guard > auto
 auto > check
 ```
 
-## 1. Crea l'organizzazione
+## 1. Creazione dell'organizzazione
 
-*Organizzazioni › Nuova organizzazione*. Il codice è breve e maiuscolo, per esempio *BO* o *ACME*.
+Selezionare *Organizzazioni › Nuova organizzazione*. Il codice deve essere breve e in maiuscolo, per esempio *BO* o *ACME*.
 
-## 2. Aggiungi la sorgente
+## 2. Configurazione della sorgente
 
-Nella scheda **Sorgenti** premi *Aggiungi sorgente*, scegli il tipo e inserisci le credenziali. Sotto il modulo trovi i **permessi minimi** da chiedere al cliente. Poi:
+Nella scheda **Sorgenti** selezionare *Aggiungi sorgente*, specificare il tipo e inserire le credenziali. I **permessi minimi** da richiedere al cliente sono elencati sotto il modulo. Parametri principali:
 
-- **Severità minima:** sotto questa soglia gli incidenti non vengono importati.
-- **Primo import, ore indietro:** quanto recuperare alla prima lettura, fino a 720 ore.
-- **Mappatura severità:** controllala subito, cambia come leggerai tutta la coda.
+- **Severità minima:** soglia sotto la quale gli incidenti non vengono acquisiti.
+- **Primo import, ore indietro:** periodo da recuperare alla prima acquisizione, fino a 720 ore.
+- **Mappatura severità:** da verificare prima dell'attivazione, perché determina la severità di tutti gli allarmi.
 
-Premi **Test connessione** prima di attivarla.
+Eseguire **Test connessione** prima di attivare la sorgente.
 
-## 3. Collega gli altri sistemi
+## 3. Integrazioni
 
-Nella scheda **Integrazioni** aggiungi EDR, identità, ticketing e threat intelligence. Non sono obbligatori, ma ogni fonte in più risponde a domande che i soli log lasciano aperte. Usa **Prova una ricerca** per verificarli.
+Nella scheda **Integrazioni** configurare EDR, identità, ticketing e threat intelligence. Le integrazioni sono facoltative, ma forniscono elementi non presenti nei log. La funzione **Prova una ricerca** ne verifica il funzionamento.
 
-Se usi Mentis, scegli il **Cliente Mentis** in *Analisi AI › Conoscenza*.
+Se Mentis è in uso, selezionare il **Cliente Mentis** in *Analisi AI › Conoscenza*.
 
-## 4. Dai accesso alle persone
+## 4. Assegnazione degli analisti
 
-In *Utenti e ruoli* assegna l'organizzazione agli analisti. Chi ha *Tutte le organizzazioni* la vede già.
+In *Utenti e ruoli* associare l'organizzazione agli analisti. Gli utenti con *Tutte le organizzazioni* sono già abilitati.
 
-## 5. Imposta limiti e istruzioni
+## 5. Istruzioni e regole
 
-- *Analisi AI › Indagine:* scrivi cosa è normale per questo cliente, per esempio «gli accessi dalla Svizzera sono la filiale di Lugano».
-- *Guardrail › Nuova regola:* per i sistemi delicati, per esempio *Domain Controller coinvolto → decide sempre l'analista*.
+- *Analisi AI › Indagine:* descrivere i comportamenti ordinari del cliente, per esempio «gli accessi dalla Svizzera provengono dalla filiale di Lugano».
+- *Guardrail › Nuova regola:* definire le regole per i sistemi critici, per esempio *Domain Controller coinvolto → decide sempre l'analista*.
 
-## 6. Attiva l'analisi automatica
+## 6. Attivazione dell'analisi automatica
 
-Fallo **per ultimo**, dopo aver guardato qualche verdetto avviato a mano. Parti da *Alta* e scendi quando i risultati ti convincono.
+È consigliabile attivarla **per ultima**, dopo aver esaminato i verdetti di alcune indagini avviate manualmente. Iniziare dalla severità *Alta* ed estendere gradualmente ai livelli inferiori.
 
-## 7. Controlla
+## 7. Controllo finale
 
-In *Stato del sistema* la sorgente deve essere *Operativa* e il modello AI *Operativo*.
+In *Stato del sistema* la sorgente deve risultare *Operativa* e il modello AI *Operativo*.

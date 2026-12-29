@@ -1,33 +1,33 @@
 # Audit log
 
-Il registro di **chi ha fatto cosa e quando**. Non si può modificare né cancellare, nemmeno da un amministratore.
+Registra **autore, operazione e data** di ogni attività rilevante. Le registrazioni non possono essere modificate né eliminate, nemmeno dagli amministratori.
 
-## Cosa registra
+## Eventi registrati
 
 - Accessi riusciti, negati e falliti.
 - Modifiche a utenti, organizzazioni, sorgenti, integrazioni, impostazioni, guardrail e prompt.
-- Azioni su allarmi e casi: presa in carico, chiusura, approvazioni, rifiuti.
-- Query eseguite sui dati dei clienti, da chi e su quali tabelle. Il testo e i risultati restano solo nell'indagine.
-- Invii alla sorgente e avvii di playbook.
+- Operazioni su allarmi e casi: presa in carico, chiusura, approvazione, rifiuto.
+- Query eseguite sui dati dei clienti, con autore e tabelle interrogate. Testo e risultati sono conservati soltanto nell'indagine.
+- Aggiornamenti delle sorgenti e avvii di playbook.
 
-Le azioni automatiche hanno *Sistema* come autore.
+Le operazioni automatiche riportano *Sistema* come autore.
 
-## Cercare
+## Ricerca
 
-Filtra per **autore**, **azione**, **oggetto** ed **esito**, poi premi *Applica*. Premi una riga per vedere i dettagli, con i valori prima e dopo.
+I filtri disponibili sono **autore**, **azione**, **oggetto** ed **esito**, da confermare con *Applica*. L'apertura di una riga mostra i dettagli e i valori precedenti e successivi alla modifica.
 
-| Domanda | Come cercare |
+| Verifica | Filtro |
 | --- | --- |
-| Chi ha cambiato un limite? | Azione: modifica di un guardrail |
-| Chi ha approvato questo verdetto? | Oggetto: il numero dell'allarme |
-| Qualcuno prova a entrare con un account? | Esito: *Negato* o *Fallito*, autore: l'e-mail |
+| Modifica di un limite | Azione: modifica di un guardrail |
+| Approvazione di un verdetto | Oggetto: numero dell'allarme |
+| Tentativi di accesso a un account | Esito: *Negato* o *Fallito*. Autore: e-mail dell'account |
 
-Per un singolo allarme è più comoda la sua scheda **Cronologia**.
+Per la storia di un singolo allarme è disponibile la relativa scheda **Cronologia**.
 
-## Esportare
+## Esportazione
 
-**Esporta CSV** scarica le righe filtrate. Al massimo 50.000 righe, dalla più recente: filtra prima di esportare. È il formato da consegnare a un auditor.
+**Esporta CSV** genera un file con le righe filtrate, fino a 50.000, a partire dalla più recente. Il formato è adatto alla consegna in sede di audit.
 
-## L'ID richiesta
+## ID richiesta
 
-Aprendo una riga trovi l'**ID richiesta**. Comunicalo a chi gestisce il server: con quello ritrova la stessa operazione nei log tecnici.
+Il dettaglio di ogni registrazione riporta un **ID richiesta**, che consente all'amministratore del server di individuare la stessa operazione nei log tecnici.

@@ -1,35 +1,35 @@
 # Attack graph
 
-The attack **hour by hour**, in the *Attack graph* tab of an alarm or a case. It comes with the verdict.
+Shows the **chronological** reconstruction of the attack for an alarm or a case. It is generated with the verdict.
 
-## How to read it
+## Reading the graph
 
-- **The columns are hours.** Empty hours are squeezed: *+5 h* means five hours without events.
-- **Each box is an event:** what happened, when, to whom, with its MITRE tactic.
-- **The arrows** tie an event to the earlier one about the same entity.
+- **The columns correspond to hours.** Intervals without events are compressed: *+5 h* indicates five hours without events.
+- **Each box represents an event**, with description, time, entity concerned and MITRE tactic.
+- **The arrows** connect an event to the previous one concerning the same entity.
 
-Nexum draws the arrows with a rule, not the AI. They mean "same entity, before and after", **not** "it caused".
+The arrows are determined by a rule of Nexum, not by the AI agent. They indicate a sequence in time on the same entity, **not** a causal relationship.
 
-## The status of an event
+## Event status
 
 | Status | Meaning |
 | --- | --- |
-| **Confirmed** | A step of the investigation holds the data that shows it |
-| **Suspected** | The agent thinks it is likely, but no data proves it |
-| **Ruled out** | A hypothesis checked and discarded, listed apart |
+| **Confirmed** | Event documented by the data of an investigation step |
+| **Suspected** | Event considered probable by the agent, without confirming data |
+| **Ruled out** | Hypothesis verified and discarded, shown separately |
 
-An event the agent calls confirmed without data behind it is turned to *Suspected* by Nexum.
+An event declared confirmed without supporting data is reclassified by Nexum as *Suspected*.
 
-Each event names the **step** of the investigation it comes from. Open it to see the log rows.
+Each event states the investigation **step** it originates from, which gives access to the log rows.
 
-## What it is for
+## Use
 
-- Explaining the attack to a colleague or to the customer in a minute.
-- Seeing the **gaps**: is something missing between the sign-in and the deletion of the logs?
-- Checking that the verdict's summary respects the order of the events.
+- Illustrate the dynamics of the attack to the customer or to the SOC lead.
+- Identify **undocumented intervals**, for example between a sign-in and the deletion of the logs.
+- Verify the consistency between the verdict's summary and the sequence of events.
 
-On a phone the hours are one under the other, without arrows.
+On mobile devices the hours are arranged vertically, without arrows.
 
-## When it is empty
+## No content
 
-The tab always says why: no investigation, one in progress, no verdict, or no suspicious event. The last is normal for a false positive.
+The tab always states the reason: investigation not run, investigation in progress, no verdict, or no suspicious event. The last condition is normal for a false positive.

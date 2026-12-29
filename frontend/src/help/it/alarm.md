@@ -1,53 +1,53 @@
 # Pagina dell'allarme
 
-Tutto quello che serve per decidere su un allarme, dall'alto in basso.
+Riunisce le informazioni e i comandi necessari alla valutazione di un allarme.
 
 ## Intestazione
 
-Titolo, cliente, sorgente e numero dell'incidente. **Il numero è un link:** apre l'incidente nel SIEM. Se l'allarme è in un caso, c'è anche il link al caso.
+Riporta titolo, organizzazione, sorgente e numero dell'incidente. **Il numero è un collegamento** all'incidente nel SIEM. Se l'allarme appartiene a un caso, è presente anche il collegamento al caso.
 
-A destra trovi il pulsante principale (*Prendi in carico*, *Chiudi con esito* o *Riapri*) e il menu **Altro**.
+A destra si trovano il comando principale (*Prendi in carico*, *Chiudi con esito* o *Riapri*) e il menu **Altro**.
 
-## Il menu Altro
+## Menu Altro
 
-| Gruppo | Voci |
+| Gruppo | Comandi |
 | --- | --- |
 | **Stato** | Metti in attesa dell'organizzazione, Avvia escalation, Riprendi in carico, Chiudi con esito |
 | **Assegnazione** | Assegna, Rilascia |
 | **Indagine AI** | Avvia di nuovo l'indagine |
 | **Occorrenze** | Non fa parte della serie |
 
-Vedi solo le voci permesse dal tuo ruolo e dallo stato dell'allarme.
+Sono mostrati soltanto i comandi consentiti dal ruolo dell'utente e dallo stato dell'allarme.
 
-## La fascia dell'AI
+## Riquadro dell'indagine AI
 
-Sotto i dettagli. Mostra, a seconda del momento:
+Si trova sotto i dettagli dell'allarme e riporta, in base all'avanzamento:
 
-- **Avvia**, se nessuno ha ancora indagato.
-- **Classificazione › Screening › Verdetto**, mentre l'agente lavora, con *Interrompi*.
-- **In coda 2 di 5**, se aspetta il suo turno.
-- **Il verdetto proposto**, con i pulsanti per decidere. Vedi [Verdetto e approvazione](?topic=verdict).
-- **Il motivo**, se l'indagine non è riuscita, con *Avvia di nuovo*.
+- **Avvia**, se non è stata eseguita alcuna indagine.
+- **Classificazione › Screening › Verdetto**, durante l'indagine, con il comando *Interrompi*.
+- **In coda 2 di 5**, se l'indagine è in attesa di esecuzione.
+- **Il verdetto proposto**, con i comandi di decisione descritti in [Verdetto e approvazione](?topic=verdict).
+- **Il motivo dell'interruzione**, se l'indagine non è riuscita, con il comando *Avvia di nuovo*.
 
-## Le schede
+## Schede
 
 | Scheda | Contenuto |
 | --- | --- |
-| **Panoramica** | Descrizione della rilevazione, tattiche MITRE, entità coinvolte, occorrenze, allarmi correlati |
-| **Indagine** | Ipotesi, domande con risposta, ogni ricerca fatta dall'agente |
-| **Attack graph** | La ricostruzione dell'attacco ora per ora |
-| **Cronologia** | Tutto quello che è successo, con autore e ora. Qui aggiungi le note |
+| **Panoramica** | Descrizione della rilevazione, tattiche MITRE, entità coinvolte, occorrenze e allarmi correlati |
+| **Indagine** | Ipotesi, domande con risposta e ricerche eseguite dall'agente |
+| **Attack graph** | Ricostruzione cronologica dell'attacco |
+| **Cronologia** | Registro delle attività, con autore e ora, e inserimento delle note |
 
-**Evento originale**, in *Panoramica*, mostra i dati come li ha mandati il SIEM.
+Il comando **Evento originale**, in *Panoramica*, mostra i dati nel formato ricevuto dal SIEM.
 
-## Le serie
+## Allarmi ripetuti
 
-Se lo stesso allarme si ripete, Nexum tiene una sola riga in coda. In *Panoramica* la sezione **Occorrenze** elenca le ripetizioni. Seguono l'indagine del primo e si chiudono con lui.
+Quando lo stesso allarme si ripete, la coda riporta una sola riga. La sezione **Occorrenze**, in *Panoramica*, elenca le ripetizioni, che seguono l'indagine del primo allarme e vengono chiuse insieme ad esso.
 
-Se una ripetizione è in realtà un'altra cosa, aprila e scegli **Altro › Non fa parte della serie**: diventa un allarme a sé.
+Se un'occorrenza riguarda un evento distinto, l'analista può separarla con **Altro › Non fa parte della serie**.
 
-## Chiudere a mano
+## Chiusura manuale
 
-**Chiudi con esito** chiede un esito e una nota. Usalo quando non c'è un verdetto o quando la tua conclusione è diversa. La chiusura a mano vale **in Nexum**: l'incidente nel SIEM lo aggiorna solo l'approvazione di un verdetto.
+**Chiudi con esito** richiede un esito e una nota. Si utilizza in assenza di un verdetto o quando la conclusione dell'analista è diversa da quella proposta. La chiusura manuale ha effetto **soltanto in Nexum**: l'incidente nel SIEM viene aggiornato esclusivamente dall'approvazione di un verdetto.
 
-Per *Duplicato* devi indicare l'allarme originale.
+L'esito *Duplicato* richiede l'indicazione dell'allarme originale.

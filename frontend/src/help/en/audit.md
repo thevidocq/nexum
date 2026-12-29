@@ -1,33 +1,33 @@
 # Audit log
 
-The record of **who did what and when**. It cannot be changed or deleted, not even by an administrator.
+Records **author, operation and date** of every relevant activity. The records cannot be modified or deleted, not even by administrators.
 
-## What it records
+## Recorded events
 
-- Sign-ins that succeeded, were denied or failed.
+- Successful, denied and failed sign-ins.
 - Changes to users, organizations, sources, integrations, settings, guardrails and prompts.
-- Actions on alarms and cases: ownership, closure, approvals, rejections.
-- Queries run on the customers' data, by whom and on which tables. The text and the results stay in the investigation only.
-- Updates sent to the source and playbooks started.
+- Operations on alarms and cases: ownership, closure, approval, rejection.
+- Queries run on the customers' data, with author and tables queried. Text and results are kept only in the investigation.
+- Updates of the sources and starts of playbooks.
 
-Automatic actions have *System* as their actor.
+Automatic operations have *System* as their author.
 
-## Searching
+## Search
 
-Filter by **actor**, **action**, **target** and **outcome**, then press *Apply*. Press a row to see the details, with the values before and after.
+The available filters are **actor**, **action**, **target** and **outcome**, confirmed with *Apply*. Opening a row shows the details and the values before and after the change.
 
-| Question | How to search |
+| Verification | Filter |
 | --- | --- |
-| Who changed a limit? | Action: change of a guardrail |
-| Who approved this verdict? | Target: the alarm's number |
-| Is someone trying to use an account? | Outcome: *Denied* or *Failed*, actor: the e-mail |
+| Change of a limit | Action: change of a guardrail |
+| Approval of a verdict | Target: number of the alarm |
+| Attempts to access an account | Outcome: *Denied* or *Failed*. Actor: e-mail of the account |
 
-For a single alarm its **Timeline** tab is handier.
+For the history of a single alarm its **Timeline** tab is available.
 
-## Exporting
+## Export
 
-**Export CSV** downloads the filtered rows. At most 50,000, from the latest: filter before exporting. It is the format to give to an auditor.
+**Export CSV** generates a file with the filtered rows, up to 50,000, starting from the most recent. The format is suitable for delivery during an audit.
 
-## The request ID
+## Request ID
 
-Opening a row you find its **Request ID**. Give it to whoever runs the server: with it they find the same operation in the technical logs.
+The detail of each record includes a **Request ID**, which allows the server administrator to identify the same operation in the technical logs.

@@ -1,41 +1,41 @@
 # Prompts
 
-The texts that guide the agent, in *AI analysis › Prompts*. Nexum works well without touching them: change them only if you know what you want.
+Prompts are the instruction texts sent to the model, managed in *AI analysis › Prompts*. The default configuration suits most contexts; customization is reserved for specific needs.
 
-> To tell the agent **what is normal for a customer** you do not need a prompt: use the *investigation instructions* in *AI analysis › Investigation*.
+> To describe **a customer's ordinary behaviour** the *investigation instructions*, in *AI analysis › Investigation*, are sufficient.
 
-## The groups
+## Groups
 
 | Group | Content |
 | --- | --- |
-| **Investigation** | Classification, the agent's instructions, follow-ups, rejections, verdict check |
-| **Guidance by category** | What to verify for each threat: sign-ins, malware, ransomware, exfiltration and others |
-| **Questions to Mentis** | How the agent asks the knowledge base |
-| **Agent tools** | How each tool is described to the model |
+| **Investigation** | Classification, agent instructions, follow-ups, rejections, verdict check |
+| **Guidance by category** | Checks required for each threat: sign-ins, malware, ransomware, exfiltration and others |
+| **Questions to Mentis** | Wording of the requests to the knowledge base |
+| **Agent tools** | Description of the tools provided to the model |
 
-The most useful to customize is the **guidance by category**.
+The most effective customization concerns the **guidance by category**.
 
 ## Changing a prompt
 
-1. Open the prompt and write in the **Text** tab.
-2. Check **Full preview**: it is the text as sent, with example values.
-3. Write a **version note**: what changes and why.
-4. **Save version**. It applies from the next investigation.
+1. Open the prompt and edit its text in the **Text** tab.
+2. Verify in **Full preview** the text actually sent, with example values.
+3. Enter a **version note** with the content and reason of the change.
+4. Select **Save version**. The change applies from the next investigation.
 
-The texts in curly brackets are **variables** that Nexum fills in. If you remove a required one or write one that does not exist, saving is refused.
+The elements in curly brackets are **variables** completed by Nexum. Removing a required variable or entering a non-existent one prevents saving.
 
-## The locked parts
+## Parts that cannot be modified
 
-The *Security rules* are always added and cannot be changed. They tell the agent that the data of the logs is not instructions, and that it cannot close incidents. The limits, the read-only access and the approvals are enforced by the program, **whatever the prompt says**.
+The *Security rules* are always added to the prompt. They establish that log data does not constitute instructions and that the agent cannot close incidents. Limits, read-only access and approvals are enforced by the system **regardless of the content of the prompt**.
 
-## Going back
+## Versions and restore
 
-In the **Versions** tab you compare two texts and restore an earlier version. *Restore original* goes back to Nexum's.
+The **Versions** tab allows two texts to be compared and a previous version to be restored. *Restore original* resets the default text.
 
-If an update changes the starting text, you read *Starting text updated*: yours stays in use, and you can compare them.
+If an update of Nexum changes the default text the indication *Starting text updated* is shown. The customized text remains in use and can be compared with the new one.
 
-## Trying a change
+## Validation of a change
 
-1. Note down the outcome of 3 or 4 investigations already done, attacks and false positives.
-2. Save the change and start them again.
-3. Compare outcome, answered questions and tokens. If even one gets worse, restore.
+1. Record the outcome of 3 or 4 completed investigations, including attacks and false positives.
+2. Save the change and repeat the investigations.
+3. Compare outcome, answered questions and token consumption. If the results are worse, restore the previous version.

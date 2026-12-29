@@ -1,62 +1,62 @@
 # Analisi AI
 
-Come lavora l'agente: con quale modello, quando parte da solo, cosa deve sapere del cliente. Si imposta per tutto il tenant in *Impostazioni › Analisi AI* e, dove serve, per il singolo cliente nella sua scheda.
+Definisce modello, automazione e istruzioni dell'agente. La configurazione del tenant si trova in *Impostazioni › Analisi AI*; quella specifica di un cliente nella scheda *Analisi AI* dell'organizzazione.
 
-## Chi vince tra i livelli
+## Livelli di configurazione
 
-Piattaforma → tenant → organizzazione. **Vale il più specifico.** Una sezione mostra se è *Ereditata* o *Personalizzata*. Le *Regole imposte* dalla piattaforma non si possono allentare.
+I valori sono definiti a livello di piattaforma, tenant e organizzazione. **Prevale il livello più specifico.** Ogni sezione riporta l'indicazione *Ereditato* o *Personalizzato*. Le *Regole imposte* dalla piattaforma non possono essere rese meno restrittive.
 
 ## Modello
 
-- **Modelli:** quelli del tenant e quelli condivisi dalla piattaforma. Fornitori: Anthropic, OpenAI, Mistral, Azure OpenAI, o un server proprio compatibile con OpenAI (vLLM, Ollama, LM Studio).
-- **Modello predefinito:** quello che fa le indagini. Senza, le indagini non partono.
-- **Verifica connessione** dopo ogni modifica: controlla chiave e modello.
-- **Ragionamento:** quanto il modello riflette prima di rispondere. Più alto è, più è lento e costoso. Per un modello locale conviene *Disattivato*.
+- **Modelli:** configurati dal tenant o condivisi dalla piattaforma. Fornitori supportati: Anthropic, OpenAI, Mistral, Azure OpenAI e server compatibili con le API OpenAI (vLLM, Ollama, LM Studio).
+- **Modello predefinito:** utilizzato per le indagini, che in sua assenza non possono essere avviate.
+- **Verifica connessione:** controllo di chiave API e modello, da eseguire dopo ogni modifica.
+- **Ragionamento:** livello di elaborazione del modello. Un livello più alto aumenta tempi e costi. Per i modelli locali è consigliato *Disattivato*.
 
 ### Verifica del verdetto
 
-| Modalità | Cosa fa |
+| Modalità | Comportamento |
 | --- | --- |
-| **Segnala** (iniziale) | Mostra il verdetto con i dubbi rimasti |
-| **Blocca** | Con dei dubbi, per approvare devi confermare di averli letti |
-| **Disattivata** | Solo le regole fisse, senza modello di verifica |
+| **Segnala** (predefinita) | Il verdetto è presentato con le segnalazioni residue |
+| **Blocca** | L'approvazione richiede la conferma di lettura delle segnalazioni |
+| **Disattivata** | Sono applicate soltanto le regole deterministiche |
 
-*Correzione prima dell'analista*, attiva di base, rimanda il verdetto al modello una volta per correggersi. Un **modello di verifica diverso** da quello dell'indagine rende il controllo più indipendente.
+*Correzione prima dell'analista*, attiva per impostazione predefinita, consente al modello una correzione del verdetto. L'uso di un **modello di verifica diverso** da quello dell'indagine aumenta l'indipendenza del controllo.
 
 ## Conoscenza
 
-Il collegamento a Mentis. Vedi [Integrazioni e Mentis](?topic=integrations).
+Configurazione del collegamento a Mentis. Riferimento: [Integrazioni e Mentis](?topic=integrations).
 
 ## Automazione
 
-- **Analizza automaticamente i nuovi allarmi:** spento di base. Con *Severità minima* scegli da quale livello partire.
-- **Playbook SOAR:** permette agli analisti di avviarli.
+- **Analizza automaticamente i nuovi allarmi:** disattivata per impostazione predefinita. *Severità minima* definisce il livello di attivazione.
+- **Playbook SOAR:** abilita gli analisti all'avvio dei playbook.
 
-> Prima di attivarla, prova qualche decina di indagini a mano. Poi inizia da *Alta* e controlla i token in *Stato del sistema* per qualche giorno.
+> Prima dell'attivazione è consigliabile esaminare un campione di indagini avviate manualmente. Iniziare dalla severità *Alta* e monitorare il consumo di token in *Stato del sistema*.
 
 ## Indagine
 
-Le **istruzioni di indagine**: cosa verificare sempre e cosa è normale per il cliente. È il modo più semplice per migliorare i verdetti. Fino a 4.000 caratteri. Esempi:
+Le **istruzioni di indagine** descrivono le verifiche obbligatorie e i comportamenti ordinari del cliente. Sono lo strumento principale per migliorare la qualità dei verdetti. Lunghezza massima: 4.000 caratteri. Esempi:
 
-- «Gli accessi dalla Svizzera sono la filiale di Lugano.»
+- «Gli accessi dalla Svizzera provengono dalla filiale di Lugano.»
 - «10.20.0.5 è lo scanner delle vulnerabilità, attivo il lunedì notte.»
-- «Gli account che iniziano con svc- non devono mai fare accessi interattivi.»
+- «Gli account con prefisso svc- non devono effettuare accessi interattivi.»
 
-Il testo dell'organizzazione **sostituisce** quello del tenant: se serve, ripeti anche le parti comuni.
+Le istruzioni dell'organizzazione **sostituiscono** quelle del tenant: gli elementi comuni devono essere riportati in entrambe.
 
 ## Prompt
 
-I testi inviati al modello. Vedi [Prompt](?topic=prompts).
+Gestione dei testi inviati al modello. Riferimento: [Prompt](?topic=prompts).
 
 ## Correlazione
 
-Duplicati e raggruppamento in casi: finestre di tempo, entità che uniscono, cosa fare quando il caso è chiuso. Il significato di ogni valore è in [Come nasce un caso](?topic=flow-case).
+Parametri per il riconoscimento dei duplicati e il raggruppamento in casi. Riferimento: [Creazione di un caso](?topic=flow-case).
 
-| Se noti che… | Prova a… |
+| Condizione | Intervento consigliato |
 | --- | --- |
-| Finiscono insieme allarmi che non c'entrano | Ridurre le finestre per host e IP, o *Valori troppo comuni* nei guardrail |
-| Lo stesso attacco è diviso in più casi | Aumentare *Inattività del caso* |
+| Raggruppamento di allarmi non correlati | Riduzione degli intervalli per host e IP, o del guardrail *Valori troppo comuni* |
+| Suddivisione dello stesso attacco in più casi | Aumento di *Inattività del caso* |
 
 ## Tuning
 
-Quando una regola del SIEM produce molti falsi positivi (5 in 30 giorni), Nexum prepara una proposta per escluderli. Le proposte saranno visibili nella futura sezione *Report*. La regola la modifica sempre una persona, nel SIEM.
+Per le regole del SIEM che generano numerosi falsi positivi (5 in 30 giorni) Nexum elabora una proposta di esclusione. Le proposte saranno consultabili nella futura sezione *Report*. La modifica della regola nel SIEM è sempre a cura del personale autorizzato.

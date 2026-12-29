@@ -1,18 +1,18 @@
 # Ingestion from the sources
 
-How an incident of the SIEM becomes an alarm of Nexum. Nexum reads the incidents, **it does not copy the logs**: those stay in the source and are queried only during an investigation.
+Describes how an incident of the SIEM becomes an alarm of Nexum. Incidents are ingested, **not logs**, which remain in the source and are queried only during an investigation.
 
 ```flow
 lanes: Source, Nexum, Result
-read 1.2 download Reads the incidents | New and changed since the last read.
-time 2.1 clock Interval over | Every 60 seconds at first.
-valid 2.3 check Readable data? | Each incident is checked on its own.
-bad 3.3 alert-triangle Quarantine | Kept and visible, not discarded.
-level 2.5 funnel Severe enough? | After the severity mapping.
-low 3.5 x Filtered | Below the source's minimum severity.
-save 2.7 file Saves the alarm | New, or updated if already there.
+time 2.1 clock Schedule | Default interval: 60 seconds.
+read 1.2 download Incident reading | New and modified since the last ingestion.
+valid 2.3 check Valid data? | Check performed on every incident.
+bad 3.3 alert-triangle Quarantine | Incident kept and available for consultation.
+level 2.5 funnel Severity admitted? | After the severity mapping.
+low 3.5 x Excluded | Below the source's minimum severity.
+save 2.7 file Recording | New alarm or update of an existing one.
 group 2.8 layers Duplicates and cases | Grouping rules.
-queue 3.9 bell Alarm queue | Visible to the customer's analysts.
+queue 3.9 bell Alarm queue | Available to the organization's analysts.
 time > read
 read > valid
 valid > bad : No
@@ -23,25 +23,25 @@ save > group
 group > queue
 ```
 
-## The guarantees
+## Reliability guarantees
 
-- **No copies.** An incident read again updates its alarm, it does not create another.
-- **Nothing lost after an interruption.** Nexum goes on from the last saved point.
-- **Late records are not lost.** Every read covers the minutes before too, because SIEMs record late.
-- **An unreadable incident does not stop the others.** It goes to quarantine and the read goes on.
-- **A source that is stuck does not slow the others down.**
+- **No duplication.** An incident ingested several times updates the existing alarm.
+- **Recovery after an interruption.** Ingestion resumes from the last recorded point.
+- **Handling of delays.** Every read includes the preceding minutes, to cover incidents the SIEM recorded late.
+- **Isolation of errors.** An invalid incident is quarantined without interrupting ingestion.
+- **Independence of the sources.** The unavailability of one source does not affect the others.
 
 ## Severity
 
-Each source has a **mapping**: for each value of the SIEM you choose Nexum's severity (Critical, High, Medium, Low). Sentinel, for example, has no *Critical*: you decide how to treat *High*.
+The source's **mapping** associates each value of the SIEM with a severity of Nexum (Critical, High, Medium, Low). Microsoft Sentinel, for example, has no *Critical* level: the correspondence of *High* is defined by the administrator.
 
-Below the **minimum severity** the incident is not imported. A rule of the customer that raises the severity applies before this check.
+Incidents below the **minimum severity** are not ingested. The organization's rules that raise the severity are applied before this check.
 
-## Where to look
+## Control points
 
-| Question | Where |
+| Verification | Reference |
 | --- | --- |
-| Is the source being read? | *System status › Sources*, column *Last read* |
-| How many incidents did it read? | Source › *Runs*: read, new, updated, filtered |
-| Why is an incident missing? | *Runs* (filtered?) and *Quarantine* (unreadable?) |
-| What error did it give? | Source › *Errors* |
+| Ingestion active | *System status › Sources*, column *Last read* |
+| Number of incidents ingested | Source › *Runs*: read, new, updated, filtered |
+| Missing incident | *Runs* (excluded by severity) and *Quarantine* (invalid) |
+| Ingestion errors | Source › *Errors* |

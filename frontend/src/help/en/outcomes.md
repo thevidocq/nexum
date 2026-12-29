@@ -1,46 +1,46 @@
 # States and outcomes
 
-## The outcomes
+## Closing outcomes
 
-| Outcome | When to use it | Example |
+| Outcome | Criterion | Example |
 | --- | --- | --- |
-| **True positive – malicious** | A real attack or compromise | Sign-in with a stolen password, then a mail forwarding rule |
-| **True positive – authorised activity** | It really happened, and it was approved | A scan by the company's scanner |
-| **Benign** | Expected behaviour, the rule worked | Sign-in from abroad by an employee on a trip |
-| **False positive** | The rule was wrong: what it reports did not happen | The rule misreads a field |
-| **Duplicate** | The same case as another alarm | The original must be named |
+| **True positive – malicious** | Actual attack or compromise | Sign-in with stolen credentials, followed by a mail forwarding rule |
+| **True positive – authorised activity** | Activity detected correctly and authorised | Scan performed by the corporate scanner |
+| **Benign** | Expected behaviour, correct detection | Sign-in from abroad by an employee on a business trip |
+| **False positive** | Incorrect detection: the reported event did not occur | The rule misinterprets a field |
+| **Duplicate** | Same event as another alarm | Requires the original alarm |
 
-**Undetermined** is not a closing outcome: the agent proposes it when the data is not enough, and the choice stays with you.
+**Undetermined** is not a closing outcome. The agent proposes it when the data is insufficient: the final outcome is set by the analyst.
 
-### The most common doubts
+### Selection criteria
 
-- **Authorised or benign?** If there is an authorisation (a ticket, a change, a manager who confirms) it is *authorised*. If it is simply normal, it is *benign*.
-- **Benign or false positive?** If the fact happened it is *benign*. If the rule reported something that did not happen it is a *false positive*.
-- **An attack that failed?** It is *malicious*: the intention was there. Write in the note that it was blocked.
+- **Authorised activity or benign:** with a documented authorisation (ticket, change, confirmation by the contact) the outcome is *authorised activity*. If the behaviour is ordinary, without a specific authorisation, the outcome is *benign*.
+- **Benign or false positive:** if the event occurred the outcome is *benign*. If the rule reported an event that never occurred the outcome is *false positive*.
+- **Unsuccessful attack:** the outcome is *malicious*. The closing note must state that the attack was blocked.
 
-Choosing well matters: the agent uses the false positives already closed to assess the next alarms of the same rule.
+The accuracy of the outcome affects later investigations: the agent considers the false positives already closed when assessing new alarms of the same rule.
 
-## The states
+## Alarm states
 
-*New*, *In series*, *In charge*, *Waiting for organization*, *Escalated*, *Closed*. What they mean and how they change is in [The life of an alarm](?topic=flow-states).
+*New*, *In series*, *In charge*, *Waiting for organization*, *Escalated*, *Closed*. Definitions and transitions are in [Alarm lifecycle](?topic=flow-states).
 
-## The severities
+## Severity levels
 
 | Severity | Indication |
 | --- | --- |
-| **Critical** | Damage under way or about to happen: ransomware, control of a domain |
-| **High** | Probable compromise: look at it at once |
-| **Medium** | Suspicious, to verify within the shift |
-| **Low** | Unlikely, or of limited impact |
+| **Critical** | Damage under way or imminent: ransomware, control of a domain |
+| **High** | Probable compromise: immediate handling |
+| **Medium** | Suspicious activity: verification within the shift |
+| **Low** | Limited probability or impact |
 
-The severity comes from the SIEM, through the source's mapping. A rule of the customer can raise it. The agent can only **propose** another.
+The severity originates from the SIEM and is converted through the source's mapping. A rule of the organization can raise it. The agent can only **propose** a different value.
 
-## The state of a verdict
+## Verdict states
 
 | State | Meaning |
 | --- | --- |
-| **To approve** | Ready, waiting for your decision |
-| **Requires an analyst** | There is a doubt to settle |
-| **In the case** | Decided with the verdict of the case |
-| **Approved**, **Rejected** | Already decided, with who and when |
-| **Superseded** | The alarm it was about is no longer in the case: to be done again |
+| **To approve** | Complete, awaiting the analyst's decision |
+| **Requires an analyst** | Contains elements to be examined |
+| **In the case** | The decision is taken with the verdict of the case |
+| **Approved**, **Rejected** | Decision recorded, with author and time |
+| **Superseded** | The reference alarm no longer belongs to the case: a new analysis is required |

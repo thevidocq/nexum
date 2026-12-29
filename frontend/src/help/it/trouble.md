@@ -1,53 +1,53 @@
-# Problemi comuni
+# Problemi e soluzioni
 
 ## Accesso
 
-| Problema | Cosa fare |
+| Problema | Soluzione |
 | --- | --- |
-| Il codice a 6 cifre viene rifiutato | Controlla che **l'ora del telefono** sia automatica. Aspetta il codice successivo: ognuno vale una volta sola |
-| Account bloccato | Attendi 15 minuti, oppure chiedi un link per reimpostare la password |
-| Il link di invito non funziona | È scaduto o già usato: chiedine uno nuovo |
-| Non vedo un cliente | Non è tra le tue organizzazioni: chiedi a un amministratore |
-| Non vedo un pulsante | Il tuo ruolo non lo permette, o qualcun altro ha l'allarme in carico |
+| Il codice di 6 cifre non viene accettato | Verificare che data e ora del dispositivo siano impostate in automatico. Attendere il codice successivo: ogni codice è utilizzabile una sola volta |
+| L'account è bloccato | Attendere 15 minuti o richiedere a un amministratore un link di reimpostazione della password |
+| Il link di invito non è valido | Il link è scaduto o già utilizzato: richiederne uno nuovo a un amministratore |
+| Un cliente non è visibile | L'organizzazione non è assegnata all'utente: richiederne l'assegnazione a un amministratore |
+| Un'operazione non è disponibile | Il ruolo non la consente, oppure l'allarme è in carico a un altro analista |
 
 ## Allarmi
 
-| Problema | Cosa controllare |
+| Problema | Verifica |
 | --- | --- |
-| Non arrivano allarmi | *Stato del sistema › Sorgenti*. Spesso è un client secret scaduto |
-| Manca un incidente che vedo nel SIEM | È sotto la severità minima, è già chiuso nel SIEM, oppure è un'**occorrenza**: cerca il suo numero |
-| Un allarme non si può chiudere | È un'occorrenza e segue il primo della serie, oppure è in carico a un altro |
-| *Qualcun altro ha modificato questo elemento* | Ricarica la pagina e ripeti: un collega è arrivato prima |
+| Non vengono acquisiti nuovi allarmi | *Stato del sistema › Sorgenti*. La causa più frequente è la scadenza del client secret |
+| Un incidente presente nel SIEM non compare in Nexum | L'incidente è sotto la severità minima, risulta già chiuso nel SIEM oppure è un'**occorrenza**: ricercarne il numero |
+| Un allarme non può essere chiuso | È un'occorrenza e segue il primo allarme della serie, oppure è in carico a un altro analista |
+| *Qualcun altro ha modificato questo elemento* | Un altro utente ha modificato l'elemento: ricaricare la pagina e ripetere l'operazione |
 
 ## Indagini
 
-| Messaggio | Cosa significa | Chi interviene |
+| Messaggio | Significato | Intervento |
 | --- | --- | --- |
-| *In coda 3 di 7* | Altre indagini sono prima. Aspetta | Nessuno |
-| *Raggiunto il limite orario di analisi* | Troppe indagini nell'ultima ora | Attendi, o un amministratore alza *Analisi all'ora* |
-| *L'account del fornitore non ha credito* | Va ricaricato presso il fornitore del modello | Chi paga il modello |
-| *Il fornitore del modello ha rifiutato la chiave API* | Chiave scaduta o revocata | Un amministratore, in *Analisi AI › Modello* |
-| *Raggiunto il limite di richieste del fornitore* | Troppe richieste insieme | Riprova dopo qualche minuto |
-| *Il modello non esiste per questa chiave* | Il nome del modello è cambiato o ritirato | Un amministratore ne sceglie un altro |
-| *Mentis non ha risposto entro il tempo* | L'indagine continua lo stesso | Nessuno, se capita di rado |
+| *In coda 3 di 7* | Altre indagini hanno la precedenza | Nessuno |
+| *Raggiunto il limite orario di analisi* | Numero massimo di indagini nell'ultima ora | Attendere, o richiedere all'amministratore l'aumento di *Analisi all'ora* |
+| *L'account del fornitore non ha credito* | Credito esaurito presso il fornitore del modello | Ricarica a cura dell'amministratore |
+| *Il fornitore del modello ha rifiutato la chiave API* | Chiave scaduta o revocata | Aggiornamento a cura dell'amministratore, in *Analisi AI › Modello* |
+| *Raggiunto il limite di richieste del fornitore* | Numero eccessivo di richieste simultanee | Riavviare l'indagine dopo alcuni minuti |
+| *Il modello non esiste per questa chiave* | Modello rinominato o ritirato dal fornitore | Selezione di un altro modello a cura dell'amministratore |
+| *Mentis non ha risposto entro il tempo* | L'indagine prosegue senza il contributo di Mentis | Nessuno, se occasionale |
 
-In ogni caso puoi premere **Avvia di nuovo**: nulla è stato inviato alla sorgente.
+In tutti i casi l'indagine può essere riavviata con **Avvia di nuovo**: nessun dato è stato inviato alla sorgente.
 
 ## Verdetti
 
-| Problema | Cosa fare |
+| Problema | Soluzione |
 | --- | --- |
-| Troppi verdetti *Richiede un analista* | Leggi quali domande restano aperte: spesso manca un'integrazione, oppure le query sono finite |
-| L'agente non sa una cosa ovvia sul cliente | Scrivila nelle *istruzioni di indagine* del cliente |
-| Lo stesso allarme ha avuto due esiti diversi | Succede nei casi al limite: conta chi ha le prove più solide. Rifiuta indicando il fatto decisivo |
-| *Commento non inviato* | Leggi il motivo, risolvilo, poi **Invia di nuovo**. Vedi [Aggiornamento della sorgente](?topic=flow-source-update) |
+| Numero elevato di verdetti *Richiede un analista* | Esaminare le domande rimaste aperte: le cause più frequenti sono l'assenza di un'integrazione e il limite di query raggiunto |
+| L'agente non considera un'informazione nota sul cliente | Inserirla nelle *istruzioni di indagine* dell'organizzazione |
+| Due indagini sullo stesso allarme hanno prodotto esiti diversi | Condizione possibile nei casi limite: confrontare le evidenze e rifiutare il verdetto meno supportato, indicando l'elemento decisivo |
+| *Commento non inviato* | Esaminare il motivo indicato, risolvere la causa e selezionare **Invia di nuovo**. Riferimento: [Aggiornamento della sorgente](?topic=flow-source-update) |
 
-## Chiedere aiuto
+## Richiesta di assistenza
 
-Comunica sempre:
+La segnalazione deve includere:
 
-1. Il numero dell'allarme o del caso.
-2. L'**ora** del problema.
-3. Il **testo esatto** del messaggio, o una schermata.
+1. Numero dell'allarme o del caso.
+2. Data e **ora** del problema.
+3. **Testo esatto** del messaggio, o una schermata.
 
-Non inviare mai password, codici o chiavi API.
+Password, codici e chiavi API non devono mai essere inclusi.

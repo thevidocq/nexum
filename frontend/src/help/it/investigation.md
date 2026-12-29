@@ -1,65 +1,65 @@
 # Indagine AI
 
-Dove leggi **come** l'agente è arrivato al verdetto. Ogni affermazione deve poter essere verificata qui.
+La scheda documenta il percorso che ha condotto al verdetto. Ogni affermazione dell'agente è riconducibile a un passo verificabile.
 
-## Avviare un'indagine
+## Avvio di un'indagine
 
-- **Dalla pagina:** *Avvia*, oppure *Altro › Avvia di nuovo l'indagine*.
-- **Dalla coda:** seleziona gli allarmi e premi *Avvia indagine*.
-- **Da sola:** se l'analisi automatica è attiva per quel cliente.
+- **Dalla pagina dell'allarme:** *Avvia* oppure *Altro › Avvia di nuovo l'indagine*.
+- **Dalla coda:** selezione degli allarmi e comando *Avvia indagine*.
+- **Automatico:** se l'analisi automatica è attiva per l'organizzazione.
 
-Di solito dura da 3 a 7 minuti. Puoi cambiare pagina: continua da sola.
+La durata indicativa è compresa tra 3 e 7 minuti. L'indagine prosegue anche dopo l'uscita dalla pagina.
 
-## La scheda Indagine
+## Scheda Indagine
 
 ### Classificazione
 
-L'ipotesi, la motivazione e le **domande**. Accanto a ogni domanda c'è la risposta:
+Riporta ipotesi, motivazione e **domande** da verificare, ciascuna con la relativa risposta:
 
 | Risposta | Significato |
 | --- | --- |
-| **Confermato** | I log dicono di sì |
-| **Escluso** | I log dicono di no |
-| **Non concludente** | Ha cercato, ma i dati non bastano |
-| **Non verificato** | Non ha potuto cercare |
+| **Confermato** | I log confermano l'elemento |
+| **Escluso** | I log escludono l'elemento |
+| **Non concludente** | Ricerca eseguita, dati insufficienti |
+| **Non verificato** | Ricerca non eseguibile |
 
-*5 di 7 con risposta* conta solo le prime due.
+L'indicazione *5 di 7 con risposta* considera soltanto le risposte *Confermato* ed *Escluso*.
 
 ### Screening
 
-Una riga per ogni ricerca, con la tabella letta, lo scopo e il risultato. La colonna **Nel verdetto** dice dove è stata usata: *Q1* è la prima domanda, *E2* la seconda evidenza.
+Riporta una riga per ogni ricerca, con tabella interrogata, obiettivo e risultato. La colonna **Nel verdetto** indica dove il risultato è stato utilizzato: *Q1* corrisponde alla prima domanda, *E2* alla seconda evidenza.
 
-Premi una riga per vedere il testo della query, il periodo e **le righe trovate**. *Apri in…* lancia la stessa query nel SIEM.
+L'apertura di una riga mostra testo della query, periodo e **righe restituite**. Il comando *Apri in…* esegue la stessa query nel SIEM.
 
-> *0 righe* non vuol dire errore: spesso è la prova che qualcosa **non** è successo.
+> Il risultato *0 righe* non indica un errore: può documentare l'assenza di un'attività.
 
-Le righe *Da approvare* aspettano te: vedi [Query oltre i limiti](?topic=flow-queries).
+Le righe *Da approvare* richiedono l'intervento dell'analista. Riferimento: [Query oltre i limiti](?topic=flow-queries).
 
 ## Chiedi all'agente
 
-In fondo alla scheda. Scrivi una richiesta in parole normali e l'agente riparte da quello che sa già.
+Il campo in fondo alla scheda consente di richiedere un approfondimento in linguaggio naturale. L'agente prosegue dagli elementi già raccolti.
 
-Funziona bene se sei preciso:
+Le richieste devono essere specifiche, per esempio:
 
-- «Controlla se d.riva ha fatto accessi da altri host dopo l'01:00.»
-- «L'indirizzo 102.26.16.112 è l'uscita VPN del cliente. Rivaluta.»
+- «Verificare se d.riva ha effettuato accessi da altri host dopo l'01:00.»
+- «L'indirizzo 102.26.16.112 è l'uscita VPN del cliente. Rivalutare l'esito.»
 
-La risposta può cambiare il verdetto. In quel caso leggi *Aggiornato dopo la richiesta di…* con il verdetto precedente. Se la richiesta fallisce, il verdetto di prima resta valido.
+L'approfondimento può modificare il verdetto. In questo caso è riportata l'indicazione *Aggiornato dopo la richiesta di…*, con il verdetto precedente. Se l'approfondimento non riesce, il verdetto precedente resta valido.
 
 ## Mostra analisi
 
-Una pagina dedicata a cosa è successo dietro le quinte:
+Pagina di dettaglio sull'esecuzione dell'indagine:
 
-- **Mappa:** l'agente al centro e, intorno, chi ha interrogato.
-- **Linea del tempo:** quanto è durato ogni scambio. In rosso quelli non riusciti.
-- **Registro:** l'elenco completo, con durata e token.
+- **Mappa:** l'agente e i sistemi interrogati.
+- **Linea del tempo:** durata di ogni scambio, con evidenza di quelli non riusciti.
+- **Registro:** elenco completo, con durata e token.
 
-Mentre l'indagine gira, la pagina la segue in diretta.
+Durante l'indagine la pagina si aggiorna in tempo reale.
 
-## Se si ferma
+## Interruzioni
 
-In alto leggi il motivo. I più comuni sono in [Problemi comuni](?topic=trouble). *Interrompi* la ferma a mano: quello che ha già trovato resta leggibile.
+In caso di interruzione il motivo è riportato in alto. Le cause più frequenti sono descritte in [Problemi e soluzioni](?topic=trouble). Il comando *Interrompi* arresta l'indagine; i risultati già acquisiti restano consultabili.
 
-## Più indagini sullo stesso allarme
+## Indagini successive
 
-Con *Avvia di nuovo* parte un'indagine nuova, che non vede la precedente. Il selettore *Indagine 2 di 3* permette di rileggerle tutte.
+*Avvia di nuovo* esegue una nuova indagine, indipendente dalla precedente. Il selettore *Indagine 2 di 3* consente di consultarle tutte.

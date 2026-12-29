@@ -1,50 +1,50 @@
 # Integrazioni e Mentis
 
-I log dicono cosa è successo. Le integrazioni dicono **chi, su quale dispositivo e se è normale**. L'agente le consulta da solo durante l'indagine.
+Le integrazioni completano i log con informazioni su **utenti, dispositivi, autorizzazioni e reputazione**. L'agente le consulta durante l'indagine.
 
-## Cosa si può collegare
+## Integrazioni disponibili
 
-| Tipo | Prodotti | Cosa legge l'agente |
+| Tipo | Prodotti | Informazioni consultate |
 | --- | --- | --- |
 | **Ticketing** | ServiceNow, Jira | Ticket aperti, change e manutenzioni |
 | **EDR** | CrowdStrike, Microsoft Defender, Trend Vision One | Dispositivi e alert |
 | **Identità** | Microsoft Entra ID | Utente, MFA, rischio, ultimi accessi |
 | **Threat intelligence** | VirusTotal, OpenCTI | Reputazione di indirizzi, domini e hash |
-| **SOAR** | Playbook di Sentinel, Splunk SOAR, Cortex XSOAR, Google SecOps SOAR, webhook | L'elenco dei playbook da avviare |
+| **SOAR** | Playbook di Sentinel, Splunk SOAR, Cortex XSOAR, Google SecOps SOAR, webhook | Elenco dei playbook disponibili |
 
-Tranne i SOAR, sono tutte in **sola lettura**: Nexum non modifica nulla in quei sistemi. Un playbook parte solo se una persona lo conferma.
+Ad eccezione dei SOAR, tutte le integrazioni operano in **sola lettura**. L'avvio di un playbook richiede sempre la conferma dell'analista.
 
-## Aggiungere un'integrazione
+## Configurazione
 
-1. *Organizzazione › Integrazioni › Aggiungi integrazione* e scegli il tipo.
-2. Inserisci indirizzo e credenziali. Usa un account **con soli permessi di lettura**.
-3. Premi **Verifica**.
-4. Usa **Prova una ricerca** con un dato reale, per esempio un host del cliente: così controlli anche i permessi.
+1. Selezionare *Organizzazione › Integrazioni › Aggiungi integrazione* e specificare il tipo.
+2. Inserire indirizzo e credenziali di un account **con permessi di sola lettura**.
+3. Eseguire **Verifica**.
+4. Eseguire **Prova una ricerca** con un dato reale, per esempio un host del cliente, per verificare anche i permessi.
 
-Se il tipo che cerchi non compare, lo deve abilitare un Super amministratore.
+I tipi non presenti nell'elenco devono essere abilitati dal Super amministratore.
 
-## Quale collegare per prima
+## Criteri di priorità
 
-- **Entra ID**, se arrivano molti allarmi di accesso: dice se l'utente ha l'MFA e da dove entra di solito.
-- **Threat intelligence**, se molte indagini restano aperte su «questo indirizzo è malevolo?».
-- **Ticketing**, se molti allarmi sono attività autorizzate: l'agente può trovare il change.
+- **Entra ID**, in presenza di numerosi allarmi di accesso: fornisce stato dell'MFA e accessi abituali dell'utente.
+- **Threat intelligence**, se le domande sulla reputazione degli indirizzi restano frequentemente aperte.
+- **Ticketing**, se una parte rilevante degli allarmi riguarda attività autorizzate: consente di individuare il change corrispondente.
 
-All'esterno l'agente chiede solo la reputazione di indicatori pubblici, mai di nomi o indirizzi interni.
+Verso i servizi di threat intelligence sono trasmessi esclusivamente indicatori pubblici, mai nomi o indirizzi interni.
 
 ## Mentis
 
-Mentis è la knowledge base: procedure, asset e documenti del cliente. L'agente gli fa domande come «di chi è questo server?» e cita i documenti usati.
+Mentis è la knowledge base con procedure, asset e documenti dei clienti. L'agente la consulta, per esempio, per identificare il proprietario di un server, e riporta i documenti utilizzati.
 
-**Collegarlo**
+**Attivazione**
 
-1. In *Impostazioni › Analisi AI › Conoscenza* inserisci indirizzo e chiave API di Mentis. La chiave deve avere il permesso *Fare domande*.
-2. In *Organizzazione › Analisi AI › Conoscenza* scegli il **Cliente Mentis** corrispondente.
+1. In *Impostazioni › Analisi AI › Conoscenza* inserire indirizzo e chiave API di Mentis. La chiave richiede il permesso *Fare domande*.
+2. In *Organizzazione › Analisi AI › Conoscenza* selezionare il **Cliente Mentis** corrispondente.
 
-**Scollegarlo** per un solo cliente: imposta *Cliente Mentis* su *Nessuno*. Le indagini proseguono con il solo modello.
+**Disattivazione** per una singola organizzazione: impostare *Cliente Mentis* su *Nessuno*. Le indagini proseguono con il solo modello.
 
-| Impostazione | Significato | Valore iniziale |
+| Impostazione | Descrizione | Valore predefinito |
 | --- | --- | --- |
-| **Consultazioni durante lo screening** | Quante domande può fare per ogni indagine, oltre a quella finale | 5 |
-| **Attesa della risposta** | Quanti minuti aspettare prima di proseguire | 10 |
+| **Consultazioni durante lo screening** | Numero massimo di consultazioni per indagine, oltre a quella finale | 5 |
+| **Attesa della risposta** | Minuti di attesa prima di proseguire | 10 |
 
-Se Mentis non risponde, l'indagine continua e la classificazione lo segnala.
+Se Mentis non è raggiungibile, l'indagine prosegue e la condizione è segnalata nella classificazione.

@@ -1,39 +1,39 @@
 # Utenti e ruoli
 
-Chi può entrare e quali clienti vede. Cosa può fare ogni ruolo è in [Ruoli e permessi](?topic=roles).
+La pagina gestisce gli accessi alla piattaforma e la visibilità sulle organizzazioni. I permessi di ogni ruolo sono descritti in [Ruoli e permessi](?topic=roles).
 
-## Invitare una persona
+## Invito di un utente
 
-1. *Utenti e ruoli › Invita utente*.
-2. Inserisci nome, e-mail, ruolo e organizzazioni.
-3. Premi **Crea invito** e **copia il link**.
-4. Invialo tu alla persona: Nexum non manda e-mail.
+1. Selezionare *Utenti e ruoli › Invita utente*.
+2. Specificare nome, e-mail, ruolo e organizzazioni.
+3. Selezionare **Crea invito** e copiare il link generato.
+4. Trasmettere il link all'utente tramite un canale sicuro: Nexum non invia e-mail.
 
-Il link vale 72 ore e si usa una volta. Se scade, apri l'utente e crea un **nuovo link di invito**.
+Il link è valido 72 ore e utilizzabile una sola volta. Dopo la scadenza è possibile generare un **nuovo link di invito** dalla scheda dell'utente.
 
-## Scegliere le organizzazioni
+## Assegnazione delle organizzazioni
 
-- **Tutte le organizzazioni, anche quelle future:** per chi segue tutto il SOC.
-- **Solo alcune:** l'analista non vede gli altri clienti in nessuna pagina, nemmeno nei conteggi.
+- **Tutte le organizzazioni, anche quelle future:** visibilità sull'intero tenant.
+- **Selezione di organizzazioni:** le altre non sono visibili in alcuna pagina, compresi i conteggi.
 
-*Amministratore tenant* e *Responsabile SOC* vedono sempre tutto.
+*Amministratore tenant* e *Responsabile SOC* hanno sempre visibilità completa.
 
-## Le azioni su un utente
+## Operazioni sull'utente
 
-| Azione | Quando usarla | Effetto |
+| Operazione | Utilizzo | Effetto |
 | --- | --- | --- |
-| **Link per reimpostare la password** | L'ha dimenticata | Vale 60 minuti. Il codice a 6 cifre resta richiesto |
-| **Azzera secondo fattore** | Ha perso o cambiato telefono | Lo riconfigura al prossimo accesso |
-| **Disattiva** | Lascia il team o è assente a lungo | Non può più entrare, lo storico resta |
-| **Ritira l'invito** | Invito sbagliato | Il link smette di funzionare |
+| **Link per reimpostare la password** | Password dimenticata | Link valido 60 minuti. Il secondo fattore resta richiesto |
+| **Azzera secondo fattore** | Dispositivo smarrito o sostituito | Nuova configurazione al primo accesso |
+| **Disattiva** | Cessazione o assenza prolungata | Accesso revocato, storico conservato |
+| **Ritira l'invito** | Invito errato | Link non più valido |
 
-> Prima di azzerare un secondo fattore, **verifica l'identità** di chi lo chiede con un altro canale. È la richiesta tipica di chi prova a rubare un account.
+> L'identità del richiedente deve essere **verificata tramite un canale indipendente** prima di azzerare il secondo fattore: è una tecnica frequente di compromissione degli account.
 
-## Quando una persona lascia il team
+## Cessazione di un utente
 
-1. Riassegna i suoi allarmi: cercali nella coda e usa **Assegna**.
-2. Disattivala. Le sue sessioni terminano.
+1. Individuare nella coda gli allarmi in carico all'utente e riassegnarli con **Assegna**.
+2. Disattivare l'utente. Le sessioni attive vengono terminate.
 
-## Il secondo fattore
+## Secondo fattore
 
-È obbligatorio. Si può esentare un singolo utente, ma basterebbe una password rubata per entrare. L'esenzione resta nell'audit log.
+L'autenticazione a due fattori è obbligatoria. È possibile esentare singoli utenti, con una riduzione del livello di protezione. L'esenzione è registrata nell'audit log.

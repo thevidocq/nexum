@@ -1,40 +1,40 @@
 # Organizations
 
-An organization is a customer. It has its own sources, integrations, limits and analysts. The data of two organizations never mix.
+An organization corresponds to a customer and has its own sources, integrations, limits and analysts. The data of different organizations is kept separate.
 
-## Creating an organization
+## Creation
 
-*Organizations › New organization*. You need:
+From *Organizations › New organization*, specify:
 
-- **Name**, as you want to see it in the queue.
+- **Name**, as shown in the queue.
 - **Code**, short and upper case, for example *BO*.
 - **Description**, optional.
 
-The complete sequence is in [A new customer from scratch](?topic=flow-new-organization).
+The complete procedure is in [Onboarding a customer](?topic=flow-new-organization).
 
-## The tabs
+## Tabs
 
-| Tab | What it is for |
+| Tab | Content |
 | --- | --- |
-| **Overview** | The customer's details and the state of its sources |
-| **Sources** | The SIEMs its alarms come from. See [Sources](?topic=sources) |
-| **Integrations** | EDR, identity, tickets, reputation, SOAR. See [Integrations and Mentis](?topic=integrations) |
-| **AI analysis** | Model, knowledge base, instructions and grouping for this customer |
-| **Guardrails** | Limits and rules of this customer |
+| **Overview** | Details of the organization and state of its sources |
+| **Sources** | SIEMs the alarms originate from. Reference: [Sources](?topic=sources) |
+| **Integrations** | EDR, identity, ticketing, threat intelligence, SOAR. Reference: [Integrations and Mentis](?topic=integrations) |
+| **AI analysis** | Model, knowledge base, instructions and correlation for the organization |
+| **Guardrails** | Limits and rules of the organization |
 
-## What it inherits from the tenant
+## Inheritance of settings
 
-Until you change something, the organization follows the tenant. Beside each section you read *Inherited from the tenant* or *Customized*.
+Without customizations the organization applies the tenant's values. Each section is marked *Inherited from the tenant* or *Customized*.
 
-- In **AI analysis** press *Customize* for a section. *Restore tenant values* goes back.
-- In **Guardrails** each value changes on its own; the others keep following the tenant.
+- In **AI analysis** customization is by section, with *Customize*. *Restore tenant values* removes it.
+- In **Guardrails** each value can be customized individually; the others remain aligned with the tenant.
 
-## Deactivating or deleting
+## Deactivation and deletion
 
-| | Deactivate | Delete |
+| | Deactivation | Deletion |
 | --- | --- | --- |
-| **When** | The customer is suspended or leaving | It was created by mistake |
-| **Effect** | No imports and no automatic investigations. The alarms stay and can be handled | It disappears, for the assigned users too |
-| **Can you go back?** | Yes, at any time | No |
+| **Use** | Customer suspended or being decommissioned | Organization created by mistake |
+| **Effect** | Ingestion and automatic investigations stop. The alarms can still be handled | The organization is removed, for the assigned users as well |
+| **Reversible** | Yes | No |
 
-An organization with sources or alarms **cannot be deleted**: deactivate it.
+An organization with sources or alarms **cannot be deleted**: it can only be deactivated.

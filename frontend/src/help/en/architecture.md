@@ -1,20 +1,20 @@
-# Architecture and data
+# Architecture and data processing
 
-What Nexum is made of and, above all, **which data leaves it** and who gets it.
+Describes the components of Nexum and **the data transmitted externally**, with its recipients.
 
 ```flow
-lanes: People, Nexum services, Data, External systems
-person 1.1! user Analyst | From the browser, on a computer or a phone.
-web 2.2 shield Web | The only exposed point: everything goes through it.
-api 2.3 activity API | Checks access and permissions, serves the pages.
+lanes: Users, Nexum services, Data, External systems
+person 1.1! user User | Access from a browser, on a computer or mobile device.
+web 2.2 shield Web | Only exposed point of the platform.
+api 2.3 activity API | Authentication, permissions and application functions.
 db 3.3 file Database | Alarms, cases, verdicts and audit log.
-redis 3.4 layers Queues | The work that waits: reads, investigations, updates.
-timer 2.5 clock Scheduler | Starts the work at the right time.
-worker 2.6 spark Worker | Does the reads, the investigations and the updates.
+timer 2.5 clock Scheduler | Scheduling of periodic activities.
+redis 3.4 layers Queues | Pending activities: ingestion, investigations, updates.
+worker 2.6 spark Worker | Execution of ingestion, investigations and updates.
 siem 4.7 bell Customer's SIEM | Incidents, logs and comments.
-model 4.8 spark AI model | Receives the data of the investigation.
-mentis 4.9 file Mentis | Receives questions, answers from the documents.
-tools 4.10 plug Integrations | EDR, identity, tickets, SOAR.
+model 4.8 spark AI model | Data of the investigation.
+mentis 4.9 file Mentis | Questions and documented answers.
+tools 4.10 plug Integrations | EDR, identity, ticketing, SOAR.
 person > web
 web > api
 api > db
@@ -27,33 +27,33 @@ worker > mentis
 worker > tools
 ```
 
-The arrows show the main path. The worker reads and writes the database too: its arrow is left out for clarity.
+The diagram shows the main flows. For readability the connection between worker and database is omitted.
 
-## What reaches the AI model
+## Data transmitted to the AI model
 
-| Data | Does it? |
+| Data | Transmitted |
 | --- | --- |
-| Alarm: title, description, entities, tactics | Yes, with the real names of users, hosts and addresses |
-| Whole log lines | **No**, while *Raw log protection* is on (it is, at first) |
-| Query results | In short: column names, number of rows, most frequent values |
-| Related alarms of the same customer | Yes |
+| Title, description, entities and tactics of the alarm | Yes, with the actual names of users, hosts and addresses |
+| Complete log lines | **No**, with *Raw log protection* active (default setting) |
+| Query results | In summary form: columns, number of rows, most frequent values |
+| Related alarms of the same organization | Yes |
 | Answers of Mentis and of the integrations | Yes |
-| Data of other customers | **Never** |
+| Data of other organizations | **Never** |
 | Credentials of sources and integrations | **Never** |
 
-The analyst always sees the rows a query read, in the *Investigation* tab.
+The analyst can always consult the rows returned by a query, in the *Investigation* tab.
 
-The model can be an external service (Anthropic, OpenAI, Mistral, Azure OpenAI) or one **hosted in your own network**: then the data does not leave it. It is chosen for the tenant or for a single customer.
+The model can be an external service (Anthropic, OpenAI, Mistral, Azure OpenAI) or a model **hosted in the corporate network**: in the latter case the data does not leave the infrastructure. The configuration can be defined per tenant or per organization.
 
-## How customers are kept apart
+## Separation of customers
 
-- Every request is limited to the user's tenant, and the database itself refuses the rows of the others.
-- An analyst sees only the assigned organizations.
-- A query reads only the source of the alarm's customer.
+- Every request is limited to the user's tenant; the control is also applied at database level.
+- The analyst has visibility only of the assigned organizations.
+- A query interrogates only the source of the organization the alarm belongs to.
 
-## How access is protected
+## Access protection
 
-- Password and second factor, required except for recorded exemptions.
-- Credentials and keys stored **encrypted** and never shown again.
-- Every action is in the [audit log](?topic=audit), which cannot be changed.
-- In the customer's systems Nexum **reads**. It writes only the approved comment and closure, and starts the playbooks a person confirmed.
+- Authentication with password and second factor, mandatory except for recorded exemptions.
+- Credentials and API keys **encrypted** and no longer viewable after saving.
+- Every operation tracked in the [audit log](?topic=audit), which cannot be modified.
+- **Read-only** access to the customer's systems, except for the approved comment and closure and for the playbooks confirmed by the analyst.

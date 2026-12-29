@@ -1,45 +1,45 @@
-# The life of an alarm
+# Alarm lifecycle
 
-The states of an alarm and who can change them. The state says who is working on it; the outcome says how it ended.
+Describes the states of an alarm, the permitted transitions and the authorised roles. The state indicates the progress of handling; the outcome indicates its conclusion.
 
 ```flow
-lanes: Work, Other states
-new 1.1 bell New | Imported, nobody works on it.
-series 2.1 copy In series | Repeats an open alarm and follows the first of the series.
-ack 1.3! user In charge | An analyst owns it and works on it.
-waiting 2.4 clock Waiting | An answer from the customer is needed.
-escalated 2.6 alert-triangle Escalated | The customer is involved, containment under way.
-closed 1.8 check-circle Closed | Closed with an outcome and a note.
-new > series : Repeats
-new > ack : Take ownership
+lanes: Handling, Other states
+new 1.1 bell New | Ingested, without an owner.
+series 2.1 copy In series | Repetition of an open alarm, whose handling it follows.
+ack 1.3! user In charge | Assigned to a responsible analyst.
+waiting 2.4 clock Waiting | Awaiting an answer from the customer.
+escalated 2.6 alert-triangle Escalated | Customer involved, containment under way.
+closed 1.8 check-circle Closed | Concluded with an outcome and a note.
+new > series : Repetition
+new > ack : Ownership
 ack > waiting : Wait
-ack > escalated : Escalate
-ack > closed : Close with outcome
-closed > ack : Reopen
+ack > escalated : Escalation
+ack > closed : Closure with outcome
+closed ^> ack : Reopening
 ```
 
-| State | Meaning | Who changes it |
+| State | Definition | Transition performed by |
 | --- | --- | --- |
-| **New** | Imported, without an owner | Nexum |
-| **In series** | The same alarm as one already open. Not worked on its own: it closes with the first | Nexum; an analyst can separate it |
-| **In charge** | An analyst owns it | Whoever takes it, or assigns it |
-| **Waiting for organization** | The customer has to answer | The alarm's owner |
-| **Escalated** | The customer is involved, containment under way | The alarm's owner |
-| **Closed** | Closed with an outcome and a note | The owner, or an approval |
+| **New** | Ingested alarm, without an owner | Nexum |
+| **In series** | Repetition of an open alarm. Closed together with the first of the series | Nexum; the analyst can separate it |
+| **In charge** | Alarm assigned to an analyst | Analyst, SOC lead, Tenant admin |
+| **Waiting for organization** | An answer from the customer is awaited | Owner of the alarm |
+| **Escalated** | Customer involved, containment under way | Owner of the alarm |
+| **Closed** | Alarm concluded with outcome and note | Owner of the alarm, or approval of the verdict |
 
-## Who can do what
+## Operations and authorised roles
 
-- **Take ownership:** any analyst, on an alarm without an owner. If two people press together the first one gets it, and the other sees the colleague's name.
-- **Assign:** SOC lead and Tenant admin, to anyone who can work on that organization.
-- **Change state, Release:** the alarm's owner, the SOC lead or the Tenant admin.
-- **Close with outcome:** the same people, and any analyst when the alarm has no owner. Outcome and note are required.
-- **Reopen:** SOC lead and Tenant admin. The alarm goes back in charge of its owner, or to *New* when it has none.
+- **Take ownership:** any analyst, on an alarm without an owner. With simultaneous requests the first one recorded prevails; the second analyst is shown the name of the owner.
+- **Assign:** SOC lead and Tenant admin, to users enabled for the organization.
+- **Change of state and Release:** owner of the alarm, SOC lead and Tenant admin.
+- **Close with outcome:** the same roles and, for alarms without an owner, any analyst. Outcome and note are mandatory.
+- **Reopen:** SOC lead and Tenant admin. The alarm returns to its previous owner or, without one, to the state *New*.
 
-## Good to know
+## Transition rules
 
-- From *Waiting* and *Escalated* you go back with **Back in charge**, move from one to the other, or close.
-- **Release** takes an alarm *In charge* back to *New*, without an owner.
-- The open alarms of a case always share state and owner: changing one changes them all.
-- An alarm in charge but untouched for hours shows in the **Stalled** view (4 hours, changed in *Settings*).
+- From *Waiting* and *Escalated* the alarm can return to *In charge* with **Back in charge**, move from one to the other, or be closed.
+- **Release** returns an alarm *In charge* to the state *New*, without an owner.
+- The open alarms of a case share state and owner: every change applies to all.
+- An owned alarm without activity for the configured period appears in the view **Stalled** (4 hours, configurable in *Settings*).
 
-The possible outcomes are in [States and outcomes](?topic=outcomes).
+The available outcomes are described in [States and outcomes](?topic=outcomes).

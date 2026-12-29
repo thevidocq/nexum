@@ -1,40 +1,40 @@
 # Accesso e account
 
-## Il primo accesso
+## Primo accesso
 
-1. Apri il link di invito ricevuto dall'amministratore. Vale **72 ore** e si usa una volta sola.
-2. Scegli una password: almeno 12 caratteri, maiuscole e minuscole, una cifra.
-3. Inquadra il codice QR con un'app di autenticazione (Microsoft Authenticator, Google Authenticator, 1Password).
-4. Inserisci il codice di 6 cifre e premi **Attiva e accedi**.
+1. Aprire il link di invito fornito dall'amministratore. Il link è valido **72 ore** e utilizzabile una sola volta.
+2. Impostare una password di almeno 12 caratteri, con maiuscole, minuscole e almeno una cifra.
+3. Acquisire il codice QR con un'app di autenticazione (Microsoft Authenticator, Google Authenticator, 1Password).
+4. Inserire il codice di 6 cifre e selezionare **Attiva e accedi**.
 
-Se non puoi inquadrare il codice, scrivi a mano nell'app la chiave mostrata sotto.
+Se non è possibile acquisire il codice QR, inserire manualmente nell'app la chiave riportata sotto il codice.
 
-## Gli accessi successivi
+## Accessi successivi
 
-E-mail, password e codice di 6 cifre. La sessione dura **12 ore**, poi devi accedere di nuovo. Se eri su una pagina, ci ritorni.
+L'accesso richiede e-mail, password e codice di 6 cifre. La sessione dura **12 ore**; alla scadenza è necessario autenticarsi di nuovo e Nexum riapre la pagina in uso.
 
-Dopo **5 tentativi sbagliati** l'account si blocca per **15 minuti**.
+Dopo **5 tentativi non riusciti** l'account viene bloccato per **15 minuti**.
 
-## Se perdi password o telefono
+## Recupero delle credenziali
 
-- **Password dimenticata:** chiedi a un amministratore un link di reimpostazione. Vale **60 minuti**.
-- **Telefono perso o cambiato:** chiedi a un amministratore di azzerare il secondo fattore. Lo configurerai di nuovo al prossimo accesso.
+- **Password dimenticata:** l'amministratore genera un link di reimpostazione, valido **60 minuti**.
+- **Dispositivo di autenticazione smarrito o sostituito:** l'amministratore azzera il secondo fattore, da configurare nuovamente all'accesso successivo.
 
-Un amministratore non può vedere la tua password e non può azzerare il proprio secondo fattore da solo.
+Gli amministratori non possono visualizzare le password degli utenti né azzerare il proprio secondo fattore.
 
-## La pagina Account
+## Pagina Account
 
-Si apre premendo il tuo nome, in basso nel menu.
+Si apre selezionando il nome dell'utente, in basso nel menu.
 
-| Sezione | Cosa puoi fare |
+| Sezione | Funzioni |
 | --- | --- |
-| **Profilo** | Cambiare il nome con cui compari in cronologia, assegnazioni e audit log. L'e-mail la cambia solo un amministratore |
-| **Interfaccia** | Scegliere lingua (italiano o inglese) e tema (Scuro, Grigio, Chiaro). Valgono su ogni browser |
-| **Sicurezza** | Vedere il secondo fattore e cambiare la password. Le altre sessioni vengono chiuse |
-| **Sessioni attive** | Vedere dove hai l'accesso aperto e chiudere una sessione che non riconosci |
+| **Profilo** | Modifica del nome riportato in cronologia, assegnazioni e audit log. L'e-mail è modificabile solo da un amministratore |
+| **Interfaccia** | Lingua (italiano o inglese) e tema (Scuro, Grigio, Chiaro), validi su ogni browser |
+| **Sicurezza** | Stato del secondo fattore e modifica della password. La modifica termina le altre sessioni |
+| **Sessioni attive** | Elenco degli accessi aperti e chiusura delle sessioni non riconosciute |
 
-La lingua scelta è anche quella in cui l'agente AI scrive le indagini che avvii tu.
+La lingua selezionata è anche quella utilizzata dall'agente AI nelle indagini avviate dall'utente.
 
-## Esci
+## Disconnessione
 
-L'icona accanto al tuo nome, a destra del punto interrogativo. Usala sempre su un computer condiviso.
+L'icona *Esci* si trova accanto al nome dell'utente, a destra del punto interrogativo. Sulle postazioni condivise la disconnessione è necessaria al termine di ogni sessione di lavoro.

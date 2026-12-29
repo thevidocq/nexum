@@ -1,60 +1,60 @@
 # Stato del sistema
 
-Dice se Nexum sta funzionando per i tuoi clienti. Si aggiorna ogni 30 secondi. È la prima pagina da aprire quando **non arrivano allarmi** o **le indagini non partono**.
+Riporta lo stato operativo di Nexum per le organizzazioni dell'utente, con aggiornamento ogni 30 secondi. È il primo riferimento in caso di **mancata acquisizione degli allarmi** o **mancato avvio delle indagini**.
 
-## Il riepilogo
+## Riepilogo
 
-| Casella | Se non è a posto |
+| Indicatore | Significato di un'anomalia |
 | --- | --- |
-| **Stato generale** | Cerca più in basso la riga che non è *Operativo* |
+| **Stato generale** | Almeno un componente non è *Operativo* |
 | **Sorgenti operative** | Un SIEM non risponde o rifiuta le credenziali |
-| **Servizi AI operativi** | Il modello o Mentis danno errore |
+| **Servizi AI operativi** | Errori del modello o di Mentis |
 | **Integrazioni operative** | Un'integrazione non risponde |
-| **Analisi in coda** | Un numero alto è normale dopo un'importazione grande, se la coda si muove |
-| **Invii falliti 24 h** | Un commento approvato non è arrivato nel SIEM |
+| **Analisi in coda** | Un valore elevato è normale dopo un'acquisizione estesa, se la coda avanza |
+| **Invii falliti 24 h** | Un commento approvato non è stato consegnato al SIEM |
 
-## Gli stati
+## Stati
 
 | Stato | Significato |
 | --- | --- |
-| **Operativo** | Funziona |
-| **Errori** | Risponde, ma nell'ultima ora ha dato errori |
-| **Degradato** | Funziona con problemi, o ci sono stati fallimenti nelle 24 ore |
-| **In errore**, **Non raggiungibile** | Non funziona: serve un intervento |
-| **Nessuna richiesta 24 h** | Nessuno l'ha usato: non è un problema |
-| **Non configurato** | Manca il modello, ma le indagini automatiche lo richiedono |
-| **Non in uso** | Spento o non necessario |
+| **Operativo** | Funzionamento regolare |
+| **Errori** | Componente attivo, con errori nell'ultima ora |
+| **Degradato** | Funzionamento parziale o errori nelle ultime 24 ore |
+| **In errore**, **Non raggiungibile** | Componente non funzionante: è richiesto un intervento |
+| **Nessuna richiesta 24 h** | Componente non utilizzato nel periodo. Non è un'anomalia |
+| **Non configurato** | Modello assente, ma richiesto dalle indagini automatiche |
+| **Non in uso** | Componente disattivato o non necessario |
 
-## Le sezioni
+## Sezioni
 
 ### Piattaforma Nexum
 
-I servizi interni. Se uno non è *Operativo* avvisa chi gestisce il server.
+Stato dei servizi interni. Le anomalie devono essere segnalate all'amministratore del server.
 
 ### Sorgenti
 
-Una riga per SIEM, divise per cliente. Guarda **Ultima lettura**: se è molto più vecchia dell'intervallo impostato, c'è un problema. Premi la riga per i dettagli.
+Elenco dei SIEM per organizzazione. Un valore di **Ultima lettura** molto superiore all'intervallo configurato indica un'anomalia. L'apertura della riga ne mostra i dettagli.
 
 ### Servizi di intelligenza artificiale
 
-Ogni modello in uso e Mentis, con ultima risposta, errori, velocità e **token di oggi**. *Latenza p95* è il tempo entro cui arrivano 95 risposte su 100.
+Modelli in uso e Mentis, con ultima risposta, errori, tempi di risposta e **token del giorno**. *Latenza p95* indica il tempo entro cui è fornito il 95% delle risposte.
 
 ### Integrazioni
 
-Ultima azione, invii e fallimenti.
+Ultima operazione, invii e invii non riusciti.
 
 ### Elaborazione
 
-| Attività | Cosa significa un fallimento |
+| Attività | Significato di un errore |
 | --- | --- |
-| **Indagini AI** | Un'indagine si è fermata: vedi la vista *Indagine non riuscita* |
-| **Raggruppamento in casi** | Un allarme è rimasto fuori dal suo caso |
-| **Aggiornamenti verso le sorgenti** | Un commento non è arrivato: apri l'allarme e usa *Invia di nuovo* |
-| **Playbook SOAR** | Un avvio non è riuscito |
-| **Record in quarantena** | Un incidente non è stato letto: vedi la scheda *Quarantena* della sorgente |
+| **Indagini AI** | Indagine interrotta: consultare la vista *Indagine non riuscita* |
+| **Raggruppamento in casi** | Un allarme non è stato valutato per il raggruppamento |
+| **Aggiornamenti verso le sorgenti** | Commento non consegnato: utilizzare *Invia di nuovo* nella pagina dell'allarme |
+| **Playbook SOAR** | Avvio non riuscito |
+| **Record in quarantena** | Incidente non valido: consultare la scheda *Quarantena* della sorgente |
 
-## Un controllo al giorno
+## Controllo giornaliero consigliato
 
-1. *Stato generale* è *Operativo*?
-2. *Invii falliti* è 0?
-3. I token di oggi sono in linea con i giorni scorsi?
+1. *Stato generale* risulta *Operativo*.
+2. *Invii falliti* è pari a 0.
+3. Il consumo di token è coerente con quello dei giorni precedenti.

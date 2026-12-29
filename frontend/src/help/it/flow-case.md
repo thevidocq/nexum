@@ -1,18 +1,18 @@
-# Come nasce un caso
+# Creazione di un caso
 
-Ogni allarme che arriva passa da questi controlli. Sono regole fisse, senza AI, e scattano entro mezzo minuto dall'importazione.
+Ogni allarme acquisito è sottoposto ai controlli seguenti, basati su regole deterministiche e non sull'agente AI. L'elaborazione avviene entro 30 secondi dall'acquisizione.
 
 ```flow
 lanes: Controllo, Risultato, Analisi
-new 1.1 bell Nuovo allarme | Appena importato dalla sorgente.
-repeat 1.2 copy È un ripetuto? | Stessa regola e stessa entità di un allarme aperto, entro 24 ore.
-series 2.2 layers Entra nella serie | Segue il primo allarme e si chiude con lui.
-common 1.4 search Valori in comune? | Stesso account, host o IP pubblico di un altro allarme aperto.
-alone 2.4 bell Resta da solo | Si lavora come allarme singolo.
-active 1.6 clock C'è un caso attivo? | Un caso aperto, recente e non pieno.
-join 2.6 layers Entra nel caso | Da verificare finché il verdetto non viene approvato.
-born 2.8 plus Nasce un caso | Con almeno due allarmi.
-study 3.9 spark Indagine del caso | Un verdetto unico su tutti gli allarmi.
+new 1.1 bell Nuovo allarme | Acquisito dalla sorgente.
+repeat 1.2 copy Allarme ripetuto? | Stessa regola e stessa entità di un allarme aperto, entro 24 ore.
+series 2.2 layers Aggiunta alla serie | L'allarme segue il primo della serie.
+common 1.4 search Entità in comune? | Stesso account, host o IP pubblico di un altro allarme aperto.
+alone 2.4 bell Allarme singolo | Gestito individualmente.
+active 1.6 clock Caso attivo? | Caso aperto, recente ed entro il numero massimo di allarmi.
+join 2.6 layers Aggiunta al caso | Da verificare fino all'approvazione del verdetto.
+born 2.8 plus Nuovo caso | Composto da almeno due allarmi.
+study 3.9 spark Indagine del caso | Automatica se configurata, altrimenti avviata dall'analista.
 new > repeat
 repeat > series : Sì
 repeat > common : No
@@ -24,33 +24,33 @@ born > study
 join v> study
 ```
 
-Anche l'allarme che entra in un caso esistente viene analizzato: il verdetto del caso si aggiorna per tenerne conto.
+L'indagine del caso inizia automaticamente soltanto se *Analisi automatica* è attiva per l'organizzazione. In caso contrario è avviata dall'analista.
 
-## Le regole
+## Criteri di raggruppamento
 
-| Regola | Valore iniziale | Dove si cambia |
+| Criterio | Valore predefinito | Configurazione |
 | --- | --- | --- |
-| Un allarme è un ripetuto se arriva entro | 24 ore | *Analisi AI › Correlazione* |
-| Entità che uniscono | Account, host, IP pubblico | *Analisi AI › Correlazione* |
-| Il caso accetta allarmi se l'ultimo è di meno di | 24 ore | *Analisi AI › Correlazione* |
-| Età massima di un caso | 7 giorni | *Analisi AI › Correlazione* |
-| Un host o un IP pubblico unisce solo entro | 6 ore | *Analisi AI › Correlazione* |
-| Allarmi per caso | 30 | *Guardrail* |
-| Un valore presente in più di | 15 allarmi non unisce | *Guardrail* |
+| Intervallo entro cui un allarme è considerato ripetuto | 24 ore | *Analisi AI › Correlazione* |
+| Entità utilizzate per il raggruppamento | Account, host, IP pubblico | *Analisi AI › Correlazione* |
+| Inattività massima di un caso per accettare nuovi allarmi | 24 ore | *Analisi AI › Correlazione* |
+| Durata massima di un caso | 7 giorni | *Analisi AI › Correlazione* |
+| Intervallo massimo per host e IP pubblico | 6 ore | *Analisi AI › Correlazione* |
+| Numero massimo di allarmi per caso | 30 | *Guardrail* |
+| Numero massimo di allarmi con lo stesso valore | 15 | *Guardrail* |
 
-## Perché alcuni allarmi non si uniscono
+## Condizioni di esclusione
 
-- **Hanno in comune solo un IP privato.** Un indirizzo interno non unisce mai.
-- **Il valore è troppo comune**, come un gateway o uno scanner: unirebbe allarmi che non c'entrano.
-- **È passato troppo tempo.** Lo stesso server compare negli allarmi di persone diverse: a giorni di distanza non dice nulla.
-- **L'allarme era stato tolto da quel caso.** Non ci rientra da solo; puoi rimetterlo tu.
+- **Solo un IP privato in comune.** Gli indirizzi interni non sono utilizzati per il raggruppamento.
+- **Valore troppo comune**, come un gateway o uno scanner, che produrrebbe correlazioni non significative.
+- **Intervallo di tempo eccessivo.** La presenza dello stesso server in allarmi distanti nel tempo non costituisce una correlazione.
+- **Allarme rimosso in precedenza dal caso.** Non viene reinserito automaticamente; l'analista può aggiungerlo di nuovo.
 
-## Quando il caso è chiuso, vecchio o pieno
+## Caso chiuso, scaduto o completo
 
-Un nuovo allarme collegato resta singolo e riporta *collegato a CASE-n*. Se ne arriva un altro con qualcosa in comune, i due formano un nuovo caso che **prosegue** il precedente.
+Un nuovo allarme correlato resta singolo, con l'indicazione *collegato a CASE-n*. All'arrivo di un ulteriore allarme con entità in comune viene creato un nuovo caso, registrato come **prosecuzione** del precedente.
 
-## Se un allarme corrisponde a due casi
+## Corrispondenza con più casi
 
-Entra in quello con più valori in comune e Nexum **propone** di unire i due casi. Non li unisce mai da solo: decidi tu con *Unisci* o *Ignora*.
+L'allarme viene associato al caso con il maggior numero di entità in comune e Nexum **propone** l'unione dei due casi. La decisione spetta all'analista, con *Unisci* o *Ignora*.
 
-Un caso ha sempre almeno due allarmi. Se ne resta uno, il caso si scioglie e l'allarme torna singolo.
+Un caso contiene sempre almeno due allarmi. Se ne resta uno solo, il caso viene eliminato e l'allarme torna singolo.

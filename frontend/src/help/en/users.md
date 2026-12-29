@@ -1,39 +1,39 @@
 # Users and roles
 
-Who can come in and which customers they see. What each role can do is in [Roles and permissions](?topic=roles).
+The page manages access to the platform and visibility of the organizations. The permissions of each role are described in [Roles and permissions](?topic=roles).
 
-## Inviting a person
+## Inviting a user
 
-1. *Users and roles › Invite user*.
-2. Enter name, e-mail, role and organizations.
-3. Press **Create invitation** and **copy the link**.
-4. Send it to the person yourself: Nexum does not send e-mail.
+1. Select *Users and roles › Invite user*.
+2. Specify name, e-mail, role and organizations.
+3. Select **Create invitation** and copy the generated link.
+4. Transmit the link to the user through a secure channel: Nexum does not send e-mail.
 
-The link is valid for 72 hours and works once. If it expires, open the user and create a **new invitation link**.
+The link is valid for 72 hours and can be used once. After it expires, a **new invitation link** can be generated from the user's page.
 
-## Choosing the organizations
+## Assignment of the organizations
 
-- **All organizations, including future ones:** for those who follow the whole SOC.
-- **Only some:** the analyst does not see the other customers on any page, not even in the counts.
+- **All organizations, including future ones:** visibility of the whole tenant.
+- **Selected organizations:** the others are not visible on any page, counts included.
 
-*Tenant admin* and *SOC lead* always see everything.
+*Tenant admin* and *SOC lead* always have full visibility.
 
-## The actions on a user
+## Operations on a user
 
-| Action | When to use it | Effect |
+| Operation | Use | Effect |
 | --- | --- | --- |
-| **Password reset link** | They forgot it | Valid for 60 minutes. The 6-digit code is still asked for |
-| **Reset two-factor** | They lost or changed the phone | They set it up at the next sign-in |
-| **Disable** | They leave the team or are away for long | They can no longer come in, the history stays |
-| **Withdraw invitation** | Wrong invitation | The link stops working |
+| **Password reset link** | Forgotten password | Link valid for 60 minutes. The second factor is still required |
+| **Reset two-factor** | Device lost or replaced | New configuration at the next sign-in |
+| **Disable** | End of service or long absence | Access revoked, history kept |
+| **Withdraw invitation** | Incorrect invitation | Link no longer valid |
 
-> Before resetting a second factor, **verify the identity** of who asks through another channel. It is the typical request of someone trying to steal an account.
+> The identity of the requester must be **verified through an independent channel** before resetting the second factor: it is a frequent account compromise technique.
 
-## When a person leaves the team
+## Offboarding a user
 
-1. Assign their alarms to others: find them in the queue and use **Assign**.
-2. Disable them. Their sessions end.
+1. Identify the alarms owned by the user in the queue and reassign them with **Assign**.
+2. Disable the user. The active sessions are ended.
 
-## The second factor
+## Second factor
 
-It is required. A single user can be exempted, but then a stolen password would be enough to come in. The exemption stays in the audit log.
+Two-factor authentication is mandatory. Individual users can be exempted, with a reduction of the level of protection. The exemption is recorded in the audit log.

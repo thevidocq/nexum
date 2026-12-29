@@ -1,63 +1,68 @@
 # Verdetto e approvazione
 
-Il verdetto è una **proposta**. Diventa effettivo solo quando lo approvi.
+Il verdetto è una **proposta** dell'agente AI. Diventa effettivo soltanto con l'approvazione dell'analista, salvo l'approvazione automatica dei verdetti benigni, se configurata nei guardrail.
 
-## Cosa c'è nel verdetto
+## Contenuto del verdetto
 
-| Elemento | Come leggerlo |
+| Elemento | Descrizione |
 | --- | --- |
-| **Esito** | Malevolo, attività autorizzata, benigno, falso positivo o *Non determinato*. Vedi [Stati ed esiti](?topic=outcomes) |
-| **Affidabilità** | Quanto l'agente è sicuro. Sotto il 50% richiede sempre un analista |
-| **n di m con risposta** | A quante domande i log hanno risposto |
-| **Categoria** | Il tipo di minaccia |
-| **Severità** | Quella che l'agente darebbe: *Media → Alta · aumentata*. **Non** cambia la severità dell'allarme |
-| **Riassunto** | Cosa è successo e perché questo esito |
-| **Commento** | Il testo che verrà scritto sull'incidente |
-| **Dettagli del verdetto** | Motivi di categoria e severità, verifica, modello usato |
+| **Esito** | Malevolo, attività autorizzata, benigno, falso positivo o *Non determinato*. Riferimento: [Stati ed esiti](?topic=outcomes) |
+| **Affidabilità** | Grado di certezza dell'agente. Sotto il 50% è sempre richiesta la valutazione di un analista |
+| **n di m con risposta** | Numero di domande a cui i log hanno fornito risposta |
+| **Categoria** | Tipologia di minaccia |
+| **Severità** | Severità proposta, per esempio *Media → Alta · aumentata*. La severità dell'allarme **non** viene modificata |
+| **Sintesi** | Ricostruzione dell'evento e motivazione dell'esito |
+| **Commento** | Testo destinato all'incidente nel SIEM |
+| **Dettagli del verdetto** | Motivazione di categoria e severità, verifica, modello utilizzato |
 
-## *Da approvare* o *Richiede un analista*
+## *Da approvare* e *Richiede un analista*
 
-- **Da approvare:** l'agente ha risposto a tutto. Controlla e decidi.
-- **Richiede un analista:** c'è un dubbio. Una domanda è rimasta aperta, l'affidabilità è bassa, l'esito non è determinato, oppure una regola del cliente lascia sempre a te la decisione.
+- **Da approvare:** tutte le domande hanno ricevuto risposta. Il verdetto è pronto per la decisione.
+- **Richiede un analista:** sono presenti domande aperte, affidabilità ridotta, un esito non determinato oppure una regola dell'organizzazione che riserva la decisione all'analista.
 
-## Controlli prima di approvare
+## Verifiche prima dell'approvazione
 
-1. Il riassunto parla **di questo allarme**?
-2. Le prove reggono? Apri in *Indagine* almeno quella decisiva.
-3. Le domande *Non concludenti* cambierebbero l'esito?
-4. Sai qualcosa che i log non dicono, come una manutenzione in corso?
-5. Il commento è corretto per chi lo leggerà nel SIEM?
+1. La sintesi si riferisce all'**allarme in esame**.
+2. L'evidenza decisiva, consultabile in *Indagine*, supporta l'esito.
+3. Le domande *Non concludenti* non sono tali da modificare l'esito.
+4. Non risultano informazioni assenti dai log, come una manutenzione in corso.
+5. Il commento è adeguato alla pubblicazione nel SIEM del cliente.
 
-## Le quattro azioni
+## Decisioni disponibili
 
-| Azione | Effetto |
+| Comando | Effetto |
 | --- | --- |
-| **Approva e chiudi** | Invia il commento e chiude l'allarme con quell'esito, anche nella sorgente |
-| **Modifica** | Cambia il **commento**, poi approvi. L'esito resta quello |
-| **Rifiuta** | Non invia nulla. Con *Avvia una nuova indagine considerando questa motivazione* l'agente riparte da ciò che scrivi |
-| **Altro › Chiudi con esito** | Chiudi tu con un altro esito, senza il verdetto |
+| **Approva e chiudi** | Invio del commento e chiusura dell'allarme con l'esito proposto, anche nella sorgente |
+| **Modifica** | Modifica del **commento** prima dell'approvazione. L'esito resta invariato |
+| **Rifiuta** | Rifiuto con motivazione obbligatoria. Nessun invio alla sorgente |
+| **Altro › Chiudi con esito** | Chiusura manuale con un esito diverso, senza utilizzare il verdetto |
 
-La nota sotto i pulsanti dice sempre **quali incidenti** verranno aggiornati e cosa si chiude.
+La nota sotto i comandi elenca **gli incidenti** che verranno aggiornati e chiusi.
 
-> **L'esito è sbagliato?** Non approvare modificando il commento: rifiuta e spiega perché, oppure chiudi a mano con l'esito giusto.
+> **Se l'esito non è corretto**, il verdetto deve essere rifiutato o l'allarme chiuso manualmente. La sola modifica del commento non cambia l'esito.
 
-## Scrivere un buon motivo di rifiuto
+## Rifiuto di un verdetto
 
-L'agente trasforma ogni punto in una domanda. Scrivi fatti, non giudizi:
+La finestra di rifiuto richiede la motivazione e propone l'opzione *Avvia una nuova indagine considerando questa motivazione*, selezionata all'apertura. **La scelta spetta all'analista:**
 
-- Bene: «10.20.0.5 è lo scanner delle vulnerabilità, gira ogni lunedì alle 2.»
-- Poco utile: «Verdetto sbagliato, ricontrolla.»
+- **Opzione selezionata:** inizia una nuova indagine, dalla classificazione. Ogni punto della motivazione diventa una domanda da verificare.
+- **Opzione non selezionata:** il verdetto resta rifiutato, l'allarme resta aperto e viene gestito manualmente.
 
-## La verifica del verdetto
+La motivazione deve riportare elementi verificabili:
 
-Prima di arrivarti, il verdetto viene controllato: valori inventati, prove inesistenti, affermazioni che nessun passo sostiene. Se restano dubbi leggi *Verifica del verdetto: 1 segnalazione*. Aprila prima di approvare: indica la frase precisa.
+- Efficace: «10.20.0.5 è lo scanner delle vulnerabilità, attivo ogni lunedì alle 02:00.»
+- Non efficace: «Verdetto errato, ricontrollare.»
 
-## I playbook SOAR
+## Verifica del verdetto
 
-Se il cliente ha un SOAR collegato, sotto il verdetto compare **Playbook SOAR**. Scegli il playbook, premi *Avvia* e conferma. Lo stato passa da *In avvio* ad *Avviato*, con il link.
+Prima della presentazione all'analista, il verdetto è sottoposto a controlli su valori inesistenti, evidenze non documentate e affermazioni non supportate. Le criticità residue sono riportate come *Verifica del verdetto: 1 segnalazione*, con l'indicazione del passaggio interessato, e devono essere esaminate prima dell'approvazione.
 
-Un avvio non riuscito **non viene ripetuto da solo**: la richiesta potrebbe essere arrivata comunque. Controlla nel SOAR prima di premere *Avvia di nuovo*.
+## Playbook SOAR
+
+Se l'organizzazione dispone di un SOAR integrato, sotto il verdetto è disponibile la sezione **Playbook SOAR**. L'analista seleziona il playbook, sceglie *Avvia* e conferma. Lo stato passa da *In avvio* ad *Avviato*, con il collegamento all'esecuzione.
+
+Un avvio non riuscito **non viene ripetuto automaticamente**, perché la richiesta potrebbe essere stata comunque ricevuta. È necessario verificare nel SOAR prima di selezionare *Avvia di nuovo*.
 
 ## Dopo l'approvazione
 
-L'invio parte subito. Come seguirlo è in [Aggiornamento della sorgente](?topic=flow-source-update). Un'approvazione non si annulla: il Responsabile SOC può riaprire l'allarme in Nexum, ma il commento nel SIEM resta.
+L'invio alla sorgente è immediato. Il relativo stato è descritto in [Aggiornamento della sorgente](?topic=flow-source-update). L'approvazione non è annullabile: il Responsabile SOC può riaprire l'allarme in Nexum, ma il commento resta nel SIEM.

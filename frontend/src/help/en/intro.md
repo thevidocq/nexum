@@ -1,39 +1,39 @@
-# What Nexum is
+# Introduction to Nexum
 
-Nexum collects the alarms from the customers' SIEMs, has an AI agent analyse them, and brings the analyst **a verdict that is already explained**, to approve or to correct.
+Nexum is a platform for security operations centres (SOC) that serve several customers. It ingests alarms from SIEMs, has them investigated by an AI agent and presents the analyst with **a reasoned verdict**, to approve or correct.
 
-## The problem it solves
+## Purpose
 
-A SOC with many customers gets more alarms than it can investigate in depth. Each one needs the same work: understand what it is about, query the logs, look for similar alarms, write a comment. Nexum does this work and leaves to the person the part that matters: **deciding**.
+Every alarm requires recurring work: classification, log queries, search for related alarms, writing of the comment. Nexum performs it consistently and with full traceability. **The final assessment and the decision remain with the analyst.**
 
-## How it works, in short
+## Operating cycle
 
-1. Nexum reads the alarms from each customer's sources.
-2. It recognises the repeated ones and joins those that are related in a **case**.
-3. The **AI agent** forms a hypothesis, queries the logs read only and proposes a **verdict** with its evidence.
-4. The **analyst** approves, edits or rejects.
-5. Nexum writes the comment on the customer's incident and closes it.
+1. Nexum ingests the alarms from each customer's sources.
+2. It recognises repeated alarms and groups related ones into a **case**.
+3. The **AI agent** forms a hypothesis, queries the logs read only and proposes a **verdict** supported by evidence.
+4. The **analyst** approves, edits or rejects the verdict.
+5. On approval, Nexum writes the comment on the customer's incident and closes it.
 
-The whole path, with its drawing, is in [From the alarm to the closure](?topic=flow-alarm).
+The complete process is illustrated in [From alarm to closure](?topic=flow-alarm).
 
-## The words to know
+## Essential terminology
 
-| Term | Meaning |
+| Term | Definition |
 | --- | --- |
 | **Tenant** | The company that uses Nexum, for example an MSSP |
-| **Organization** | A customer of the tenant |
-| **Source** | The SIEM of an organization, where its alarms come from |
-| **Alarm** | An incident read from a source |
-| **Case** | Two or more alarms that look like the same story |
-| **Investigation** | The AI agent's work on an alarm or a case |
-| **Verdict** | The proposed conclusion: outcome, confidence, evidence, comment |
+| **Organization** | A customer managed by the tenant |
+| **Source** | The SIEM of an organization, where its alarms originate |
+| **Alarm** | An incident ingested from a source |
+| **Case** | Two or more related alarms, handled together |
+| **Investigation** | The AI agent's activity on an alarm or a case |
+| **Verdict** | The proposed conclusion: outcome, confidence, evidence and comment |
 
-The others are in the [Glossary](?topic=glossary).
+The full list is in the [Glossary](?topic=glossary).
 
-## Where to begin
+## Reading paths
 
-- **Are you an analyst?** Read [Alarm queue](?topic=queue), then [Verdict and approval](?topic=verdict).
-- **Do you run the tenant?** Begin with [A new customer from scratch](?topic=flow-new-organization) and [Guardrails](?topic=guardrails).
-- **Is something wrong?** Go to [Common problems](?topic=trouble).
+- **Analyst:** [Alarm queue](?topic=queue), then [Verdict and approval](?topic=verdict).
+- **Tenant admin:** [Onboarding a customer](?topic=flow-new-organization), then [Guardrails](?topic=guardrails).
+- **Troubleshooting:** [Problems and solutions](?topic=trouble).
 
-This guide shows only the topics that concern your role.
+The guide shows each user the topics relevant to their role.

@@ -1,62 +1,62 @@
 # AI analysis
 
-How the agent works: with which model, when it starts on its own, what it must know of the customer. It is set for the whole tenant in *Settings › AI analysis* and, where needed, for a single customer in its own tab.
+Defines the agent's model, automation and instructions. The tenant's configuration is in *Settings › AI analysis*; that of a specific customer in the *AI analysis* tab of the organization.
 
-## Which level wins
+## Configuration levels
 
-Platform → tenant → organization. **The most specific applies.** A section says whether it is *Inherited* or *Customized*. The platform's *Enforced rules* cannot be loosened.
+Values are defined at platform, tenant and organization level. **The most specific level prevails.** Each section is marked *Inherited* or *Customized*. The platform's *Enforced rules* cannot be made less restrictive.
 
 ## Model
 
-- **Models:** the tenant's own and those shared by the platform. Providers: Anthropic, OpenAI, Mistral, Azure OpenAI, or a server of your own that speaks OpenAI's API (vLLM, Ollama, LM Studio).
-- **Default model:** the one that investigates. Without it, investigations do not start.
-- **Test connection** after every change: it checks key and model.
-- **Reasoning:** how much the model thinks before answering. The higher, the slower and more expensive. For a local model *Off* is usually best.
+- **Models:** configured by the tenant or shared by the platform. Supported providers: Anthropic, OpenAI, Mistral, Azure OpenAI and servers compatible with the OpenAI API (vLLM, Ollama, LM Studio).
+- **Default model:** used for the investigations, which cannot start without it.
+- **Test connection:** check of API key and model, to be run after every change.
+- **Reasoning:** level of processing of the model. A higher level increases times and costs. For local models *Off* is recommended.
 
 ### Verdict check
 
-| Mode | What it does |
+| Mode | Behaviour |
 | --- | --- |
-| **Warn** (at first) | Shows the verdict with the doubts that remain |
-| **Block** | With doubts, you must confirm that you read them to approve |
-| **Off** | Only the fixed rules, without a checker model |
+| **Warn** (default) | The verdict is presented with the remaining issues |
+| **Block** | The approval requires confirmation that the issues were read |
+| **Off** | Only the deterministic rules are applied |
 
-*Correction before the analyst*, on at first, sends the verdict back to the model once to be corrected. A **checker model different** from the one that investigates makes the check more independent.
+*Correction before the analyst*, active by default, allows the model one correction of the verdict. The use of a **checker model different** from that of the investigation increases the independence of the check.
 
 ## Knowledge
 
-The connection to Mentis. See [Integrations and Mentis](?topic=integrations).
+Configuration of the connection to Mentis. Reference: [Integrations and Mentis](?topic=integrations).
 
 ## Automation
 
-- **Analyse new alarms automatically:** off at first. With *Minimum severity* you choose from which level it starts.
-- **SOAR playbooks:** lets the analysts start them.
+- **Analyse new alarms automatically:** off by default. *Minimum severity* defines the activation level.
+- **SOAR playbooks:** enables the analysts to start playbooks.
 
-> Before turning it on, try a few dozen investigations by hand. Then begin with *High* and watch the tokens in *System status* for some days.
+> Before activation it is advisable to examine a sample of investigations started manually. Start from the severity *High* and monitor token consumption in *System status*.
 
 ## Investigation
 
-The **investigation instructions**: what to always verify and what is normal for the customer. It is the simplest way to get better verdicts. Up to 4,000 characters. Examples:
+The **investigation instructions** describe the mandatory checks and the customer's ordinary behaviour. They are the main tool for improving the quality of the verdicts. Maximum length: 4,000 characters. Examples:
 
-- "Sign-ins from Switzerland are the Lugano branch."
+- "Sign-ins from Switzerland originate from the Lugano branch."
 - "10.20.0.5 is the vulnerability scanner, active on Monday nights."
-- "Accounts beginning with svc- must never sign in interactively."
+- "Accounts with the prefix svc- must not sign in interactively."
 
-The organization's text **replaces** the tenant's: if needed, repeat the common parts.
+The organization's instructions **replace** those of the tenant: common elements must be present in both.
 
 ## Prompts
 
-The texts sent to the model. See [Prompts](?topic=prompts).
+Management of the texts sent to the model. Reference: [Prompts](?topic=prompts).
 
 ## Correlation
 
-Duplicates and grouping into cases: time windows, entities that join, what to do when the case is closed. What each value means is in [How a case is born](?topic=flow-case).
+Parameters for the recognition of duplicates and the grouping into cases. Reference: [Creation of a case](?topic=flow-case).
 
-| If you notice that… | Try to… |
+| Condition | Recommended action |
 | --- | --- |
-| Unrelated alarms end up together | Shorten the windows for hosts and IPs, or lower *Values too common* in the guardrails |
-| One attack is split into several cases | Raise the idle time of the case |
+| Unrelated alarms grouped together | Reduction of the intervals for hosts and IPs, or of the guardrail *Values too common* |
+| The same attack split into several cases | Increase of the maximum inactivity of the case |
 
 ## Tuning
 
-When a rule of the SIEM gives many false positives (5 in 30 days), Nexum prepares a proposal to exclude them. The proposals will show in the coming *Reports* section. A person always changes the rule, in the SIEM.
+For SIEM rules that generate numerous false positives (5 in 30 days) Nexum prepares an exclusion proposal. The proposals will be available in the future *Reports* section. The rule in the SIEM is always modified by authorised personnel.

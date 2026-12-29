@@ -1,19 +1,19 @@
 # Approvazione di un caso
 
-Approvare il verdetto di un caso decide per tutti i suoi allarmi in una volta. Cosa succede a ognuno dipende da dove si trova nella *Composizione del caso*.
+L'approvazione del verdetto si applica contemporaneamente a tutti gli allarmi del caso. L'effetto su ciascuno dipende dal gruppo assegnato nella *Composizione del caso*.
 
 ```flow
-lanes: Analista, Parte del caso, All'approvazione, Dopo
-approve 1.1! user Approva il verdetto | Un clic decide per tutto il caso.
-same 2.2 layers Stesso attacco | Gli allarmi legati alla minaccia del verdetto.
-other 2.4 file Non correlati | Valutati: sono un'altra cosa.
-later 2.6 clock Da valutare | Arrivati dopo l'analisi.
-closed 3.2 check-circle Si chiudono | Con l'esito del verdetto.
-leave 3.4 external Escono dal caso | Ognuno con la sua analisi.
-stay 3.6 layers Restano nel caso | Aperti, non decisi.
+lanes: Analista, Gruppo, Effetto, Fase successiva
+approve 1.1! user Approvazione | Decisione unica per l'intero caso.
+same 2.2 layers Stesso attacco | Allarmi riconducibili alla minaccia del verdetto.
+other 2.4 file Non correlati | Allarmi valutati e riferiti ad altro.
+later 2.6 clock Da valutare | Allarmi successivi all'analisi.
+closed 3.2 check-circle Chiusura | Con l'esito del verdetto.
+leave 3.4 external Uscita dal caso | Con la propria analisi.
+stay 3.6 layers Permanenza nel caso | Aperti, senza decisione.
 source 4.2 refresh Incidenti aggiornati | Commento e chiusura nella sorgente.
-own 4.4! user Si decidono a parte | Con il proprio verdetto, o in un nuovo caso.
-redo 4.6 spark Nuovo verdetto | Con Rifai il verdetto del caso.
+own 4.4! user Decisione separata | Sul verdetto proprio o in un nuovo caso.
+redo 4.6 spark Nuovo verdetto | Automatico se configurato, altrimenti avviato dall'analista.
 approve > same
 approve > other
 approve > later
@@ -25,25 +25,25 @@ leave > own
 stay > redo
 ```
 
-## Cosa controllare prima di approvare
+## Verifiche prima dell'approvazione
 
-1. **Leggi l'esito e il riassunto.** Devono spiegare *tutti* gli allarmi in *Stesso attacco*.
-2. **Apri la Composizione del caso.** Accanto a ogni parte è scritto cosa succede: *Si chiudono con il verdetto*, *Escono dal caso*, *Restano nel caso*.
-3. **Correggi con le spunte.** Metti la spunta a un allarme per tenerlo nel verdetto, toglila per lasciarlo fuori.
-4. **Leggi la nota sotto i pulsanti.** Elenca gli incidenti che riceveranno il commento.
-5. Premi **Approva e chiudi**.
+1. **Esito e sintesi:** devono essere coerenti con *tutti* gli allarmi del gruppo *Stesso attacco*.
+2. **Composizione del caso:** accanto a ogni gruppo è indicato l'effetto dell'approvazione: *Si chiudono con il verdetto*, *Escono dal caso*, *Restano nel caso*.
+3. **Inclusione degli allarmi:** la casella accanto a ciascun allarme ne determina l'inclusione nel verdetto.
+4. **Incidenti interessati:** la nota sotto i comandi elenca gli incidenti che riceveranno il commento.
+5. **Conferma:** selezionare **Approva e chiudi**.
 
-## Cosa succede dopo
+## Effetti dell'approvazione
 
-- **Gli allarmi di *Stesso attacco*** si chiudono in Nexum e nella sorgente, con i loro duplicati.
-- **I *Non correlati*** escono dal caso. Se tra loro ci sono più attacchi collegati, formano un nuovo caso; un allarme solo torna nella coda con il suo verdetto da approvare.
-- **I *Da valutare*** restano aperti. Il caso resta aperto con loro.
-- **Il caso si chiude** quando si chiude il suo ultimo allarme aperto.
+- ***Stesso attacco*:** gli allarmi e i relativi duplicati vengono chiusi in Nexum e nella sorgente.
+- ***Non correlati*:** gli allarmi escono dal caso. Più attacchi correlati tra loro formano un nuovo caso; un allarme singolo torna in coda con il proprio verdetto da approvare.
+- ***Da valutare*:** gli allarmi restano aperti, così come il caso.
+- **Chiusura del caso:** avviene con la chiusura dell'ultimo allarme aperto.
 
 ## Eccezioni
 
-- **Verdetto *Non determinato*:** invia il commento ma non chiude niente. Accanto agli allarmi leggi *Restano aperti*.
-- **Verifica con segnalazioni**, in modalità *Blocca*: devi confermare di averle esaminate.
-- **Casi collegati:** non vengono toccati. Se sono lo stesso attacco, valuta *Unisci* **prima** di approvare.
+- **Esito *Non determinato*:** il commento viene inviato, ma nessun allarme viene chiuso. Accanto agli allarmi è riportato *Restano aperti*.
+- **Verifica con segnalazioni in modalità *Blocca*:** l'analista deve confermare di averle esaminate.
+- **Casi collegati:** non vengono modificati. Se riconducibili allo stesso attacco, l'unione deve precedere l'approvazione.
 
-I guardrail *Chiusura all'approvazione* e *Allarmi esclusi dal verdetto* permettono di cambiare questo comportamento.
+Il comportamento è configurabile con i guardrail *Chiusura all'approvazione* e *Allarmi esclusi dal verdetto*.

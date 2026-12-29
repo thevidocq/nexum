@@ -1,65 +1,65 @@
 # AI investigation
 
-Where you read **how** the agent got to the verdict. Every statement must be possible to verify here.
+The tab documents the path that led to the verdict. Every statement of the agent can be traced to a verifiable step.
 
 ## Starting an investigation
 
-- **From the page:** *Start*, or *More › Start the investigation again*.
-- **From the queue:** select the alarms and press *Start investigation*.
-- **On its own:** if automatic analysis is on for that customer.
+- **From the alarm page:** *Start* or *More › Start the investigation again*.
+- **From the queue:** selection of the alarms and command *Start investigation*.
+- **Automatic:** if automatic analysis is active for the organization.
 
-It usually takes 3 to 7 minutes. You can change page: it goes on.
+The indicative duration is 3 to 7 minutes. The investigation continues after leaving the page.
 
-## The Investigation tab
+## Investigation tab
 
 ### Classification
 
-The hypothesis, the rationale and the **questions**. Beside each question is its answer:
+Shows hypothesis, rationale and the **questions** to verify, each with its answer:
 
 | Answer | Meaning |
 | --- | --- |
-| **Confirmed** | The logs say yes |
-| **Ruled out** | The logs say no |
-| **Inconclusive** | It searched, but the data is not enough |
-| **Not verified** | It could not search |
+| **Confirmed** | The logs confirm the element |
+| **Ruled out** | The logs exclude the element |
+| **Inconclusive** | Search performed, insufficient data |
+| **Not verified** | Search not possible |
 
-*5 of 7 answered* counts only the first two.
+The indication *5 of 7 answered* counts only the answers *Confirmed* and *Ruled out*.
 
 ### Screening
 
-A row for each search, with the table read, the objective and the result. The column **In the verdict** says where it was used: *Q1* is the first question, *E2* the second piece of evidence.
+Shows one row per search, with the table queried, the objective and the result. The column **In the verdict** states where the result was used: *Q1* is the first question, *E2* the second piece of evidence.
 
-Press a row to see the text of the query, the period and **the rows found**. *Open in…* runs the same query in the SIEM.
+Opening a row shows the query text, the period and **the rows returned**. The command *Open in…* runs the same query in the SIEM.
 
-> *0 rows* is not an error: often it is the proof that something did **not** happen.
+> The result *0 rows* is not an error: it can document the absence of an activity.
 
-The rows *Awaiting approval* wait for you: see [Queries beyond the limits](?topic=flow-queries).
+The rows *Awaiting approval* require the analyst's intervention. Reference: [Queries beyond the limits](?topic=flow-queries).
 
 ## Ask the agent
 
-At the bottom of the tab. Write a request in plain words and the agent goes on from what it already knows.
+The field at the bottom of the tab accepts follow-up requests in natural language. The agent continues from the elements already collected.
 
-It works well when you are precise:
+Requests must be specific, for example:
 
-- "Check whether d.riva signed in from other hosts after 01:00."
-- "The address 102.26.16.112 is the customer's VPN exit. Assess it again."
+- "Verify whether d.riva signed in from other hosts after 01:00."
+- "The address 102.26.16.112 is the customer's VPN exit. Reassess the outcome."
 
-The answer can change the verdict. You then read *Updated after the request of…* with the earlier verdict. If the request fails, the verdict before it still stands.
+A follow-up can change the verdict. In that case the indication *Updated after the request of…* is shown, with the previous verdict. If the follow-up fails, the previous verdict remains valid.
 
 ## Show analysis
 
-A page on what happened behind the scenes:
+Detail page on the execution of the investigation:
 
-- **Map:** the agent in the middle and, around it, whom it asked.
-- **Timeline:** how long each exchange took. Those that failed are red.
-- **Log:** the complete list, with duration and tokens.
+- **Map:** the agent and the systems queried.
+- **Timeline:** duration of each exchange, with the failed ones highlighted.
+- **Log:** complete list, with duration and tokens.
 
-While the investigation runs, the page follows it live.
+During the investigation the page is updated in real time.
 
-## If it stops
+## Interruptions
 
-You read the reason at the top. The most common ones are in [Common problems](?topic=trouble). *Stop* ends it by hand: what it already found can still be read.
+The reason for an interruption is shown at the top. The most frequent causes are described in [Problems and solutions](?topic=trouble). The command *Stop* halts the investigation; the results already acquired remain available.
 
-## Several investigations of the same alarm
+## Subsequent investigations
 
-*Start again* begins a new investigation, which does not see the earlier one. The selector *Investigation 2 of 3* lets you read them all.
+*Start again* runs a new investigation, independent of the previous one. The selector *Investigation 2 of 3* gives access to all of them.

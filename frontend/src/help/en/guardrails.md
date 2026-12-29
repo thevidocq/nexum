@@ -1,108 +1,108 @@
 # Guardrails
 
-The guardrails are **all** the limits and controls on the AI agent and on automatic actions. They are fixed rules of the program, not requests to the model: the agent cannot get around them.
+The guardrails comprise **all** the limits and controls applied to the AI agent and to automatic actions. They are deterministic rules enforced by the system: the agent cannot bypass them.
 
-They are in *Settings › Guardrails* (values for every customer) and in *Organization › Guardrails* (values for one customer).
+The configuration is available in *Settings › Guardrails*, for the whole tenant, and in *Organization › Guardrails*, for a single customer.
 
 ## Changing a value
 
-1. Press the row: it opens in place.
-2. Change the value and press **Save**.
-3. Under it you see who has another value and the history of the changes.
+1. Select the guardrail's row to open its configuration.
+2. Change the value and select **Save**.
+3. Verify the organizations with different values and the history of changes, shown below the field.
 
-*Restore default* goes back to the first value. A **Fixed** guardrail protects the data or the analyst's decisions and cannot be turned off.
+*Restore default* resets the default value. The guardrails marked **Fixed** protect the data or the analyst's decisions and cannot be modified.
 
-On a customer's page the column **Interventions, 30 days** shows how many times each guardrail acted. If one acts all the time, it is worth a look.
+On the organization's page, the column **Interventions, 30 days** shows the number of activations of each guardrail. A high number suggests a review.
 
 ## Verdict
 
-| Guardrail | What it does | At first |
+| Guardrail | Function | Default |
 | --- | --- | --- |
-| **Invented values** | Flags an address, account or hash that is named but not in the data | Active |
-| **Main alarm not assessed** | Flags a verdict that is not about the alarm | Active |
-| **Evidence without proof** | Flags evidence that cites no successful step | Active |
-| **Minimum confidence** | Below the threshold an analyst is needed | 50% |
-| **Unanswered questions** | With an open question an analyst is needed | Active |
-| **Events without data** | An event without data becomes *Suspected* | Fixed |
-| **Failed steps as proof** | A failed step cannot be cited | Fixed |
-| **Alarm severity** | The agent proposes it, it does not change it | Fixed |
+| **Invented values** | Flags addresses, accounts or hashes cited but absent from the data | Active |
+| **Main alarm not assessed** | Flags a verdict that does not refer to the alarm | Active |
+| **Evidence without proof** | Flags evidence not tied to a successful step | Active |
+| **Minimum confidence** | Below the threshold the analyst's assessment is required | 50% |
+| **Unanswered questions** | With open questions the analyst's assessment is required | Active |
+| **Events without data** | Reclassifies an undocumented event as *Suspected* | Fixed |
+| **Failed steps as proof** | Excludes failed steps from the evidence | Fixed |
+| **Alarm severity** | The agent proposes the severity, without changing it | Fixed |
 
 ## Queries and data
 
-| Guardrail | What it does | At first |
+| Guardrail | Function | Default |
 | --- | --- | --- |
-| **Read only** | Refuses queries that write, delete or send | Fixed |
-| **Organization's own data** | A query reads only the customer's source | Fixed |
-| **Period tied to the alarm** | Refuses periods counted from now | Fixed |
-| **Queries per investigation** | Beyond this number the query waits for an analyst | 10 |
-| **Queries per follow-up** | The same, for each *Ask the agent* | 10 |
-| **Period of a query** | The longest period a query can read | 168 hours |
-| **Allowed tables** | The others wait for an analyst | All |
-| **Approval of every query** | Every query waits for an analyst | Off |
-| **Rows per query** | The most rows read | 5000 |
-| **Raw log protection** | The model gets the most frequent values, not the lines | Active |
-| **Excluded from the language model** | The customer's alarms do not go to the model. Only on the customer's page | Off |
-| **Rows sent to the model** | When raw logs are shared | 50 |
-| **Agent turns** | Beyond them it must end with a verdict | 40 |
-| **Search for related alarms** | How far back it looks | 30 days |
-| **Known false positives** | How far back it gets those of the same rule | 90 days |
+| **Read only** | Refuses write, delete or send queries | Fixed |
+| **Organization's own data** | Limits queries to the organization's source | Fixed |
+| **Period tied to the alarm** | Refuses periods relative to the current moment | Fixed |
+| **Queries per investigation** | Beyond the limit, the query awaits the analyst | 10 |
+| **Queries per follow-up** | Limit for each request with *Ask the agent* | 10 |
+| **Period of a query** | Maximum period that can be queried | 168 hours |
+| **Allowed tables** | Queries on other tables await the analyst | All |
+| **Approval of every query** | Every query awaits the analyst | Off |
+| **Rows per query** | Maximum number of rows read | 5000 |
+| **Raw log protection** | Transmits the most frequent values to the model, not the lines | Active |
+| **Excluded from the language model** | Excludes the organization's alarms from AI analysis. Available only at organization level | Off |
+| **Rows sent to the model** | Applied when raw logs are shared | 50 |
+| **Agent turns** | Beyond the limit the agent must produce the verdict | 40 |
+| **Search for related alarms** | Period considered | 30 days |
+| **Known false positives** | Period considered for the same rule | 90 days |
 
 ## Actions
 
-| Guardrail | What it does | At first |
+| Guardrail | Function | Default |
 | --- | --- | --- |
-| **Source updates** | Who authorises sending | After approval |
-| **Automatic approval threshold** | Minimum confidence, when sending is automatic | 90% |
-| **Logs read** | No automatic approval without having read logs | Active |
-| **Check done** | No automatic approval if the check could not run | Active |
-| **Automatic approval scope** | Only benign and false positives | Fixed |
-| **Closing on approval** | In Nexum and in the source, only in Nexum, or not | Both |
-| **Closing duplicates** | The same, for repeated alarms | Both |
-| **Pending verdict** | An automatic analysis does not replace a verdict waiting for you | Fixed |
-| **Playbook runs** | The agent proposes them, a person starts them | Fixed |
+| **Source updates** | Authorisation to send | After approval |
+| **Automatic approval threshold** | Minimum confidence for automatic sending | 90% |
+| **Logs read** | Excludes automatic approval when no logs were read | Active |
+| **Check done** | Excludes automatic approval if the check did not succeed | Active |
+| **Automatic approval scope** | Benign and false positive verdicts only | Fixed |
+| **Closing on approval** | In Nexum and in the source, in Nexum only, or none | Both |
+| **Closing duplicates** | Same options, for repeated alarms | Both |
+| **Pending verdict** | An automatic analysis does not replace a verdict awaiting a decision | Fixed |
+| **Playbook runs** | The agent proposes, the analyst starts | Fixed |
 
 ## Cases
 
-| Guardrail | What it does | At first |
+| Guardrail | Function | Default |
 | --- | --- | --- |
-| **Values too common** | A value in more alarms than this does not join | 15 |
-| **Alarms per case** | Beyond, a linked case is opened | 30 |
-| **Analyses per case** | Investigations of the alarms before the verdict | 8 |
-| **Main threat of the case** | The verdict is about the most serious one | Active |
-| **Alarms the verdict left out** | They leave the case at the approval | Active |
-| **Duplicates from another address** | Another public IP is an alarm of its own | Active |
-| **Recurring value in tuning** | Share of false positives with the same value | 60% |
-| **Private IP addresses** | They do not join alarms | Fixed |
-| **Merging cases** | Only when an analyst confirms | Fixed |
+| **Values too common** | Excludes from grouping the values present in a higher number of alarms | 15 |
+| **Alarms per case** | Beyond the limit a linked case is created | 30 |
+| **Analyses per case** | Individual investigations before the verdict | 8 |
+| **Main threat of the case** | Refers the verdict to the most serious threat | Active |
+| **Alarms the verdict left out** | Removal from the case at the approval | Active |
+| **Duplicates from another address** | A different public IP generates a distinct alarm | Active |
+| **Recurring value in tuning** | Minimum share of false positives with the same value | 60% |
+| **Private IP addresses** | Excluded from grouping | Fixed |
+| **Merging cases** | Only with the analyst's confirmation | Fixed |
 
 ## Usage
 
-| Guardrail | What it does | At first |
+| Guardrail | Function | Default |
 | --- | --- | --- |
-| **Analyses per hour** | Beyond, the investigation does not start | 30 |
-| **Tokens per day** | Beyond, the investigation does not start | No limit |
+| **Analyses per hour** | Beyond the limit the investigation is not started | 30 |
+| **Tokens per day** | Beyond the limit the investigation is not started | No limit |
 
-## The rules of a customer
+## Rules of the organization
 
-In *Organization › Guardrails › New rule*. A rule says: **when** this happens, **then** do that.
+They are defined in *Organization › Guardrails › New rule*. Each rule associates one or more **conditions** with an **effect**.
 
-| When (every condition) | Then |
+| Conditions (all required) | Available effects |
 | --- | --- |
 | Host, account, address or network, detection rule, severity, outcome of the verdict | An analyst always decides · Severity at least… · Do not start the investigation automatically · Do not treat as a duplicate |
 
-Before creating it you read **how many alarms it would have touched** in the last 30 days. A rule makes Nexum more cautious, never less: none can approve, close or send.
+Before creation **the number of alarms concerned** in the last 30 days is shown. Rules can only make the behaviour more restrictive: none can approve, close or send.
 
-**Useful examples**
+**Examples**
 
 - *Host starts with DC-* → severity at least High, an analyst always decides.
 - *Account is one of ceo, cfo* → an analyst always decides.
 - *Detection rule contains Test* → do not start the investigation automatically.
 
-## Which value to change
+## Recommended actions
 
-| If you notice that… | Look at |
+| Condition | Guardrail to consider |
 | --- | --- |
-| Many queries stay *Awaiting approval* | *Queries per investigation* |
-| The analysts approve false positives almost every time | *Source updates*, automatic with a high threshold |
-| The costs grow | *Analyses per hour*, *Analyses per case*, *Tokens per day* |
-| Unrelated alarms are joined | *Values too common* |
+| Numerous queries *Awaiting approval* | *Queries per investigation* |
+| Systematic approval of false positives | *Source updates*, in automatic mode with a high threshold |
+| Increasing costs | *Analyses per hour*, *Analyses per case*, *Tokens per day* |
+| Unrelated alarms grouped together | *Values too common* |
