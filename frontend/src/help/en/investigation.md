@@ -4,7 +4,7 @@ The tab documents the path that led to the verdict. Every statement of the agent
 
 ## Starting an investigation
 
-- **From the alarm page:** *Start* or *More › Start the investigation again*.
+- **From the alarm page:** *Start* or *More › Start the investigation again*. If the alarm is part of a case, a window asks whether to analyse the alarm only (*Analysis of the alarm*) or the *Whole case*.
 - **From the queue:** selection of the alarms and command *Start investigation*.
 - **Automatic:** if automatic analysis is active for the organization.
 

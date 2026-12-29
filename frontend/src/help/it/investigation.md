@@ -4,7 +4,7 @@ La scheda documenta il percorso che ha condotto al verdetto. Ogni affermazione d
 
 ## Avvio di un'indagine
 
-- **Dalla pagina dell'allarme:** *Avvia* oppure *Altro › Avvia di nuovo l'indagine*.
+- **Dalla pagina dell'allarme:** *Avvia* oppure *Altro › Avvia di nuovo l'indagine*. Se l'allarme fa parte di un caso, viene chiesto se analizzare il solo allarme (*Analisi allarme*) o l'*Intero caso*.
 - **Dalla coda:** selezione degli allarmi e comando *Avvia indagine*.
 - **Automatico:** se l'analisi automatica è attiva per l'organizzazione.
 
