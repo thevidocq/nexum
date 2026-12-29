@@ -657,6 +657,14 @@ Mockup: Claude Design canvas *Nexum — Mockup* (dashboard, queue, detail, conne
 - Type: Inter for UI, IBM Plex Mono for IDs, timestamps and numbers (tabular figures).
 - Tables: server-side sort, filter and pagination; saved views (Unassigned, Mine, SLA at risk, Waiting organization, Closed today); bulk actions (assign, change state, merge into incident, close).
 
+### The guide (in-app help)
+
+- **Where:** the question mark of the account card, on every page (`pages/Help.tsx`, `/help?topic=…`, loaded when opened). Its topics take the place of the sidebar, never beside it; *Back to Nexum* returns to the page it was opened from (`layouts/helpReturn.ts`, per browser tab).
+- **Content:** Markdown, one file per topic and language (`frontend/src/help/<lang>/<topic>.md`), the same topics in every language. `help/index.ts` lists them once, by group, with the permissions of who reads each one: a topic is shown to those who have one of them, all of them to the Super Admin. A link to a topic the reader does not have is plain text.
+- **Flows:** a ```` ```flow ```` block, text drawn by `components/Flow.tsx`: a row (lane) for each who acts, steps at *lane.column* with an icon of the family, arrows with their condition. Steps a person decides have the accent. An arrow back with a condition is dashed. On phones the flow is a list from top to bottom. The format is at the top of `help/flow.ts`.
+- **Kept right by tests** (`help/help.test.ts`): the same topics, headings, tables and steps in every language; links to topics that exist; every guardrail of the page in *Guardrails*; names that fit under their step, and no arrow over another step.
+- **A feature is done with its topic:** a changed label, default, limit or permission is changed in the guide too, in every language.
+
 ### Internationalization
 
 - Repository is **English only** (code, comments, docs, commits, API, logs).

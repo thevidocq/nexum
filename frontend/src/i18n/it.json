@@ -2376,5 +2376,19 @@
     "removed": "tolte {{names}}",
     "zero": "0: nessun limite",
     "retry": "Nel frattempo è stata modificata un'altra impostazione. Salva di nuovo."
+  },
+  "help": {
+    "title": "Guida",
+    "topics": "Argomenti della guida",
+    "back": "Torna a Nexum",
+    "group": {
+      "start": "Per iniziare",
+      "flows": "Flussi applicativi",
+      "operations": "Operazioni",
+      "administration": "Amministrazione",
+      "governance": "Controllo",
+      "platform": "Piattaforma",
+      "reference": "Riferimento"
+    }
   }
 }

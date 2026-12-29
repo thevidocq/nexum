@@ -7,7 +7,7 @@ Read `docs/DESIGN.md` before changing anything. It is the source of truth for sc
 - **English only** in the repository: code, comments, docs, commit messages, API messages, logs.
 - **No hard-coded UI strings.** Every user-facing text is a key in `frontend/src/i18n/<lang>.json`; English and Italian are kept complete. The backend returns error codes plus English text; the UI translates the code.
 - **Update `CHANGELOG.md` on every commit** (under `[Unreleased]`), so another session can resume the work.
-- **Keep docs current:** `docs/DESIGN.md`, `INSTALL.md` and the in-app help must reflect the latest implementation. A feature is not done until its documentation is updated.
+- **Keep docs current:** `docs/DESIGN.md`, `INSTALL.md` and the in-app help (`frontend/src/help/<lang>/*.md`, in every language) must reflect the latest implementation. A feature is not done until its documentation is updated.
 - **Pull requests only:** work on a branch, open a PR, the owner merges. Never push to `main` directly.
 - **Structural fixes only:** fix the root cause. If a change is a workaround, say so explicitly in the PR.
 - **Modular code:** no monolithic files; one responsibility per module or component.

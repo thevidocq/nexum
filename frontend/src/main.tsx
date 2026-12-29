@@ -7,6 +7,7 @@ import "@fontsource/ibm-plex-mono/500.css";
 import "./styles/app.css";
 import "./styles/analysis.css";
 import "./styles/guardrails.css";
+import "./styles/help.css";
 import "./i18n";
 
 import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";

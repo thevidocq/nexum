@@ -2376,5 +2376,19 @@
     "removed": "removed {{names}}",
     "zero": "0: no limit",
     "retry": "Another setting was changed meanwhile. Save again."
+  },
+  "help": {
+    "title": "Help",
+    "topics": "Help topics",
+    "back": "Back to Nexum",
+    "group": {
+      "start": "Getting started",
+      "flows": "Application flows",
+      "operations": "Operations",
+      "administration": "Administration",
+      "governance": "Governance",
+      "platform": "Platform",
+      "reference": "Reference"
+    }
   }
 }
