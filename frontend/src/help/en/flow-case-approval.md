@@ -5,8 +5,8 @@ The approval of the verdict applies to all the alarms of the case at the same ti
 ```flow
 lanes: Analyst, Group, Effect, Next phase
 approve 1.1! user Approval | Single decision for the whole case.
-same 2.2 layers Same attack | Alarms attributable to the verdict's threat.
-other 2.4 file Unrelated | Alarms assessed and concerning something else.
+same 2.2 layers Correlated | Alarms attributable to the verdict's threat.
+other 2.4 file Not correlated | Alarms assessed and concerning something else.
 later 2.6 clock To assess | Alarms that arrived after the analysis.
 closed 3.2 check-circle Closure | With the verdict's outcome.
 leave 3.4 external Removal from the case | With their own analysis.
@@ -27,7 +27,7 @@ stay > redo
 
 ## Checks before the approval
 
-1. **Outcome and summary:** they must be consistent with *all* the alarms of the group *Same attack*.
+1. **Outcome and summary:** they must be consistent with *all* the alarms of the group *Correlated*.
 2. **Composition of the case:** beside each group the effect of the approval is stated: *Closed with the verdict*, *Leave the case*, *Stay in the case*.
 3. **Inclusion of the alarms:** the checkbox beside each alarm determines its inclusion in the verdict.
 4. **Incidents concerned:** the note below the commands lists the incidents that will receive the comment.
@@ -35,8 +35,8 @@ stay > redo
 
 ## Effects of the approval
 
-- ***Same attack*:** the alarms and their duplicates are closed in Nexum and in the source.
-- ***Unrelated*:** the alarms leave the case. Several related attacks form a new case; a single alarm returns to the queue with its own verdict to approve.
+- ***Correlated*:** the alarms and their duplicates are closed in Nexum and in the source.
+- ***Not correlated*:** the alarms leave the case. Several related attacks form a new case; a single alarm returns to the queue with its own verdict to approve.
 - ***To assess*:** the alarms remain open, and so does the case.
 - **Closure of the case:** it occurs when the last open alarm is closed.
 

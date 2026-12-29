@@ -42,7 +42,6 @@ export function LinkedCases({ kase, canWrite, panel = false, node = false }: { k
   const same = kase.same_attack ?? [];
   const common = kase.merge_proposals.filter((p) => !same.some((x) => x.case_id === p.case_id));
   if (!same.length && !common.length) return null;
-  const attack = kase.investigation?.outcome === "true_positive_malicious";
   const actions = (o: { case_id: string; version: number }, proposal?: string) => canWrite && (
     <span className="linked-act">
       <button type="button" className="link-btn" disabled={busy} onClick={() => merge.mutate(o)}>{t("cases.merge")}</button>
@@ -55,7 +54,7 @@ export function LinkedCases({ kase, canWrite, panel = false, node = false }: { k
     <span className="tree-count">{tie}</span></>;
   const rows = <>
         {same.map((x) => (
-          <TreeNode key={x.case_id} name={x.ref} row={<>{row(x, <b>{t(attack ? "cases.part_same" : "cases.part_same_activity")}</b>)}{!phone && actions(x)}</>}>
+          <TreeNode key={x.case_id} name={x.ref} row={<>{row(x, <b>{t("cases.part_same_one")}</b>)}{!phone && actions(x)}</>}>
             {x.alarms.map((a) => (
               <TreeNode key={a.id} name={a.ref ?? a.title} row={<>
                 <Link className="mono tree-id" to={`/alarms/${a.id}`}>{a.ref ?? "—"}</Link>

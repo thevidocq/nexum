@@ -5,7 +5,7 @@ L'approvazione del verdetto si applica contemporaneamente a tutti gli allarmi de
 ```flow
 lanes: Analista, Gruppo, Effetto, Fase successiva
 approve 1.1! user Approvazione | Decisione unica per l'intero caso.
-same 2.2 layers Stesso attacco | Allarmi riconducibili alla minaccia del verdetto.
+same 2.2 layers Correlati | Allarmi riconducibili alla minaccia del verdetto.
 other 2.4 file Non correlati | Allarmi valutati e riferiti ad altro.
 later 2.6 clock Da valutare | Allarmi successivi all'analisi.
 closed 3.2 check-circle Chiusura | Con l'esito del verdetto.
@@ -27,7 +27,7 @@ stay > redo
 
 ## Verifiche prima dell'approvazione
 
-1. **Esito e sintesi:** devono essere coerenti con *tutti* gli allarmi del gruppo *Stesso attacco*.
+1. **Esito e sintesi:** devono essere coerenti con *tutti* gli allarmi del gruppo *Correlati*.
 2. **Composizione del caso:** accanto a ogni gruppo è indicato l'effetto dell'approvazione: *Si chiudono con il verdetto*, *Escono dal caso*, *Restano nel caso*.
 3. **Inclusione degli allarmi:** la casella accanto a ciascun allarme ne determina l'inclusione nel verdetto.
 4. **Incidenti interessati:** la nota sotto i comandi elenca gli incidenti che riceveranno il commento.
@@ -35,7 +35,7 @@ stay > redo
 
 ## Effetti dell'approvazione
 
-- ***Stesso attacco*:** gli allarmi e i relativi duplicati vengono chiusi in Nexum e nella sorgente.
+- ***Correlati*:** gli allarmi e i relativi duplicati vengono chiusi in Nexum e nella sorgente.
 - ***Non correlati*:** gli allarmi escono dal caso. Più attacchi correlati tra loro formano un nuovo caso; un allarme singolo torna in coda con il proprio verdetto da approvare.
 - ***Da valutare*:** gli allarmi restano aperti, così come il caso.
 - **Chiusura del caso:** avviene con la chiusura dell'ultimo allarme aperto.

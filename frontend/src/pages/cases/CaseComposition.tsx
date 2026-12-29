@@ -70,7 +70,7 @@ export function CaseComposition({ kase, verdict, pending, chosen, onToggle, read
   const { t } = useTranslation();
   const by = new Map(pending.map((p) => [p.id, p]));
   const attack = verdict.outcome === ATTACK;  // what turned out to be legitimate is not called an attack
-  const title: Record<Part, string> = { same: t(attack ? "cases.part_same" : "cases.part_same_activity"), other: t("cases.part_other"), later: t("cases.part_later") };
+  const title: Record<Part, string> = { same: t("cases.part_same"), other: t("cases.part_other"), later: t("cases.part_later") };
   const effect = (part: Part, count: number) => part === "same" ? t(closes ? "cases.effect_same" : "cases.effect_open", { count })
     : part === "other" && kase.drops_left_out ? t("cases.effect_leave", { count }) : t("cases.effect_stay", { count });
   return (
