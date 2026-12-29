@@ -13,7 +13,7 @@ import type { CaseDetail } from "../../cases/api";
 import { activityText } from "../RunActivity";
 import type { InvestigationApi } from "../useInvestigation";
 import { CaseAlarmLines } from "./CaseAlarmLines";
-import { investigated, waitedFor, waitsForAlarms } from "./CaseAnalyses";
+import { waitedFor, waitsForAlarms } from "./CaseAnalyses";
 import { FollowUp } from "./FollowUp";
 import { StepTable } from "./StepTable";
 import { classificationContext, investigationNumber, isBusy, ownInvestigations, runsOf, screeningParts, standingRun } from "./steps";
@@ -74,11 +74,11 @@ export function InvestigationTab({ alarmId, runs, inv, source, canAct, focus, ka
         ) : <>
           <Classification run={run} verdict={settled?.result?.verdict} checking={isBusy(last)} />
           <section className="panel inv-sec">
-            <h3 className="inv-h"><span className="inv-h-l"><b className="inv-phase">{t(onAnalyses(run) ? "investigation.case_checks" : "investigation.phase_screening")}</b>
+            <h3 className="inv-h"><span className="inv-h-l"><b className="inv-phase">{t("investigation.phase_screening")}</b>
               {!classifying && settled?.status === "succeeded" && <PhaseMark state="done" />}</span>
               {!classifying && <span>{t("investigation.steps_count", { count: steps })}</span>}</h3>
             <ContextNotice result={(settled ?? last).result} full />
-            {classifying ? <p className="muted">{t(onAnalyses(run) ? "investigation.checks_after_assessment" : "investigation.screening_after_classification")}</p>
+            {classifying ? <p className="muted">{t("investigation.screening_after_classification")}</p>
               : <StepTable key={run.id} parts={parts} verdictRun={settled ?? last} inv={inv} source={source}
                 canAct={canAct && last.id === latest.id} focus={last.id === latest.id ? focus : undefined} />}
             {!classifying && <ModelLine runs={group} />}
@@ -92,17 +92,13 @@ export function InvestigationTab({ alarmId, runs, inv, source, canAct, focus, ka
   );
 }
 
-/** The investigation of a case goes on from the analyses of its alarms: its phases have names of their own, or they look
- *  like those of an alarm done again. */
-const onAnalyses = (run: Investigation) => investigated(run.analyses ?? []).length > 0;
-
 /** 1 · Classification of this run: hypothesis and rationale (one reasoning that already uses what the organization
  *  knows, citing it [1], [2]), the questions to answer with, once the verdict is in, how each was answered, and the
  *  sources cited. A follow-up has none of its own. */
 function Classification({ run, verdict, checking }: { run: Investigation; verdict?: Verdict; checking: boolean }) {
   const { t } = useTranslation();
   const step = run.steps.find((s) => s.kind === "triage");
-  const title = <b className="inv-phase">{t(onAnalyses(run) ? "investigation.case_assessment" : "investigation.phase_classification")}</b>;
+  const title = <b className="inv-phase">{t("investigation.phase_classification")}</b>;
   if (!step) {
     // The model's first reading is on its way, or waits for the case's other alarms: the section is there from the start.
     return isBusy(run) ? (

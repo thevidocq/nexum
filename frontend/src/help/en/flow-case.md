@@ -12,7 +12,7 @@ alone 2.4 bell Single alarm | Handled individually.
 active 1.6 clock Active case? | Open case, recent and within the maximum number of alarms.
 join 2.6 layers Added to the case | To verify until the verdict is approved.
 born 2.8 plus New case | Consisting of at least two alarms.
-study 3.9 spark Case investigation | Automatic if configured, otherwise started by the analyst.
+study 3.9 spark Case analysis | Automatic if configured, otherwise started by the analyst.
 new > repeat
 repeat > series : Yes
 repeat > common : No

@@ -12,7 +12,7 @@ alone 2.4 bell Allarme singolo | Gestito individualmente.
 active 1.6 clock Caso attivo? | Caso aperto, recente ed entro il numero massimo di allarmi.
 join 2.6 layers Aggiunta al caso | Da verificare fino all'approvazione del verdetto.
 born 2.8 plus Nuovo caso | Composto da almeno due allarmi.
-study 3.9 spark Indagine del caso | Automatica se configurata, altrimenti avviata dall'analista.
+study 3.9 spark Analisi del caso | Automatica se configurata, altrimenti avviata dall'analista.
 new > repeat
 repeat > series : Sì
 repeat > common : No
