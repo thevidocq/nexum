@@ -1761,6 +1761,8 @@
     "send_again": "Avvia di nuovo"
   },
   "cases": {
+    "duplicates": "Duplicati",
+    "show_all_alarms": "Mostra tutti i {{count}} allarmi",
     "wizard": {
       "title": "Nuovo caso",
       "step_data": "Dati del caso",
@@ -1807,7 +1809,6 @@
     "window": "Finestra",
     "summary": "Riepilogo",
     "tactics": "Tattiche MITRE",
-    "col_time": "Ora",
     "closes_on_approval": "Si chiude con l'approvazione",
     "no_alarms": "Il caso non ha più allarmi.",
     "view_to_verify": "Da verificare",
@@ -1862,12 +1863,7 @@
     "trend_to_verify": "Da verificare",
     "trend_opened_24h": "Aperti nelle ultime 24 h",
     "trend_confirmed_24h": "Confermati nelle ultime 24 h",
-    "col_phase": "Fase e allarme",
-    "no_tactic": "Senza tattica",
     "n_to_verify": "{{count}} da verificare",
-    "tactic_in_one": "nell'allarme",
-    "tactic_in_other": "negli allarmi",
-    "also_tactics": "anche {{tactics}}",
     "select_all": "Seleziona tutti i casi mostrati",
     "bulk_assign_title_one": "Assegna {{count}} caso",
     "bulk_assign_title_other": "Assegna {{count}} casi",

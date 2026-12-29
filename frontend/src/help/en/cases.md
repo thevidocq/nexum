@@ -28,7 +28,7 @@ The name of a case consists of the entities involved, for example *p.bianchi, OS
 
 The checkbox beside each alarm lets the analyst change its inclusion. Reference: [Approval of a case](?topic=flow-case-approval).
 
-- **Case not investigated yet:** the Overview shows, for each alarm, the outcome of its analysis (*AI analysis*). *Membership: To confirm* means that the inclusion of the alarm in the case has not been confirmed yet; it does not concern its analysis.
+- **Case not investigated yet:** the Overview lists the alarms in time order, each with the outcome of its analysis. The number and the name open the alarm; the arrow shows role, tactics, state and the *Remove* command. *Membership: To confirm* means that the inclusion of the alarm in the case has not been confirmed yet; it does not concern its analysis.
 
 ## Linked cases
 

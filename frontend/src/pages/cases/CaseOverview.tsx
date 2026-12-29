@@ -4,7 +4,7 @@ import type { Investigation } from "../../api/types";
 import { formatDateTime } from "../../i18n";
 import { standingRun } from "../alarms/investigation/steps";
 import { type CaseDetail, tacticLabel } from "./api";
-import { CaseAlarmTree } from "./CaseAlarmTree";
+import { CaseTimeline } from "./CaseTimeline";
 import { CaseEntityTree } from "./CaseEntityTree";
 import { formatSpan } from "./name";
 
@@ -33,7 +33,7 @@ export function CaseOverview({ kase, canWrite, runs }: {
           {kase.products.length > 0 && <Row label={t("alarm.products")}>{kase.products.join(", ")}</Row>}
         </div>
       </div>
-      {!deciding && <CaseAlarmTree kase={kase} canWrite={canWrite} />}
+      {!deciding && <CaseTimeline kase={kase} canWrite={canWrite} />}
       <CaseEntityTree kase={kase} />
     </section>
   );

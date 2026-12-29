@@ -30,12 +30,19 @@ export function formatWindow(from: string | null, to: string | null): string {
   return day.format(a) === day.format(b) ? `${start} → ${time.format(b)}` : `${start} → ${day.format(b)} ${time.format(b)}`;
 }
 
+/** "10/12" */
+export function formatDay(iso: string): string {
+  return new Intl.DateTimeFormat(i18n.language, { day: "2-digit", month: "2-digit" }).format(new Date(iso));
+}
+
+/** "03:39" */
+export function formatTime(iso: string): string {
+  return new Intl.DateTimeFormat(i18n.language, { hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
+}
+
 /** "10/12 03:39": day and time, for rows. */
 export function formatShort(iso: string | null): string {
-  if (!iso) return "—";
-  const d = new Date(iso);
-  return `${new Intl.DateTimeFormat(i18n.language, { day: "2-digit", month: "2-digit" }).format(d)} ${
-    new Intl.DateTimeFormat(i18n.language, { hour: "2-digit", minute: "2-digit" }).format(d)}`;
+  return iso ? `${formatDay(iso)} ${formatTime(iso)}` : "—";
 }
 
 /** "16 h 47 min" between two times. */
