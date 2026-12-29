@@ -130,7 +130,8 @@ def test_an_alarm_taken_out_without_a_reason_gets_the_one_already_known():
                            for n in range(1, 6)], True)
     chain = linked.chain({"alarms": [{"key": "ALARM-1", "role": "Impact"}], "left_out": []})
     comment = "#11 is the attack, unlike #12 and #13.\n- #13 comes from a known device; the scan is planned. See #15."
-    got = linked.explained(chain, comment, [{"with": [{"ref": "#12", "not_the_same": "A compliant device."}, {"ref": "#14"}]}])
+    got = linked.explained(chain, comment, [
+        {"ref": "#12", "unlike": [{"ref": "#11", "reason": "A compliant device."}]}, {"ref": "#14", "unlike": []}])
     # Its own investigation's, then the sentence of the comment that is not about the attack; #14 is named by neither.
     assert got["left_out"] == [{"alarm_id": "2", "reason": "A compliant device."},
                                {"alarm_id": "3", "reason": "#13 comes from a known device;"}]
