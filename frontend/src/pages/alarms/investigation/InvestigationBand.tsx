@@ -6,7 +6,7 @@ import { Icon } from "../../../components/Icon";
 import { formatDateTime } from "../../../i18n";
 import { RunActivity } from "../RunActivity";
 import type { InvestigationApi } from "../useInvestigation";
-import { isAnalysed } from "../../cases/analysed";
+import { analysedOf, isAnalysed } from "../../cases/analysed";
 import type { CaseDetail } from "../../cases/api";
 import { VerdictCard } from "../VerdictCard";
 import { AnalysisLink } from "../analysis/AnalysisLink";
@@ -16,9 +16,9 @@ import { isBusy, runsOf, standingRun } from "./steps";
 import { failureText, verdictLabel } from "./StepTable";
 
 /** The AI band under the alarm's title, on every tab: the one place that shows where the investigation stands.
- *  Running: its phases (classification, screening, verdict) with the one spinner, the time and Stop. Of a case
- *  whose alarms have analyses of their own, the two stages: those analyses, then the investigation of the case with its
- *  phases; where each alarm is, the timeline of the overview says. Done: the
+ *  Running: what is being analysed (the alarms of the case, the case, the alarm) and, under it, how far it is: how many
+ *  alarms are done, or the phases (classification, screening, verdict), the same for a case and an alarm; with the one
+ *  spinner, the time and Stop. Where each alarm is, the timeline of the overview says. Done: the
  *  verdict to decide on. Failed or stopped: why, and Start again; a follow-up that failed leaves the verdict it was
  *  to continue, with why and Try again. None yet: Start. */
 export function InvestigationBand({ alarmId, runs, inv, source, canDecide, canStart, canRunPlaybooks, scope,
@@ -33,13 +33,14 @@ export function InvestigationBand({ alarmId, runs, inv, source, canDecide, canSt
   if (inv.list.isLoading) return null;
   if (!latest) {
     if (!canStart) return null;
+    const real = (kase?.alarms ?? []).filter((a) => !a.duplicate_of);
     return (
       <section className="vband">
         <div className="vband-top vband-start">
           <div className="vband-main">
             <div className="vband-label">{t("investigation.band_title")}</div>
             <div className="muted">{t(kase ? "investigation.none_case" : "investigation.none")}
-              {kase && <> {t("cases.analysed_of", { count: kase.alarms.filter((a) => !a.duplicate_of && isAnalysed(a)).length, total: kase.alarm_count })}</>}</div>
+              {kase && <> {t("cases.analysed_of", { done: real.filter(isAnalysed).length, total: real.length })}</>}</div>
           </div>
           <div className="vband-actions">
             <button className="btn primary" type="button" disabled={inv.start.isPending} onClick={() => inv.start.mutate(undefined)}
@@ -53,14 +54,14 @@ export function InvestigationBand({ alarmId, runs, inv, source, canDecide, canSt
   }
   if (isBusy(latest)) {
     const own = investigated(latest.analyses ?? []);
-    const ended = own.filter((a) => a.status === "succeeded" || a.status === "failed").length;
     const waiting = waitsForAlarms(latest);
+    const alarms = (kase ?? inCase)?.alarms;
     const phase = phaseOf(latest);
     // Asked once: the worker takes some seconds to stop it, and a second request would be a second entry in the timeline.
     const stopping = !inv.stop.isError && inv.stop.variables?.id === latest.id;
     // Literal keys, so the i18n check sees them.
-    const label: Record<Phase, string> = { classification: t(own.length ? "investigation.case_assessment" : "investigation.phase_classification"),
-      screening: t(own.length ? "investigation.case_checks" : "investigation.phase_screening"), verdict: t("investigation.phase_verdict") };
+    const label: Record<Phase, string> = { classification: t("investigation.phase_classification"),
+      screening: t("investigation.phase_screening"), verdict: t("investigation.phase_verdict") };
     const phases = (
       <ol className="phases">
         {PHASES.map((p, i) => (
@@ -77,15 +78,8 @@ export function InvestigationBand({ alarmId, runs, inv, source, canDecide, canSt
           <div className="vband-main">
             <div className="vband-label">{t("investigation.band_title")}
               <span className="sep">·</span>{t("investigation.started_by", { who: latest.requested_label, when: formatDateTime(latest.created_at) })}</div>
-            {own.length === 0 ? phases : (
-              <dl className="stages">
-                <dt className={waiting ? "now" : undefined}>{!waiting && <Icon name="check" size={14} />}{t("investigation.stage_alarms")}</dt>
-                <dd>{waiting ? t("investigation.stage_alarms_going", { done: ended, total: own.length })
-                  : t(own.every((a) => a.kept) ? "investigation.stage_alarms_acquired" : "investigation.stage_done")}</dd>
-                <dt className={waiting ? "wait" : "now"}>{t("investigation.stage_case")}</dt>
-                <dd>{waiting ? t("investigation.stage_case_after") : phases}</dd>
-              </dl>
-            )}
+            <div className="vband-what">{t(waiting ? "investigation.what_alarms" : kase || own.length ? "investigation.what_case" : "investigation.what_alarm")}</div>
+            {!waiting ? phases : alarms && <div className="muted">{t("investigation.what_alarms_done", { ...analysedOf(alarms, own) })}</div>}
           </div>
           <div className="vband-actions">
             <AnalysisLink alarmId={alarmId} runId={latest.id} caseId={kase?.id} />
