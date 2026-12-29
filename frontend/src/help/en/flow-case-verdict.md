@@ -32,7 +32,7 @@ again > open : No
 - **Screening of the case.** It does not repeat the searches already made for the individual alarms: it checks whether they belong to the same attack, what happened between them, whether other hosts or accounts are involved and the questions left open. If the outcomes are already sufficient, it may run no search.
 - **Outcomes acquired.** An alarm already analysed is not analysed again: its outcome is acquired and the analysis of the case starts from it, also when all the alarms concern the same threat. *Analyse the case and every alarm again* repeats the individual analyses too.
 - **State of the alarms.** During the investigation of the case the *Alarms* section of the Overview gives the state of each one: *In progress*, *In queue* with its place, the outcome if already analysed, *Assessed in this investigation* or *Assessed with* the number of the equivalent alarm.
-- **Equivalent alarms.** Alarms raised by the same rule on the same account or host share one investigation.
+- **Equivalent alarms.** Alarms raised by the same rule on the same account or host share one investigation. If it finds that an alarm is a different activity, that alarm is set apart: its own verdict counts, if it was already analysed; otherwise it is analysed individually before the verdict of the case.
 - **Reuse of analyses.** An alarm already analysed is not analysed again, unless its verdict was rejected.
 - **Maximum number.** Up to 8 investigations per case, in addition to that of the main alarm, in order of severity. The other alarms are assessed in the verdict of the case.
 - **Main threat.** If another alarm proves more serious, the verdict refers to that one and the change is recorded in the timeline.

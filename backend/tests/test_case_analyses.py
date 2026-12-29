@@ -571,3 +571,79 @@ async def test_attacks_left_out_that_share_nothing_stay_apart(client, simulated)
     async with session_scope("tenant", w["tid"]) as db:
         rows = [await db.get(Alarm, a["Rule"]), await db.get(Alarm, a["Ransomware"])]
         assert await left_out.regroup(db, await db.get(Case, case_id), rows, None) == []
+
+
+class Unlike(Mixed):
+    """The investigation of the first travel says that the other one is something else."""
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        response = await super().handle_async_request(request)
+        if request.url.host != "llm.local" or b"propose_verdict" not in response.content:
+            return response
+        context = json.loads(json.loads(request.content)["messages"][1]["content"].split("\n", 1)[1])
+        offered = (context.get("chain_candidates") or {}).get("alarms", [])
+        if context["title"] != "Travel":  # the earliest of the two, investigated for both
+            return response
+        data = response.json()
+        call = data["choices"][0]["message"]["tool_calls"][0]["function"]
+        call["arguments"] = json.dumps({**json.loads(call["arguments"]), "chain": {"role": None, "alarms": [], "left_out": [
+            {"key": c["key"], "reason": "Another device."} for c in offered if c["title"] == "Travel again"]}})
+        return httpx.Response(200, json=data)
+
+
+async def test_an_alarm_found_to_be_something_else_is_investigated_before_the_verdict(client, simulated):  # noqa: F811
+    w, a, case_id = await _mixed(client)
+    found = {"Travel": ("benign", "low"), "Travel_again": ("true_positive_malicious", "critical"),
+             "Rule": ("benign", "low"), "Ransomware": ("benign", "low")}
+    lead = await _start(client, a["Travel"])
+    assert await engine.run_analysis(lead, transport=Unlike(**found)) == "waiting"
+    first = _runs(f"r.case_run_id = '{lead}'")
+    assert "Travel again" not in {p["title"] for p in first}  # guessed to be the same as the other travel
+    for p in first:
+        assert await engine.run_analysis(p["id"], transport=Unlike(**found)) == "succeeded"
+    # The guess was wrong: that alarm has its own analysis, and the case waits for it.
+    assert await engine.run_analysis(lead, transport=Unlike(**found)) == "waiting"
+    (own,) = [p for p in _runs(f"r.case_run_id = '{lead}'") if p["id"] not in {x["id"] for x in first}]
+    assert own["title"] == "Travel again" and _runs(f"r.id = '{lead}'")[0]["case_analyses"] == len(first) + 1
+    page = next(x for x in (await client.get(f"/api/v1/alarms/{a['Travel']}/investigations")).json() if x["id"] == str(lead))
+    assert {x["title"]: x["status"] for x in page["analyses"]}["Travel again"] == "queued"
+    assert await engine.run_analysis(own["id"], transport=Unlike(**found)) == "succeeded"
+    agent = Unlike(**found)
+    assert await engine.run_analysis(lead, transport=agent) == "succeeded"
+    given = {x["title"]: x for x in agent.given["case"]["analyses"]}
+    it = given["Travel again"]
+    assert it["main"] and it["evidence"] == ["Seen for Travel again"]  # the attack is not lost
+    assert it["unlike"][0]["reason"] == "Another device." and not given["Travel"].get("with")
+    assert _case(case_id, "main_alarm_id") == a["Travel again"]
+    of = (await client.get(f"/api/v1/alarms/{a['Travel again']}/investigations")).json()
+    page = next(x for x in of if x["id"] == str(lead))
+    assert {x["title"] for x in page["analyses"]} >= {"Travel", "Travel again"}
+
+
+async def test_an_alarm_found_to_be_something_else_whose_analysis_fails_does_not_hold_the_case(client, simulated):  # noqa: F811
+    w, a, _ = await _mixed(client)
+    lead = await _start(client, a["Travel"])
+    await engine.run_analysis(lead, transport=Unlike())
+    first = _runs(f"r.case_run_id = '{lead}'")
+    for p in first:
+        await engine.run_analysis(p["id"], transport=Unlike())
+    assert await engine.run_analysis(lead, transport=Unlike()) == "waiting"
+    with owner_conn() as c:
+        c.execute("UPDATE ai_runs SET status = 'failed', finished_at = now() "
+                  "WHERE case_run_id = %s AND status = 'queued'", (lead,))
+    assert await engine.run_analysis(lead, transport=Unlike()) == "succeeded"  # tried once
+    assert len(_runs(f"r.case_run_id = '{lead}'")) == len(first) + 1
+
+
+async def test_two_alarms_of_a_case_with_a_verdict_each_count_each_by_its_own(client, simulated):  # noqa: F811
+    first, second, own = await _one_threat(client)
+    r = await client.post(f"/api/v1/alarms/{second}/investigations")
+    assert r.status_code == 201, r.text
+    assert await engine.run_analysis(uuid.UUID(r.json()["id"]), transport=Agent()) == "succeeded"
+    agent = Agent()
+    run = await _start(client, first)
+    assert await engine.run_analysis(run, transport=agent) == "succeeded"
+    assert not _runs("r.trigger = 'case'")  # nothing is investigated again
+    assert {x["title"] for x in agent.given["case"]["analyses"]} == {"Brute force", "Brute force again"}
+    page = next(x for x in (await client.get(f"/api/v1/alarms/{first}/investigations")).json() if x["id"] == str(run))
+    assert {x["run_id"] for x in page["analyses"]} == {str(own), r.json()["id"]}

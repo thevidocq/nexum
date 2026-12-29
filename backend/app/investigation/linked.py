@@ -89,13 +89,12 @@ class LinkedAlarms:
                 out.setdefault(c["key"], {"alarm_id": c["alarm_id"], "reason": reason})
         return list(out.values())
 
-    def explained(self, chain: dict[str, Any] | None, comment: str, groups: list[dict[str, Any]]) -> dict[str, Any] | None:
+    def explained(self, chain: dict[str, Any] | None, comment: str, analyses: list[dict[str, Any]]) -> dict[str, Any] | None:
         """The chain, where every alarm of the case taken out has a reason: when the model still gave none (it is asked
-        once), that of the investigation it was assessed with, else what the comment says of it alone."""
+        once), that of the investigation that found it to be something else, else what the comment says of it alone."""
         if chain is None or "left_out" not in chain:
             return chain
-        before = {w["ref"]: w["not_the_same"] for g in groups for w in g.get("with") or []
-                  if w.get("ref") and w.get("not_the_same")}
+        before = {a["ref"]: a["unlike"][0]["reason"] for a in analyses if a.get("ref") and a.get("unlike")}
         linked = [a["ref"] for a in chain["alarms"] if a["ref"]]
         told = {a["alarm_id"] for a in [*chain["alarms"], *chain["left_out"]]}
         more = []
