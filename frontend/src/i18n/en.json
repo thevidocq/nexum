@@ -1478,6 +1478,7 @@
     "phase_verdict": "Verdict",
     "phase_case_analyses": "Alarms of the case {{done}}/{{total}}",
     "case_verdict": "Verdict of the case",
+    "case_with": "Assessed with {{ref}}",
     "case_same": "Also covers {{refs}}",
     "case_kept": "Already analysed",
     "case_here": "Assessed in this investigation",

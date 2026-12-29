@@ -1291,12 +1291,6 @@ textarea.input.prompts-text { field-sizing: content; min-height: 200px; max-heig
 .vband-lost > div:first-child { flex: 1 1 240px; min-width: 0; }
 .vband-lost b { color: var(--warn); font-weight: 600; }
 .vband-lost .sep { margin: 0 6px; }
-/* The investigations a case's own waits for: one line each. */
-.case-analyses { list-style: none; margin: 10px 0 0; padding: 0; border-top: 1px solid var(--border); font-size: 13px; }
-.case-analyses li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 16px; padding: 6px 16px; border-bottom: 1px solid var(--border); }
-.case-analyses li:last-child { border-bottom: 0; }
-.case-analyses li > span:first-child { min-width: 0; }
-.case-analyses a { overflow-wrap: anywhere; }
 /* The alarms like the one of the line, under its title. */
 .case-same { display: block; font-size: 12px; }
 .case-lines { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
@@ -1389,6 +1383,8 @@ textarea.input.prompts-text { field-sizing: content; min-height: 200px; max-heig
 .tline-name .mono { font-size: 12px; color: var(--muted); margin-right: 4px; }
 .tline-result { color: var(--muted); white-space: nowrap; }
 .tline-result a { color: var(--text-2); }
+.tline-result .with-spinner { gap: 6px; }
+.tline-result .spinner { width: 9px; height: 9px; margin-left: 3px; }
 .tline-under { display: none; }
 .tline-open { display: grid; place-items: center; width: 20px; height: 18px; padding: 0; border: 0; background: none; color: var(--muted); opacity: .6; cursor: pointer; }
 .tline-open svg { width: 14px; height: 14px; }
@@ -1408,7 +1404,7 @@ textarea.input.prompts-text { field-sizing: content; min-height: 200px; max-heig
   .tline-day, .tline-name .mono { display: none; }
   .tline-under { display: inline; }
   .tline-row { grid-template-columns: var(--at) 9px minmax(0, 1fr) 28px; }
-  .tline-result { grid-column: 3; font-size: 12px; line-height: 16px; overflow: hidden; text-overflow: ellipsis; }
+  .tline-result { grid-column: 3; font-size: 12px; line-height: 16px; white-space: normal; }
   .tline-open { grid-column: 4; grid-row: 1 / span 2; width: 28px; height: 34px; }
   .tline-more { padding-right: 0; }
   .tline-more:has(> .tline) { padding-left: 0; }
