@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Investigation } from "../../../api/types";
-import { screeningParts, standingRun } from "./steps";
+import { investigationNumber, screeningParts, standingRun } from "./steps";
 
 const run = (id: string, over: object) => ({ id, investigation_id: "a", question: null, status: "succeeded", steps: [], created_at: "2026-12-22T10:00:00Z",
   requested_label: "Anna", ...over }) as unknown as Investigation;
@@ -19,5 +19,18 @@ describe("a follow-up that failed", () => {
   it("shows its request even without steps", () => {
     const part = screeningParts([first, lost])[1];
     expect(part.request).toMatchObject({ seq: null, data: { text: "Failed sign-ins?", by: "Anna" } });
+  });
+});
+
+describe("the number of an investigation", () => {
+  const second = run("c", { investigation_id: "c" });
+  it("counts from the first, follow-ups aside", () => {
+    expect(investigationNumber([second, lost, first], "a")).toBe(1);
+    expect(investigationNumber([second, lost, first], "c")).toBe(2);
+  });
+  it("leaves out the alarm's own analysis made for its case", () => {
+    const ofCase = run("d", { investigation_id: "d", analyses: [{ run_id: "c" }] });
+    expect(investigationNumber([ofCase, second, first], "d")).toBe(2);
+    expect(investigationNumber([ofCase, second, first], "c")).toBeNull();
   });
 });

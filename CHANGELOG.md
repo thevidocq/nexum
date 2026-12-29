@@ -7,6 +7,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ## [Unreleased]
 
 ### Added
+- **Investigations have a number** (*Investigation #1*, *#2*, from the first), the same in the Investigation tab and in *Show analysis*; a follow-up says the investigation it continues.
+- **An incident is found by its number without the `#`:** searching `1441` in the queue or in the cases finds *#1441*; it found nothing before.
 - **The guide is written in a professional register**, in both languages: it speaks of roles (the analyst, the SOC lead, the Tenant admin), never to "you" or of "colleagues", with procedures in the infinitive in Italian. All 35 topics were rewritten; a test keeps the register.
 - **The flows of the guide say what is not automatic:** after a rejected verdict, of an alarm or a case, the analyst chooses whether a new investigation starts (from the classification) or the element is handled manually; the first investigation starts by itself only with automatic analysis. Arrows that overlapped are apart (`a ^> b` passes over the row, `a v> b` leaves from below).
 - **The guide of Nexum**, from the question mark beside the user's name, as in Mentis: 35 topics in Italian and English (getting started, application flows, operations, administration, governance, platform, reference). Each person reads the topics of what they may do; the Super Admin all of them. The topics take the place of the menu, and *Back to Nexum* returns to the page it was opened from.

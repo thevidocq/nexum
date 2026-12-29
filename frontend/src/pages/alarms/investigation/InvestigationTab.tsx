@@ -16,7 +16,7 @@ import { CaseAlarmLines } from "./CaseAlarmLines";
 import { waitedFor, waitsForAlarms } from "./CaseAnalyses";
 import { FollowUp } from "./FollowUp";
 import { StepTable } from "./StepTable";
-import { classificationContext, investigationsOf, isBusy, runsOf, screeningParts, standingRun } from "./steps";
+import { classificationContext, investigationNumber, isBusy, ownInvestigations, runsOf, screeningParts, standingRun } from "./steps";
 
 /** How the AI reached its verdict, one run at a time (the latest by default, earlier ones from the selector), in
  *  the order of the work: 1 classification, 2 screening, then the analyst's follow-up request. The verdict itself is in the band above the tabs, never repeated here. */
@@ -29,9 +29,7 @@ export function InvestigationTab({ alarmId, runs, inv, source, canAct, focus, ka
   const latest = runs[0];
   // One investigation at a time: its first run and the analyst's follow-ups, as one. The selector lists the
   // investigations (starting again begins a new one); a follow-up is never a version of its own.
-  // The alarm's own analysis made for the case's verdict is in the list of *Show analysis*, not another investigation.
-  const ownParts = new Set(runs.flatMap((r) => (r.analyses ?? []).map((a) => a.run_id)));
-  const investigations = investigationsOf(runs).filter((r) => !ownParts.has(r.id));
+  const investigations = ownInvestigations(runs);
   const [selected, setSelected] = useState<string | undefined>(latest?.investigation_id);
   // A new investigation is shown as soon as it exists; a link from the verdict shows the latest.
   useEffect(() => setSelected(latest?.investigation_id), [latest?.investigation_id, focus]);
@@ -39,6 +37,7 @@ export function InvestigationTab({ alarmId, runs, inv, source, canAct, focus, ka
   const group = id ? runsOf(runs, id) : [];
   const run = group[0];
   const last = group[group.length - 1];
+  const number = run && (investigationNumber(runs, run.id) ?? 1);
   // A follow-up that failed leaves the answers and the evidence of the verdict before it.
   const settled = standingRun([...group].reverse());
   if (!run) return <section className="panel"><div className="empty">{t("investigation.none")}</div></section>;
@@ -51,7 +50,7 @@ export function InvestigationTab({ alarmId, runs, inv, source, canAct, focus, ka
     <div className="investigation">
       <div className="inv-trace">
         <div className="inv-run-head">
-          {isBusy(last) ? t("investigation.run_in_progress") : t("investigation.run_of", { when: formatDateTime(run.created_at) })}
+          {isBusy(last) ? t("investigation.run_in_progress", { n: number }) : t("investigation.run_of", { n: number, when: formatDateTime(run.created_at) })}
           {!isBusy(last) && duration(group) !== null && <span className="muted inv-duration">{t("investigation.duration", { time: formatDuration(duration(group)) })}</span>}
           <span className="muted inv-by">{run.trigger === "automatic" ? t("investigation.started_automatically")
             : run.trigger === "case" ? t("investigation.started_for_case") : run.requested_label}</span>
@@ -59,8 +58,8 @@ export function InvestigationTab({ alarmId, runs, inv, source, canAct, focus, ka
             {investigations.length > 1 && (
               <select className="input run-select" value={run.id} onChange={(e) => setSelected(e.target.value)}
                 aria-label={t("investigation.run_select")}>
-                {investigations.map((r, i) => (
-                  <option key={r.id} value={r.id}>{runLabel(t, r, investigations.length - i, investigations.length)}</option>
+                {investigations.map((r) => (
+                  <option key={r.id} value={r.id}>{t("investigation.run_label", { n: investigationNumber(runs, r.id), when: formatDateTime(r.created_at) })}</option>
                 ))}
               </select>
             )}
@@ -146,12 +145,6 @@ function Classification({ run, verdict, checking }: { run: Investigation; verdic
       <ModelLine runs={[run]} />
     </section>
   );
-}
-
-type T = (key: string, opts?: Record<string, unknown>) => string;
-
-function runLabel(t: T, run: Investigation, n: number, total: number): string {
-  return t("investigation.run_label", { n, total, when: formatDateTime(run.created_at) });
 }
 
 /** How long the investigation worked, from each run's start to its end, follow-ups added (the time in the queue and

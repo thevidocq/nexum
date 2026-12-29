@@ -117,6 +117,20 @@ export function investigationsOf(runs: Investigation[]): Investigation[] {
   return runs.filter((r) => r.id === r.investigation_id);
 }
 
+/** The investigations to choose from, newest first. An alarm's own analysis made for its case's verdict is in the list
+ *  of *Show analysis*, not another investigation. */
+export function ownInvestigations(runs: Investigation[]): Investigation[] {
+  const parts = new Set(runs.flatMap((r) => (r.analyses ?? []).map((a) => a.run_id)));
+  return investigationsOf(runs).filter((r) => !parts.has(r.id));
+}
+
+/** The number of an investigation, the first one is 1; none for one that is not among those to choose from. */
+export function investigationNumber(runs: Investigation[], investigationId: string): number | null {
+  const own = ownInvestigations(runs);
+  const at = own.findIndex((r) => r.id === investigationId);
+  return at < 0 ? null : own.length - at;
+}
+
 /** The runs of one investigation, oldest first: its first run, then the follow-ups. */
 export function runsOf(runs: Investigation[], investigationId: string): Investigation[] {
   return runs.filter((r) => r.investigation_id === investigationId).reverse();

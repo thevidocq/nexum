@@ -67,8 +67,9 @@ async def test_duplicates_at_import(client):
     assert str(dup) not in queue and str(third) not in queue and queue[str(w["alarm"])]["occurrences"] == 2
     assert (await client.get("/api/v1/alarms/counts")).json()["open"] == len(queue)
     _set(dup, external_ref="#4242")
-    found = (await client.get("/api/v1/alarms", params={"q": "#4242"})).json()["items"]
-    assert [i["id"] for i in found] == [str(w["alarm"])]  # an occurrence's reference finds its series
+    for number in ("#4242", "4242"):  # with or without the `#` it is shown with
+        found = (await client.get("/api/v1/alarms", params={"q": number})).json()["items"]
+        assert [i["id"] for i in found] == [str(w["alarm"])]  # an occurrence's reference finds its series
     detail = (await client.get(f"/api/v1/alarms/{w['alarm']}")).json()
     assert [o["id"] for o in detail["series"]] == [str(dup), str(third)] and detail["occurrences"] == 2
     page = (await client.get(f"/api/v1/alarms/{dup}")).json()

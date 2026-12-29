@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import type { TFunction } from "i18next";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useParams, useSearchParams } from "react-router-dom";
@@ -10,7 +11,7 @@ import { Icon } from "../../../components/Icon";
 import { formatDateTime, formatNumber } from "../../../i18n";
 import type { CaseDetail } from "../../cases/api";
 import { CaseAnalysisPicker, currentAnalysis, waitsForAlarms } from "../investigation/CaseAnalyses";
-import { isBusy, runsOf, standingRun } from "../investigation/steps";
+import { investigationNumber, isBusy, runsOf, standingRun } from "../investigation/steps";
 import { activityText } from "../RunActivity";
 import { useInvestigations } from "../useInvestigation";
 import { ExchangeDetail } from "./ExchangeDetail";
@@ -58,7 +59,7 @@ export function AnalysisPage() {
         {others.length > 1 && run && (
           <select className="input analysis-run" aria-label={t("analysis.run")} value={run.id}
             onChange={(e) => setParams((p) => { p.set("run", e.target.value); return p; }, { replace: true })}>
-            {others.map((r) => <option key={r.id} value={r.id}>{r.id === r.investigation_id ? t("analysis.run_of", { when: formatDateTime(r.created_at) }) : t("analysis.follow_up_of", { when: formatDateTime(r.created_at) })}</option>)}
+            {others.map((r) => <option key={r.id} value={r.id}>{runName(t, runs, r)}</option>)}
           </select>
         )}
         <Link className="btn analysis-back" to={back}><Icon name="arrow-left" size={15} /> {t(caseId ? "analysis.back_case" : "analysis.back")}</Link>
@@ -69,6 +70,12 @@ export function AnalysisPage() {
         : <AlarmAnalysis key={shown?.run_id ?? run.id} alarmId={shown?.alarm_id ?? run.alarm_id} runId={shown?.run_id ?? run.id} />}
     </div>
   );
+}
+
+/** A run in the selector: the number of its investigation, as in the Investigation tab, and when it began. */
+function runName(t: TFunction, runs: Investigation[], run: Investigation): string {
+  const n = investigationNumber(runs, run.investigation_id) ?? 1;
+  return t(run.id === run.investigation_id ? "analysis.run_of" : "analysis.follow_up_of", { n, when: formatDateTime(run.created_at) });
 }
 
 /** One run of an alarm: the page's own, or that of another alarm of its case. */
