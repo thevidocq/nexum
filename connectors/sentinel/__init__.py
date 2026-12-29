@@ -9,7 +9,7 @@ API (api-version 2024-03-01):
 - incidents: GET  https://{management}/subscriptions/{sub}/resourceGroups/{rg}/providers/
              Microsoft.OperationalInsights/workspaces/{ws}/providers/Microsoft.SecurityInsights/incidents
              ?$filter=properties/lastModifiedTimeUtc ge {since}&$orderby=properties/lastModifiedTimeUtc asc&$top=…
-             paginated with `nextLink`
+             each page from the last change of the one before (`nextLink` within one instant)
 - entities:  POST …/incidents/{name}/entities
 - updates:   PUT  …/incidents/{name}/comments/{id}  (the id is Nexum's: a repeated delivery replaces, never adds)
              GET then PUT …/incidents/{name} with the etag, labels added (412 if changed meanwhile: retried later)
@@ -78,6 +78,14 @@ def _ts(value: Any) -> datetime | None:
         return datetime.fromisoformat(value.replace("Z", "+00:00")).astimezone(UTC)
     except (ValueError, OverflowError) as exc:
         raise InvalidRecord(f"invalid timestamp {value!r}") from exc
+
+
+def _modified(record: dict[str, Any]) -> datetime | None:
+    """When an incident last changed; None for one that does not say it (it goes to quarantine)."""
+    try:
+        return _ts(_properties(record).get("lastModifiedTimeUtc"))
+    except InvalidRecord:
+        return None
 
 
 def _iso(dt: datetime) -> str:
@@ -160,31 +168,39 @@ class SentinelConnector(Connector):
                                  params={"api-version": API_VERSION, "$top": "1"}, headers=await self._auth())
 
     async def fetch(self, since: datetime) -> AsyncIterator[Page]:
-        params: dict[str, str] | None = {
-            "api-version": API_VERSION,
-            "$filter": f"properties/lastModifiedTimeUtc ge {_iso(since)}",
-            "$orderby": "properties/lastModifiedTimeUtc asc",
-            "$top": str(PAGE_SIZE),
-        }
-        url: str | None = f"{self._workspace}/incidents"
+        # Each page asks for what changed from the last change read, and not for the source's next page: an incident
+        # changed while the pages are read moves to the end of the order, and a page counted by position would then
+        # skip the one that took its place. `nextLink` is followed only where the time cannot tell the pages apart.
+        url, start = f"{self._workspace}/incidents", _iso(since)
+        params = self._changed_since(start)
         cursor: datetime | None = None
-        while url:
+        seen: set[tuple[Any, Any]] = set()  # of the page before: the incidents of its last instant come again
+        while True:
             body = await self.http.get_json(url, operation="list_incidents", params=params, headers=await self._auth())
             if not isinstance(body, dict) or not isinstance(body.get("value"), list):
                 raise ConnectorError("invalid_response", "list_incidents: missing 'value'")
             records = [r for r in body["value"] if isinstance(r, dict)]
-            for r in records:
-                try:
-                    ts = _ts(_properties(r).get("lastModifiedTimeUtc"))
-                except InvalidRecord:
-                    ts = None
-                if ts and (cursor is None or ts > cursor):
-                    cursor = ts
-            yield Page(records=records, cursor=_iso(cursor) if cursor else None)
-            url = body.get("nextLink")
-            params = None  # nextLink already carries every parameter
-            if url and not url.startswith(self._urls[1] + "/"):
+            times = [t for t in map(_modified, records) if t]
+            cursor = max([*times, *([cursor] if cursor else [])], default=None)
+            keys = [(str(r.get("name")), str(_modified(r))) for r in records]
+            yield Page(records=[r for r, k in zip(records, keys, strict=True) if k not in seen],
+                       cursor=_iso(cursor) if cursor else None)
+            seen = set(keys)
+            following = body.get("nextLink")
+            if not following:
+                return
+            if not str(following).startswith(self._urls[1] + "/"):
                 raise ConnectorError("invalid_response", "list_incidents: nextLink points to another host")
+            if times and times == sorted(times) and _iso(times[-1]) > start:
+                url, start = f"{self._workspace}/incidents", _iso(times[-1])
+                params = self._changed_since(start)
+            else:
+                url, params = str(following), None  # it already carries every parameter
+
+    @staticmethod
+    def _changed_since(start: str) -> dict[str, str]:
+        return {"api-version": API_VERSION, "$filter": f"properties/lastModifiedTimeUtc ge {start}",
+                "$orderby": "properties/lastModifiedTimeUtc asc", "$top": str(PAGE_SIZE)}
 
     def identify(self, record: dict[str, Any]) -> SourceRecord:
         name = record.get("name")

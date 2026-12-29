@@ -44,6 +44,8 @@ The **investigation instructions** describe the mandatory checks and the custome
 
 The organization's instructions **replace** those of the tenant: common elements must be present in both.
 
+The following rules are already part of the prompts and need not be repeated in the instructions: the outcome concerns the activity of the alarm under investigation; the recommended actions follow from proven facts; isolation and restore require a proven compromise.
+
 ## Prompts
 
 Management of the texts sent to the model. Reference: [Prompts](?topic=prompts).

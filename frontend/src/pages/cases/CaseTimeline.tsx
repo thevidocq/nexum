@@ -1,0 +1,100 @@
+import { type ReactNode, type MouseEvent, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { Link } from "react-router-dom";
+import { SEVERITIES } from "../../components/AlarmBits";
+import { Icon } from "../../components/Icon";
+import { analysisText, isAnalysed } from "./analysed";
+import { type CaseAlarm, type CaseDetail, tacticLabel } from "./api";
+import { timeline } from "./chain";
+import { formatDay, formatTime } from "./name";
+import { useDetach } from "./useDetach";
+
+/** Up to this many lines are shown at first; the others on request. */
+const SHOWN = 10;
+
+/** The case's alarms in time order, one light line each: when, severity, number and title (the way to the alarm), what
+ *  its analysis found. The rest of what the case knows of it opens under the line. */
+export function CaseTimeline({ kase, canWrite }: { kase: CaseDetail; canWrite: boolean }) {
+  const { t } = useTranslation();
+  const [all, setAll] = useState(false);
+  const entries = timeline(kase);
+  const shown = all ? entries : entries.slice(0, SHOWN);
+  return (
+    <div className="pgroup">
+      <h3 className="pgroup-h">{t("cases.alarms_title")}
+        <span>{kase.duplicate_count ? `${kase.alarm_count} ${t("cases.plus_duplicates", { count: kase.duplicate_count })}` : kase.alarm_count}</span>
+      </h3>
+      <ol className="tline">
+        {shown.map((e) => e.length === 1 ? <Entry key={e[0].id} kase={kase} alarm={e[0]} canWrite={canWrite} />
+          : <Together key={e[0].id} kase={kase} alarms={e} canWrite={canWrite} />)}
+      </ol>
+      {shown.length < entries.length && (
+        <button type="button" className="link-btn tline-all" onClick={() => setAll(true)}>{t("cases.show_all_alarms", { count: kase.alarm_count })}</button>
+      )}
+    </div>
+  );
+}
+
+/** A line of the timeline: a click anywhere but on a link or a button opens what is under it. */
+function Line({ at, severity, name, title, number, result, children }: {
+  at: string; severity: CaseAlarm["severity"]; name: string; title: ReactNode; number?: ReactNode; result: string; children: ReactNode;
+}) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const toggle = (e: MouseEvent) => { if (!(e.target as HTMLElement).closest("a, button")) setOpen(!open); };
+  return (
+    <li>
+      <div className="tline-row" onClick={toggle}>
+        <span className="tline-at"><span className="tline-day">{formatDay(at)} </span>{formatTime(at)}</span>
+        <span className={`sq ${severity}`} role="img" aria-label={t(`severity.${severity}`)} title={t(`severity.${severity}`)} />
+        <span className="tline-name">{title}</span>
+        <span className="tline-result" title={t("cases.col_analysis")}><span className="tline-under">{number}{number && " · "}{formatDay(at)} · </span>{result}</span>
+        <button type="button" className="tline-open" aria-expanded={open} onClick={() => setOpen(!open)}
+          aria-label={t(open ? "common.collapse_name" : "common.expand_name", { name })}><Icon name="chevron" /></button>
+      </div>
+      {open && <div className="tline-more">{children}</div>}
+    </li>
+  );
+}
+
+function Entry({ kase, alarm: a, canWrite }: { kase: CaseDetail; alarm: CaseAlarm; canWrite: boolean }) {
+  const { t } = useTranslation();
+  const { busy, detach } = useDetach(kase);
+  const duplicates = kase.alarms.filter((d) => d.duplicate_of?.id === a.id);
+  const main = a.id === kase.main_alarm_id && kase.investigation?.status === "succeeded";
+  const facts = [
+    `${t("alarm.severity")}: ${t(`severity.${a.severity}`)}`,
+    ...(a.mitre_tactics.length ? [`${t("alarm.tactics")}: ${a.mitre_tactics.map(tacticLabel).join(", ")}`] : []),
+    `${t("alarm.state")}: ${t(`state.${a.state}`)}`,
+    `${t("cases.col_in_case")}: ${main ? t(kase.investigation?.outcome === "true_positive_malicious" ? "cases.main_threat" : "cases.main_alarm")
+      : t(`cases.member_${a.case_status ?? "confirmed"}`)}`,
+  ];
+  return (
+    <Line at={a.first_event_at} severity={a.severity} name={`${a.ref ?? ""} ${a.title}`.trim()} result={analysisText(a, t)}
+      number={<Link className="mono" to={`/alarms/${a.id}`}>{a.ref ?? "—"}</Link>}
+      title={<Link to={`/alarms/${a.id}`} title={a.title}><span className="mono">{a.ref ?? "—"}</span> {a.title}</Link>}>
+      {a.role && <p>{a.role}</p>}
+      <p className="muted">{facts.join(" · ")}</p>
+      {duplicates.length > 0 && <p className="muted">{t("cases.duplicates")}: {duplicates.map((d, i) => (
+        <span key={d.id}>{i > 0 && ", "}<Link className="mono" to={`/alarms/${d.id}`}>{d.ref ?? "—"}</Link></span>))}
+        {duplicates.some((d) => d.state !== "closed") && ` · ${t("cases.closes_on_approval")}`}</p>}
+      {canWrite && a.state !== "closed" && (
+        <p><button type="button" className="link-btn" disabled={busy} onClick={() => detach.mutate(a.id)}>{t("cases.detach")}</button></p>
+      )}
+    </Line>
+  );
+}
+
+/** Alarms with the same title, one after the other: one line, that opens on each of them. */
+function Together({ kase, alarms, canWrite }: { kase: CaseDetail; alarms: CaseAlarm[]; canWrite: boolean }) {
+  const { t } = useTranslation();
+  const { title, first_event_at } = alarms[0];
+  const count = t("cases.alarms_n", { count: alarms.length });
+  return (
+    <Line at={first_event_at} name={title} title={<span title={title}>{title}</span>}
+      severity={SEVERITIES.find((s) => alarms.some((a) => a.severity === s)) ?? alarms[0].severity}
+      result={`${count} · ${t("cases.n_analysed", { count: alarms.filter(isAnalysed).length })}`}>
+      <ol className="tline">{alarms.map((a) => <Entry key={a.id} kase={kase} alarm={a} canWrite={canWrite} />)}</ol>
+    </Line>
+  );
+}

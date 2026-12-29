@@ -1336,7 +1336,7 @@ textarea.input.prompts-text { field-sizing: content; min-height: 200px; max-heig
 .sort-head.active { color: var(--text-strong); } .sort-head.active svg { opacity: 1; }
 @media (hover: hover) { .sort-head:hover { color: var(--text-strong); } .sort-head:not(.active):hover svg { opacity: .5; } }
 
-/* Tree (a case's alarms and entities): a row per node, dashed branches from the parent's toggle to each child. */
+/* Tree (a case's entities, its composition): a row per node, dashed branches from the parent's toggle to each child. */
 .tree, .tree ul { list-style: none; margin: 0; padding: 0; }
 .tree { --step: 26px; --row: 34px; --line: 1px dashed color-mix(in srgb, var(--muted) 60%, transparent); padding: 2px 0 6px; font-size: 13.5px; }
 .tree ul { padding-left: var(--step); }
@@ -1357,26 +1357,62 @@ textarea.input.prompts-text { field-sizing: content; min-height: 200px; max-heig
 .tree .top > .tree-row .strong { font-weight: 600; }
 .tree-row .sev { flex: none; width: 58px; }
 .tree-id { flex: none; font-size: 12.5px; color: var(--text-2); }
-.tree-count, .tree-dups, .tree-time { flex: none; color: var(--muted); font-size: 12.5px; font-weight: 400; white-space: nowrap; }
+.tree-count, .tree-time { flex: none; color: var(--muted); font-size: 12.5px; font-weight: 400; white-space: nowrap; }
 .tree-count b { font-weight: 500; color: var(--text); }
 .tree-time { width: 88px; text-align: right; font-family: var(--mono); }
 :root[lang="en"] .tree-time { width: 108px; } /* "12/21 11:13 PM" is longer than "21/12 23:13" */
-.tree-state { flex: none; width: 88px; font-size: 13px; color: var(--text-2); }
-.tree-act { flex: none; width: 56px; text-align: right; font-size: 13px; }
-.tree .dup > .tree-row { color: var(--muted); }
 .tree-note { padding: 6px 4px 6px 28px; line-height: 1.5; color: var(--text-2); font-size: 13px; }
 .tree-note p { margin: 0; }
-.tree-head { display: flex; gap: 10px; padding: 6px 4px 6px 0; border-bottom: 1px solid var(--row-border); font-size: 12px; font-weight: 500; color: var(--muted); }
-.tree-head span { font: inherit; color: inherit; }
 /* A narrow window with the sidebar open: the severity as its colour only, or the titles are cut to a letter. */
-@media (max-width: 1100px) { .tree-row .sev { width: 9px; font-size: 0; gap: 0; } .tree-state { width: 74px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } }
+@media (max-width: 1100px) { .tree-row .sev { width: 9px; font-size: 0; gap: 0; } }
 /* Phones: colour, reference and title; the rest is under the alarm. */
 @media (max-width: 760px) {
   .tree { --step: 20px; --row: 38px; }
   .tree-row { gap: 8px; }
-  .tree-head, .tree-state, .tree-act, .tree-dups, .tree .tree-time { display: none; }
-  .tree .dup .tree-time { display: block; }
+  .tree .tree-time { display: none; }
   .tree-row .sev { width: 9px; font-size: 0; gap: 0; }
+}
+
+/* The alarms of a case in time order: deliberately light, one line each; what is known of an alarm opens under it. */
+.tline { --at: 78px; list-style: none; margin: 0; padding: 0 0 4px; font-size: 13px; line-height: 18px; }
+:root[lang="en"] .tline { --at: 104px; }
+.tline li { position: relative; }
+.tline li::before { content: ""; position: absolute; left: calc(var(--at) + 14px); top: 0; bottom: 0; border-left: 1px solid var(--border); }
+.tline > li:first-child::before { top: 14px; }
+.tline > li:last-child::before { bottom: auto; height: 14px; }
+.tline > li:only-child::before { display: none; }
+.tline-row { display: grid; grid-template-columns: var(--at) 9px minmax(0, 1fr) auto 20px; column-gap: 10px; padding: 5px 0; cursor: pointer; }
+.tline-at { font: 12px/18px var(--mono); color: var(--muted); text-align: right; white-space: nowrap; }
+.tline-row .sq { position: relative; width: 7px; height: 7px; margin: 6px 1px 0; border-radius: 50%; box-shadow: 0 0 0 3px var(--panel); }
+.tline-name { color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tline-name a { color: inherit; text-decoration: none; }
+.tline-name .mono { font-size: 12px; color: var(--muted); margin-right: 4px; }
+.tline-result { color: var(--muted); white-space: nowrap; }
+.tline-result a { color: var(--text-2); }
+.tline-under { display: none; }
+.tline-open { display: grid; place-items: center; width: 20px; height: 18px; padding: 0; border: 0; background: none; color: var(--muted); opacity: .6; cursor: pointer; }
+.tline-open svg { width: 14px; height: 14px; }
+.tline-open[aria-expanded="true"] svg { transform: rotate(180deg); }
+.tline-more { padding: 0 30px 8px calc(var(--at) + 29px); color: var(--text); }
+.tline-more p { margin: 0 0 4px; }
+.tline-more .tline { --at: 40px; padding: 0; }
+:root[lang="en"] .tline-more .tline { --at: 62px; }
+.tline-more .tline-day { display: none; }
+.tline-more:has(> .tline) { padding-right: 0; }
+.tline-all { margin: 4px 0 6px calc(var(--at, 78px) + 29px); font-size: 13px; }
+@media (hover: hover) { .tline-name a:hover { text-decoration: underline; } .tline-row:hover .tline-open { opacity: 1; } }
+/* Phones: number, day and result under the name. */
+@media (max-width: 760px) {
+  .tline, .tline-more .tline { --at: 36px; }
+  :root[lang="en"] .tline, :root[lang="en"] .tline-more .tline { --at: 58px; }
+  .tline-day, .tline-name .mono { display: none; }
+  .tline-under { display: inline; }
+  .tline-row { grid-template-columns: var(--at) 9px minmax(0, 1fr) 28px; }
+  .tline-result { grid-column: 3; font-size: 12px; line-height: 16px; overflow: hidden; text-overflow: ellipsis; }
+  .tline-open { grid-column: 4; grid-row: 1 / span 2; width: 28px; height: 34px; }
+  .tline-more { padding-right: 0; }
+  .tline-more:has(> .tline) { padding-left: 0; }
+  .tline-all { margin-left: 65px; }
 }
 .prop dd .prop-window { white-space: normal; }
 

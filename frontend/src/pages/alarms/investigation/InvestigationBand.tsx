@@ -6,6 +6,7 @@ import { Icon } from "../../../components/Icon";
 import { formatDateTime } from "../../../i18n";
 import { RunActivity } from "../RunActivity";
 import type { InvestigationApi } from "../useInvestigation";
+import { isAnalysed } from "../../cases/analysed";
 import type { CaseDetail } from "../../cases/api";
 import { VerdictCard } from "../VerdictCard";
 import { AnalysisLink } from "../analysis/AnalysisLink";
@@ -35,7 +36,8 @@ export function InvestigationBand({ alarmId, runs, inv, source, canDecide, canSt
         <div className="vband-top vband-start">
           <div className="vband-main">
             <div className="vband-label">{t("investigation.band_title")}</div>
-            <div className="muted">{t(kase ? "investigation.none_case" : "investigation.none")}</div>
+            <div className="muted">{t(kase ? "investigation.none_case" : "investigation.none")}
+              {kase && <> {t("cases.analysed_of", { count: kase.alarms.filter((a) => !a.duplicate_of && isAnalysed(a)).length, total: kase.alarm_count })}</>}</div>
           </div>
           <div className="vband-actions">
             <button className="btn primary" type="button" disabled={inv.start.isPending} onClick={() => inv.start.mutate(undefined)}

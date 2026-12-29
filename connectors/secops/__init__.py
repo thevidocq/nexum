@@ -85,9 +85,11 @@ class SecOpsConnector(Connector):
     async def fetch(self, since: datetime) -> AsyncIterator[Page]:
         """The cases changed since `since`. The API lists cases by creation, newest first, and cannot filter by
         change time: the cases created in the last 30 days (or since `since`, if earlier) are read and those changed
-        since `since` kept, then given oldest change first."""
+        since `since` kept, then given oldest change first. The cursor never passes the start of the reading: a case
+        created or changed while the list is read, on a page already gone by, is found by the next one."""
+        began = datetime.now(UTC)
         oldest = min(since, datetime.now(UTC) - timedelta(days=HISTORY_DAYS))
-        changed: list[tuple[datetime, dict[str, Any]]] = []
+        changed: dict[str, tuple[datetime, dict[str, Any]]] = {}  # by name: a new case moves the others down a place
         token: str | None = None
         while True:
             params = {"pageSize": str(PAGE_SIZE)}
@@ -108,14 +110,14 @@ class SecOpsConnector(Connector):
                     done = True
                     continue
                 if updated is None or updated >= since:
-                    changed.append((updated or since, r))
+                    changed[str(r.get("name") or f"unnamed {len(changed)}")] = (updated or since, r)
             token = body.get("nextPageToken")
             if done or not token or not page:
                 break
-        changed.sort(key=lambda x: x[0])
-        for i in range(0, len(changed), PAGE_SIZE):
-            chunk = changed[i:i + PAGE_SIZE]
-            yield Page(records=[r for _, r in chunk], cursor=_rfc3339(chunk[-1][0]))
+        ordered = sorted(changed.values(), key=lambda x: x[0])
+        for i in range(0, len(ordered), PAGE_SIZE):
+            chunk = ordered[i:i + PAGE_SIZE]
+            yield Page(records=[r for _, r in chunk], cursor=_rfc3339(min(chunk[-1][0], began)))
 
     def identify(self, record: dict[str, Any]) -> SourceRecord:
         return SourceRecord(external_id=cases.case_id(record), updated_at=cases.ms(record.get("updateTime")))

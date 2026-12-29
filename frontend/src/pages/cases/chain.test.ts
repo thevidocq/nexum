@@ -1,26 +1,17 @@
 import { expect, it } from "vitest";
-import type { CaseAlarm, CaseDetail } from "./api";
-import { phases, toVerify } from "./chain";
+import type { CaseAlarm } from "./api";
+import { timeline } from "./chain";
 
-const alarm = (id: string, title: string, tactics: string[], hour: number, extra: Partial<CaseAlarm> = {}) => ({
-  id, ref: `#${id}`, title, mitre_tactics: tactics, first_event_at: `2026-12-16T${String(hour).padStart(2, "0")}:00:00Z`,
-  duplicate_of: null, case_status: "to_verify", ...extra } as CaseAlarm);
+const alarm = (id: string, title: string, hour: number, extra: Partial<CaseAlarm> = {}) => ({
+  id, title, first_event_at: `2026-12-16T${String(hour).padStart(2, "0")}:00:00Z`, duplicate_of: null, ...extra } as CaseAlarm);
+const ids = (alarms: CaseAlarm[]) => timeline({ alarms }).map((e) => e.map((a) => a.id));
 
-const kase = { main_alarm_id: "1", tactics: ["InitialAccess", "Execution", "Impact"], alarms: [
-  alarm("4", "Travel", ["InitialAccess"], 9), alarm("1", "Travel", ["InitialAccess"], 1), alarm("2", "Binary", ["Execution", "Impact"], 3),
-  alarm("3", "Travel", ["InitialAccess"], 2, { duplicate_of: { id: "1", ref: "#1" } }), alarm("5", "Odd", [], 5, { case_status: "confirmed" }),
-] } as unknown as CaseDetail;
-
-it("puts each alarm in one phase, in time order, the same titles together", () => {
-  const out = phases(kase);
-  expect(out.phases.map((p) => [p.tactic, p.groups.map((g) => [g.title, g.alarms.map((a) => a.id)])])).toEqual([
-    ["InitialAccess", [["Travel", ["1", "4"]]]], ["Execution", [["Binary", ["2"]]]], ["", [["Odd", ["5"]]]]]);
+it("puts the alarms in time order, without the duplicates", () => {
+  expect(ids([alarm("4", "Travel", 9), alarm("1", "Travel", 1), alarm("2", "Binary", 3),
+    alarm("3", "Travel", 2, { duplicate_of: { id: "1", ref: "#1" } })])).toEqual([["1"], ["2"], ["4"]]);
 });
 
-it("names the tactics that are no alarm's first one", () => {
-  expect(phases(kase).elsewhere.map((x) => [x.tactic, x.alarms.map((a) => a.id)])).toEqual([["Impact", ["2"]]]);
-});
-
-it("counts what is left to verify without the lead", () => {
-  expect(toVerify(kase.alarms.filter((a) => !a.duplicate_of))).toBe(3);
+it("makes one entry of three or more in a row with the same title, not of two", () => {
+  expect(ids([alarm("1", "Force", 1), alarm("2", "Force", 2), alarm("3", "Force", 3), alarm("4", "Travel", 4),
+    alarm("5", "Force", 5), alarm("6", "Force", 6)])).toEqual([["1", "2", "3"], ["4"], ["5"], ["6"]]);
 });

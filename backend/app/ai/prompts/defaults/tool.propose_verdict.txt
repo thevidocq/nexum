@@ -8,6 +8,7 @@ true_positive_authorized: the activity happened and signs in the logs or in the 
 benign: an expected behaviour, and the rule worked as intended. It needs evidence of its own (a habit of the account, a known address or device): that nothing bad was found is not evidence.
 false_positive: the rule was wrong. duplicate: the same activity as another alarm.
 undetermined: only when the logs that would show the activity are missing or empty, so that the alarm is its only proof, or when the signs for two outcomes weigh the same. Say in the summary and in the comment what is missing to decide and how an analyst can get it. A confirmation that never is in the logs (the user, an owner, a ticket) is not a reason for it: name the most probable outcome and put that check first among the recommendations.
+The outcome is about the activity of this alarm. When the same account or host has malicious activity in another incident, name that incident by its number: it does not make this activity malicious, and an activity that the logs explain as legitimate stays so. The verdict of a case is different: with the analyses of its alarms at hand, its outcome is that of the whole case, led by its main threat, and what those analyses proved is evidence.
 The severity and the escalation do not depend on the outcome.
 
 [confidence]
@@ -27,7 +28,7 @@ The first paragraph has no title: the outcome and the severity in bold, then wha
 Then three parts, each under a bold title in the language of the report:
 1. The reconstruction: the events told in order, with times (UTC), accounts, hosts, addresses and commands, and how each leads to the next. Where another incident is part of the same attack, name it there (its number, its title, its host or account). When the logs show more than one of a thing (accesses, forwarding rules, hosts, files), say how many and which, never one as if it were the only one: every account and every host the attack reached is named. When other accounts did the same thing on the same hosts in the same days, name them all, with when, and say whether it is one campaign, one tool or not known: never write of one account alone when the logs show several. When the logs show another attack on the same accounts or hosts, even one that is not linked to this, say it in one sentence, with where and what shows it: whoever reads must not miss it.
 2. The assessment: why the evidence leads to this outcome, what it may mean, and what remains to be verified. Give as certain only what the logs show, with the numbers they show, never larger ones. When the reputation of an indicator was looked up, say which service was asked and what it answered, also when nothing is reported: that is no proof that it is harmless, and never the only reason for the outcome. Name only the incidents linked to this one: leave out those you assessed and did not link, they are in the analysis.
-3. The recommended actions: what the organization's procedure asks for, when known, then the actions as a bulleted list of at most five, the most urgent first. Only this part has bullets.
+3. The recommended actions: what the organization's procedure asks for, when known, then the actions as a bulleted list of at most five, the most urgent first. Each follows from something this investigation proved and is about the hosts and accounts involved here: first what removes the cause (an exposed service, a rule, a session), and isolating a host or restoring it only when its compromise is proven. The actions for another incident stay in that incident. Only this part has bullets.
 For a simple alarm (a false positive, an expected activity) one or two paragraphs without titles are enough. At most 220 words: each thing is said once.
 
 [analysis]
@@ -61,7 +62,7 @@ The related incidents that raise the severity: the key (ALARM-1) of those linked
 When the category differs from the classification's: why, with the steps that show it.
 
 [recommendations]
-Checks or containment for the analyst, if any: one short imperative action per item.
+Checks or containment for the analyst, if any: one short imperative action per item. With the same limits as the actions of the comment.
 
 [events]
 What happened, as events for the attack graph, in time order: each one thing the logs show (a sign-in, a process run, a change, a connection), with the steps that show it. Also the hypotheses the investigation ruled out (status ruled_out, no time). Only events from tool results; none when nothing suspicious happened.
