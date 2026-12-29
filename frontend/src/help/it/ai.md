@@ -44,6 +44,8 @@ Le **istruzioni di indagine** descrivono le verifiche obbligatorie e i comportam
 
 Le istruzioni dell'organizzazione **sostituiscono** quelle del tenant: gli elementi comuni devono essere riportati in entrambe.
 
+Le seguenti regole sono già incluse nei prompt e non devono essere ripetute nelle istruzioni: l'esito riguarda l'attività dell'allarme indagato; le azioni consigliate derivano da fatti provati; isolamento e ripristino richiedono una compromissione provata.
+
 ## Prompt
 
 Gestione dei testi inviati al modello. Riferimento: [Prompt](?topic=prompts).
