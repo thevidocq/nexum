@@ -8,7 +8,7 @@ start 1.1 layers Caso da analizzare | Due o più allarmi correlati.
 alike 1.2 copy Allarmi equivalenti | Raggruppati in un'unica indagine.
 each 2.3 search Indagini degli allarmi | Una per allarme, con domande, query e verdetto propri.
 rank 1.4 activity Minaccia principale | Priorità agli attacchi, poi agli esiti non determinati, poi alla severità.
-links 2.5 plug Indagine del caso | Classificazione e ricerca dei legami tra gli allarmi.
+links 2.5 plug Indagine del caso | Valutazione degli esiti e verifiche aggiuntive.
 verdict 2.6 file Verdetto unico | Riferito alla minaccia principale, con la valutazione di ogni allarme.
 check 1.7 shield Verifica del verdetto | Controllo dei valori e delle evidenze citate.
 decide 3.8! user Decisione | Approvazione, modifica o rifiuto del verdetto.
@@ -28,7 +28,7 @@ again > open : No
 
 ## Regole di elaborazione
 
-- **Precedenza alle analisi individuali.** Il riquadro *Indagine AI* distingue due fasi: *Analisi degli allarmi*, con l'avanzamento (*3 di 7 completate*), e *Indagine del caso*, che si avvia al loro completamento e produce il verdetto unico.
+- **Precedenza alle analisi individuali.** Il riquadro *Indagine AI* distingue due fasi: *Analisi degli allarmi*, con l'avanzamento (*3 di 7 completate*), e *Indagine del caso*, che si avvia al loro completamento con tre passaggi: *Valutazione degli esiti* (quadro complessivo e domande aperte), *Verifiche aggiuntive* (ricerche nei log sui soli elementi mancanti) e *Verdetto* unico.
 - **Esiti acquisiti.** Un allarme già analizzato non viene analizzato di nuovo: il suo esito è acquisito e l'indagine del caso prosegue da quello, anche quando tutti gli allarmi riguardano la stessa minaccia. Per ripetere anche le analisi individuali è disponibile *Rianalizza il caso e tutti gli allarmi*.
 - **Stato degli allarmi.** Durante l'indagine del caso la sezione *Allarmi* della Panoramica riporta lo stato di ciascuno: *In corso*, *In coda* con la posizione, l'esito se già analizzato, *Valutato in questa indagine* oppure *Valutato con* il numero dell'allarme equivalente.
 - **Allarmi equivalenti.** Gli allarmi generati dalla stessa regola sullo stesso account o host condividono una sola indagine.
@@ -40,7 +40,7 @@ again > open : No
 
 **La nuova indagine non è automatica.** Nella finestra di rifiuto l'analista stabilisce se avviarla, con l'opzione *Avvia una nuova indagine considerando questa motivazione*:
 
-- **Se selezionata**, l'indagine del caso riparte dalla classificazione, sulla base della motivazione. Le analisi individuali valide vengono riutilizzate.
+- **Se selezionata**, l'indagine del caso riparte dalla valutazione degli esiti, sulla base della motivazione. Le analisi individuali valide vengono riutilizzate.
 - **Se non selezionata**, il verdetto resta rifiutato e il caso resta aperto, in gestione manuale.
 
 ## Composizione del caso

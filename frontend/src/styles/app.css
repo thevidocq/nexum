@@ -1042,6 +1042,8 @@ pre.query { margin: 8px 0 0; padding: 10px 12px; border-radius: 6px; background:
 .phase-mark.ok { color: color-mix(in srgb, var(--ok) 80%, var(--muted)); }
 .phase-mark.warn { color: color-mix(in srgb, var(--warn) 80%, var(--muted)); }
 .inv-phase::before { content: ""; display: inline-block; width: 3px; height: .73em; margin-right: 5px; vertical-align: baseline; background: var(--accent); }
+/* A narrow screen: the date goes under a long name instead of squeezing it. */
+@media (max-width: 760px) { .inv-h { flex-wrap: wrap; gap: 0 8px; } .inv-h .phase-mark { white-space: nowrap; } }
 .inv-h .tag { margin-right: auto; }
 .inv-questions { margin: 0; padding-left: 18px; line-height: 1.6; }
 .inv-sec .trace, .inv-sec .table-wrap { margin: 0 -16px; }

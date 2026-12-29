@@ -59,8 +59,8 @@ export function InvestigationBand({ alarmId, runs, inv, source, canDecide, canSt
     // Asked once: the worker takes some seconds to stop it, and a second request would be a second entry in the timeline.
     const stopping = !inv.stop.isError && inv.stop.variables?.id === latest.id;
     // Literal keys, so the i18n check sees them.
-    const label: Record<Phase, string> = { classification: t("investigation.phase_classification"),
-      screening: t("investigation.phase_screening"), verdict: t("investigation.phase_verdict") };
+    const label: Record<Phase, string> = { classification: t(own.length ? "investigation.case_assessment" : "investigation.phase_classification"),
+      screening: t(own.length ? "investigation.case_checks" : "investigation.phase_screening"), verdict: t("investigation.phase_verdict") };
     const phases = (
       <ol className="phases">
         {PHASES.map((p, i) => (
