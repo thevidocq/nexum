@@ -22,9 +22,6 @@ export function phases(kase: CaseDetail): { phases: Phase[]; elsewhere: { tactic
   };
 }
 
-/** The alarms the analyst still has to decide. */
-export const toVerify = (alarms: CaseAlarm[]) => alarms.filter((a) => a.case_status === "to_verify").length;
-
 export function groupBy<T>(items: T[], key: (item: T) => string): Map<string, T[]> {
   const out = new Map<string, T[]>();
   for (const x of items) {

@@ -5,7 +5,8 @@ import { SEVERITIES, SeverityLabel } from "../../components/AlarmBits";
 import { Tree, TreeNode } from "../../components/Tree";
 import { usePhone } from "../../components/usePhone";
 import { type CaseAlarm, type CaseDetail, tacticLabel } from "./api";
-import { phases, toVerify } from "./chain";
+import { phases } from "./chain";
+import { analysisText, isAnalysed } from "./analysed";
 import { formatShort } from "./name";
 import { useDetach } from "./useDetach";
 
@@ -24,8 +25,7 @@ export function CaseAlarmTree({ kase, canWrite }: { kase: CaseDetail; canWrite: 
         <span>{kase.duplicate_count ? `${kase.alarm_count} ${t("cases.plus_duplicates", { count: kase.duplicate_count })}` : kase.alarm_count}</span>
       </h3>
       <div className="tree-head" aria-hidden="true">
-        <span className="tree-name">{t("cases.col_phase")}</span><span className="tree-state">{t("alarm.state")}</span>
-        <span className="tree-state">{t("cases.col_in_case")}</span><span className="tree-time">{t("cases.col_time")}</span>
+        <span className="tree-name">{t("cases.col_phase")}</span><span className="tree-ai">{t("cases.col_analysis")}</span><span className="tree-time">{t("cases.col_time")}</span>
         {canWrite && <span className="tree-act" />}
       </div>
       <Tree>
@@ -57,14 +57,14 @@ export function CaseAlarmTree({ kase, canWrite }: { kase: CaseDetail; canWrite: 
   );
 }
 
-/** How many alarms, and how many of them the analyst has to decide. */
+/** How many alarms, and how many of them have been analysed. */
 function Count({ alarms }: { alarms: CaseAlarm[] }) {
   const { t } = useTranslation();
-  const n = toVerify(alarms);
-  return <span className="tree-count">{t("cases.alarms_n", { count: alarms.length })}{n > 0 && <> · <b>{t("cases.n_to_verify", { count: n })}</b></>}</span>;
+  return <span className="tree-count">{t("cases.alarms_n", { count: alarms.length })} · <b>{t("cases.n_analysed", { count: alarms.filter(isAnalysed).length })}</b></span>;
 }
 
-/** An alarm: under it, its role in the chain and its duplicates; on a phone also what the columns hold. */
+/** An alarm with what its analysis found; under it, its role in the chain, its state, whether it is confirmed in the case, and its
+ *  duplicates; on a phone also what the columns hold. */
 function AlarmNode({ kase, alarm: a, canWrite, grouped }: { kase: CaseDetail; alarm: CaseAlarm; canWrite: boolean; grouped: boolean }) {
   const { t } = useTranslation();
   const phone = usePhone();
@@ -85,25 +85,23 @@ function AlarmNode({ kase, alarm: a, canWrite, grouped }: { kase: CaseDetail; al
         {others && <span className="tree-count">{grouped && !phone ? "" : " · "}{t("cases.also_tactics", { tactics: others })}</span>}
       </span>
       {dups.length > 0 && <span className="tree-dups">{t("cases.plus_duplicates", { count: dups.length })}</span>}
-      <span className="tree-state">{t(`state.${a.state}`)}</span>
-      <span className="tree-state">{inCase}</span>
+      <span className="tree-ai" title={analysisText(a, t)}>{analysisText(a, t)}</span>
       <span className="tree-time">{time}</span>
       {canWrite && <span className="tree-act">{takeOut}</span>}
     </>}>
-      {(phone || a.role || dups.length > 0) && <>
-        {(phone || a.role) && (
-          <li className="tree-note">
-            {a.role && <p>{a.role}</p>}
-            {phone && <p className="muted">{t(`state.${a.state}`)} · {inCase} · {time}{takeOut && <> · {takeOut}</>}</p>}
-          </li>
-        )}
+      <>
+        <li className="tree-note">
+          {a.role && <p>{a.role}</p>}
+          {phone && <p>{t("cases.col_analysis")}: {analysisText(a, t)}</p>}
+          <p className="muted">{t("alarm.state")}: {t(`state.${a.state}`)} · {t("cases.col_in_case")}: {inCase}{phone && <> · {time}{takeOut && <> · {takeOut}</>}</>}</p>
+        </li>
         {dups.map((d) => (
           <TreeNode key={d.id} name={d.ref ?? ""} className="dup" row={<>
             <Link className="mono tree-id" to={`/alarms/${d.id}`}>{d.ref ?? "—"}</Link>
             <span className="tree-name">{t("outcome.duplicate")}{phone ? "" : ` · ${d.state === "closed" ? t("state.closed") : t("cases.closes_on_approval")}`}</span>
             <span className="tree-time">{formatShort(d.first_event_at)}</span>{canWrite && <span className="tree-act" />}</>} />
         ))}
-      </>}
+      </>
     </TreeNode>
   );
 }

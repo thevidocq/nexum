@@ -1361,20 +1361,20 @@ textarea.input.prompts-text { field-sizing: content; min-height: 200px; max-heig
 .tree-count b { font-weight: 500; color: var(--text); }
 .tree-time { width: 88px; text-align: right; font-family: var(--mono); }
 :root[lang="en"] .tree-time { width: 108px; } /* "12/21 11:13 PM" is longer than "21/12 23:13" */
-.tree-state { flex: none; width: 88px; font-size: 13px; color: var(--text-2); }
-.tree-act { flex: none; width: 56px; text-align: right; font-size: 13px; }
+.tree-ai { flex: none; width: 165px; font-size: 13px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tree-act { flex: none; width: 64px; text-align: right; font-size: 13px; }
 .tree .dup > .tree-row { color: var(--muted); }
 .tree-note { padding: 6px 4px 6px 28px; line-height: 1.5; color: var(--text-2); font-size: 13px; }
 .tree-note p { margin: 0; }
 .tree-head { display: flex; gap: 10px; padding: 6px 4px 6px 0; border-bottom: 1px solid var(--row-border); font-size: 12px; font-weight: 500; color: var(--muted); }
 .tree-head span { font: inherit; color: inherit; }
 /* A narrow window with the sidebar open: the severity as its colour only, or the titles are cut to a letter. */
-@media (max-width: 1100px) { .tree-row .sev { width: 9px; font-size: 0; gap: 0; } .tree-state { width: 74px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } }
+@media (max-width: 1100px) { .tree-row .sev { width: 9px; font-size: 0; gap: 0; } }
 /* Phones: colour, reference and title; the rest is under the alarm. */
 @media (max-width: 760px) {
   .tree { --step: 20px; --row: 38px; }
   .tree-row { gap: 8px; }
-  .tree-head, .tree-state, .tree-act, .tree-dups, .tree .tree-time { display: none; }
+  .tree-head, .tree-ai, .tree-act, .tree-dups, .tree .tree-time { display: none; }
   .tree .dup .tree-time { display: block; }
   .tree-row .sev { width: 9px; font-size: 0; gap: 0; }
 }

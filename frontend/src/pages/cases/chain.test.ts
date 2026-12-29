@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import type { CaseAlarm, CaseDetail } from "./api";
-import { phases, toVerify } from "./chain";
+import { phases } from "./chain";
 
 const alarm = (id: string, title: string, tactics: string[], hour: number, extra: Partial<CaseAlarm> = {}) => ({
   id, ref: `#${id}`, title, mitre_tactics: tactics, first_event_at: `2026-12-16T${String(hour).padStart(2, "0")}:00:00Z`,
@@ -19,8 +19,4 @@ it("puts each alarm in one phase, in time order, the same titles together", () =
 
 it("names the tactics that are no alarm's first one", () => {
   expect(phases(kase).elsewhere.map((x) => [x.tactic, x.alarms.map((a) => a.id)])).toEqual([["Impact", ["2"]]]);
-});
-
-it("counts what is left to verify without the lead", () => {
-  expect(toVerify(kase.alarms.filter((a) => !a.duplicate_of))).toBe(3);
 });
