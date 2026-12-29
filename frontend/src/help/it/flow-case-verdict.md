@@ -30,7 +30,6 @@ again > open : No
 
 - **Precedenza alle analisi individuali.** L'avanzamento è indicato da *Allarmi del caso 3/7*. Il verdetto del caso viene elaborato al termine di tutte le analisi.
 - **Elenco degli allarmi.** Durante l'indagine del caso sono elencati tutti gli allarmi, ciascuno con il proprio stato: *In corso*, *In coda*, *Già analizzato* (con l'esito) oppure *Valutato in questa indagine*. *Vale anche per* indica gli allarmi equivalenti.
-- **Rifacimento del verdetto.** *Rifai il verdetto del caso* esegue di nuovo l'indagine del caso, con nuove query, e riutilizza le analisi dei singoli allarmi. *Rifai tutti gli allarmi e il verdetto* ripete anche queste ultime.
 - **Allarmi equivalenti.** Gli allarmi generati dalla stessa regola sullo stesso account o host condividono una sola indagine.
 - **Riutilizzo delle analisi.** Un allarme già analizzato non viene rianalizzato, salvo rifiuto del relativo verdetto.
 - **Numero massimo.** Sono previste fino a 8 indagini per caso, oltre a quella dell'allarme principale, in ordine di severità. Gli altri allarmi sono valutati nel verdetto del caso.
@@ -49,12 +48,10 @@ Il verdetto assegna ogni allarme a uno dei seguenti gruppi:
 
 | Gruppo | Definizione |
 | --- | --- |
-| **Stesso attacco** | Allarmi riconducibili alla minaccia del verdetto |
+| **Correlati** | Allarmi riconducibili alla minaccia o all'attività del verdetto |
 | **Non correlati** | Allarmi valutati e riferiti ad altro, con verdetto proprio |
 | **Da valutare** | Allarmi successivi all'analisi o non ancora considerati |
-| **Casi collegati** | Altri casi con lo stesso attacco o con entità in comune |
-
-Se il verdetto non è malevolo, il primo gruppo è denominato *Stessa attività*.
+| **Casi collegati** | Altri casi correlati o con entità in comune |
 
 ## Nuovi allarmi nel caso
 
@@ -64,7 +61,7 @@ Con l'analisi automatica attiva, il verdetto viene aggiornato all'arrivo di nuov
 
 Il menu *Altro* offre due opzioni:
 
-- **Rifai il verdetto del caso:** conserva le analisi individuali e rielabora il solo verdetto.
-- **Rifai tutti gli allarmi e il verdetto:** ripete l'intera analisi, con tempi e consumi maggiori.
+- **Rianalizza il caso:** esegue una nuova indagine del caso, con nuove query, e riutilizza le analisi dei singoli allarmi.
+- **Rianalizza il caso e tutti gli allarmi:** ripete anche le analisi dei singoli allarmi, con tempi e consumi maggiori.
 
 Gli effetti dell'approvazione sono descritti in [Approvazione di un caso](?topic=flow-case-approval).

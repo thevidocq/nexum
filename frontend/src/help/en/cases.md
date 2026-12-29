@@ -21,8 +21,8 @@ The name of a case consists of the entities involved, for example *p.bianchi, OS
 
 | Group | Effect of the approval |
 | --- | --- |
-| **Same attack** or **Same activity** | Closure with the verdict's outcome |
-| **Unrelated** | Removal from the case, with their own verdict |
+| **Correlated** | Closure with the verdict's outcome |
+| **Not correlated** | Removal from the case, with their own verdict |
 | **To assess** | Remain in the case, open |
 | **Linked cases** | None |
 
@@ -30,7 +30,7 @@ The checkbox beside each alarm lets the analyst change its inclusion. Reference:
 
 ## Linked cases
 
-- **With the same attack:** the investigation identified alarms of the same attack in another case. Merging is generally recommended.
+- **Correlated:** the investigation identified alarms of the same attack in another case. Merging is generally recommended.
 - **Entities in common:** the cases share an account or a host. The analyst must assess the correlation.
 
 **Merge** moves the alarms into the open case and requires a new verdict. **Dismiss** removes the proposal. Merging is always decided by the analyst.

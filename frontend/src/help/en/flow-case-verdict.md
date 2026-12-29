@@ -30,7 +30,6 @@ again > open : No
 
 - **Individual analyses first.** Progress is shown by *Alarms of the case 3/7*. The verdict of the case is produced when all the analyses are complete.
 - **List of the alarms.** During the investigation of the case all its alarms are listed, each with its state: *In progress*, *In queue*, *Already analysed* (with the outcome) or *Assessed in this investigation*. *Also covers* names the equivalent alarms.
-- **Redoing the verdict.** *Redo the case's verdict* runs the investigation of the case again, with new queries, and reuses the analyses of the individual alarms. *Redo every alarm and the verdict* repeats those as well.
 - **Equivalent alarms.** Alarms raised by the same rule on the same account or host share one investigation.
 - **Reuse of analyses.** An alarm already analysed is not analysed again, unless its verdict was rejected.
 - **Maximum number.** Up to 8 investigations per case, in addition to that of the main alarm, in order of severity. The other alarms are assessed in the verdict of the case.
@@ -49,12 +48,10 @@ The verdict assigns each alarm to one of the following groups:
 
 | Group | Definition |
 | --- | --- |
-| **Same attack** | Alarms attributable to the verdict's threat |
-| **Unrelated** | Alarms assessed and concerning something else, with their own verdict |
+| **Correlated** | Alarms attributable to the threat or the activity of the verdict |
+| **Not correlated** | Alarms assessed and concerning something else, with their own verdict |
 | **To assess** | Alarms that arrived after the analysis or are not yet considered |
-| **Linked cases** | Other cases with the same attack or with entities in common |
-
-If the verdict is not malicious, the first group is called *Same activity*.
+| **Linked cases** | Other correlated cases or with entities in common |
 
 ## New alarms in the case
 
@@ -64,7 +61,7 @@ With automatic analysis active, the verdict is updated when new alarms arrive. A
 
 The *More* menu offers two options:
 
-- **Redo the case's verdict:** keeps the individual analyses and produces the verdict only.
-- **Redo every alarm and the verdict:** repeats the whole analysis, with longer times and higher consumption.
+- **Analyse the case again:** runs a new investigation of the case, with new queries, and reuses the analyses of the individual alarms.
+- **Analyse the case and every alarm again:** repeats the analyses of the individual alarms as well, with longer times and higher consumption.
 
 The effects of the approval are described in [Approval of a case](?topic=flow-case-approval).

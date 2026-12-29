@@ -21,8 +21,8 @@ Il nome del caso è composto dalle entità coinvolte, per esempio *p.bianchi, OS
 
 | Gruppo | Effetto dell'approvazione |
 | --- | --- |
-| **Stesso attacco** o **Stessa attività** | Chiusura con l'esito del verdetto |
-| **Non correlati** | Uscita dal caso, con il proprio verdetto |
+| **Correlati** | Chiusura con l'esito del verdetto |
+| **Non correlati** | Rimozione dal caso, con il proprio verdetto |
 | **Da valutare** | Permanenza nel caso, aperti |
 | **Casi collegati** | Nessuno |
 
@@ -30,7 +30,7 @@ La casella accanto a ciascun allarme consente all'analista di modificarne l'incl
 
 ## Casi collegati
 
-- **Con lo stesso attacco:** l'indagine ha individuato in un altro caso allarmi riconducibili allo stesso attacco. L'unione è generalmente consigliata.
+- **Correlati:** l'indagine ha individuato in un altro caso allarmi riconducibili allo stesso attacco. L'unione è generalmente consigliata.
 - **Entità in comune:** i casi condividono un account o un host. La correlazione deve essere valutata dall'analista.
 
 **Unisci** trasferisce gli allarmi nel caso aperto e rende necessario un nuovo verdetto. **Ignora** elimina la proposta. L'unione avviene sempre su decisione dell'analista.
