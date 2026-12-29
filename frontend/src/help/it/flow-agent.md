@@ -1,66 +1,66 @@
-# Come lavora l'agente AI
+# Metodo di indagine dell'agente AI
 
-L'agente segue sempre lo stesso metodo: ipotesi, domande, ricerca, verdetto. Ogni passo resta scritto e si può rileggere.
+L'agente applica un metodo costante: ipotesi, domande, ricerca, verdetto. Ogni passo è registrato e consultabile.
 
 ```flow
 lanes: Agente AI, Nexum, Fonti, Mentis
-read 1.1 bell Legge l'allarme | Titolo, entità, tattiche e allarmi del caso.
-context 4.2 file Contesto del cliente | Procedure e asset, se il cliente ha una knowledge base.
+read 1.1 bell Lettura allarme | Titolo, entità, tattiche e allarmi del caso.
+context 4.2 file Contesto del cliente | Procedure e asset, se è disponibile una knowledge base.
 class 1.3 funnel Classificazione | Categoria, ipotesi e domande da verificare.
-query 1.4 search Sceglie la ricerca | Una query, un'integrazione o gli allarmi correlati.
+query 1.4 search Scelta della ricerca | Query, integrazione o allarmi correlati.
 limits 2.5 shield Controllo dei limiti | Sola lettura, periodo, tabelle e numero di query.
-logs 3.6 activity Log e integrazioni | La sorgente del cliente, EDR, identità, ticket.
-result 1.7 spark Valuta i risultati | Risponde alle domande o cerca ancora.
-verdict 1.8 file Scrive il verdetto | Esito, affidabilità, prove e commento.
-check 2.9 shield Verifica del verdetto | Regole fisse e modello di verifica.
-ready 2.10 check-circle Pronto per l'analista | Nella coda, da approvare o da valutare.
+logs 3.6 activity Log e integrazioni | Sorgente del cliente, EDR, identità, ticketing.
+result 1.7 spark Analisi dei risultati | Risposta alle domande o nuova ricerca.
+verdict 1.8 file Stesura del verdetto | Esito, affidabilità, evidenze e commento.
+check 2.9 shield Verifica del verdetto | Regole deterministiche e modello di verifica.
+ready 2.10 check-circle Verdetto disponibile | In coda, per la decisione dell'analista.
 read > context
 context > class
 class > query
 query > limits
 limits > logs
 logs > result
-result > query : Altra ricerca
+result ^> query : Nuova ricerca
 result > verdict
 verdict > check
-check > verdict : Da correggere
+check > verdict : Correzione
 check > ready
 ```
 
-Senza Mentis l'agente passa direttamente dalla lettura alla classificazione.
+In assenza di Mentis, la classificazione segue direttamente la lettura dell'allarme.
 
-## Le tre fasi
+## Fasi dell'indagine
 
 ### 1. Classificazione
 
-L'agente legge l'allarme e scrive categoria, ipotesi, motivazione e domande. Non fa ancora query. Le domande riguardano solo ciò che i log possono dire.
+L'agente analizza l'allarme e definisce categoria, ipotesi, motivazione e domande. In questa fase non esegue query. Le domande riguardano esclusivamente elementi verificabili nei log.
 
 ### 2. Screening
 
-Per rispondere alle domande l'agente può usare:
+Per rispondere alle domande l'agente dispone dei seguenti strumenti:
 
-| Strumento | A cosa serve |
+| Strumento | Funzione |
 | --- | --- |
-| **Query** | Cerca nei log della sorgente del cliente, sempre in sola lettura |
-| **Correlazione** | Cerca altri allarmi con lo stesso account, host o indirizzo, ultimi 30 giorni |
-| **Lookup** | Legge ticket, dispositivi, utenti e reputazione dalle integrazioni |
-| **Consultazione** | Chiede a Mentis procedure e asset del cliente |
-| **Guida** | Legge cosa verificare per un'altra minaccia, se ne trova i segni |
+| **Query** | Interrogazione dei log della sorgente, in sola lettura |
+| **Correlazione** | Ricerca di allarmi con lo stesso account, host o indirizzo negli ultimi 30 giorni |
+| **Lookup** | Lettura di ticket, dispositivi, utenti e reputazione dalle integrazioni |
+| **Consultazione** | Richiesta a Mentis di procedure e asset del cliente |
+| **Guida** | Consultazione delle linee guida per un'ulteriore categoria di minaccia |
 
 ### 3. Verdetto
 
-L'agente sceglie **la spiegazione più probabile** e mette il dubbio nell'affidabilità. Usa *Non determinato* solo se mancano i log dell'attività o se due spiegazioni si equivalgono.
+L'agente seleziona **la spiegazione più probabile** ed esprime l'incertezza residua nell'affidabilità. L'esito *Non determinato* è previsto soltanto in assenza dei log dell'attività o in presenza di due spiegazioni equivalenti.
 
-## Cosa non può fare
+## Operazioni non consentite
 
-- Chiudere, approvare o inviare qualcosa alla sorgente.
-- Scrivere o cancellare dati con una query.
-- Leggere i dati di un altro cliente.
-- Avviare un playbook: può solo proporlo.
-- Cambiare la severità dell'allarme: ne propone una.
+- Chiusura di allarmi, approvazione di verdetti e invii alla sorgente.
+- Scrittura o cancellazione di dati tramite query.
+- Accesso ai dati di altri clienti.
+- Avvio di playbook: l'agente può soltanto proporli.
+- Modifica della severità dell'allarme: l'agente può soltanto proporla.
 
-## Più indagini insieme
+## Indagini simultanee
 
-Le indagini girano a gruppi, di base 2 alla volta su tutta la piattaforma. Le altre attendono in ordine di richiesta: *In coda 1 di 5* è la prossima a partire.
+Il numero di indagini in esecuzione contemporanea è definito a livello di piattaforma (valore predefinito: 2). Le successive attendono in ordine di richiesta: *In coda 1 di 5* indica la prossima indagine da eseguire.
 
 L'elenco completo dei limiti è in [Guardrail](?topic=guardrails).

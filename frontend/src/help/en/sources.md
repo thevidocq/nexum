@@ -1,48 +1,48 @@
 # Sources
 
-A source is a customer's SIEM. The alarms come from here, the agent queries the logs here, the approved comment goes back here.
+A source is the SIEM of an organization. It provides the alarms, is queried during investigations and receives the approved comments.
 
 ## Supported sources and minimum permissions
 
-| Source | Permissions to ask for |
+| Source | Required permissions |
 | --- | --- |
 | **Microsoft Sentinel** | *Microsoft Sentinel Reader* for the incidents, *Log Analytics Reader* for the queries, *Microsoft Sentinel Responder* for the comments |
-| **Splunk Enterprise Security** | Role *ess_analyst* with *edit_notable_events*, search on the *notable* index and on the indexes to investigate |
+| **Splunk Enterprise Security** | Role *ess_analyst* with *edit_notable_events*, search on the *notable* index and on the indexes of interest |
 | **Google Security Operations** | *Chronicle API Viewer*, plus *caseComments.update* and *cases.update* for comments and closure |
 
-Sentinel needs an app registration in Entra ID with a client secret. Splunk needs an authentication token. Google needs the JSON key of a service account.
+Microsoft Sentinel requires an app registration in Entra ID with a client secret, Splunk an authentication token, Google the JSON key of a service account.
 
-Without the write permissions Nexum still works: the approval records the verdict, but the comment will be *Not sent*.
+Without write permissions ingestion and investigations remain operational, but the approved comments are *Not sent*.
 
 ## Adding a source
 
-*Organization › Sources › Add source*.
+Select *Organization › Sources › Add source* and complete the following fields.
 
-| Field | Advice |
+| Field | Guidance |
 | --- | --- |
-| **Name** | Short and easy to recognise, for example *BO-SENTINEL*: it shows in the queue |
-| **Polling interval** | From 30 seconds to 15 minutes. 60 seconds is right almost always |
-| **Minimum severity** | Below it, incidents are not imported |
-| **First import: hours back** | Up to 720. Careful: with automatic analysis on, a long import starts many investigations |
-| **Import incidents already closed** | Useful for history, usually no |
-| **Severity mapping** | For each value of the SIEM, the severity in Nexum |
+| **Name** | Short and identifying, for example *BO-SENTINEL*: it is shown in the queue |
+| **Polling interval** | From 30 seconds to 15 minutes. Recommended value: 60 seconds |
+| **Minimum severity** | Threshold below which incidents are not ingested |
+| **First import: hours back** | Up to 720. With automatic analysis active, a long period starts a high number of investigations |
+| **Import incidents already closed** | To be activated only to recover history |
+| **Severity mapping** | Correspondence between the values of the SIEM and the severities of Nexum |
 
-Press **Test connection**: it checks credentials and permissions and says what is missing.
+**Test connection** verifies credentials and permissions and lists the missing ones.
 
-## The tabs of a source
+## Tabs
 
-- **Configuration**
-- **Runs:** every read, with the incidents read, new, updated and filtered.
-- **Errors:** what the SIEM answered.
-- **Quarantine:** incidents that could not be read.
-- **Schema:** the tables the agent can query, updated once a day. *Read again* updates them at once.
+- **Configuration:** parameters and credentials.
+- **Runs:** ingestions performed, with the incidents read, new, updated and filtered.
+- **Errors:** error responses of the SIEM.
+- **Quarantine:** invalid incidents.
+- **Schema:** tables the agent can query, updated daily or on request with *Read again*.
 
-> If the agent says that a table does not exist but you know it does, press **Read again** in *Schema*.
+> If a table that exists in the SIEM is reported as missing during an investigation, update the list with **Read again** in the *Schema* tab.
 
-## Turning a source off
+## Deactivation
 
-While it is off it is not read or queried, and approved updates do not leave. When it is on again it goes on from where it was. A source with alarms cannot be deleted.
+A source that is turned off is neither ingested nor queried and does not receive the approved updates. When it is turned on, ingestion resumes from the last recorded point. A source with associated alarms cannot be deleted.
 
-## Credentials
+## Credential management
 
-They are encrypted and never shown again. To change them write the new value; an empty field keeps the stored one. Note down when the **client secret expires**: it is the most common reason for a source that stops working.
+Credentials are encrypted and no longer viewable. To replace them, enter the new value; an empty field keeps the existing one. The renewal of the **client secret** must be planned before it expires, the most frequent cause of interrupted ingestion.

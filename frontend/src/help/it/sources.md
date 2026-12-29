@@ -1,48 +1,48 @@
 # Sorgenti
 
-Una sorgente è il SIEM di un cliente. Da qui arrivano gli allarmi, qui l'agente interroga i log, qui torna il commento approvato.
+Una sorgente è il SIEM di un'organizzazione. Fornisce gli allarmi, viene interrogata durante le indagini e riceve i commenti approvati.
 
 ## Sorgenti supportate e permessi minimi
 
-| Sorgente | Permessi da chiedere |
+| Sorgente | Permessi richiesti |
 | --- | --- |
 | **Microsoft Sentinel** | *Microsoft Sentinel Reader* per gli incidenti, *Log Analytics Reader* per le query, *Microsoft Sentinel Responder* per i commenti |
-| **Splunk Enterprise Security** | Ruolo *ess_analyst* con *edit_notable_events*, ricerca sull'indice *notable* e sugli indici da indagare |
-| **Google Security Operations** | *Chronicle API Viewer*, più *caseComments.update* e *cases.update* per commenti e chiusura |
+| **Splunk Enterprise Security** | Ruolo *ess_analyst* con *edit_notable_events*, ricerca sull'indice *notable* e sugli indici di interesse |
+| **Google Security Operations** | *Chronicle API Viewer*, oltre a *caseComments.update* e *cases.update* per commenti e chiusura |
 
-Per Sentinel serve una registrazione app in Entra ID con client secret. Per Splunk un token di autenticazione. Per Google una chiave JSON di un service account.
+Microsoft Sentinel richiede una registrazione applicazione in Entra ID con client secret, Splunk un token di autenticazione, Google una chiave JSON di un service account.
 
-Senza i permessi di scrittura Nexum funziona lo stesso: l'approvazione registra il verdetto, ma il commento risulterà *Non inviato*.
+In assenza dei permessi di scrittura acquisizione e indagini restano operative, ma i commenti approvati risultano *Non inviato*.
 
-## Aggiungere una sorgente
+## Aggiunta di una sorgente
 
-*Organizzazione › Sorgenti › Aggiungi sorgente*.
+Selezionare *Organizzazione › Sorgenti › Aggiungi sorgente* e compilare i campi seguenti.
 
-| Campo | Consiglio |
+| Campo | Indicazioni |
 | --- | --- |
-| **Nome** | Breve e riconoscibile, per esempio *BO-SENTINEL*: compare nella coda |
-| **Intervallo di lettura** | Da 30 secondi a 15 minuti. 60 secondi va bene quasi sempre |
-| **Severità minima** | Sotto questa soglia gli incidenti non vengono importati |
-| **Primo import: ore indietro** | Fino a 720. Attenzione: con l'analisi automatica attiva, un import lungo avvia molte indagini |
-| **Importa anche gli incidenti già chiusi** | Utile per lo storico, di solito no |
-| **Mappatura severità** | Per ogni valore del SIEM, la severità in Nexum |
+| **Nome** | Breve e identificativo, per esempio *BO-SENTINEL*: è riportato nella coda |
+| **Intervallo di lettura** | Da 30 secondi a 15 minuti. Valore consigliato: 60 secondi |
+| **Severità minima** | Soglia sotto la quale gli incidenti non vengono acquisiti |
+| **Primo import: ore indietro** | Fino a 720. Con l'analisi automatica attiva, un periodo esteso avvia un numero elevato di indagini |
+| **Importa anche gli incidenti già chiusi** | Da attivare soltanto per il recupero dello storico |
+| **Mappatura severità** | Corrispondenza tra i valori del SIEM e le severità di Nexum |
 
-Premi **Test connessione**: controlla credenziali e permessi e dice cosa manca.
+**Test connessione** verifica credenziali e permessi e indica quelli mancanti.
 
-## Le schede di una sorgente
+## Schede
 
-- **Configurazione**
-- **Esecuzioni:** ogni lettura, con incidenti letti, nuovi, aggiornati e filtrati.
-- **Errori:** cosa ha risposto il SIEM.
-- **Quarantena:** incidenti che non è stato possibile leggere.
-- **Schema:** le tabelle che l'agente può interrogare, aggiornate una volta al giorno. *Rileggi* le aggiorna subito.
+- **Configurazione:** parametri e credenziali.
+- **Esecuzioni:** acquisizioni effettuate, con incidenti letti, nuovi, aggiornati e filtrati.
+- **Errori:** risposte di errore del SIEM.
+- **Quarantena:** incidenti non validi.
+- **Schema:** tabelle interrogabili dall'agente, aggiornate quotidianamente o su richiesta con *Rileggi*.
 
-> Se l'agente dice che una tabella non esiste ma tu sai che c'è, premi **Rileggi** in *Schema*.
+> Se una tabella esistente nel SIEM risulta assente durante un'indagine, aggiornare l'elenco con **Rileggi** nella scheda *Schema*.
 
-## Spegnere una sorgente
+## Disattivazione
 
-Da spenta non viene letta né interrogata, e gli aggiornamenti approvati non partono. Alla riaccensione riprende da dove si era fermata. Una sorgente con allarmi non si può eliminare.
+Una sorgente disattivata non viene acquisita né interrogata e non riceve gli aggiornamenti approvati. Alla riattivazione, l'acquisizione riprende dall'ultimo punto registrato. Una sorgente con allarmi associati non può essere eliminata.
 
-## Le credenziali
+## Gestione delle credenziali
 
-Sono cifrate e non vengono più mostrate. Per cambiarle scrivi il nuovo valore; lasciando il campo vuoto resta quello salvato. Segnati la **scadenza del client secret**: è la causa più comune di una sorgente che smette di funzionare.
+Le credenziali sono cifrate e non più visualizzabili. Per sostituirle, inserire il nuovo valore; un campo vuoto mantiene quello esistente. È necessario pianificare il rinnovo del **client secret** prima della scadenza, causa più frequente di interruzione dell'acquisizione.

@@ -1,54 +1,54 @@
 # Casi
 
-Un caso riunisce gli allarmi che sembrano la stessa storia: lo stesso account rubato, lo stesso server attaccato. Lavori e decidi **una volta** invece di dieci.
+Un caso raggruppa gli allarmi correlati, per esempio quelli relativi allo stesso account compromesso o allo stesso server. L'analista valuta l'insieme e assume **un'unica decisione**.
 
-Come si formano è in [Come nasce un caso](?topic=flow-case).
+I criteri di raggruppamento sono descritti in [Creazione di un caso](?topic=flow-case).
 
-## L'elenco
+## Elenco dei casi
 
-Stesse regole della coda allarmi: viste, filtri, ricerca, selezione multipla. In più c'è la vista **Da verificare**: casi con allarmi che nessuno ha ancora confermato.
+Offre le stesse funzioni della coda allarmi: viste, filtri, ricerca e selezione multipla. La vista **Da verificare** riporta i casi con allarmi raggruppati automaticamente e non ancora confermati.
 
-Il nome del caso sono le entità coinvolte, per esempio *p.bianchi, OSL-PACS01*.
+Il nome del caso è composto dalle entità coinvolte, per esempio *p.bianchi, OSL-PACS01*.
 
-## La pagina del caso
+## Pagina del caso
 
-1. **Verdetto proposto:** esito, affidabilità e riassunto di tutti gli allarmi.
-2. **Composizione del caso:** ogni allarme, diviso per parte. Premi una riga per leggere perché è lì.
-3. **Commento** che verrà scritto sugli incidenti.
-4. **Schede:** Panoramica, Indagine, Attack graph, Cronologia di tutti gli allarmi insieme.
+1. **Verdetto proposto:** esito, affidabilità e sintesi dell'insieme degli allarmi.
+2. **Composizione del caso:** allarmi suddivisi per gruppo. L'apertura di una riga ne mostra la motivazione.
+3. **Commento** destinato agli incidenti nel SIEM.
+4. **Schede:** Panoramica, Indagine, Attack graph e Cronologia dell'intero caso.
 
-## La composizione del caso
+## Composizione del caso
 
-| Parte | All'approvazione |
+| Gruppo | Effetto dell'approvazione |
 | --- | --- |
-| **Stesso attacco** o **Stessa attività** | Si chiudono con il verdetto |
-| **Non correlati** | Escono dal caso con il loro verdetto |
-| **Da valutare** | Restano nel caso, aperti |
-| **Casi collegati** | Non vengono toccati |
+| **Stesso attacco** o **Stessa attività** | Chiusura con l'esito del verdetto |
+| **Non correlati** | Uscita dal caso, con il proprio verdetto |
+| **Da valutare** | Permanenza nel caso, aperti |
+| **Casi collegati** | Nessuno |
 
-La spunta accanto a un allarme cambia cosa gli succede. Vedi [Approvazione di un caso](?topic=flow-case-approval).
+La casella accanto a ciascun allarme consente all'analista di modificarne l'inclusione. Riferimento: [Approvazione di un caso](?topic=flow-case-approval).
 
 ## Casi collegati
 
-- **Con lo stesso attacco:** l'indagine ha trovato in un altro caso allarmi dello stesso attacco. Di solito conviene unirli.
-- **Entità in comune:** condividono un account o un host. Può essere un caso, può non esserlo.
+- **Con lo stesso attacco:** l'indagine ha individuato in un altro caso allarmi riconducibili allo stesso attacco. L'unione è generalmente consigliata.
+- **Entità in comune:** i casi condividono un account o un host. La correlazione deve essere valutata dall'analista.
 
-**Unisci** sposta gli allarmi nel caso in cui ti trovi e richiede un nuovo verdetto. **Ignora** toglie la proposta. Nexum non unisce mai due casi da solo.
+**Unisci** trasferisce gli allarmi nel caso aperto e rende necessario un nuovo verdetto. **Ignora** elimina la proposta. L'unione avviene sempre su decisione dell'analista.
 
-## Creare un caso a mano
+## Creazione manuale
 
-1. *Casi › Nuovo caso*.
-2. Scegli il cliente, un nome facoltativo e un responsabile.
-3. Seleziona almeno **due** allarmi aperti dello stesso cliente.
-4. Controlla il riepilogo e premi **Crea caso**. Puoi avviare subito l'indagine.
+1. Selezionare *Casi › Nuovo caso*.
+2. Indicare organizzazione, responsabile e, facoltativamente, un nome.
+3. Selezionare almeno **due** allarmi aperti della stessa organizzazione.
+4. Verificare il riepilogo e selezionare **Crea caso**. L'indagine può essere avviata contestualmente.
 
-Un allarme già in un caso va prima tolto da lì, con **Togli**.
+Un allarme già associato a un caso deve essere prima rimosso con **Togli**.
 
 ## Responsabile, stato e chiusura
 
-Prendere in carico, assegnare o cambiare stato vale per **tutti** gli allarmi aperti del caso. **Altro › Chiudi con esito** li chiude tutti insieme con lo stesso esito, senza verdetto.
+Presa in carico, assegnazione e cambio di stato si applicano a **tutti** gli allarmi aperti del caso. **Altro › Chiudi con esito** li chiude con lo stesso esito, senza verdetto.
 
-## Cosa significa lo stato del caso
+## Stato di verifica
 
-- **Da verificare:** gli allarmi sono stati uniti da una regola, nessuno li ha confermati.
-- **Confermato:** un verdetto è stato approvato, o un analista ha composto il caso.
+- **Da verificare:** gli allarmi sono stati raggruppati da una regola e non ancora confermati.
+- **Confermato:** un verdetto è stato approvato, oppure il caso è stato composto da un analista.

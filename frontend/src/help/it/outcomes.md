@@ -1,46 +1,46 @@
 # Stati ed esiti
 
-## Gli esiti
+## Esiti di chiusura
 
-| Esito | Quando si usa | Esempio |
+| Esito | Criterio | Esempio |
 | --- | --- | --- |
-| **Vero positivo – malevolo** | Attacco o compromissione reale | Accesso con password rubata, poi regola di inoltro della posta |
-| **Vero positivo – attività autorizzata** | È successo davvero, ed era approvato | Scansione dello scanner aziendale |
-| **Benigno** | Comportamento atteso, la regola ha funzionato | Accesso dall'estero di un dipendente in trasferta |
-| **Falso positivo** | La regola ha sbagliato: ciò che segnala non è accaduto | La regola interpreta male un campo |
-| **Duplicato** | Stesso caso di un altro allarme | Va indicato l'originale |
+| **Vero positivo – malevolo** | Attacco o compromissione effettivi | Accesso con credenziali sottratte, seguito da una regola di inoltro della posta |
+| **Vero positivo – attività autorizzata** | Attività rilevata correttamente e autorizzata | Scansione eseguita dallo scanner aziendale |
+| **Benigno** | Comportamento atteso, rilevazione corretta | Accesso dall'estero di un dipendente in trasferta |
+| **Falso positivo** | Rilevazione errata: l'evento segnalato non si è verificato | La regola interpreta in modo errato un campo |
+| **Duplicato** | Stesso evento di un altro allarme | Richiede l'indicazione dell'allarme originale |
 
-**Non determinato** non è un esito di chiusura: l'agente lo propone quando i dati non bastano, e la scelta resta a te.
+**Non determinato** non è un esito di chiusura. L'agente lo propone quando i dati sono insufficienti: l'esito finale è stabilito dall'analista.
 
-### I dubbi più comuni
+### Criteri di scelta
 
-- **Autorizzata o benigna?** Se c'è un'autorizzazione (un ticket, un change, un responsabile che conferma) è *autorizzata*. Se è semplicemente normale, è *benigna*.
-- **Benigno o falso positivo?** Se il fatto è avvenuto è *benigno*. Se la regola ha segnalato qualcosa che non è avvenuto è *falso positivo*.
-- **Un attacco non riuscito?** È *malevolo*: l'intenzione c'era. Scrivi nella nota che è stato bloccato.
+- **Attività autorizzata o benigno:** in presenza di un'autorizzazione documentata (ticket, change, conferma del referente) l'esito è *attività autorizzata*. Se il comportamento è ordinario, senza un'autorizzazione specifica, l'esito è *benigno*.
+- **Benigno o falso positivo:** se l'evento si è verificato l'esito è *benigno*. Se la regola ha segnalato un evento mai avvenuto l'esito è *falso positivo*.
+- **Attacco non riuscito:** l'esito è *malevolo*. La nota di chiusura deve specificare che l'attacco è stato bloccato.
 
-Scegliere bene conta: l'agente usa i falsi positivi già chiusi per valutare i prossimi allarmi della stessa regola.
+La correttezza dell'esito influisce sulle indagini successive: l'agente considera i falsi positivi già chiusi nella valutazione dei nuovi allarmi della stessa regola.
 
-## Gli stati
+## Stati dell'allarme
 
-*Nuovo*, *In serie*, *In carico*, *In attesa dell'organizzazione*, *Escalation*, *Chiuso*. Significato e passaggi sono in [Vita di un allarme](?topic=flow-states).
+*Nuovo*, *In serie*, *In carico*, *In attesa dell'organizzazione*, *Escalation*, *Chiuso*. Definizioni e transizioni sono in [Ciclo di vita di un allarme](?topic=flow-states).
 
-## Le severità
+## Livelli di severità
 
 | Severità | Indicazione |
 | --- | --- |
 | **Critica** | Danno in corso o imminente: ransomware, controllo di un dominio |
-| **Alta** | Compromissione probabile: da guardare subito |
-| **Media** | Sospetto da verificare nel turno |
-| **Bassa** | Poco probabile o di impatto limitato |
+| **Alta** | Compromissione probabile: gestione immediata |
+| **Media** | Attività sospetta: verifica entro il turno |
+| **Bassa** | Probabilità o impatto limitati |
 
-La severità arriva dal SIEM, tradotta con la mappatura della sorgente. Una regola del cliente può alzarla. L'agente può solo **proporne** un'altra.
+La severità proviene dal SIEM ed è convertita secondo la mappatura della sorgente. Una regola dell'organizzazione può aumentarla. L'agente può soltanto **proporre** un valore diverso.
 
-## Lo stato di un verdetto
+## Stati del verdetto
 
 | Stato | Significato |
 | --- | --- |
-| **Da approvare** | Pronto, attende la tua decisione |
-| **Richiede un analista** | C'è un dubbio da sciogliere |
-| **Nel caso** | Si decide con il verdetto del caso |
-| **Approvato**, **Rifiutato** | Già deciso, con nome e ora |
-| **Superato** | L'allarme di cui parlava non è più nel caso: va rifatto |
+| **Da approvare** | Completo, in attesa della decisione dell'analista |
+| **Richiede un analista** | Presenta elementi da approfondire |
+| **Nel caso** | La decisione avviene con il verdetto del caso |
+| **Approvato**, **Rifiutato** | Decisione registrata, con autore e ora |
+| **Superato** | L'allarme di riferimento non appartiene più al caso: è necessaria una nuova analisi |

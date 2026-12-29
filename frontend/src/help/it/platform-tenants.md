@@ -1,32 +1,32 @@
 # Tenant e Super amministratori
 
-Pagine riservate ai Super amministratori. Un tenant è un'azienda che usa Nexum: i suoi dati sono separati da quelli di ogni altro tenant.
+Funzioni riservate ai Super amministratori. Un tenant corrisponde a un'azienda che utilizza Nexum; i dati dei diversi tenant sono separati.
 
-## Creare un tenant
+## Creazione di un tenant
 
-1. *Tenant › Nuovo tenant*.
-2. Nome, identificativo (lettere minuscole, cifre e trattini) e lingua predefinita.
-3. Nome ed e-mail del **primo tenant admin**.
-4. Copia il **link di invito** e invialo tu: Nexum non manda e-mail. Vale 72 ore.
+1. Selezionare *Tenant › Nuovo tenant*.
+2. Specificare nome, identificativo (lettere minuscole, cifre e trattini) e lingua predefinita.
+3. Specificare nome ed e-mail del **primo tenant admin**.
+4. Copiare il **link di invito** e trasmetterlo tramite un canale sicuro: Nexum non invia e-mail. Il link è valido 72 ore.
 
-Da quel momento il tenant admin gestisce tutto da solo.
+La gestione successiva del tenant è a cura del relativo amministratore.
 
-## Altri amministratori di un tenant
+## Amministratori aggiuntivi
 
-Apri il tenant e usa **Invita admin**. Serve anche quando l'unico amministratore ha perso l'accesso.
+La funzione **Invita admin**, nella pagina del tenant, consente di aggiungere amministratori e di ripristinare l'accesso quando l'unico amministratore non è disponibile.
 
-## Sospendere un tenant
+## Sospensione di un tenant
 
-- I suoi utenti non possono più accedere.
-- Importazioni e indagini automatiche si fermano.
-- I dati restano. *Riattiva tenant* riporta tutto com'era.
+- Gli utenti del tenant non possono accedere.
+- Acquisizioni e indagini automatiche vengono arrestate.
+- I dati sono conservati. *Riattiva tenant* ripristina l'operatività.
 
 ## Super amministratori
 
-Il primo si crea sul server, gli altri da *Super admin › Invita utente*. Tienine **almeno due**: nessuno può azzerare il proprio secondo fattore.
+Il primo account viene creato sul server, i successivi da *Super admin › Invita utente*. Sono necessari **almeno due** Super amministratori, perché nessuno può azzerare il proprio secondo fattore.
 
-Un Super amministratore non vede gli allarmi dei tenant. Per provare le pagine operative serve un utente dentro un tenant.
+I Super amministratori non hanno visibilità sugli allarmi dei tenant. Per l'accesso alle funzioni operative è necessario un account appartenente al tenant.
 
 ## Stato della piattaforma
 
-*Stato del sistema* mostra worker, scheduler, database e code, e le sorgenti di ogni tenant. Se **nessuna istanza** del worker risponde, non girano né importazioni né indagini.
+*Stato del sistema* riporta worker, scheduler, database, code e sorgenti di tutti i tenant. In assenza di **istanze attive** del worker, acquisizioni e indagini non vengono eseguite.

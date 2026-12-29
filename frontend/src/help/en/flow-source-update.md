@@ -1,55 +1,55 @@
-# Updating the source
+# Source update
 
-When you approve a verdict, Nexum writes the comment on the customer's incident and closes it, if so set. The update goes through a queue, so nothing is lost when the source cannot be reached.
+When a verdict is approved, Nexum writes the comment on the customer's incident and, if configured, closes it. The update is managed by a persistent queue, which guarantees delivery even when the source is temporarily unavailable.
 
 ```flow
 lanes: Analyst, Nexum, Source
-approve 1.1! user Approves | With the comment, edited or not.
-queue 2.2 file Queued | Together with the approval, in the same moment.
-send 2.3 refresh Sends | Up to 10 attempts, further and further apart.
-done 3.4 check-circle Incident updated | Comment written and incident closed.
-failed 2.6 alert-triangle Not sent | With the reason, on the page and in the Timeline.
-again 1.7! user Send again | After solving the cause.
+approve 1.1! user Approval | With the final comment.
+queue 2.2 file Queueing | At the same time as the approval.
+send 2.3 refresh Sending | Up to 10 automatic attempts, at increasing intervals.
+done 3.4 check-circle Incident updated | Comment recorded and incident closed.
+failed 2.6 alert-triangle Not sent | Reason shown on the page and in the Timeline.
+again 1.7! user Send again | Command of the analyst, after resolving the cause.
 approve > queue
 queue > send
-send > done : Sent
+send > done : Successful
 send > failed : Failed
 failed > again
 again > send
 ```
 
-## What is sent
+## Data sent
 
 | Source | Comment | Closure |
 | --- | --- | --- |
-| **Microsoft Sentinel** | On the incident, formatted | Status *Closed* with the classification |
+| **Microsoft Sentinel** | On the incident, formatted | Status *Closed* with classification |
 | **Splunk Enterprise Security** | On the notable, plain text | Closed status |
-| **Google Security Operations** | On the case, plain text | The case is closed |
+| **Google Security Operations** | On the case, plain text | Closure of the case |
 
-The severity is never sent. The comment is exactly the one you see before approving.
+The severity is never sent. The comment corresponds exactly to the approved text.
 
-## The state of the update
+## State of the update
 
-Under the comment you always read where it stands:
+The state is shown below the comment:
 
-- **Nothing sent:** the verdict is not approved yet.
-- **Sending:** it is queued, usually for a few seconds.
-- **Attempt n failed, trying again:** Nexum tries again on its own.
-- **Sent:** with date and time.
-- **Not sent:** someone has to act. Read the reason, solve it and press **Send again**.
+- **Nothing sent:** verdict not yet approved.
+- **Sending:** update queued, normally for a few seconds.
+- **Attempt n failed, trying again:** automatic repetition scheduled.
+- **Sent:** operation completed, with date and time.
+- **Not sent:** intervention required. After resolving the cause, select **Send again**.
 
-## Frequent reasons for *Not sent*
+## Causes of failure
 
-| Reason | What to do |
+| Cause | Solution |
 | --- | --- |
-| Missing permissions | The source's account cannot write. See the permissions in [Sources](?topic=sources) |
-| The source is turned off in Nexum | Turn it on, then *Send again* |
-| Incident not found | It was deleted or merged in the SIEM: there is nothing else to send |
+| Insufficient permissions | Grant the source's account the write permissions listed in [Sources](?topic=sources) |
+| Source turned off in Nexum | Turn the source on, then select *Send again* |
+| Incident not found | The incident was deleted or merged in the SIEM: no further update is required |
 
-## Who decides whether to send
+## Authorisation to send
 
-The guardrail **Source updates** has three values:
+The guardrail **Source updates** has three modes:
 
-- **After an analyst's approval** (at first).
-- **Automatic for benign and false positives**, above a confidence threshold.
-- **Never:** the approval records the verdict and the analyst updates the SIEM by hand.
+- **After an analyst's approval** (default).
+- **Automatic for benign and false positives**, above the confidence threshold.
+- **Never:** the approval records the verdict and the SIEM is updated by the analyst.

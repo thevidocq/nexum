@@ -1,40 +1,40 @@
 # Organizzazioni
 
-Un'organizzazione è un cliente. Ha le sue sorgenti, le sue integrazioni, i suoi limiti e i suoi analisti. I dati di due organizzazioni non si mescolano mai.
+Un'organizzazione corrisponde a un cliente e dispone di sorgenti, integrazioni, limiti e analisti propri. I dati delle diverse organizzazioni sono separati.
 
-## Creare un'organizzazione
+## Creazione
 
-*Organizzazioni › Nuova organizzazione*. Servono:
+Da *Organizzazioni › Nuova organizzazione*, specificare:
 
-- **Nome**, come vuoi vederlo nella coda.
-- **Codice**, breve e maiuscolo, per esempio *BO*.
+- **Nome**, come riportato nella coda.
+- **Codice**, breve e in maiuscolo, per esempio *BO*.
 - **Descrizione**, facoltativa.
 
-La sequenza completa è in [Nuovo cliente da zero](?topic=flow-new-organization).
+La procedura completa è in [Attivazione di un nuovo cliente](?topic=flow-new-organization).
 
-## Le schede
+## Schede
 
-| Scheda | A cosa serve |
+| Scheda | Contenuto |
 | --- | --- |
-| **Panoramica** | Dati del cliente e stato delle sorgenti |
-| **Sorgenti** | I SIEM da cui arrivano gli allarmi. Vedi [Sorgenti](?topic=sources) |
-| **Integrazioni** | EDR, identità, ticket, reputazione, SOAR. Vedi [Integrazioni e Mentis](?topic=integrations) |
-| **Analisi AI** | Modello, knowledge base, istruzioni e raggruppamento per questo cliente |
-| **Guardrail** | Limiti e regole di questo cliente |
+| **Panoramica** | Dati dell'organizzazione e stato delle sorgenti |
+| **Sorgenti** | SIEM da cui provengono gli allarmi. Riferimento: [Sorgenti](?topic=sources) |
+| **Integrazioni** | EDR, identità, ticketing, threat intelligence, SOAR. Riferimento: [Integrazioni e Mentis](?topic=integrations) |
+| **Analisi AI** | Modello, knowledge base, istruzioni e correlazione per l'organizzazione |
+| **Guardrail** | Limiti e regole dell'organizzazione |
 
-## Cosa eredita dal tenant
+## Ereditarietà delle impostazioni
 
-Finché non cambi qualcosa, l'organizzazione segue il tenant. Accanto a ogni sezione leggi *Ereditato dal tenant* o *Personalizzato*.
+In assenza di personalizzazioni l'organizzazione applica i valori del tenant. Ogni sezione riporta l'indicazione *Ereditato dal tenant* o *Personalizzato*.
 
-- In **Analisi AI** premi *Personalizza* per una sezione. *Ripristina valori del tenant* torna indietro.
-- In **Guardrail** ogni valore si cambia da solo; gli altri continuano a seguire il tenant.
+- In **Analisi AI** la personalizzazione avviene per sezione, con *Personalizza*. *Ripristina valori del tenant* annulla la personalizzazione.
+- In **Guardrail** ogni valore è personalizzabile singolarmente; gli altri restano allineati al tenant.
 
-## Disattivare o eliminare
+## Disattivazione ed eliminazione
 
-| | Disattivare | Eliminare |
+| | Disattivazione | Eliminazione |
 | --- | --- | --- |
-| **Quando** | Il cliente è sospeso o in uscita | È stata creata per errore |
-| **Effetto** | Niente importazioni né indagini automatiche. Gli allarmi restano e si possono gestire | Sparisce, anche per gli utenti assegnati |
-| **Si torna indietro?** | Sì, in ogni momento | No |
+| **Utilizzo** | Cliente sospeso o in dismissione | Organizzazione creata per errore |
+| **Effetto** | Arresto di acquisizioni e indagini automatiche. Gli allarmi restano gestibili | Rimozione dell'organizzazione, anche per gli utenti assegnati |
+| **Reversibile** | Sì | No |
 
-Un'organizzazione con sorgenti o allarmi **non si può eliminare**: disattivala.
+Un'organizzazione con sorgenti o allarmi **non può essere eliminata**: è possibile soltanto disattivarla.

@@ -1,53 +1,53 @@
-# The alarm's page
+# Alarm page
 
-Everything you need to decide on an alarm, from top to bottom.
+Brings together the information and commands required to assess an alarm.
 
 ## Header
 
-Title, customer, source and incident number. **The number is a link:** it opens the incident in the SIEM. If the alarm is in a case, there is a link to the case too.
+Shows title, organization, source and incident number. **The number is a link** to the incident in the SIEM. If the alarm belongs to a case, a link to the case is also present.
 
-On the right are the main button (*Take ownership*, *Close with outcome* or *Reopen*) and the **More** menu.
+On the right are the main command (*Take ownership*, *Close with outcome* or *Reopen*) and the **More** menu.
 
-## The More menu
+## More menu
 
-| Group | Entries |
+| Group | Commands |
 | --- | --- |
 | **State** | Set waiting for organization, Escalate, Back in charge, Close with outcome |
 | **Assignment** | Assign, Release |
 | **AI investigation** | Start the investigation again |
 | **Occurrences** | Not part of the series |
 
-You only see what your role and the alarm's state allow.
+Only the commands permitted by the user's role and by the alarm's state are shown.
 
-## The AI band
+## AI investigation panel
 
-Under the details. Depending on the moment it shows:
+Located below the alarm's details. Depending on progress it shows:
 
-- **Start**, if nobody has investigated yet.
-- **Classification › Screening › Verdict**, while the agent works, with *Stop*.
-- **In queue 2 of 5**, if it waits for its turn.
-- **The proposed verdict**, with the buttons to decide. See [Verdict and approval](?topic=verdict).
-- **The reason**, if the investigation failed, with *Start again*.
+- **Start**, if no investigation has been run.
+- **Classification › Screening › Verdict**, during the investigation, with the command *Stop*.
+- **In queue 2 of 5**, if the investigation awaits execution.
+- **The proposed verdict**, with the decision commands described in [Verdict and approval](?topic=verdict).
+- **The reason for the interruption**, if the investigation failed, with the command *Start again*.
 
-## The tabs
+## Tabs
 
 | Tab | Content |
 | --- | --- |
-| **Overview** | Description of the detection, MITRE tactics, entities involved, occurrences, related alarms |
-| **Investigation** | Hypothesis, questions with their answers, every search the agent made |
-| **Attack graph** | The attack, hour by hour |
-| **Timeline** | Everything that happened, with who and when. You add notes here |
+| **Overview** | Description of the detection, MITRE tactics, entities involved, occurrences and related alarms |
+| **Investigation** | Hypothesis, questions with their answers and searches run by the agent |
+| **Attack graph** | Chronological reconstruction of the attack |
+| **Timeline** | Record of activities, with author and time, and entry of notes |
 
-**Original event**, in *Overview*, shows the data as the SIEM sent it.
+The command **Original event**, in *Overview*, shows the data in the format received from the SIEM.
 
-## Series
+## Repeated alarms
 
-When the same alarm repeats, Nexum keeps one row in the queue. In *Overview* the **Occurrences** section lists the repetitions. They follow the first one's investigation and close with it.
+When the same alarm repeats, the queue shows a single row. The **Occurrences** section, in *Overview*, lists the repetitions, which follow the investigation of the first alarm and are closed with it.
 
-If a repetition is really something else, open it and choose **More › Not part of the series**: it becomes an alarm of its own.
+If an occurrence concerns a distinct event, the analyst can separate it with **More › Not part of the series**.
 
-## Closing by hand
+## Manual closure
 
-**Close with outcome** asks for an outcome and a note. Use it when there is no verdict, or when your conclusion is different. Closing by hand is **in Nexum**: only the approval of a verdict updates the incident in the SIEM.
+**Close with outcome** requires an outcome and a note. It is used when there is no verdict or when the analyst's conclusion differs from the proposed one. Manual closure takes effect **in Nexum only**: the incident in the SIEM is updated exclusively by the approval of a verdict.
 
-For *Duplicate* you must name the original alarm.
+The outcome *Duplicate* requires the original alarm.

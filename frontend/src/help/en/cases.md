@@ -1,54 +1,54 @@
 # Cases
 
-A case brings together the alarms that look like the same story: the same stolen account, the same attacked server. You work and decide **once** instead of ten times.
+A case groups related alarms, for example those concerning the same compromised account or the same server. The analyst assesses them as a whole and takes **a single decision**.
 
-How they form is in [How a case is born](?topic=flow-case).
+The grouping criteria are described in [Creation of a case](?topic=flow-case).
 
-## The list
+## List of cases
 
-The same rules as the alarm queue: views, filters, search, selection of several. There is one more view, **To verify**: cases with alarms nobody has confirmed yet.
+Offers the same functions as the alarm queue: views, filters, search and multiple selection. The view **To verify** shows the cases whose alarms were grouped automatically and not yet confirmed.
 
-A case is named after its entities, for example *p.bianchi, OSL-PACS01*.
+The name of a case consists of the entities involved, for example *p.bianchi, OSL-PACS01*.
 
-## The page of the case
+## Case page
 
-1. **Proposed verdict:** outcome, confidence and a summary of all the alarms.
-2. **Composition of the case:** every alarm, by part. Press a row to read why it is there.
-3. **Comment** that will be written on the incidents.
-4. **Tabs:** Overview, Investigation, Attack graph, Timeline of all the alarms together.
+1. **Proposed verdict:** outcome, confidence and summary of all the alarms.
+2. **Composition of the case:** alarms divided by group. Opening a row shows the reason.
+3. **Comment** intended for the incidents in the SIEM.
+4. **Tabs:** Overview, Investigation, Attack graph and Timeline of the whole case.
 
-## The composition of the case
+## Composition of the case
 
-| Part | At the approval |
+| Group | Effect of the approval |
 | --- | --- |
-| **Same attack** or **Same activity** | Closed with the verdict |
-| **Unrelated** | Leave the case with their own verdict |
-| **To assess** | Stay in the case, open |
-| **Linked cases** | Not touched |
+| **Same attack** or **Same activity** | Closure with the verdict's outcome |
+| **Unrelated** | Removal from the case, with their own verdict |
+| **To assess** | Remain in the case, open |
+| **Linked cases** | None |
 
-The checkbox beside an alarm changes what happens to it. See [Approving a case](?topic=flow-case-approval).
+The checkbox beside each alarm lets the analyst change its inclusion. Reference: [Approval of a case](?topic=flow-case-approval).
 
 ## Linked cases
 
-- **With the same attack:** the investigation found alarms of the same attack in another case. It is usually better to merge them.
-- **Entities in common:** they share an account or a host. It may be a coincidence, or not.
+- **With the same attack:** the investigation identified alarms of the same attack in another case. Merging is generally recommended.
+- **Entities in common:** the cases share an account or a host. The analyst must assess the correlation.
 
-**Merge** moves the alarms into the case you are in and asks for a new verdict. **Dismiss** removes the proposal. Nexum never merges two cases on its own.
+**Merge** moves the alarms into the open case and requires a new verdict. **Dismiss** removes the proposal. Merging is always decided by the analyst.
 
-## Creating a case by hand
+## Manual creation
 
-1. *Cases › New case*.
-2. Choose the customer, an optional name and an owner.
-3. Select at least **two** open alarms of the same customer.
-4. Check the summary and press **Create case**. You can start the investigation at once.
+1. Select *Cases › New case*.
+2. Specify organization, owner and, optionally, a name.
+3. Select at least **two** open alarms of the same organization.
+4. Verify the summary and select **Create case**. The investigation can be started at the same time.
 
-An alarm already in a case must first be taken out of it, with **Take out**.
+An alarm already associated with a case must first be removed with **Take out**.
 
 ## Owner, state and closure
 
-Taking ownership, assigning or changing state applies to **all** the open alarms of the case. **More › Close with outcome** closes them all together with the same outcome, without a verdict.
+Taking ownership, assigning and changing state apply to **all** the open alarms of the case. **More › Close with outcome** closes them with the same outcome, without a verdict.
 
-## What the status of a case means
+## Verification status
 
-- **To verify:** a rule joined the alarms, nobody confirmed them.
-- **Confirmed:** a verdict was approved, or an analyst put the case together.
+- **To verify:** the alarms were grouped by a rule and are not yet confirmed.
+- **Confirmed:** a verdict was approved, or the case was composed by an analyst.

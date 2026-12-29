@@ -1,39 +1,39 @@
 # Models and rules of the platform
 
-*Platform › AI analysis* sets the first values of every tenant and the rules nobody can loosen.
+*Platform › AI analysis* defines the default values of all tenants and the rules that cannot be made less restrictive.
 
-## Sharing a model
+## Shared models
 
-In **Models** add a model and make it available to all tenants. The tenants can use it but see neither its key nor its address. What they use is charged to your account with the provider.
+The **Models** section allows a model to be added and made available to all tenants. API key and address are not visible to the tenants. Consumption is charged to the platform's account with the provider.
 
 ## Enforced rules
 
-| Rule | Effect | At first |
+| Rule | Effect | Default |
 | --- | --- | --- |
-| **Raw logs never sent** | No tenant can send log lines to the model | Off |
-| **Maximum analyses per hour** | A ceiling for each tenant | 120 |
-| **Maximum tokens per day** | A ceiling for each tenant. 0: none | 0 |
-| **Investigations in parallel** | How many run together on the **whole** platform | 2 |
+| **Raw logs never sent** | Prevents all tenants from transmitting log lines to the model | Off |
+| **Maximum analyses per hour** | Limit for each tenant | 120 |
+| **Maximum tokens per day** | Limit for each tenant. 0: no limit | 0 |
+| **Investigations in parallel** | Simultaneous investigations on the **whole** platform | 2 |
 
-Tenants and organizations can only make them stricter.
+Tenants and organizations can only apply more restrictive values.
 
-### How many investigations in parallel
+### Sizing of parallel investigations
 
-- **External model:** raise it a little at a time, for example from 2 to 4, and look in *System status* for errors about the provider's limit.
-- **Model of your own:** keep to how many requests at once the graphics card can take, often 1 or 2.
+- **External model:** increase the value gradually, for example from 2 to 4, verifying in *System status* that no errors due to the provider's limits occur.
+- **Internally hosted model:** keep to the number of simultaneous requests supported by the GPU, often 1 or 2.
 
-There is one queue for all tenants: who asks first, starts first.
+The queue is common to all tenants and follows the order of request.
 
 ## Prompts and guardrails
 
-The prompts and guardrail values set here apply to the tenants that do not have their own.
+The values defined at platform level apply to the tenants without customizations.
 
 ## Integrations
 
-*Platform › Integrations* lists the types installed. **Enable** those the tenants may configure: addresses and credentials stay with them.
+*Platform › Integrations* lists the installed types. **Enable** makes a type configurable by the tenants, which manage its addresses and credentials.
 
-**Allow private network addresses and plain HTTP** is only for internal systems reached through a VPN. Leave it off if you do not need it.
+**Allow private network addresses and plain HTTP** is intended for internal systems reachable through a VPN. Without this need it must remain off.
 
 ## Mentis
 
-It is not set here: each tenant connects its own, so nobody can read another's documents.
+The connection to Mentis is configured by each tenant, to guarantee the separation of the documents.

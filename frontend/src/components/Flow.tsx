@@ -1,4 +1,4 @@
-import { centerOf, isBack, labelAt, nameLines, parseFlow, route, SIZE } from "../help/flow";
+import { centerOf, labelAt, nameLines, parseFlow, route, SIZE } from "../help/flow";
 import { iconPath } from "./Icon";
 import { usePhone } from "./usePhone";
 
@@ -40,11 +40,11 @@ export function Flow({ source }: { source: string }) {
           </g>
         ))}
         {drawn.map((d) => (
-          <path key={d.from + d.to} className={`flow-arrow${d.label && isBack(d.a, d.b) ? " back" : ""}`} markerEnd="url(#flow-tip)"
-            d={`M${route(d.a, d.b, d.downFirst).map((p) => `${p.x} ${p.y}`).join("L")}`} />
+          <path key={d.from + d.to} className={`flow-arrow${steps.indexOf(d.b) < steps.indexOf(d.a) ? " back" : ""}`} markerEnd="url(#flow-tip)"
+            d={`M${route(d.a, d.b, d.way).map((p) => `${p.x} ${p.y}`).join("L")}`} />
         ))}
         {drawn.filter((d) => d.label).map((d) => {
-          const at = labelAt(d.a, d.b);
+          const at = labelAt(d.a, d.b, d.way);
           return <text key={d.from + d.to} className="flow-label" x={at.x} y={at.y} textAnchor={at.anchor}>{d.label}</text>;
         })}
         {steps.map((s) => {

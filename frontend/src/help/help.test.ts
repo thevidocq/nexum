@@ -38,6 +38,15 @@ describe("the guide", () => {
     for (const name of Object.values(TEXTS[l].guardrails.name)) expect(bodyOf(l, "guardrails")).toContain(`| **${name}** |`);
   });
 
+  // The register of a manual: roles, not "you" or "colleague". The names of the interface and quoted examples are left out.
+  it.each(pages)("%s/%s speaks of roles", (l, id) => {
+    const text = bodyOf(l, id).replace(/\*\*?[^*\n]+\*\*?/g, "").replace(/«[^»]*»|"[^"]*"/g, "");
+    const informal = l === "it"
+      ? /(?<![\p{L}'])(tu|te|ti|tuo|tua|tuoi|tue|colleg[ah]i?|puoi|devi|vuoi|hai|vedi|trovi|leggi|scegli|premi|apri|scrivi|clicca)(?!\p{L})/iu
+      : /\b(you|your|yours|colleagues?)\b/i;
+    expect(informal.exec(text)?.[0]).toBeUndefined();
+  });
+
   it("shows each person the topics of what they may do", () => {
     const ids = (perms: string[]) => guideFor((p) => perms.includes(p)).flatMap((g) => g.topics.map((t) => t.id));
     expect(ids(["alarm.read"])).toContain("queue");
@@ -62,7 +71,7 @@ describe("the flows", () => {
       expect(flow.arrows.some((a) => a.from === s.id || a.to === s.id), s.id).toBe(true);
     }
     for (const a of flow.arrows) {
-      const from = by.get(a.from)!, to = by.get(a.to)!, points = route(from, to, a.downFirst);
+      const from = by.get(a.from)!, to = by.get(a.to)!, points = route(from, to, a.way);
       const over = flow.steps.filter((s) => s !== from && s !== to && points.slice(1).some((p, i) => crosses(points[i], p, s)));
       expect(over.map((s) => s.id), `${a.from} > ${a.to}`).toEqual([]);
     }

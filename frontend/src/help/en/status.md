@@ -1,60 +1,60 @@
 # System status
 
-It tells whether Nexum is working for your customers. It refreshes every 30 seconds. It is the first page to open when **no alarms arrive** or **investigations do not start**.
+Shows the operational state of Nexum for the user's organizations, updated every 30 seconds. It is the first reference when **alarms are not ingested** or **investigations do not start**.
 
-## The summary
+## Summary
 
-| Box | If it is not right |
+| Indicator | Meaning of an anomaly |
 | --- | --- |
-| **Overall state** | Look further down for the row that is not *Operational* |
-| **Sources operational** | A SIEM does not answer or refuses the credentials |
-| **AI services operational** | The model or Mentis give errors |
-| **Integrations operational** | An integration does not answer |
-| **Analyses queued** | A high number is normal after a large import, if the queue moves |
-| **Outbound failures 24 h** | An approved comment did not reach the SIEM |
+| **Overall state** | At least one component is not *Operational* |
+| **Sources operational** | A SIEM does not respond or refuses the credentials |
+| **AI services operational** | Errors of the model or of Mentis |
+| **Integrations operational** | An integration does not respond |
+| **Analyses queued** | A high value is normal after a large ingestion, if the queue advances |
+| **Outbound failures 24 h** | An approved comment was not delivered to the SIEM |
 
-## The states
+## States
 
 | State | Meaning |
 | --- | --- |
-| **Operational** | It works |
-| **Errors** | It answers, but gave errors in the last hour |
-| **Degraded** | It works with problems, or something failed in the last 24 hours |
-| **Failing**, **Unreachable** | It does not work: someone has to act |
-| **No requests in 24 h** | Nobody used it: it is not a problem |
-| **Not configured** | The model is missing, but automatic investigations need it |
-| **Not in use** | Turned off or not needed |
+| **Operational** | Regular operation |
+| **Errors** | Component active, with errors in the last hour |
+| **Degraded** | Partial operation or errors in the last 24 hours |
+| **Failing**, **Unreachable** | Component not working: intervention required |
+| **No requests in 24 h** | Component not used in the period. It is not an anomaly |
+| **Not configured** | Model missing, but required by automatic investigations |
+| **Not in use** | Component turned off or not required |
 
-## The sections
+## Sections
 
 ### Nexum platform
 
-The internal services. If one is not *Operational*, tell whoever runs the server.
+State of the internal services. Anomalies must be reported to the server administrator.
 
 ### Sources
 
-A row for each SIEM, by customer. Look at **Last read**: if it is much older than the interval you set, there is a problem. Press the row for the details.
+List of the SIEMs by organization. A value of **Last read** much higher than the configured interval indicates an anomaly. Opening the row shows the details.
 
 ### AI services
 
-Every model in use and Mentis, with last response, errors, speed and **tokens today**. *Latency p95* is the time within which 95 answers out of 100 arrive.
+Models in use and Mentis, with last response, errors, response times and **tokens of the day**. *Latency p95* is the time within which 95% of the responses are provided.
 
 ### Integrations
 
-Last action, what was sent and what failed.
+Last operation, updates sent and failed.
 
 ### Processing
 
-| Activity | What a failure means |
+| Activity | Meaning of an error |
 | --- | --- |
-| **AI investigations** | An investigation stopped: see the view *Investigation failed* |
-| **Grouping into cases** | An alarm stayed out of its case |
-| **Updates to the sources** | A comment did not arrive: open the alarm and use *Send again* |
-| **SOAR playbooks** | A start failed |
-| **Quarantined records** | An incident could not be read: see the source's *Quarantine* tab |
+| **AI investigations** | Investigation interrupted: see the view *Investigation failed* |
+| **Grouping into cases** | An alarm was not assessed for grouping |
+| **Updates to the sources** | Comment not delivered: use *Send again* on the alarm page |
+| **SOAR playbooks** | Start failed |
+| **Quarantined records** | Invalid incident: see the source's *Quarantine* tab |
 
-## One check a day
+## Recommended daily check
 
-1. Is the *Overall state* *Operational*?
-2. Are the outbound failures 0?
-3. Are today's tokens in line with the last days?
+1. *Overall state* is *Operational*.
+2. The outbound failures are 0.
+3. Token consumption is consistent with that of the previous days.

@@ -1,63 +1,68 @@
 # Verdict and approval
 
-The verdict is a **proposal**. It takes effect only when you approve it.
+The verdict is a **proposal** of the AI agent. It takes effect only with the analyst's approval, except for the automatic approval of benign verdicts, if configured in the guardrails.
 
-## What is in the verdict
+## Content of the verdict
 
-| Part | How to read it |
+| Element | Description |
 | --- | --- |
-| **Outcome** | Malicious, authorised activity, benign, false positive or *Undetermined*. See [States and outcomes](?topic=outcomes) |
-| **Confidence** | How sure the agent is. Below 50% it always needs an analyst |
-| **n of m answered** | How many questions the logs answered |
-| **Category** | The type of threat |
-| **Severity** | The one the agent would give: *Medium → High · raised*. It does **not** change the alarm's severity |
-| **Summary** | What happened and why this outcome |
-| **Comment** | The text that will be written on the incident |
-| **Verdict details** | Reasons of category and severity, the check, the model used |
+| **Outcome** | Malicious, authorised activity, benign, false positive or *Undetermined*. Reference: [States and outcomes](?topic=outcomes) |
+| **Confidence** | Degree of certainty of the agent. Below 50% the assessment of an analyst is always required |
+| **n of m answered** | Number of questions answered by the logs |
+| **Category** | Type of threat |
+| **Severity** | Proposed severity, for example *Medium → High · raised*. The alarm's severity is **not** changed |
+| **Summary** | Reconstruction of the event and rationale of the outcome |
+| **Comment** | Text intended for the incident in the SIEM |
+| **Verdict details** | Rationale of category and severity, check, model used |
 
-## *To approve* or *Requires an analyst*
+## *To approve* and *Requires an analyst*
 
-- **To approve:** the agent answered everything. Check and decide.
-- **Requires an analyst:** there is a doubt. A question is open, the confidence is low, the outcome is undetermined, or a rule of the customer always leaves the decision to you.
+- **To approve:** every question was answered. The verdict is ready for the decision.
+- **Requires an analyst:** there are open questions, low confidence, an undetermined outcome, or a rule of the organization that reserves the decision to the analyst.
 
-## What to check before approving
+## Checks before the approval
 
-1. Is the summary about **this alarm**?
-2. Does the evidence hold? Open at least the decisive one in *Investigation*.
-3. Would the *Inconclusive* questions change the outcome?
-4. Do you know something the logs do not say, like maintenance under way?
-5. Is the comment right for those who will read it in the SIEM?
+1. The summary refers to **the alarm under examination**.
+2. The decisive evidence, available in *Investigation*, supports the outcome.
+3. The *Inconclusive* questions would not change the outcome.
+4. No relevant information is missing from the logs, such as maintenance under way.
+5. The comment is suitable for publication in the customer's SIEM.
 
-## The four actions
+## Available decisions
 
-| Action | Effect |
+| Command | Effect |
 | --- | --- |
-| **Approve and close** | Sends the comment and closes the alarm with that outcome, in the source too |
-| **Edit** | Changes the **comment**, then you approve. The outcome stays |
-| **Reject** | Sends nothing. If you choose to start a new investigation with this reason, the agent starts from what you write |
-| **More › Close with outcome** | You close it with another outcome, without the verdict |
+| **Approve and close** | Sends the comment and closes the alarm with the proposed outcome, in the source as well |
+| **Edit** | Changes the **comment** before the approval. The outcome is unchanged |
+| **Reject** | Rejection with a mandatory reason. Nothing is sent to the source |
+| **More › Close with outcome** | Manual closure with a different outcome, without using the verdict |
 
-The note under the buttons always says **which incidents** will be updated and what closes.
+The note below the commands lists **the incidents** that will be updated and closed.
 
-> **Is the outcome wrong?** Do not approve it with a different comment: reject it and explain why, or close by hand with the right outcome.
+> **If the outcome is not correct**, the verdict must be rejected or the alarm closed manually. Editing the comment alone does not change the outcome.
 
-## Writing a good reason for a rejection
+## Rejection of a verdict
 
-The agent turns each point into a question. Write facts, not judgements:
+The rejection dialog requires a reason and offers the option to start a new investigation with that reason, selected by default. **The choice is the analyst's:**
 
-- Good: "10.20.0.5 is the vulnerability scanner, it runs every Monday at 2."
-- Not useful: "Wrong verdict, check again."
+- **Option selected:** a new investigation begins, from the classification. Each point of the reason becomes a question to verify.
+- **Option not selected:** the verdict remains rejected, the alarm remains open and is handled manually.
 
-## The verdict check
+The reason must contain verifiable elements:
 
-Before it reaches you, the verdict is checked: invented values, evidence that does not exist, statements no step supports. If doubts remain you read *Verdict check: 1 issue*. Open it before approving: it names the exact sentence.
+- Effective: "10.20.0.5 is the vulnerability scanner, active every Monday at 02:00."
+- Not effective: "Wrong verdict, check again."
+
+## Verdict check
+
+Before being presented to the analyst, the verdict is checked for non-existent values, undocumented evidence and unsupported statements. Remaining issues are shown as *Verdict check: 1 issue*, with the passage concerned, and must be examined before the approval.
 
 ## SOAR playbooks
 
-If the customer has a SOAR connected, **SOAR playbooks** shows under the verdict. Choose the playbook, press *Start* and confirm. The state goes from *Starting* to *Started*, with the link.
+If the organization has an integrated SOAR, the section **SOAR playbooks** is available below the verdict. The analyst selects the playbook, chooses *Start* and confirms. The state changes from *Starting* to *Started*, with the link to the execution.
 
-A start that fails **is not repeated on its own**: the request may have arrived anyway. Check in the SOAR before pressing *Start again*.
+A failed start **is not repeated automatically**, because the request may have been received. The SOAR must be checked before selecting *Start again*.
 
 ## After the approval
 
-The update starts at once. How to follow it is in [Updating the source](?topic=flow-source-update). An approval cannot be undone: the SOC lead can reopen the alarm in Nexum, but the comment in the SIEM stays.
+The update of the source is immediate. Its state is described in [Source update](?topic=flow-source-update). An approval cannot be undone: the SOC lead can reopen the alarm in Nexum, but the comment remains in the SIEM.

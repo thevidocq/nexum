@@ -1,45 +1,45 @@
-# Vita di un allarme
+# Ciclo di vita di un allarme
 
-Gli stati di un allarme e chi può cambiarli. Lo stato dice chi ci sta lavorando; l'esito dice com'è finita.
+Descrive gli stati di un allarme, le transizioni consentite e i ruoli autorizzati. Lo stato indica l'avanzamento della gestione; l'esito ne indica la conclusione.
 
 ```flow
-lanes: Lavorazione, Altri stati
-new 1.1 bell Nuovo | Importato, nessuno se ne occupa.
-series 2.1 copy In serie | Ripete un allarme aperto e segue il primo della serie.
-ack 1.3! user In carico | Un analista ne è responsabile e ci lavora.
-waiting 2.4 clock In attesa | Serve una risposta del cliente.
-escalated 2.6 alert-triangle Escalation | Il cliente è coinvolto, contenimento in corso.
-closed 1.8 check-circle Chiuso | Chiuso con un esito e una nota.
-new > series : Si ripete
-new > ack : Prendi in carico
+lanes: Gestione, Altri stati
+new 1.1 bell Nuovo | Acquisito, senza responsabile.
+series 2.1 copy In serie | Ripetizione di un allarme aperto, di cui segue la gestione.
+ack 1.3! user In carico | Assegnato a un analista responsabile.
+waiting 2.4 clock In attesa | In attesa di una risposta del cliente.
+escalated 2.6 alert-triangle Escalation | Cliente coinvolto, contenimento in corso.
+closed 1.8 check-circle Chiuso | Concluso con esito e nota.
+new > series : Ripetizione
+new > ack : Presa in carico
 ack > waiting : Attesa
 ack > escalated : Escalation
-ack > closed : Chiudi con esito
-closed > ack : Riapri
+ack > closed : Chiusura con esito
+closed ^> ack : Riapertura
 ```
 
-| Stato | Significato | Chi lo cambia |
+| Stato | Definizione | Transizione a cura di |
 | --- | --- | --- |
-| **Nuovo** | Importato, senza un responsabile | Nexum |
-| **In serie** | Stesso allarme di uno già aperto. Non si lavora da solo: si chiude con il primo | Nexum; un analista può separarlo |
-| **In carico** | Un analista ne è responsabile | Chi lo prende in carico, o chi lo assegna |
-| **In attesa dell'organizzazione** | Si aspetta una risposta del cliente | Il responsabile dell'allarme |
-| **Escalation** | Il cliente è coinvolto, contenimento in corso | Il responsabile dell'allarme |
-| **Chiuso** | Chiuso con esito e nota | Il responsabile, o un'approvazione |
+| **Nuovo** | Allarme acquisito, senza responsabile | Nexum |
+| **In serie** | Ripetizione di un allarme aperto. Viene chiuso insieme al primo della serie | Nexum; l'analista può separarlo |
+| **In carico** | Allarme assegnato a un analista | Analista, Responsabile SOC, Amministratore tenant |
+| **In attesa dell'organizzazione** | È attesa una risposta del cliente | Responsabile dell'allarme |
+| **Escalation** | Cliente coinvolto, contenimento in corso | Responsabile dell'allarme |
+| **Chiuso** | Allarme concluso con esito e nota | Responsabile dell'allarme, o approvazione del verdetto |
 
-## Chi può fare cosa
+## Operazioni e ruoli autorizzati
 
-- **Prendi in carico:** ogni analista, su un allarme senza responsabile. Se due persone premono insieme, vince la prima e l'altra vede il nome del collega.
-- **Assegna:** Responsabile SOC e Amministratore tenant, a chiunque possa lavorare quell'organizzazione.
-- **Cambia stato, Rilascia:** il responsabile dell'allarme, il Responsabile SOC o l'Amministratore tenant.
-- **Chiudi con esito:** gli stessi, e ogni analista se l'allarme non ha un responsabile. Esito e nota sono obbligatori.
-- **Riapri:** Responsabile SOC e Amministratore tenant. L'allarme torna in carico al suo responsabile, o *Nuovo* se non ne ha.
+- **Prendi in carico:** qualsiasi analista, su un allarme senza responsabile. In caso di richieste simultanee prevale la prima registrata; al secondo analista è indicato il nome del responsabile.
+- **Assegna:** Responsabile SOC e Amministratore tenant, verso gli utenti abilitati all'organizzazione.
+- **Cambio di stato e Rilascia:** responsabile dell'allarme, Responsabile SOC e Amministratore tenant.
+- **Chiudi con esito:** gli stessi ruoli e, per gli allarmi senza responsabile, qualsiasi analista. Esito e nota sono obbligatori.
+- **Riapri:** Responsabile SOC e Amministratore tenant. L'allarme torna al responsabile precedente o, in sua assenza, allo stato *Nuovo*.
 
-## Passaggi utili da sapere
+## Regole di transizione
 
-- Da *In attesa* e da *Escalation* si torna con **Riprendi in carico**, si passa dall'uno all'altro, e si può chiudere.
-- **Rilascia** riporta un allarme *In carico* a *Nuovo*, senza responsabile.
-- Gli allarmi aperti di un caso hanno sempre lo stesso stato e lo stesso responsabile: chi ne cambia uno li cambia tutti.
-- Un allarme in carico ma non toccato da ore compare nella vista **Fermi** (4 ore, modificabile in *Impostazioni*).
+- Dagli stati *In attesa* ed *Escalation* è possibile tornare a *In carico* con **Riprendi in carico**, passare dall'uno all'altro o procedere alla chiusura.
+- **Rilascia** riporta un allarme *In carico* allo stato *Nuovo*, senza responsabile.
+- Gli allarmi aperti di un caso condividono stato e responsabile: ogni modifica si applica a tutti.
+- Un allarme in carico senza attività per il periodo configurato compare nella vista **Fermi** (4 ore, valore modificabile in *Impostazioni*).
 
-Gli esiti possibili sono in [Stati ed esiti](?topic=outcomes).
+Gli esiti disponibili sono descritti in [Stati ed esiti](?topic=outcomes).

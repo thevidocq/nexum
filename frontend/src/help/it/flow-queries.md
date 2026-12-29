@@ -1,16 +1,16 @@
 # Query oltre i limiti
 
-Ogni query dell'agente passa da due controlli prima di arrivare alla sorgente. Il primo la può **rifiutare**, il secondo la può **mettere in attesa** di un analista.
+Ogni query dell'agente è sottoposta a due controlli prima dell'invio alla sorgente. Il primo può **rifiutarla**; il secondo può **sospenderla** in attesa dell'analista.
 
 ```flow
 lanes: Agente AI, Nexum, Sorgente, Analista
-ask 1.1 search Prepara la query | Con lo scopo e il periodo da leggere.
-safe 2.2 lock È sicura? | Sola lettura, tabelle esistenti, date precise.
-refused 1.4 x Rifiutata | L'agente legge il motivo e la corregge.
+ask 1.1 search Stesura della query | Con obiettivo e periodo di riferimento.
+safe 2.2 lock Query ammessa? | Sola lettura, tabelle esistenti, date esatte.
+refused 1.4 x Query rifiutata | L'agente riceve il motivo e può correggerla.
 limit 2.5 sliders Entro i limiti? | Numero, periodo e tabelle consentite.
-wait 4.6! user Da approvare | L'analista la esegue, la modifica o la annulla.
-run 3.7 activity Eseguita | La sorgente risponde.
-result 1.8 spark Risultato all'agente | Diventa un passo dell'indagine.
+wait 4.6! user Da approvare | Esecuzione, modifica o annullamento da parte dell'analista.
+run 3.7 activity Esecuzione | Interrogazione della sorgente.
+result 1.8 spark Risultato | Registrato come passo dell'indagine.
 ask > safe
 safe > refused : No
 safe > limit : Sì
@@ -20,29 +20,29 @@ wait > run : Esegui
 run > result
 ```
 
-## Quando viene rifiutata
+## Motivi di rifiuto
 
-- Prova a scrivere, cancellare o inviare dati.
-- Usa una tabella che non esiste in quella sorgente.
-- Conta il tempo *da adesso*, per esempio «ultime 4 ore». Su un allarme di ieri leggerebbe le ore sbagliate.
+- Tentativo di scrittura, cancellazione o invio di dati.
+- Utilizzo di una tabella non presente nella sorgente.
+- Periodo relativo al momento corrente, per esempio «ultime 4 ore», non coerente con la data dell'allarme.
 
-Una query rifiutata non arriva mai alla sorgente e **non consuma** il limite.
+Una query rifiutata non raggiunge la sorgente e **non viene conteggiata** nel limite.
 
-## Quando attende l'analista
+## Motivi di sospensione
 
-| Motivo mostrato | Guardrail da guardare |
+| Motivo indicato | Guardrail di riferimento |
 | --- | --- |
 | Le query consentite per l'indagine sono esaurite | *Query per indagine* (10) |
 | L'intervallo di tempo supera quello consentito | *Intervallo di una query* (168 ore) |
 | La tabella non è tra quelle consentite | *Tabelle consentite* (tutte) |
-| La policy richiede l'approvazione di ogni query | *Approvazione di ogni query* (spento) |
+| La policy richiede l'approvazione di ogni query | *Approvazione di ogni query* (disattivato) |
 
-## Cosa fare con una query *Da approvare*
+## Gestione di una query sospesa
 
-1. Apri la scheda **Indagine**: le righe *Da approvare* mostrano il testo della query e il motivo.
-2. **Esegui** la lancia, **Modifica** permette di correggerla prima, **Annulla** la scarta.
-3. Se vuoi che l'agente ne tenga conto nel verdetto, scrivi in **Chiedi all'agente** cosa deve rivalutare.
+1. Aprire la scheda **Indagine**: le righe *Da approvare* riportano il testo della query e il motivo della sospensione.
+2. Selezionare **Esegui** per avviarla, **Modifica** per correggerla o **Annulla** per scartarla.
+3. Per includere il risultato nella valutazione, inviare una richiesta con **Chiedi all'agente**: l'esecuzione della query, da sola, non aggiorna il verdetto.
 
-Contano solo le query riuscite: quelle in errore non consumano il limite. Una richiesta con *Chiedi all'agente* ha un limite tutto suo.
+Il limite conteggia soltanto le query riuscite. Ogni richiesta inviata con *Chiedi all'agente* dispone di un limite separato.
 
-> Se vedi spesso *le query consentite sono esaurite*, chiedi a un amministratore di alzare **Query per indagine**. Più query danno più risposte, ma consumano più token.
+> Se le sospensioni sono frequenti, l'Amministratore tenant può aumentare **Query per indagine**. Un valore più alto consente di rispondere a più domande e comporta un maggiore consumo di token.

@@ -1,45 +1,45 @@
 # Impostazioni e dati
 
-*Impostazioni* vale per tutto il tenant. Ha quattro schede.
+Le *Impostazioni* si applicano all'intero tenant e sono suddivise in quattro schede.
 
 | Scheda | Contenuto |
 | --- | --- |
-| **Generali** | Lingua e tema predefiniti, allarmi fermi |
-| **Analisi AI** | Modelli e comportamento dell'agente. Vedi [Analisi AI](?topic=ai) |
-| **Guardrail** | Limiti e controlli. Vedi [Guardrail](?topic=guardrails) |
+| **Generali** | Lingua e tema predefiniti, gestione degli allarmi fermi |
+| **Analisi AI** | Modelli e comportamento dell'agente. Riferimento: [Analisi AI](?topic=ai) |
+| **Guardrail** | Limiti e controlli. Riferimento: [Guardrail](?topic=guardrails) |
 | **Dati** | Eliminazione di allarmi e casi |
 
 ## Generali
 
 ### Predefiniti per gli utenti
 
-Lingua e tema per chi non ha scelto i propri. La lingua è anche quella in cui l'agente scrive le indagini automatiche, e quindi i commenti nel SIEM: scegli quella che leggono i tuoi clienti.
+Lingua e tema applicati agli utenti senza preferenze personali. La lingua determina anche quella delle indagini automatiche e dei commenti inviati al SIEM: deve quindi corrispondere a quella utilizzata dai clienti.
 
 ### Titolarità ferma
 
-Per gli allarmi presi in carico e poi dimenticati.
+Gestione degli allarmi in carico privi di attività.
 
-- **Segnala come fermo dopo (ore):** compaiono nella vista *Fermi*. Di base 4 ore. 0 lo spegne.
-- **Rilascia automaticamente dopo (ore):** tornano senza responsabile. Di base 0, cioè mai. È la scelta consigliata: un allarme rilasciato da solo può sfuggire a chi lo stava seguendo.
+- **Segnala come fermo dopo (ore):** inserimento nella vista *Fermi*. Valore predefinito: 4 ore. Il valore 0 disattiva la funzione.
+- **Rilascia automaticamente dopo (ore):** rimozione del responsabile. Valore predefinito e consigliato: 0, disattivato. Il rilascio automatico può interrompere la gestione di un allarme ancora seguito da un analista.
 
 ## Dati
 
-**Elimina allarmi e casi** serve dopo una fase di prova o quando un cliente lo chiede.
+**Elimina allarmi e casi** è prevista al termine di una fase di prova o su richiesta del cliente.
 
-1. Scegli **dove**: tutto il tenant o solo alcune organizzazioni.
-2. Scegli **cosa**: allarmi con le loro indagini, oppure solo i casi.
-3. Leggi quanti ne verranno eliminati.
-4. Scrivi il testo richiesto per confermare.
+1. Specificare l'**ambito**: intero tenant o singole organizzazioni.
+2. Specificare gli **elementi**: allarmi con le relative indagini, oppure soltanto i casi.
+3. Verificare il numero di elementi interessati.
+4. Digitare il testo di conferma richiesto.
 
-| Si elimina | Resta |
+| Elementi eliminati | Elementi conservati |
 | --- | --- |
 | Allarmi, indagini, verdetti, cronologia, casi | Impostazioni, organizzazioni, utenti, sorgenti, integrazioni, audit log |
 
-- Eliminando gli **allarmi** si eliminano anche i casi, che resterebbero vuoti.
-- Eliminando solo i **casi**, gli allarmi restano, senza caso.
-- Nel SIEM **non cambia nulla**.
-- L'agente perde i precedenti: non potrà più riconoscere falsi positivi già chiusi.
+- L'eliminazione degli **allarmi** comporta quella dei casi associati.
+- L'eliminazione dei soli **casi** mantiene gli allarmi come singoli.
+- Gli incidenti nel SIEM **non vengono modificati**.
+- L'agente non dispone più dei falsi positivi precedenti come riferimento.
 
-> **Non si può annullare.** Se serve una copia, chiedi prima un backup a chi gestisce il server.
+> **L'operazione è irreversibile.** Se è necessaria una copia dei dati, richiedere preventivamente un backup all'amministratore del server.
 
-Nexum non elimina allarmi da solo: restano finché non li cancelli.
+Nexum non elimina automaticamente gli allarmi: la conservazione prosegue fino all'eliminazione manuale.

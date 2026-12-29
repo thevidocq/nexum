@@ -1,40 +1,40 @@
-# Signing in and account
+# Sign-in and account
 
-## The first time
+## First sign-in
 
-1. Open the invitation link you got from the administrator. It is valid for **72 hours** and works once.
-2. Choose a password: at least 12 characters, upper and lower case, a digit.
+1. Open the invitation link provided by the administrator. The link is valid for **72 hours** and can be used once.
+2. Set a password of at least 12 characters, with upper case, lower case and at least one digit.
 3. Scan the QR code with an authenticator app (Microsoft Authenticator, Google Authenticator, 1Password).
-4. Enter the 6-digit code and press **Activate and sign in**.
+4. Enter the 6-digit code and select **Activate and sign in**.
 
-If you cannot scan the code, type the key shown under it in the app.
+If the QR code cannot be scanned, enter the key shown below it in the app.
 
-## The next times
+## Subsequent sign-ins
 
-E-mail, password and 6-digit code. The session lasts **12 hours**, then you sign in again. If you were on a page, you go back to it.
+Sign-in requires e-mail, password and a 6-digit code. The session lasts **12 hours**; after that a new sign-in is required and Nexum reopens the page in use.
 
-After **5 wrong attempts** the account is locked for **15 minutes**.
+After **5 failed attempts** the account is locked for **15 minutes**.
 
-## If you lose the password or the phone
+## Credential recovery
 
-- **Forgotten password:** ask an administrator for a reset link. It is valid for **60 minutes**.
-- **Phone lost or changed:** ask an administrator to reset the second factor. You set it up again at the next sign-in.
+- **Forgotten password:** the administrator generates a reset link, valid for **60 minutes**.
+- **Authentication device lost or replaced:** the administrator resets the second factor, which is configured again at the next sign-in.
 
-An administrator cannot see your password, and cannot reset their own second factor.
+Administrators cannot view users' passwords or reset their own second factor.
 
-## The Account page
+## Account page
 
-Press your name, at the bottom of the menu.
+It opens by selecting the user's name, at the bottom of the menu.
 
-| Section | What you can do |
+| Section | Functions |
 | --- | --- |
-| **Profile** | Change the name you appear with in the timeline, assignments and audit log. Only an administrator changes the e-mail |
-| **Interface** | Choose language (Italian or English) and theme (Dark, Grey, Light). They apply on every browser |
-| **Security** | See the second factor and change the password. The other sessions are ended |
-| **Active sessions** | See where you are signed in and end a session you do not recognise |
+| **Profile** | Change of the name shown in the timeline, assignments and audit log. The e-mail can be changed only by an administrator |
+| **Interface** | Language (Italian or English) and theme (Dark, Grey, Light), valid on every browser |
+| **Security** | State of the second factor and password change. The change ends the other sessions |
+| **Active sessions** | List of open sessions and termination of those not recognised |
 
-The language you choose is also the one the AI agent writes in, for the investigations you start.
+The selected language is also the one used by the AI agent in investigations started by the user.
 
-## Sign out
+## Signing out
 
-The icon beside your name, to the right of the question mark. Always use it on a shared computer.
+The *Sign out* icon is beside the user's name, to the right of the question mark. On shared workstations signing out is required at the end of every session.

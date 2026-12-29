@@ -1,60 +1,60 @@
 # Coda allarmi
 
-La pagina di lavoro principale: tutti gli allarmi dei clienti che segui. Si apre come l'avevi lasciata, con vista, filtri e ordine.
+È la pagina operativa principale e riporta tutti gli allarmi delle organizzazioni assegnate all'utente. Vista, filtri e ordinamento vengono conservati tra una sessione e l'altra.
 
-## La fascia in alto
+## Indicatori
 
-Aperti per severità, non assegnati, ricevuti e chiusi nelle ultime 24 ore. Segue i filtri che hai impostato.
+La fascia superiore riporta gli allarmi aperti per severità, quelli non assegnati e quelli ricevuti e chiusi nelle ultime 24 ore. I valori rispettano i filtri impostati.
 
-## Le viste
+## Viste
 
-| Vista | Cosa mostra |
+| Vista | Contenuto |
 | --- | --- |
-| **Da approvare** | Verdetti pronti: basta la tua decisione |
-| **Richiede analista** | Verdetti con un dubbio: domande aperte, affidabilità bassa o una regola del cliente |
-| **Indagine non riuscita** | L'agente si è fermato: il motivo è nella pagina dell'allarme |
-| **Indagine in corso** | L'agente sta lavorando o è in coda |
-| **Aperti**, **Non assegnati**, **Assegnati a me** | Il lavoro da fare |
-| **Fermi** | In carico ma non toccati da ore |
-| **In attesa dell'organizzazione**, **In escalation** | Fermi per una risposta o coinvolti con il cliente |
-| **Chiusi nelle ultime 24 ore**, **Tutti** | Lo storico |
+| **Da approvare** | Verdetti completi, in attesa della decisione dell'analista |
+| **Richiede analista** | Verdetti con elementi da approfondire: domande aperte, affidabilità ridotta o regola dell'organizzazione |
+| **Indagine non riuscita** | Indagini interrotte: il motivo è riportato nella pagina dell'allarme |
+| **Indagine in corso** | Indagini in esecuzione o in coda |
+| **Aperti**, **Non assegnati**, **Assegnati a me** | Allarmi da gestire |
+| **Fermi** | Allarmi in carico senza attività da alcune ore |
+| **In attesa dell'organizzazione**, **In escalation** | Allarmi in attesa di risposta o gestiti con il cliente |
+| **Chiusi nelle ultime 24 ore**, **Tutti** | Storico |
 
-Il numero accanto ad *Allarmi* nel menu conta i verdetti che aspettano una decisione.
+Il contatore accanto alla voce *Allarmi* del menu indica i verdetti in attesa di decisione.
 
-> **Da dove iniziare un turno:** *Da approvare*, poi *Richiede analista*, poi *Non assegnati* ordinati per severità.
+> **Priorità consigliata a inizio turno:** *Da approvare*, *Richiede analista*, quindi *Non assegnati* in ordine di severità.
 
 ## Filtri e ricerca
 
-- **Severità:** una o più.
-- **Organizzazione:** un cliente, oppure un pool.
-- **Sorgente:** un SIEM.
+- **Severità:** uno o più livelli.
+- **Organizzazione:** una singola organizzazione o un pool.
+- **Sorgente:** un singolo SIEM.
 - **Ricerca:** titolo, numero dell'incidente, account, host, indirizzo, hash.
-- **Periodo:** ultime ore, intervallo di date, o data e ora precise.
-- **Azzera filtri** riporta tutto com'era.
+- **Periodo:** ultime ore, intervallo di date, oppure data e ora esatte.
+- **Azzera filtri:** ripristina la visualizzazione completa.
 
-### I pool
+### Pool
 
-Un pool è un gruppo di clienti con un nome, per esempio *Banche*. Si crea nel filtro *Organizzazione* con **Nuovo pool** e lo vedi solo tu. Selezionandolo filtri tutti i suoi clienti insieme.
+Un pool è un raggruppamento di organizzazioni, per esempio *Banche*, utilizzabile come filtro unico. Si crea dal filtro *Organizzazione* con **Nuovo pool** ed è visibile soltanto all'utente che lo ha creato.
 
-## Leggere una riga
+## Colonne
 
-| Colonna | Significato |
+| Colonna | Contenuto |
 | --- | --- |
-| **Severità** | Il bordo colorato e l'etichetta: Critica, Alta, Media, Bassa |
-| **ID** | Il numero dell'incidente nel SIEM |
-| **Nome allarme** | Con cliente e sorgente sotto, e il numero di occorrenze se è una serie |
-| **Caso** | Il caso di cui fa parte |
-| **Verdetto AI** | Esito e affidabilità, e cosa manca |
-| **Stato**, **Assegnato a**, **Età** | Chi ci lavora e da quanto |
+| **Severità** | Bordo colorato ed etichetta: Critica, Alta, Media, Bassa |
+| **ID** | Numero dell'incidente nel SIEM |
+| **Nome allarme** | Titolo, organizzazione, sorgente e numero di occorrenze della serie |
+| **Caso** | Caso di appartenenza |
+| **Verdetto AI** | Esito, affidabilità ed eventuali elementi mancanti |
+| **Stato**, **Assegnato a**, **Età** | Avanzamento, responsabile e tempo trascorso |
 
-Premi un'intestazione per ordinare, una riga per aprire l'allarme.
+La selezione di un'intestazione ordina l'elenco; la selezione di una riga apre l'allarme.
 
-## Azioni su più allarmi
+## Operazioni multiple
 
-Seleziona fino a **100** righe. Nella barra compaiono:
+È possibile selezionare fino a **100** allarmi ed eseguire una delle seguenti operazioni:
 
 - **Avvia indagine**
-- **Assegna**, a te o a un collega. Per un collega gli allarmi devono essere dello stesso cliente
-- **Chiudi**, con un esito e una nota uguali per tutti
+- **Assegna**, all'utente corrente o a un altro analista. Per l'assegnazione a un altro analista gli allarmi devono appartenere alla stessa organizzazione
+- **Chiudi**, con esito e nota comuni
 
-Quelli che non si possono modificare vengono saltati, e alla fine leggi quanti.
+Gli allarmi non modificabili vengono esclusi; al termine è indicato il loro numero.

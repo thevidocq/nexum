@@ -1,32 +1,32 @@
-# Tenants and super admins
+# Tenants and Super admins
 
-Pages for Super admins only. A tenant is a company that uses Nexum: its data is kept apart from every other tenant's.
+Functions reserved for Super admins. A tenant corresponds to a company that uses Nexum; the data of different tenants is kept separate.
 
-## Creating a tenant
+## Creation of a tenant
 
-1. *Tenants › New tenant*.
-2. Name, identifier (lower-case letters, digits and hyphens) and default language.
-3. Name and e-mail of the **first tenant admin**.
-4. Copy the **invitation link** and send it yourself: Nexum does not send e-mail. It is valid for 72 hours.
+1. Select *Tenants › New tenant*.
+2. Specify name, identifier (lower-case letters, digits and hyphens) and default language.
+3. Specify name and e-mail of the **first tenant admin**.
+4. Copy the **invitation link** and transmit it through a secure channel: Nexum does not send e-mail. The link is valid for 72 hours.
 
-From then on the tenant admin manages everything alone.
+The tenant is then managed by its own administrator.
 
-## More administrators of a tenant
+## Additional administrators
 
-Open the tenant and use **Invite admin**. It is also the way when the only administrator lost access.
+The function **Invite admin**, on the tenant's page, adds administrators and restores access when the only administrator is unavailable.
 
-## Suspending a tenant
+## Suspension of a tenant
 
-- Its users can no longer sign in.
-- Imports and automatic investigations stop.
-- The data stays. *Reactivate tenant* puts everything back.
+- The tenant's users cannot sign in.
+- Ingestion and automatic investigations are stopped.
+- The data is retained. *Reactivate tenant* restores operation.
 
 ## Super admins
 
-The first is created on the server, the others from *Super admins › Invite user*. Keep **at least two**: nobody can reset their own second factor.
+The first account is created on the server, the following ones from *Super admins › Invite user*. **At least two** Super admins are required, because nobody can reset their own second factor.
 
-A Super admin does not see the tenants' alarms. To try the working pages you need a user inside a tenant.
+Super admins have no visibility of the tenants' alarms. Access to the operational functions requires an account belonging to the tenant.
 
 ## State of the platform
 
-*System status* shows workers, scheduler, database and queues, and the sources of every tenant. If **no instance** of the worker reports, neither imports nor investigations run.
+*System status* shows workers, scheduler, database, queues and sources of all tenants. Without **active instances** of the worker, neither ingestion nor investigations are executed.
