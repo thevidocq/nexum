@@ -1,4 +1,5 @@
 import { useTranslation } from "react-i18next";
+import { Link } from "react-router-dom";
 import type { Investigation, Occurrence } from "../../../api/types";
 import { CitationsProvider, citationsOf } from "../../../components/Citations";
 import { ErrorAlert } from "../../../components/Feedback";
@@ -11,6 +12,7 @@ import type { CaseDetail } from "../../cases/api";
 import { VerdictCard } from "../VerdictCard";
 import { AnalysisLink } from "../analysis/AnalysisLink";
 import { investigated, waitsForAlarms } from "./CaseAnalyses";
+import { caseGoing } from "./useStartAlarm";
 import { PlaybooksPanel } from "./PlaybooksPanel";
 import { isBusy, runsOf, standingRun } from "./steps";
 import { failureText, verdictLabel } from "./StepTable";
@@ -22,16 +24,29 @@ import { failureText, verdictLabel } from "./StepTable";
  *  verdict to decide on. Failed or stopped: why, and Start again; a follow-up that failed leaves the verdict it was
  *  to continue, with why and Try again. None yet: Start. */
 export function InvestigationBand({ alarmId, runs, inv, source, canDecide, canStart, canRunPlaybooks, scope,
-  newOccurrences = [], kase, inCase }: {
+  newOccurrences = [], kase, inCase, onStart }: {
   alarmId: string; runs: Investigation[]; inv: InvestigationApi; source: string; canDecide: boolean; canStart: boolean;
   canRunPlaybooks: boolean; scope?: string; newOccurrences?: Occurrence[]; kase?: CaseDetail;
   /** On the alarm page: the case the alarm is in. */
   inCase?: CaseDetail;
+  /** A new analysis: of an alarm in a case it asks first whether to analyse the case. None while
+   *  that case is being read. */
+  onStart?: () => void;
 }) {
   const { t } = useTranslation();
   const latest = standingRun(runs);
   if (inv.list.isLoading) return null;
   if (!latest) {
+    if (caseGoing(inCase)) return (
+      <section className="vband">
+        <div className="vband-top">
+          <div className="vband-main">
+            <div className="vband-label">{t("investigation.band_title")}</div>
+            <div className="muted">{t("investigation.in_case_going")} <Link className="mono" to={`/cases/${inCase!.id}`}>{inCase!.ref}</Link></div>
+          </div>
+        </div>
+      </section>
+    );
     if (!canStart) return null;
     const real = (kase?.alarms ?? []).filter((a) => !a.duplicate_of);
     return (
@@ -43,7 +58,7 @@ export function InvestigationBand({ alarmId, runs, inv, source, canDecide, canSt
               {kase && <> {t("cases.analysed_of", { done: real.filter(isAnalysed).length, total: real.length })}</>}</div>
           </div>
           <div className="vband-actions">
-            <button className="btn primary" type="button" disabled={inv.start.isPending} onClick={() => inv.start.mutate(undefined)}
+            <button className="btn primary" type="button" disabled={inv.start.isPending || !onStart} onClick={onStart}
               title={t("investigation.start")}>
               <Icon name="search" size={15} /> {t("investigation.start_short")}</button>
           </div>
@@ -102,9 +117,9 @@ export function InvestigationBand({ alarmId, runs, inv, source, canDecide, canSt
               {latest.finished_at && <><span className="sep">·</span>{formatDateTime(latest.finished_at)}</>}</div>
             <div>{failureText(latest, t)}</div>
           </div>
-          {canStart && (
+          {canStart && !caseGoing(inCase) && (
             <div className="vband-actions">
-              <button className="btn" type="button" disabled={inv.start.isPending} onClick={() => inv.start.mutate(rejection)}>
+              <button className="btn" type="button" disabled={inv.start.isPending || !onStart} onClick={() => (rejection ? inv.start.mutate(rejection) : onStart?.())}>
                 {t("investigation.start_again")}</button>
             </div>
           )}
