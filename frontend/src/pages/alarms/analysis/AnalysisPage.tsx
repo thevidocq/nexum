@@ -67,7 +67,7 @@ export function AnalysisPage() {
       </div>
       <ErrorAlert error={error} />
       {run && several && <CaseAnalysisPicker analyses={parts} verdict={all.at(-1)!} chosen={shown!.run_id} onChoose={choose} />}
-      {!run ? <div className="empty">{t("investigation.none")}</div>
+      {!run ? <div className="empty">{t(caseId ? "investigation.none_case" : "investigation.none")}</div>
         : <AlarmAnalysis key={shown?.run_id ?? run.id} alarmId={shown?.alarm_id ?? run.alarm_id} runId={shown?.run_id ?? run.id} />}
     </div>
   );
