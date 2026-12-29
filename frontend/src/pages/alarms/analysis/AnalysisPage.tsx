@@ -10,10 +10,11 @@ import { ErrorAlert } from "../../../components/Feedback";
 import { Icon } from "../../../components/Icon";
 import { formatDateTime, formatNumber } from "../../../i18n";
 import type { CaseDetail } from "../../cases/api";
-import { CaseAnalysisPicker, currentAnalysis, investigated, waitsForAlarms } from "../investigation/CaseAnalyses";
+import { currentAnalysis, investigated, waitsForAlarms } from "../investigation/CaseAnalyses";
 import { investigationNumber, isBusy, runsOf, standingRun } from "../investigation/steps";
 import { activityText } from "../RunActivity";
 import { useInvestigations } from "../useInvestigation";
+import { CaseAnalysisPicker } from "./CaseAnalysisPicker";
 import { ExchangeDetail } from "./ExchangeDetail";
 import { Lanes } from "./Lanes";
 import { LiveMap } from "./LiveMap";
@@ -36,7 +37,7 @@ export function AnalysisPage() {
   const [chosen, choose] = useState<string>();
   const runs = inv.list.data ?? [];
   const run = runs.find((r) => r.id === params.get("run")) ?? standingRun(runs);
-  const error = alarm.error ?? inv.list.error;
+  const error = alarm.error ?? inv.list.error ?? kase.error;
   if (error && !(alarm.data && inv.list.data && isPassing(error))) return <ErrorAlert error={error} />;
   if (!alarm.data || !inv.list.data) return <div className="muted">{t("common.loading")}</div>;
   // Back to where the link is: the band while the investigation runs, else the Investigation tab.
@@ -66,7 +67,7 @@ export function AnalysisPage() {
         <Link className="btn analysis-back" to={back}><Icon name="arrow-left" size={15} /> {t(caseId ? "analysis.back_case" : "analysis.back")}</Link>
       </div>
       <ErrorAlert error={error} />
-      {run && several && <CaseAnalysisPicker analyses={parts} verdict={all.at(-1)!} chosen={shown!.run_id} onChoose={choose} />}
+      {run && several && kase.data && <CaseAnalysisPicker kase={kase.data} analyses={parts} own={all.at(-1)!} chosen={shown!.run_id} onChoose={choose} />}
       {!run ? <div className="empty">{t(caseId ? "investigation.none_case" : "investigation.none")}</div>
         : <AlarmAnalysis key={shown?.run_id ?? run.id} alarmId={shown?.alarm_id ?? run.alarm_id} runId={shown?.run_id ?? run.id} />}
     </div>

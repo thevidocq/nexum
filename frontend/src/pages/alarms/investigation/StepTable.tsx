@@ -148,11 +148,6 @@ export function verdictLabel(v: Verdict, t: T): string {
   return `${v.outcome ? t(`outcome.${v.outcome}`) : t("investigation.undetermined")} · ${Math.round(v.confidence * 100)}%`;
 }
 
-/** What the investigation of another alarm of the case concluded: outcome and confidence. */
-export function analysisOutcome(a: { outcome?: string | null; confidence?: number | null }, t: T): string {
-  return `${a.outcome ? t(`outcome.${a.outcome}`) : t("investigation.undetermined")} · ${Math.round((a.confidence ?? 0) * 100)}%`;
-}
-
 type T = (key: string, opts?: Record<string, unknown>) => string;
 
 function action(s: InvestigationStep): string {
