@@ -149,3 +149,27 @@ async def test_another_alarm_taken_out_leaves_the_verdict_as_it_is(client, simul
     other = next(x for x in (a["Rule again"], a["Travel again"]) if x != _case(case, "main_alarm_id"))
     page = await _take_out(client, case, other)
     assert page["investigation"]["review_state"] == "awaiting"
+
+
+async def test_an_approved_case_stays_with_the_one_alarm_it_is_about(client, simulated):  # noqa: F811
+    """It is the record of the decision: closed with its verdict, not dissolved as one nobody decided."""
+    w, a, case = await _mixed(client)
+    t = (await client.get("/api/v1/ai/settings")).json()
+    r = await client.patch("/api/v1/ai/settings", headers={"X-Nexum-Client": "web"}, json={
+        "version": t["version"], "sections": {"guardrails": {**t["effective"]["guardrails"], "close_on_approval": "nexum"}}})
+    assert r.status_code == 200, r.text
+    lead = await _judged(client, w, a, case)
+    main = _case(case, "main_alarm_id")
+    page = (await client.get(f"{C}/{case}")).json()
+    out = [x["id"] for x in page["alarms"] if x["id"] != str(main) and not x["duplicate_of"]]
+    [run] = [x for x in _runs() if x["id"] == lead]
+    r = await client.post(f"/api/v1/alarms/{main}/investigations/{lead}/approve",
+                          json={"version": run["version"], "case_alarms": [], "case_alarms_out": out})
+    assert r.status_code == 204, r.text
+    r = await client.get(f"{C}/{case}")
+    assert r.status_code == 200, r.text
+    page = r.json()
+    assert [x["id"] for x in page["alarms"]] == [str(main)] and page["alarm_count"] == 1
+    assert (page["status"], page["state"], page["outcome"]) == ("confirmed", "closed", "true_positive_malicious")
+    assert page["investigation"]["review_state"] == "approved"
+    assert all(_row(uuid.UUID(x), "case_id") != case for x in out)

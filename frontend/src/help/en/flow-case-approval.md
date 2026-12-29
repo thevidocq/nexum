@@ -31,14 +31,14 @@ stay > redo
 2. **Composition of the case:** beside each group the effect of the approval is stated: *Closed with the verdict*, *Leave the case*, *Stay in the case*.
 3. **Inclusion of the alarms:** the checkbox beside each alarm determines its inclusion in the verdict.
 4. **Incidents concerned:** the note below the commands lists the incidents that will receive the comment.
-5. **Confirmation:** select **Approve and close**.
+5. **Confirmation:** select **Approve and close**. If the case has alarms *To assess*, the command is **Approve** and a window lists them: *Analyse the case again* includes them in a new verdict, *Approve* applies the current one and leaves the case open.
 
 ## Effects of the approval
 
 - ***Correlated*:** the alarms and their duplicates are closed in Nexum and in the source.
 - ***Not correlated*:** the alarms leave the case. Several related attacks form a new case; a single alarm returns to the queue with its own verdict to approve.
 - ***To assess*:** the alarms remain open, and so does the case.
-- **Closure of the case:** it occurs when the last open alarm is closed.
+- **Closure of the case:** it occurs when the last open alarm is closed. The approved case remains available with its verdict, even with one alarm only.
 
 ## Exceptions
 

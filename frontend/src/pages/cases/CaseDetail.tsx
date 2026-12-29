@@ -20,7 +20,7 @@ export function CaseDetail() {
     retry: (n, e) => !(e instanceof ApiError && e.status === 404) && n < 3 });
   const last = useRef<Detail | null>(null);
   if (q.data) last.current = q.data;
-  // Dissolved or merged while open (an approval took out its alarms, another analyst merged it): back to the former
+  // Dissolved or merged while open (its alarms were taken out, another analyst merged it): back to the former
   // main alarm, or to the cases, with a note.
   useEffect(() => {
     if (!(q.error instanceof ApiError && q.error.status === 404 && q.error.code === "case_not_found")) return;

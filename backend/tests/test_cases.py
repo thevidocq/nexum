@@ -225,4 +225,7 @@ async def test_investigation_builds_the_case_and_approval_closes_duplicates(clie
     assert inc["properties"]["status"] == "Closed" and inc["properties"]["classification"] == "Undetermined"
 
     out = (await client.post(f"/api/v1/cases/{case_id}/alarms/{step}/detach", json={"version": detail["version"]})).json()
+    # Decided, it stays with one alarm: it is the record of the decision. With none, there is nothing left of it.
+    assert out["status"] == "confirmed" and [a["id"] for a in out["alarms"] if not a["duplicate_of"]] == [str(w["alarm"])]
+    out = (await client.post(f"/api/v1/cases/{case_id}/alarms/{w['alarm']}/detach", json={"version": out["version"]})).json()
     assert out == {"dissolved": True} and _row(w["alarm"], "case_id") is None and _row(dup, "case_id") is None

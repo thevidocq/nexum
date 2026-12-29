@@ -31,14 +31,14 @@ stay > redo
 2. **Composizione del caso:** accanto a ogni gruppo è indicato l'effetto dell'approvazione: *Si chiudono con il verdetto*, *Escono dal caso*, *Restano nel caso*.
 3. **Inclusione degli allarmi:** la casella accanto a ciascun allarme ne determina l'inclusione nel verdetto.
 4. **Incidenti interessati:** la nota sotto i comandi elenca gli incidenti che riceveranno il commento.
-5. **Conferma:** selezionare **Approva e chiudi**.
+5. **Conferma:** selezionare **Approva e chiudi**. Se nel caso sono presenti allarmi *Da valutare*, il comando è **Approva** e una finestra li elenca: *Rianalizza il caso* li include in un nuovo verdetto, *Approva* applica quello attuale e lascia aperto il caso.
 
 ## Effetti dell'approvazione
 
 - ***Correlati*:** gli allarmi e i relativi duplicati vengono chiusi in Nexum e nella sorgente.
 - ***Non correlati*:** gli allarmi escono dal caso. Più attacchi correlati tra loro formano un nuovo caso; un allarme singolo torna in coda con il proprio verdetto da approvare.
 - ***Da valutare*:** gli allarmi restano aperti, così come il caso.
-- **Chiusura del caso:** avviene con la chiusura dell'ultimo allarme aperto.
+- **Chiusura del caso:** avviene con la chiusura dell'ultimo allarme aperto. Il caso approvato resta consultabile con il proprio verdetto, anche se contiene un solo allarme.
 
 ## Eccezioni
 

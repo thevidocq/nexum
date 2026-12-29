@@ -26,6 +26,12 @@ export function pendingOf(kase: CaseDetail, verdict: Verdict): Pending[] {
       own: a.investigation?.status === "succeeded" ? a.investigation : null }));
 }
 
+/** Those the approval leaves in the case without deciding them, so that the case stays open: not assessed by the verdict
+ *  (they arrived after it), or left out where the organization keeps those in it. `overrides`: the analyst's changes. */
+export function undecidedOf(kase: Pick<CaseDetail, "drops_left_out">, pending: Pending[], overrides: ReadonlyMap<string, boolean>): Pending[] {
+  return pending.filter((p) => overrides.has(p.id) ? false : !p.linked && !(p.assessed && kase.drops_left_out));
+}
+
 const ATTACK: Outcome = "true_positive_malicious";
 
 /** The first line Nexum puts on a comment sent to several incidents of a case (backend: `case_head`), as it will be with
