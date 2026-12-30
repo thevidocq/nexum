@@ -809,7 +809,9 @@ class InvestigationRunner(Runner):
                                              "status": "check_failed",
                                              "issues": verdict_check.feedback([*check["issues"], *check["minor"]]),
                                              "note": "Call propose_verdict again with the verdict revised: assess the "
-                                                     "main alarm and state only what the steps show. The check can be "
+                                                     "main alarm and state only what the steps show. Correct the answers to "
+                                                     "the questions too; where the classification was wrong, say in "
+                                                     "the analysis what the steps show instead. The check can be "
                                                      "wrong: where a step does show a statement, keep it and cite that "
                                                      "step."})})
                         continue
@@ -1281,7 +1283,7 @@ class InvestigationRunner(Runner):
             try:
                 report = await self._report(verdict_check.judge_messages(
                     verdict, self.alarm_context, steps, self.check_language, self.raw_logs, self.prompts,
-                    self.checker.context_window, self.rules["model_rows"]))
+                    self.checker.context_window, self.rules["model_rows"], self.triage))
                 if report is None:
                     judge = "unavailable"
                 else:

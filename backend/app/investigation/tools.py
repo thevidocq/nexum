@@ -68,7 +68,9 @@ TOOLS: dict[str, dict[str, Any]] = {name: {"name": name, "parameters": parameter
                             unsupported=_list(_object(["statement", "reason", "finding", "importance"],
                                                  statement=TEXT, reason=TEXT,
                                                  finding=_one_of(("contradicted", "not_shown", "shown")),
-                                                 importance=_one_of(("important", "minor"))), maxItems=8)),
+                                                 importance=_one_of(("important", "minor"))), maxItems=8),
+                            wording=_list(_object(["words", "correction", "where"], words=TEXT, correction=TEXT,
+                                                  where=_one_of(("comment", "other"))), maxItems=8)),
 }.items()}
 
 
