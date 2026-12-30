@@ -33,7 +33,7 @@ closed ^> ack : Reopening
 - **Assign:** SOC lead and Tenant admin, to users enabled for the organization.
 - **Change of state and Release:** owner of the alarm, SOC lead and Tenant admin.
 - **Close with outcome:** the same roles and, for alarms without an owner, any analyst. Outcome and note are mandatory.
-- **Reopen:** SOC lead and Tenant admin. The alarm returns to its previous owner or, without one, to the state *New*.
+- **Reopen:** SOC lead and Tenant admin. The alarm returns to its previous owner or, without one, to the state *New*. On the page of a closed case all the alarms closed with the outcome of the case are reopened together; those closed with another outcome stay closed and are listed in the confirmation window.
 
 ## Transition rules
 

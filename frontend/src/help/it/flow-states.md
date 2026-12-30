@@ -33,7 +33,7 @@ closed ^> ack : Riapertura
 - **Assegna:** Responsabile SOC e Amministratore tenant, verso gli utenti abilitati all'organizzazione.
 - **Cambio di stato e Rilascia:** responsabile dell'allarme, Responsabile SOC e Amministratore tenant.
 - **Chiudi con esito:** gli stessi ruoli e, per gli allarmi senza responsabile, qualsiasi analista. Esito e nota sono obbligatori.
-- **Riapri:** Responsabile SOC e Amministratore tenant. L'allarme torna al responsabile precedente o, in sua assenza, allo stato *Nuovo*.
+- **Riapri:** Responsabile SOC e Amministratore tenant. L'allarme torna al responsabile precedente o, in sua assenza, allo stato *Nuovo*. Dalla pagina di un caso chiuso si riaprono insieme tutti gli allarmi chiusi con l'esito del caso; quelli chiusi con un esito diverso restano chiusi e sono elencati nella finestra di conferma.
 
 ## Regole di transizione
 

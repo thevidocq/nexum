@@ -22,12 +22,6 @@ export function waitedFor(run: Investigation, t: T): string {
   }).join(", ");
 }
 
-/** How many of the analyses made for this run are over; those kept from before are not counted. */
-export function analysesDone(run: Investigation): { done: number; total: number } {
-  const own = investigated(run.analyses ?? []).filter((a) => !a.kept);
-  return { done: own.filter((a) => a.status !== "queued" && a.status !== "running").length, total: own.length };
-}
-
 /** The investigation the analysis page of a case shows by itself: the one going on. */
 export function currentAnalysis(run: Investigation): string {
   if (!waitsForAlarms(run)) return run.id;

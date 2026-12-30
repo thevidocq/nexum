@@ -26,6 +26,7 @@ import { RawPanel } from "./RawPanel";
 import { LinkedCases } from "../cases/LinkedCases";
 import { CaseOverview } from "../cases/CaseOverview";
 import { useShortCaseName } from "../cases/name";
+import { reopensText } from "../cases/reopens";
 import type { CaseDetail } from "../cases/api";
 
 // Three tabs, each thing in one place: the overview (the alarm, the assessment, the original event); with AI use, the
@@ -91,9 +92,9 @@ export function AlarmPage({ id, kase, caseError }: { id: string; kase?: CaseDeta
     void readAgain(qc);
   };
   const act = useMutation({
-    // On the page of a case they are actions on the case: all its open alarms, or none. An alarm is reopened on its own.
+    // On the page of a case they are actions on the case: all its alarms, or none.
     mutationFn: async ({ path, body }: { path: string; body?: object }): Promise<Alarm | undefined> => {
-      if (!kase || path === "reopen" || path === "separate") return api.post<Alarm>(`/api/v1/alarms/${id}/${path}`, body);
+      if (!kase || path === "separate") return api.post<Alarm>(`/api/v1/alarms/${id}/${path}`, body);
       const changed = await api.post<CaseDetail>(`/api/v1/cases/${kase.id}/actions`, { ...body, action: path, version: kase.version });
       qc.setQueryData(["case", kase.id], changed);
       return undefined;
@@ -228,7 +229,7 @@ export function AlarmPage({ id, kase, caseError }: { id: string; kase?: CaseDeta
         source={source} onClose={closeRaw} />}
       {dialog === "close" && <CloseDialog alarm={a} pending={act.isPending} error={act.error}
         kase={kase} onSubmit={(body) => act.mutate({ path: "close", body })} onClose={() => setDialog(null)} />}
-      {dialog === "reopen" && <NoteDialog title={t("alarm.reopen")} required pending={act.isPending} error={act.error}
+      {dialog === "reopen" && <NoteDialog title={t("alarm.reopen")} hint={kase && reopensText(kase, t)} required pending={act.isPending} error={act.error}
         onSubmit={(note) => act.mutate({ path: "reopen", body: { version: a.version, note } })} onClose={() => setDialog(null)} />}
       {dialog === "assign" && <AssignDialog alarm={a} pending={act.isPending} error={act.error}
         onSubmit={(user_id) => act.mutate({ path: "assign", body: { version: a.version, user_id } })} onClose={() => setDialog(null)} />}

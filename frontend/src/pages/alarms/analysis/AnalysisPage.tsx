@@ -45,7 +45,7 @@ export function AnalysisPage() {
   const ref = caseId ? kase.data?.ref ?? "" : alarm.data.external_ref ?? alarm.data.title;
   // A case's verdict comes after the investigations of its alarms: all of them are here, and the one going on is shown.
   const parts = investigated(run?.analyses ?? []);
-  const several = parts.length > 0;
+  const several = parts.length > 0 || (kase.data?.alarms.filter((a) => !a.duplicate_of).length ?? 0) > 1;
   const others = runs.filter((r) => !parts.some((a) => !a.kept && a.run_id === r.id)); // the alarm's own analysis is in the list
   const all = run && several ? [...parts, { ...run, run_id: run.id, alarm_id: run.alarm_id, ref: alarm.data.external_ref, title: alarm.data.title,
     outcome: run.result?.verdict?.outcome ?? null, confidence: run.result?.verdict?.confidence ?? null }] : [];
