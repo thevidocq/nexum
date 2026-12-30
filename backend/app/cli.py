@@ -2,6 +2,7 @@
 
     python -m app.cli create-admin --email admin@example.com --name "Platform Admin"
     python -m app.cli audit-verify
+    python -m app.cli health                         (what check.sh prints)
     python -m app.cli sim list | load <scenario> [--language it] | status | clear | reset   (docs/SIMULATOR.md)
     python -m app.cli eval start | report [--cases] | remove   (docs/SIMULATOR.md, Evaluation)
     python -m app.cli stop-analyses                  (every investigation queued or running)
@@ -225,6 +226,7 @@ def main() -> None:
     p.add_argument("--email", required=True)
     p.add_argument("--name", required=True)
     sub.add_parser("audit-verify", help="Verify every audit hash chain")
+    sub.add_parser("health", help="State of the application, one result a line (check.sh)")
     p = sub.add_parser("find-duplicates", help="Mark duplicates among recent open alarms")
     p.add_argument("--hours", type=int, default=48)
     p = sub.add_parser("sim", help="Source simulator (docs/SIMULATOR.md)")
@@ -250,6 +252,9 @@ def main() -> None:
                 return await sim_command(args)
             if args.command == "eval":
                 return await eval_command(args.eval_command, args.cases)
+            if args.command == "health":
+                from app.services.health import command
+                return await command()
             if args.command == "stop-analyses":
                 return await stop_analyses()
             if args.command == "find-duplicates":

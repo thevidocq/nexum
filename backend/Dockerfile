@@ -4,11 +4,11 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 WORKDIR /app
 RUN useradd --system --uid 10001 nexum
 
-# Dependencies first (cached until pyproject.toml's dependency list changes).
+# Dependencies first (cached until the lock changes). The lock has the exact versions with their checksums, those the
+# tests ran with: the same commit gives the same image, today and when going back to it. How to renew it: its first lines.
 FROM base AS deps
-COPY backend/pyproject.toml ./
-RUN python -c "import tomllib; print('\n'.join(tomllib.load(open('pyproject.toml','rb'))['project']['dependencies']))" > /requirements.txt \
- && pip install --no-cache-dir -r /requirements.txt
+COPY backend/requirements.lock ./
+RUN pip install --no-cache-dir --require-hashes -r requirements.lock
 
 # Integration plugins (ticketing, EDR, identity, threat intelligence): the Mentis packages in plugins/<name>/, the same code in both
 # products, registered under the mentis.connectors entry point. Standard library only: installed without

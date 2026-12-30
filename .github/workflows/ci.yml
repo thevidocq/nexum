@@ -31,7 +31,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install -e '.[dev]'
+      # The versions of the image, with the test tools; the package itself without looking for others.
+      - run: pip install --require-hashes -r requirements-dev.lock && pip install --no-deps -e .
       - run: ruff check .
       - name: Application role
         run: |
@@ -64,12 +65,13 @@ jobs:
       - uses: actions/checkout@v4
       - name: Configure
         run: |
-          {
-            echo "NEXUM_SECRET_KEY=$(openssl rand -base64 48 | tr -d '\n')"
-            echo "NEXUM_DB_PASSWORD=$(openssl rand -hex 24)"
-            echo "NEXUM_APP_DB_PASSWORD=$(openssl rand -hex 24)"
-            echo "NEXUM_COOKIE_SECURE=false"
-          } > .env
+          # The commands of INSTALL.md, First installation, as they are written there.
+          sed -n '/^cp .env.example .env$/,/^```$/p' INSTALL.md | grep -v '^```$' > /tmp/configure.sh
+          test "$(wc -l < /tmp/configure.sh)" -ge 4
+          bash -e /tmp/configure.sh
+          if grep -q '=CHANGE_ME' .env; then echo 'a secret was not generated'; exit 1; fi
+          echo "NEXUM_COOKIE_SECURE=false" >> .env
+          shellcheck *.sh
       - run: docker compose build
       - run: docker compose up -d
       - name: Wait for the API
@@ -84,7 +86,7 @@ jobs:
           curl -fsS http://127.0.0.1:8080/ | grep -q '<div id="root">'
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/api/v1/auth/me)" = 401
           # /metrics must not be proxied: the web container answers with the app, never with metrics.
-          ! curl -s http://127.0.0.1:8080/metrics | grep -q nexum_http_requests_total
+          if curl -s http://127.0.0.1:8080/metrics | grep -q nexum_http_requests_total; then exit 1; fi
           curl -sI http://127.0.0.1:8080/ | grep -qi "content-security-policy"
           docker compose ps --format '{{.Service}} {{.State}}'
           test -z "$(docker compose ps --format '{{.Service}} {{.State}}' | grep -v ' running$')"
@@ -109,6 +111,46 @@ jobs:
             sleep 5
           done
           grep -E "^  BO-SENTINEL +[1-9][0-9]* alarms" /tmp/status.txt
+      - name: Backup, loss of every volume, restore, upgrade
+        run: |
+          counts() { docker compose exec -T postgres sh -c 'psql -qAt -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <<<"SELECT (SELECT count(*) FROM alarms), (SELECT count(*) FROM journal_entries), (SELECT count(*) FROM audit_log), (SELECT count(*) FROM users)"; }
+          ./check.sh
+          docker compose stop worker scheduler
+          counts | tee /tmp/before.txt
+          grep -qE '^[1-9]' /tmp/before.txt
+          openssl rand -hex 32 > /tmp/pass
+          echo "NEXUM_BACKUP_PASSPHRASE_FILE=/tmp/pass" >> .env
+          ./backup.sh
+          ls backups/nexum-*.tar.gpg
+          # A new server: no volume, no .env. The passphrase is the only thing that was kept apart.
+          docker compose --profile sim down -v
+          rm .env
+          NEXUM_BACKUP_PASSPHRASE_FILE=/tmp/pass ./restore.sh backups/nexum-*.tar.gpg --with-env --yes
+          docker compose stop worker scheduler
+          counts > /tmp/after.txt
+          # New audit records may follow the restore; nothing is missing.
+          python3 -c "a,b=[list(map(int,open(f).read().split('|'))) for f in ('/tmp/before.txt','/tmp/after.txt')]; print(a,b); assert a[0]<=b[0] and a[3]==b[3] and all(x<=y for x,y in zip(a,b))"
+          docker compose exec -T api python -m app.cli audit-verify
+          docker compose up -d
+          ./check.sh --wait
+          docker compose --profile sim up -d --wait simulator
+          # An upgrade, then back to the version before it.
+          before="$(git rev-parse HEAD)"
+          sleep 2
+          git -c user.name=ci -c user.email=ci@localhost commit -q --allow-empty -m "next version"
+          NEXUM_BACKUP_PASSPHRASE_FILE="" ; sed -i '/^NEXUM_BACKUP_PASSPHRASE_FILE/d' .env
+          ./upgrade.sh --force
+          last="$(find backups -maxdepth 1 -type d -name 'nexum-*' | sort | tail -1)"
+          grep -q "^commit: $before$" "$last/manifest.txt"
+          ./restore.sh "$last" --with-version --yes
+          test "$(git rev-parse HEAD)" = "$before"
+          # A trial: the application without what acts on the sources.
+          ./restore.sh "$last" --trial --yes
+          test -z "$(docker compose ps -q --status running worker scheduler)"
+          docker compose up -d
+          ./check.sh --wait
+      - name: Reset of the simulation
+        run: |
           docker compose exec -T api python -m app.cli sim reset | grep -q "Simulation – mssp-demo"
           docker compose exec -T api python -m app.cli sim status | grep -q "no scenario running"
       - if: always()

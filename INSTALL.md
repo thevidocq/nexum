@@ -13,8 +13,9 @@ Nexum runs with Docker Compose. Only the `web` container publishes a port (127.0
 ```sh
 git clone https://github.com/thevidocq/nexum.git /opt/nexum
 cd /opt/nexum
-git checkout v0.9.0-alpha.1
+git checkout main          # or a release: git checkout vX.Y.Z
 cp .env.example .env
+chmod 600 .env
 sed -i "s|^NEXUM_SECRET_KEY=.*|NEXUM_SECRET_KEY=$(openssl rand -base64 48 | tr -d '\n')|" .env
 sed -i "s|^NEXUM_DB_PASSWORD=.*|NEXUM_DB_PASSWORD=$(openssl rand -hex 24)|" .env
 sed -i "s|^NEXUM_APP_DB_PASSWORD=.*|NEXUM_APP_DB_PASSWORD=$(openssl rand -hex 24)|" .env
@@ -25,7 +26,7 @@ Edit `.env`: set `NEXUM_PUBLIC_URL` to the address users open (invitation and re
 ```sh
 docker compose build
 docker compose up -d
-docker compose ps
+./check.sh --wait
 docker compose exec api python -m app.cli create-admin --email you@example.com --name "Your Name"
 ```
 
@@ -36,20 +37,21 @@ Open `NEXUM_PUBLIC_URL`, sign in with that e-mail and password, and scan the QR 
 | Service | Role |
 | --- | --- |
 | `web` | nginx: the React app and the reverse proxy to the API. Only `/api/` is proxied |
-| `api` | FastAPI behind Gunicorn (`NEXUM_API_WORKERS`, default 4). Applies database migrations at start |
+| `api` | FastAPI behind Gunicorn (`NEXUM_API_WORKERS`, default 4). |
+| `migrate` | Applies the database migrations at every `docker compose up`, then ends; the application starts after it |
 | `worker` | Runs connectors (reads the sources, stores alarms), source updates and the AI runs: `NEXUM_WORKER_CONCURRENCY` short jobs (default 4) and `NEXUM_WORKER_AI_CONCURRENCY` AI runs (default 8) at a time. Needs outbound HTTPS to the sources, the model and Mentis |
 | `scheduler` | Queues due connector runs (every 5 s), groups the new alarms, starts the automatic investigations, relays the updates of the sources, watches the sources that stop answering, closes abandoned runs, purges expired sessions, links, idempotency keys and old records (hourly), verifies the audit chains (daily) |
 | `postgres` | PostgreSQL 16. Two roles: the owner (migrations) and `nexum_app` (the API; row-level security applies) |
 | `redis` | Job queues, rate limits, scheduler leadership |
 | `simulator` | Only with `--profile sim`: emulates the SIEM/EDR APIs for trying Nexum without real sources ([docs/SIMULATOR.md](docs/SIMULATOR.md)). Never in production |
 
-PostgreSQL and Redis are on an internal network without outbound access. Containers run with dropped capabilities and `no-new-privileges`; `web`, `api` and `scheduler` run as non-root on a read-only filesystem.
+PostgreSQL and Redis are on an internal network without outbound access. Containers run with dropped capabilities and `no-new-privileges`; `web`, `api`, `worker` and `scheduler` run as non-root on a read-only filesystem.
 
 ## Configuration (`.env`)
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `NEXUM_SECRET_KEY` | — (required) | Signs sign-in challenges, encrypts stored secrets (TOTP). Never change it without moving the old value to `NEXUM_SECRET_KEY_PREVIOUS` |
+| `NEXUM_SECRET_KEY` | — (required) | Signs sign-in challenges, encrypts the stored secrets (authenticator apps, credentials of sources, models and integrations). Never change it without moving the old value to `NEXUM_SECRET_KEY_PREVIOUS` |
 | `NEXUM_SECRET_KEY_PREVIOUS` | empty | Previous keys, comma separated: secrets encrypted with them still decrypt |
 | `NEXUM_DB_PASSWORD` | — (required) | Owner role password |
 | `NEXUM_APP_DB_PASSWORD` | — (required) | Application role password |
@@ -58,12 +60,15 @@ PostgreSQL and Redis are on an internal network without outbound access. Contain
 | `NEXUM_COOKIE_SECURE` | `true` | `false` only for a test install over plain HTTP |
 | `NEXUM_API_WORKERS` | `4` | API processes |
 | `NEXUM_TRUSTED_PROXIES` | `*` | Addresses whose forwarded client address the API accepts. Only `web` reaches the API: `*` is right as installed |
-| `NEXUM_WORKER_CONCURRENCY` | `4` | Connector runs in parallel per worker container; scale with `docker compose up -d --scale worker=N` |
+| `NEXUM_WORKERS` | `1` | Worker containers |
+| `NEXUM_WORKER_CONCURRENCY` | `4` | Connector runs in parallel per worker container |
+| `NEXUM_DB_MAX_CONNECTIONS` | `200` | Connections PostgreSQL accepts. Each API process, worker and scheduler opens 15 at most: keep it above 15 × (`NEXUM_API_WORKERS` + `NEXUM_WORKERS` + 1) + 10 |
 | `NEXUM_WORKER_TMP_SIZE` | `256m` | Temporary space of the worker (in memory). At least 128m: the language model that recognises the language of a request is unpacked there |
 | `NEXUM_WORKER_AI_CONCURRENCY` | `8` | AI runs (analyses, investigations) in parallel per worker container, on their own queue. The platform-wide limit is the setting *Investigations in parallel* (Platform › AI analysis, default 2): runs over it wait in the queue |
 | `NEXUM_LOG_LEVEL` | `info` | `debug`, `info`, `warning`, `error` |
 | `NEXUM_LOG_MAX_SIZE`, `NEXUM_LOG_MAX_FILES` | `20m`, `5` | Rotation of each container's log |
-| `NEXUM_SIMULATOR_ENABLED` | `false` | Source simulator for tests and demos ([docs/SIMULATOR.md](docs/SIMULATOR.md)). Never `true` in production |
+| `NEXUM_BACKUP_KEEP` | `7` | Backups kept in `backups/` (*Backup*, with the encryption) |
+| `NEXUM_SIMULATOR_ENABLED` | `false` | Source simulator for tests and demos ([docs/SIMULATOR.md](docs/SIMULATOR.md)). Never `true` in production. Off, nobody signs in to a simulated tenant |
 
 The database passwords are read by PostgreSQL only on the first start of an empty volume. To change them later, change them in PostgreSQL (`ALTER ROLE`) and in `.env`.
 
@@ -146,9 +151,10 @@ Every log line is one JSON object (`docs/LOGGING.md`). Error messages in the UI 
 
 ## Reverse proxy
 
-Forward to `NEXUM_WEB_BIND:NEXUM_WEB_PORT` and pass `X-Forwarded-For` and `X-Forwarded-Proto`. Nexum believes `X-Forwarded-For` only from a proxy on the host or on a private network, and only its last entry (the address your proxy saw), so a client, on the private network too, cannot choose the address used by the sign-in rate limit and the audit log. With two proxies in a row, the one next to Nexum must pass on the visitor's address as the last entry (nginx: `real_ip` with the first proxy's address), or every visitor appears as the first proxy. Behind a CDN (Cloudflare), have your proxy put the visitor's address in `X-Forwarded-For` (Cloudflare: `CF-Connecting-IP`, or nginx `real_ip` with the CDN's ranges); otherwise every visitor appears as the CDN. Example (nginx on the host):
+Forward to `NEXUM_WEB_BIND:NEXUM_WEB_PORT` and pass `X-Forwarded-For` and `X-Forwarded-Proto`. Nexum believes `X-Forwarded-For` only from a proxy on the host or on a private network, and only its last entry (the address your proxy saw), so a client, on the private network too, cannot choose the address used by the sign-in rate limit and the audit log. With two proxies in a row, the one next to Nexum must pass on the visitor's address as the last entry (nginx: `real_ip` with the first proxy's address), or every visitor appears as the first proxy. Behind a CDN (Cloudflare), have your proxy put the visitor's address in `X-Forwarded-For` (Cloudflare: `CF-Connecting-IP`, or nginx `real_ip` with the CDN's ranges); otherwise every visitor appears as the CDN. Example (nginx on the host, inside the `server` block with your certificate; the first line tells browsers to use HTTPS only):
 
 ```nginx
+add_header Strict-Transport-Security "max-age=31536000" always;
 location / {
     proxy_pass http://127.0.0.1:8080;
     proxy_set_header Host $host;
@@ -159,34 +165,78 @@ location / {
 
 ## Upgrading
 
-Every release note in `docs/releases/` has the exact upgrade commands. In general:
+Every release note in `docs/releases/` says what is particular to that version. In general, from the installation folder:
 
 ```sh
 cd /opt/nexum
 git fetch --tags
 git checkout vX.Y.Z
-docker compose build
-docker compose up -d
-docker compose ps
+./upgrade.sh
 ```
 
-Migrations run automatically when the `api` container starts.
+`upgrade.sh` refuses to start while investigations are running (`--force` interrupts them), makes a backup, builds the images, stops the application, migrates the data, starts everything, the source simulator too if it is there, and runs `check.sh`. The application does not answer from the stop to the end of the migrations, usually under a minute.
 
-With the source simulator (demo or test servers, profile `sim`), build and restart it too: `docker compose up -d` leaves out the services of a profile.
+By hand, the same steps: `./backup.sh`, `docker compose build`, `docker compose stop web scheduler worker api`, `docker compose up -d`, `./check.sh --wait`. Nothing of the old version may run while the data is migrated.
+
+A restart of the worker gives what is running 60 seconds to end and interrupts the AI runs that need longer: they end as *interrupted* within two minutes, the timeline says it, and the analyst starts them again.
+
+## Check
 
 ```sh
-docker compose --profile sim build simulator
-docker compose --profile sim up -d simulator
+./check.sh
 ```
 
-A restart of the worker gives what is running 60 seconds to end (`docker compose up -d` waits for it) and interrupts the AI runs that need longer: they end as *interrupted* within two minutes, and the analyst starts them again.
+It says what works and what does not: containers, version, migrations, worker and scheduler, whether the secret key opens the stored credentials, the web page, and warnings on the safety of the data (permissions of `.env`, age of the last backup, simulator on).
 
 ## Backup
 
-Dump the database with:
-
 ```sh
-docker compose exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" -Fc "$POSTGRES_DB"' > nexum-$(date +%F).dump
+./backup.sh
 ```
 
-Keep `.env` with the backup: without `NEXUM_SECRET_KEY` the stored TOTP secrets cannot be decrypted.
+It writes `backups/nexum-<date>/` with the database, `.env`, the version and the checksums, reads the dump again to its end, and keeps the last 7 (`NEXUM_BACKUP_KEEP`). The application keeps working. Redis is not in it: it holds queues only, and what was waiting is queued again from the database.
+
+- **Every night,** with root's `crontab -e`: `30 2 * * * cd /opt/nexum && ./backup.sh >> /var/log/nexum-backup.log 2>&1`
+- **Off this server:** copy `backups/` elsewhere. A backup on the same disk is lost with it.
+- **Encrypted:** set in `.env` either `NEXUM_BACKUP_GPG_RECIPIENT` (a public key imported in gpg: this server cannot read its own backups) or `NEXUM_BACKUP_PASSPHRASE_FILE` (a file with a passphrase, readable by root only). Keep the private key or the passphrase elsewhere too: without it the backup cannot be opened.
+
+The backup holds `.env`, that is `NEXUM_SECRET_KEY`: without it the authenticator apps of the users and the credentials of sources, models and integrations cannot be decrypted.
+
+## Restore
+
+On the same server, with the version of the backup or a later one checked out and built:
+
+```sh
+./restore.sh backups/nexum-<date>
+```
+
+On a new server:
+
+```sh
+git clone https://github.com/thevidocq/nexum.git /opt/nexum
+cd /opt/nexum
+git checkout vX.Y.Z          # the version in the backup's manifest.txt, or a later one
+# copy the backup into /opt/nexum/backups/
+./restore.sh backups/nexum-<date> --with-env
+```
+
+It checks the backup before touching anything, asks for confirmation, **replaces all the data**, and ends with `check.sh`. The new database is made beside the present one, which is replaced only when the new one is complete. What happened after the backup is lost in Nexum, not in the sources: the alarms are read again from where the backup had arrived.
+
+**Try it on another machine** now and then, a backup nobody ever restored is not a backup:
+
+```sh
+./restore.sh backups/nexum-<date> --with-env --trial
+```
+
+`--trial` leaves worker and scheduler off. Without it the copy, which has the real credentials, would read the real sources, send them comments and closures, and start investigations. When done: `docker compose down -v`.
+
+## Going back after an upgrade
+
+Migrations are not undone: the way back is the backup that `upgrade.sh` made.
+
+```sh
+cd /opt/nexum
+./restore.sh backups/nexum-<date of the upgrade> --with-version
+```
+
+`--with-version` checks out the version the backup was made with (`commit` in its `manifest.txt`), builds it and restores the data. To upgrade again: `git checkout main` or the new release, then `./upgrade.sh`.
