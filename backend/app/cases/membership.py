@@ -151,7 +151,8 @@ async def not_given(db: AsyncSession, case: Case, alarm_ids: Collection[uuid.UUI
     """Alarms of a case whose verdict, which waits for a decision or is being made, says nothing of them: they came after it,
     or it came with another alarm. They are to verify, and its approval leaves them open."""
     last = await standing.latest(db, case_id=case.id)
-    if last is None or not (last.status == "running" or last.review_state in ("awaiting", "needs_analyst")):
+    waits = last is not None and last.status == "succeeded" and last.review_state in ("awaiting", "needs_analyst")
+    if not waits and (last is None or last.status != "running"):  # none, or one that failed: there is no verdict
         return
     await db.execute(update(Alarm).where(Alarm.id.in_(alarm_ids), Alarm.case_id == case.id, Alarm.case_status == "confirmed")
                      .values(case_status="to_verify", version=Alarm.version + 1))

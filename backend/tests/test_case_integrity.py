@@ -193,6 +193,16 @@ async def test_the_verdict_an_alarm_brings_decides_only_on_it(client, how):
     assert _row(judged, "state") == "closed" and {_row(a, "state") for a in mine} == {"new"}
 
 
+async def test_an_investigation_that_failed_is_no_verdict_on_the_others(client):
+    w = _world()
+    await sign_in(client, "admin@acme.test")
+    failed = _alarm(w, "Failed", hours_ago=0.1, account="z.neri")
+    await _add_run(w, failed, status="failed", review_state="needs_analyst", error_code="ai_timeout")
+    other = _alarm(w, "Other", hours_ago=0.2, account="o@x.test")
+    r = await client.post(C, headers=H, json={"alarm_ids": [str(failed), str(other)], "name": "By hand"})
+    assert r.status_code == 201 and _row(other, "case_status") == "confirmed", r.text
+
+
 async def test_an_alarm_put_in_a_case_by_hand_is_decided_with_it(client):
     """As one that Nexum groups: its own verdict waits for the case's, and that of the case says nothing of it."""
     w, others, case = await _grouped(client)
@@ -387,6 +397,19 @@ async def test_the_case_an_alarm_followed_is_the_one_its_case_continues(client):
     _set(alone, follows_case_id=case)
     r = await client.post(C, headers=H, json={"alarm_ids": [str(alone), str(second)]})
     assert r.status_code == 201 and _case(uuid.UUID(r.json()["id"]), "continues_case_id") == case, r.text
+
+
+async def test_a_merge_never_makes_two_cases_follow_each_other(client):
+    """This one continues `between`, which continues the merged one."""
+    w, _, case = await _grouped(client)
+    _, between = await _by_hand(client, w, "One", "Two")
+    _, other = await _by_hand(client, w, "Three", "Four")
+    _sql("UPDATE cases SET continues_case_id = %s WHERE id = %s", between, case)
+    _sql("UPDATE cases SET continues_case_id = %s WHERE id = %s", other, between)
+    r = await client.post(f"{C}/{case}/merge", headers=H, json={"other_id": str(other), "version": _case(case, "version"),
+                                                               "other_version": _case(other, "version")})
+    assert r.status_code == 200, r.text
+    assert (_case(case, "continues_case_id"), _case(between, "continues_case_id")) == (between, None)
 
 
 async def test_what_followed_a_merged_case_follows_the_one_it_is_in(client):

@@ -22,11 +22,12 @@ KEYS = re.compile(rf"\b{KEY}(\d+)\b", re.IGNORECASE)
 
 # What a short number comes after when it is an incident's ("incident 12", "incidenti n. 11, 12 e 13", "case number 12"):
 # "12 failed logons", "at 12:30", "in this case 12 hosts" and "10.0.7.1" name none.
-_OPEN, _CLOSE = r"[\s(\[*_]{0,4}#?", r"[)\]*_]{0,3}"
+_OPEN = r"[\s(\[*_:]{0,4}#?"
+_CLOSE = r"[)\]*_]{0,3}(?:\s?\([^()\n]{0,80}\))?"  # and its title in brackets
 _NUMBER = r"(?:n|no|nr|num|number|numero|id)\b[.°:]?"
-CALLED = (rf"(?:\b(?:(?:incident|alarm|allarm|alert|offense|notable)\w*{_OPEN}(?:{_NUMBER}{_OPEN})?|"
-          rf"(?:cases?|cas[oi]|ticket)\s+{_NUMBER}{_OPEN})"
-          rf"(?:\d{{1,12}}{_CLOSE}\s?(?:,\s?(?:and|e|ed)\b|[,;/&]|\b(?:and|e|ed)\b){_OPEN}){{0,30}})")
+_JOIN = r"(?:,\s?(?:and|e|ed|or|o)\b|[,;/&–-]|\b(?:and|e|ed|or|o|to|al)\b)(?:\s?\b(?:il|the)\b)?"
+CALLED = (rf"(?:\b(?:(?:incident|alarm|allarm|alert|offense|notable|ticket)\w*(?:\s(?:from|dal))?{_OPEN}(?:{_NUMBER}{_OPEN})?|"
+          rf"(?:cases?|cas[oi])\s+{_NUMBER}{_OPEN})(?:\d{{1,12}}{_CLOSE}\s?{_JOIN}{_OPEN}){{0,30}})")
 LONG = 4  # digits: a number this long, alone, is the incident's
 _AFTER = r"(?![\w%-]|[.,:]\d|/\d{1,3}(?!\d))"
 _ALONE = r"(?<![\w.,#-])(?<!\d:)(?<!\b\d/)(?<!\b\d\d/)"  # not of a time, a date, a decimal
@@ -145,7 +146,7 @@ class LinkedAlarms:
         if here is None or not others:
             return whole
         piece = whole[here.start("at"):]
-        ends = [m.start("at") for o in others if (m := find_incident(piece, o)) and m.start("at") > 0]
+        ends = [m.start() for o in others if (m := find_incident(piece, o)) and m.start() > 0]
         piece = JOINING.sub("", piece[:min(ends, default=len(piece))])
         return piece if len(piece.split()) > 2 else whole
 

@@ -119,7 +119,7 @@ def _in_data(value: check_values.Value, corpus: str, said: str) -> bool:
     left, right = EDGES.get(value.kind, EDGE)
     if re.search(re.escape(text) + SHORTENED, said.lower()):
         right = ""
-    return bool(re.search(left + re.escape(text) + right, corpus))
+    return any(re.search(left + re.escape(x) + right, corpus) for x in {text, check_values.normalize(text).lower()})
 
 
 def _answers_text(verdict: dict[str, Any]) -> str:
@@ -131,24 +131,42 @@ def _answers_text(verdict: dict[str, Any]) -> str:
     return "\n".join(str(p) for p in parts if p)
 
 
+NESTED = 2  # JSON as a value of JSON
+
+
+def _json(text: str) -> dict | list | None:
+    if not text.lstrip().startswith(("{", "[")):
+        return None
+    try:
+        found = json.loads(text)
+    except (ValueError, RecursionError):
+        return None
+    return found if isinstance(found, (dict, list)) else None
+
+
 def _flat(data: Any) -> str:
     """A step's data (or the alarm) as plain text, one value per line, as written (no JSON escaping of paths)."""
     out: list[str] = []
 
     def walk(x: Any) -> None:
         if isinstance(x, dict):
-            for v in x.values():
+            for k, v in x.items():
+                walk(k)
                 walk(v)
         elif isinstance(x, (list, tuple)):
             for v in x:
                 walk(v)
         elif x is not None:
             text = str(x)
-            plain = _escaped(text) if "\\" in text else text
-            if plain == text or not text.lstrip().startswith(("{", "[")):  # JSON is read as its values only
-                out.append(text)
-            if plain != text:
+            if "\\" in text and (inner := _json(text)) is not None:
+                walk(inner)
+                return
+            out.append(text)
+            for _ in range(NESTED):  # JSON cut short, or within another text, also as its values are written
+                if "\\" not in text or (plain := _escaped(text)) == text:
+                    break
                 out.append(plain)
+                text = plain
     walk(data)
     return "\n".join(out)
 
@@ -226,8 +244,10 @@ def rules(verdict: dict[str, Any], alarm_context: dict[str, Any], steps: list[di
         texts = MARKS.sub(" ", f"{said}\n{_answers_text(verdict)}")
         advice = MARKS.sub(" ", "\n".join(str(x) for x in verdict.get("recommendations") or []))
         missing = _missing([*_checked(texts), *_advised(advice)], passages)
+        whole = f"{texts}\n{advice}"
+        whole += "\n" + check_values.normalize(whole)
         # Written as in the data (an account's short form read as a domain, "e.russo"): not invented.
-        unknown = dict.fromkeys(v.text.lower() for v in missing if not _in_data(v, corpus, f"{texts}\n{advice}"))
+        unknown = dict.fromkeys(v.text.lower() for v in missing if not _in_data(v, corpus, whole))
         written = {v.text.lower(): v.text for v in reversed(missing)}
         issues = [{"level": 1, "code": "unknown_value", "value": written[x]} for x in unknown][:MAX_VALUES]
     names = _names(alarm_context.get("entities") or [])

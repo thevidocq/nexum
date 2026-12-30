@@ -74,6 +74,20 @@ def test_the_values_of_a_windows_event_are_read_as_written():
     assert _invented(said, _step(r"C:\new\tool.exe", raw)) == []
 
 
+@pytest.mark.parametrize("cell", [
+    r"[2026-12-30 10:00:01] proc=C:\temp\new.exe pid=4", r"[INFO] C:\temp\new.exe", r"[IO.File]::ReadAllText('C:\temp\new.exe')",
+    json.dumps({"_raw": json.dumps({"p": r"C:\temp\new.exe", "m": "Account:\tbob@acme.it"})}),
+    json.dumps({"_raw": json.dumps({"p": r"C:\temp\new.exe", "m": "Account:\tbob@acme.it", "x": "y" * 50})})[:-20]])
+def test_a_text_with_backslashes_is_read_as_what_it_is(cell):
+    assert _invented(r"It ran C:\temp\new.exe.", _step(cell)) == []
+    if "bob" in cell:
+        assert _invented("By bob@acme.it.", _step(cell)) == []
+
+
+def test_a_defanged_address_cut_short_is_its_beginning():
+    assert _invented("From hxxps://evil[.]com/qqqq… today", _step("https://evil.com/" + "q" * 80)) == []
+
+
 def test_a_value_shortened_by_the_verdict_is_its_beginning():
     given = _step(HASH, "https://evil.com/" + "q" * 80)
     assert _invented(f"{HASH[:32]}… and https://evil.com/{'q' * 20}...", given) == []
@@ -122,6 +136,8 @@ def test_a_number_of_a_sentence_is_no_incident():
     ("incidenti 12 e 13", "#13"), ("incident 12, 13 and 14", "#14"), ("incident no. 12", "#12"), ("incident number 12", "#12"),
     ("incidente numero 12", "#12"), ("incident (12)", "#12"), ("incident **12**", "#12"), ("Incident ID 812", "#812"),
     ("caso n. 812", "#812"), ("11980/11981", "#11981"), ("11980/11981", "#11980"), ("id:11980", "#11980"), ("INC-12", "INC-12"),
+    ("Incidenti 812 (Scansione) e 813 (Mail)", "#813"), ("incidenti 11 o 12", "#12"), ("incidents 11 or 12", "#12"),
+    ("incidenti dal 11 al 12", "#12"), ("alerts: 12, 13", "#13"), ("ticket 812", "#812"),
     ("Together with 11980 it shows", "#11980"), ("**#12**", "#12"), ("#12 e #13", "#13"), ("incidents 12 and 13", "#13")])
 def test_an_incident_named_in_a_text(said, name):
     assert linked.names_incident(said, name)
@@ -141,6 +157,12 @@ def test_the_incidents_of_a_list_need_no_more_than_their_number():
     given = {"alarms": [{"key": "ALARM-1"}, {"key": "ALARM-2"}]}
     found, unknown = _linked().raising({"incidents": ["12", 7, "99"], "reason": ""}, given)
     assert [x["ref"] for x in found] == ["#12", "#7"] and unknown == ["99"]
+
+
+def test_the_reason_of_an_alarm_ends_where_the_next_one_begins():
+    known = _linked()
+    said = known.explained(known.chain({"alarms": [], "left_out": []}), "Incident 12 is a scan, incident 120 is spam.", [])
+    assert {x["alarm_id"]: x["reason"] for x in said["left_out"]} == {"a": "12 is a scan", "c": "120 is spam."}
 
 
 def test_the_roles_carry_the_number_of_the_incident_too():

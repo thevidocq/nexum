@@ -295,7 +295,9 @@ async def merge(db: AsyncSession, actor: Actor, case_id: uuid.UUID, other_id: uu
     await _carry_over(db, actor, case, other)
     # What followed the merged case, or continued it, follows this one; and this one what that continued, if nothing itself.
     await db.execute(update(Alarm).where(Alarm.follows_case_id == other.id).values(follows_case_id=case.id))
-    await db.execute(update(Case).where(Case.continues_case_id == other.id, Case.id != case.id).values(continues_case_id=case.id))
+    before = await _continued(db, case)  # one this case comes after cannot come after it
+    await db.execute(update(Case).where(Case.continues_case_id == other.id, Case.id != case.id).values(
+        continues_case_id=case_expression((Case.id.in_(before), None), else_=case.id)))
     if case.continues_case_id in (None, other.id):
         goes_on = other.continues_case_id if other.continues_case_id != case.id else None
         await db.execute(update(Case).where(Case.id == case.id).values(continues_case_id=goes_on))
@@ -323,6 +325,16 @@ async def merge(db: AsyncSession, actor: Actor, case_id: uuid.UUID, other_id: uu
     else:
         await not_given(db, case, mine if taken else [a.id for a in moved])
     return case
+
+
+async def _continued(db: AsyncSession, case: Case) -> set[uuid.UUID]:
+    """The cases this one goes on from, one after the other."""
+    found: set[uuid.UUID] = set()
+    at = case.continues_case_id
+    while at is not None and at not in found:
+        found.add(at)
+        at = await db.scalar(select(Case.continues_case_id).where(Case.id == at))
+    return found
 
 
 async def _carry_over(db: AsyncSession, actor: Actor, case: Case, other: Case) -> None:
