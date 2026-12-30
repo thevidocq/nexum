@@ -14,7 +14,7 @@ Consolidation of cases, approvals and the verdict check, after a study of the wh
   - a rejection without *Start a new investigation* starts none; where the investigations start on their own it did, for the alarms the verdict had already been given. Only an alarm that joins later starts one, a new one;
   - the policy never answers the source for an alarm that an analyst closed with another outcome while the investigation was going on;
   - a request (*Ask the agent*) on an alarm that is, or was, in a case is answered on that alarm: it went to the case, also one the alarm had left, and its verdict was replaced.
-- **A verdict decides only what it was given:** the alarms of a merged case, or added by hand, while a verdict waits or is being made are *To assess*; its approval closed them too, in the source as well. An alarm added through the API is held as any other of the case (its own verdict no longer decided apart).
+- **A verdict decides only what it was given:** the alarms of a merged case, or added by hand, while a verdict waits or is being made are *To assess*; its approval closed them too, in the source as well. The same for the alarms of a case without a verdict when an added alarm, or the merged case, brings one. An alarm added through the API is held as any other of the case (its own verdict no longer decided apart).
 - **Nothing is left that nobody can work on:**
   - a case whose alarms are closed as duplicates of one outside it closes, or is dissolved when nobody decided it; it stayed open with no alarms;
   - when the main alarm leaves while the verdict is being made, a new one starts; the case stayed without;
@@ -25,9 +25,9 @@ Consolidation of cases, approvals and the verdict check, after a study of the wh
 - **The verdict check:**
   - a path or a registry key in code marks, in brackets, in the original event or in a cell with JSON is recognized; it was reported as invented;
   - a mistyped or cut value (`91.51.205.25` for `91.51.205.251`) is reported; a piece of a longer value passed;
-  - it reads the evidence, the answers and the recommendations too;
+  - it reads the reason of a changed category and, of the recommendations, the hashes and the public addresses too;
   - the main alarm is recognized by the short name of its host and by any form of its address;
-  - a part the model removes because the check asked stays out (a link to an alarm came back, and the approval closed it);
+  - an event, a recommendation or an evidence that the model removes because the check asked stays out; it came back;
   - a number in a sentence (*12 failed logons*) is no longer taken for incident #12; a command in the comment keeps its `[1]`; the records of an integration count as proof of an event;
   - the checker gets the whole original event within its window, and always the comment for the source.
 - A merge proposal that was dismissed comes back only for an alarm that arrived later. What followed or continued a merged case follows the one it is in. *Confirmed in 24 h* counts what was confirmed then. An organization turned off starts none of the analyses its automatic cases were waiting for, and what waits for it is no longer a delay in System status. The limit of analyses of a case is counted once for each investigation. `find-duplicates` leaves alone the alarms in a case.

@@ -4,7 +4,7 @@ none is missing, and no outcome is misquoted."""
 
 from typing import Any
 
-from app.investigation.linked import names_incident
+from app.investigation.linked import is_incident
 from app.investigation.verdict_text import text
 
 WHY_CHARS = 600
@@ -57,7 +57,7 @@ def reasons(alarms: list[dict[str, Any]], given: Any) -> dict[str, str]:
     out: dict[str, str] = {}
     for x in given if isinstance(given, list) else []:
         said, why = (str(x.get("incident") or ""), text(x.get("why"), WHY_CHARS)) if isinstance(x, dict) else ("", "")
-        alarm = next((a for a in alarms if said.strip() == name(a) or (a["ref"] and names_incident(said, a["ref"]))), None)
+        alarm = next((a for a in alarms if said.strip() == name(a) or (a["ref"] and is_incident(said, a["ref"]))), None)
         if alarm is not None and why:
             out.setdefault(alarm["alarm_id"], why)
     return out

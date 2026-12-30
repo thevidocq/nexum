@@ -93,6 +93,19 @@ async def test_an_alarm_that_joins_after_a_rejection_starts_a_new_investigation(
     assert run["question"] is None and run["investigation_id"] == run["id"] and run["case_id"] == case
 
 
+async def test_it_starts_one_also_when_it_is_the_alarm_to_go_on_with(client):
+    """The main alarm was closed by hand after the rejection: the one that joins is the first open one of the case."""
+    w, _, case = await _grouped(client, 2)
+    await _set_ai(client, automatic=AUTOMATIC)
+    await _rejected(client, w, case)
+    _set(_case(case, "main_alarm_id"), state="closed", outcome="benign")
+    late = _alarm(w, "Token theft", hours_ago=3, account="a.ferri")
+    await _group()
+    assert _row(late, "case_id") == case
+    [run] = _runs("r.status = 'queued'")
+    assert run["alarm_id"] == late and run["case_id"] == case
+
+
 async def test_the_policy_never_answers_for_an_alarm_an_analyst_closed(client, monkeypatch):
     w, _, _ = await _grouped(client, 0)
     await _set_ai(client, approval={"source_updates": "automatic", "auto_min_confidence": 50},
@@ -142,6 +155,42 @@ async def test_merged_alarms_stay_confirmed_where_no_verdict_was_given(client):
     r = await client.post(f"{C}/{case}/merge", headers=H, json={"other_id": str(other), "version": _case(case, "version"),
                                                                "other_version": _case(other, "version")})
     assert r.status_code == 200 and {_row(a, "case_status") for a in came} == {"confirmed"}
+
+
+async def test_a_verdict_that_comes_with_the_merged_case_decides_only_on_that(client):
+    w = _world()
+    await sign_in(client, "admin@acme.test")
+    mine, case = await _by_hand(client, w, "One", "Two")
+    came, other = await _by_hand(client, w, "Three", "Four")
+    await _add_run(w, _case(other, "main_alarm_id"), case_id=other)
+    r = await client.post(f"{C}/{case}/merge", headers=H, json={"other_id": str(other), "version": _case(case, "version"),
+                                                               "other_version": _case(other, "version")})
+    assert r.status_code == 200, r.text
+    assert {_row(a, "case_status") for a in mine} == {"to_verify"} and {_row(a, "case_status") for a in came} == {"confirmed"}
+
+
+@pytest.mark.parametrize("how", ["added", "created"])
+async def test_the_verdict_an_alarm_brings_decides_only_on_it(client, how):
+    w = _world()
+    await sign_in(client, "admin@acme.test")
+    judged = _alarm(w, "Judged", hours_ago=0.1, account="z.neri")
+    run = await _add_run(w, judged)
+    if how == "added":
+        mine, case = await _by_hand(client, w, "One", "Two")
+        r = await client.post(f"{C}/{case}/alarms", headers=H,
+                              json={"alarm_id": str(judged), "version": _case(case, "version")})
+        assert r.status_code == 200, r.text
+    else:
+        mine = [_alarm(w, t, hours_ago=0.2, account=f"{t}@x.test") for t in ("one", "two")]
+        r = await client.post(C, headers=H, json={"alarm_ids": [str(x) for x in (*mine, judged)], "name": "By hand"})
+        assert r.status_code == 201, r.text
+        case = uuid.UUID(r.json()["id"])
+    assert _runs(f"r.id = '{run}'")[0]["case_id"] == case
+    assert {_row(a, "case_status") for a in mine} == {"to_verify"} and _row(judged, "case_status") == "confirmed"
+    r = await client.post(f"/api/v1/alarms/{judged}/investigations/{run}/approve", headers=H,
+                          json={"version": _runs(f"r.id = '{run}'")[0]["version"], "comment": "Benign."})
+    assert r.status_code == 204, r.text
+    assert _row(judged, "state") == "closed" and {_row(a, "state") for a in mine} == {"new"}
 
 
 async def test_an_alarm_put_in_a_case_by_hand_is_decided_with_it(client):
@@ -315,6 +364,13 @@ async def test_a_case_whose_alarms_are_closed_as_duplicates_does_not_stay_open(c
     assert _row(w["alarm"], "case_id") is None and _row(w["alarm"], "state") == "new"
 
 
+async def test_a_case_handled_by_hand_to_the_end_stays_closed(client):
+    w, [other], case = await _grouped(client)
+    await _close(client, w["alarm"], outcome="true_positive_malicious")
+    await _close(client, other, of=w["alarm"])
+    assert (_case(case, "state"), _case(case, "outcome")) == ("closed", "true_positive_malicious")
+
+
 async def test_a_decided_case_closes_with_its_last_alarm_a_duplicate_too(client):
     w, [other], case = await _grouped(client)
     _sql("UPDATE cases SET status = 'confirmed' WHERE id = %s", case)
@@ -458,6 +514,23 @@ async def test_a_note_never_deadlocks_with_a_colleague_on_the_same_case(client):
     r = await _meanwhile(w, other, client.post(f"/api/v1/alarms/{w['alarm']}/journal", headers=H,
                                                json={"type": "note", "body": "Seen."}))
     assert r.status_code == 201, r.text
+
+
+async def test_stopping_every_investigation_never_deadlocks_with_the_end_of_one(client):
+    from sqlalchemy import text
+
+    from app.ai import runs
+    from app.cases.locks import lock_with_case
+    w, _, case = await _grouped(client)
+    lead = _case(case, "main_alarm_id")
+    run = await _add_run(w, lead, case_id=case, status="queued", review_state=None)
+
+    async def end(db):
+        await lock_with_case(db, lead, case)
+        yield
+        await db.execute(text("UPDATE ai_runs SET status = 'succeeded' WHERE id = :r"), {"r": run})
+
+    assert await _against(w, end, runs.stop_all("console")) == (0, 0)
 
 
 async def test_an_approval_and_a_removal_from_the_case_never_deadlock(client):

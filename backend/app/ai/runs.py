@@ -11,6 +11,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai import run_control, standing, turns
 from app.ai import settings as ai_settings
+from app.ai.standing import ACTIVE
+from app.cases.locks import lock_cases, lock_series
 from app.core.db import session_scope
 from app.core.errors import Conflict
 from app.core.logging import emit_error
@@ -62,7 +64,10 @@ async def stop_all(by: str) -> tuple[int, int]:
     """Console: every investigation ends, of every tenant. Those queued end here, those running within seconds, by their
     worker. Returns how many were queued and running."""
     async with session_scope("platform") as db:
-        rows = (await db.scalars(select(AiRun).where(AiRun.status.in_(("queued", "running")))
+        going = (await db.execute(select(AiRun.alarm_id, AiRun.case_id).where(AiRun.status.in_(ACTIVE)))).all()
+        await lock_cases(db, [case_id for _, case_id in going])  # before their runs (app/cases/locks.py)
+        await lock_series(db, [alarm_id for alarm_id, _ in going])
+        rows = (await db.scalars(select(AiRun).where(AiRun.status.in_(ACTIVE), AiRun.alarm_id.in_([a for a, _ in going]))
                                  .order_by(AiRun.id).with_for_update())).all()
         alarms = {a.id: a for a in (await db.scalars(select(Alarm).where(Alarm.id.in_([r.alarm_id for r in rows])))).all()}
         running = [r.id for r in rows if r.status == "running"]

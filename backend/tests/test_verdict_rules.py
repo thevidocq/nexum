@@ -6,7 +6,7 @@ import json
 import pytest
 
 from app.ai.prompts import ORIGINAL
-from app.investigation import agent, verdict_check
+from app.investigation import agent, linked, verdict_check
 from app.investigation.linked import LinkedAlarms
 
 HASH = "3f786850e387550fdab836ed7e6dc881de23001b7e2a7f3a6d5a2e4e1a2b3c4d"
@@ -54,10 +54,31 @@ def test_a_part_that_is_a_value_by_itself_is_in_the_data(said, given):
 def test_every_text_of_the_verdict_is_read():
     for extra in ({"evidence": [{"n": 1, "finding": "From 6.6.6.6.", "steps": [3]}]},
                   {"recommendations": ["Block 6.6.6.6."]}, {"questions": [{"question": "q", "answer": "By 6.6.6.6."}]},
-                  {"reclassification_reason": "Because of 6.6.6.6."}):
+                  {"reclassification_reason": "Because of 6.6.6.6."}, {"classification": {"hypothesis": "From 6.6.6.6."}}):
         assert _invented("fine.", _step("a"), **extra) == ["6.6.6.6"], extra
-    # A page to open is an advice, not a value of the data.
-    assert _invented("fine.", _step("a"), recommendations=["Check it on https://www.virustotal.com."]) == []
+
+
+@pytest.mark.parametrize("said", [
+    "Check it on https://www.virustotal.com.", "Block 10.0.0.0/8 at the firewall.", "Block 10.0.7.9.", "Write to soc@acme.it.",
+    r"Collect C:\Windows\System32\winevt\Logs\Security.evtx.", r"Check HKLM\Software\Microsoft\Windows\CurrentVersion\Run."])
+def test_an_advice_may_name_what_no_step_showed(said):
+    assert _invented("fine.", _step("a"), recommendations=[said]) == []
+
+
+def test_the_values_of_a_windows_event_are_read_as_written():
+    raw = json.dumps({"Message": "Account Name:\t\tbob@acme.it\r\nSource Network Address:\t10.0.0.5\r\nWorkstation:\r\n"
+                                 "host.acme.local", "Query": "a=1.2.3.4", "Path": r"C:\new\tool.exe",
+                      "Link": "https://proxy.acme.it/?u=https%3A%2F%2Fevil.com%2Fa"}).replace("=1.2", "\\u003d1.2")
+    said = r"bob@acme.it from 10.0.0.5 on host.acme.local, 1.2.3.4, `C:\new\tool.exe`, evil.com"
+    assert _invented(said, alarm={**ALARM, "raw": raw}) == []
+    assert _invented(said, _step(r"C:\new\tool.exe", raw)) == []
+
+
+def test_a_value_shortened_by_the_verdict_is_its_beginning():
+    given = _step(HASH, "https://evil.com/" + "q" * 80)
+    assert _invented(f"{HASH[:32]}… and https://evil.com/{'q' * 20}...", given) == []
+    assert _invented(f"{HASH[:32]} was seen", given) == [HASH[:32]]
+    assert _invented(f"{HASH} and 10.0.0.5", _step(f"SHA256_{HASH}", "ip10.0.0.5")) == []
 
 
 @pytest.mark.parametrize(("entity", "said", "named"), [
@@ -84,24 +105,42 @@ def _linked():
 
 
 def test_a_number_of_a_sentence_is_no_incident():
-    linked = _linked()
+    known = _linked()
     given = {"alarms": [{"key": "ALARM-1"}, {"key": "ALARM-2"}], "left_out": []}
-    assert linked.raising({"reason": "There were 12 failed logons at 7:30 from 10.0.7.1."}, given)[0] == []
-    assert [x["ref"] for x in linked.raising({"reason": "Raised by #12 and incident 7."}, given)[0]] == ["#12", "#7"]
-    assert len(linked.not_named("Host hit 12 times at 7:00.", given)) == 2
-    nothing = linked.explained(linked.chain({"alarms": [], "left_out": []}), "In 12 minutes 300 files were renamed.", [])
+    assert known.raising({"reason": "There were 12 failed logons at 7:30 from 10.0.7.1."}, given)[0] == []
+    assert [x["ref"] for x in known.raising({"reason": "Raised by #12 and incident 7."}, given)[0]] == ["#12", "#7"]
+    assert len(known.not_named("Host hit 12 times at 7:00.", given)) == 2
+    nothing = known.explained(known.chain({"alarms": [], "left_out": []}), "In 12 minutes 300 files were renamed.", [])
     assert nothing["left_out"] == []
-    said = linked.explained(linked.chain({"alarms": [], "left_out": []}),
+    said = known.explained(known.chain({"alarms": [], "left_out": []}),
                             "#120 is a newsletter sent by mail, #12 is a rule made by the user.", [])
     assert {x["alarm_id"]: x["reason"] for x in said["left_out"]} == {
         "a": "#12 is a rule made by the user.", "c": "#120 is a newsletter sent by mail"}
 
 
-def test_a_long_number_alone_is_the_incident():
-    linked = LinkedAlarms([{"key": "ALARM-1", "alarm_id": "a", "ref": "#11980", "title": "Rule"}], True)
-    given = {"alarms": [{"key": "ALARM-1"}]}
-    assert linked.not_named("Together with 11980 it shows the theft.", given) == []
-    assert linked.not_named("After 11980.5 seconds, at 1.11980.", given) != []
+@pytest.mark.parametrize(("said", "name"), [
+    ("incidenti 12 e 13", "#13"), ("incident 12, 13 and 14", "#14"), ("incident no. 12", "#12"), ("incident number 12", "#12"),
+    ("incidente numero 12", "#12"), ("incident (12)", "#12"), ("incident **12**", "#12"), ("Incident ID 812", "#812"),
+    ("caso n. 812", "#812"), ("11980/11981", "#11981"), ("11980/11981", "#11980"), ("id:11980", "#11980"), ("INC-12", "INC-12"),
+    ("Together with 11980 it shows", "#11980"), ("**#12**", "#12"), ("#12 e #13", "#13"), ("incidents 12 and 13", "#13")])
+def test_an_incident_named_in_a_text(said, name):
+    assert linked.names_incident(said, name)
+
+
+@pytest.mark.parametrize(("said", "name"), [
+    ("12 failed logons", "#12"), ("at 12:30", "#12"), ("10.0.7.1", "#7"),
+    ("in this case 12 hosts", "#12"), ("in 12 minutes", "#12"),
+    ("30/12/2026", "#2026"), ("2026-12-30", "#2026"), ("After 11980.5 s", "#11980"),
+    ("1.11980", "#11980"), ("the alarm at 7:30", "#7"),
+    ("12%", "#12"), ("#120", "#12"), ("/24 and 12 alarms", "#12")])
+def test_a_number_that_is_no_incident(said, name):
+    assert not linked.names_incident(said, name)
+
+
+def test_the_incidents_of_a_list_need_no_more_than_their_number():
+    given = {"alarms": [{"key": "ALARM-1"}, {"key": "ALARM-2"}]}
+    found, unknown = _linked().raising({"incidents": ["12", 7, "99"], "reason": ""}, given)
+    assert [x["ref"] for x in found] == ["#12", "#7"] and unknown == ["99"]
 
 
 def test_the_roles_carry_the_number_of_the_incident_too():
@@ -109,15 +148,21 @@ def test_the_roles_carry_the_number_of_the_incident_too():
     assert (chain["role"], chain["alarms"][0]["role"]) == ("before #7", "follows #7")
 
 
-def test_a_part_removed_after_the_check_stays_out():
+def test_a_part_removed_because_the_check_asked_stays_out():
     had = {"summary": "s", "events": [1], "recommendations": ["r"], "evidence": [1],
            "chain": {"role": None, "alarms": [{"key": "ALARM-1"}], "left_out": []}}
     given = {"summary": "", "events": [], "recommendations": [], "evidence": [],
              "chain": {"role": None, "alarms": [], "left_out": []}}
+
+    def after(*codes):
+        return agent._completed(had, given, agent._removable({"issues": [{"code": c} for c in codes]}))
+
     assert agent._completed(had, given) == had  # a part was missing: an empty one was forgotten
-    after = agent._completed(had, given, removable=("events", "recommendations", "chain"))
-    assert after == {**given, "summary": "s", "evidence": [1]}
-    assert agent._completed(had, {"summary": "t"}, removable=("chain",)) == {**had, "summary": "t"}  # not given: as before
+    assert after() == after("main_alarm_absent") == had
+    assert after("unsupported") == {**had, "events": [], "recommendations": []}  # never a link: an alarm would leave its case
+    assert after("evidence_without_step") == {**had, "evidence": []}
+    without = {**given, "chain": {"alarms": [], "left_out": [{"key": "ALARM-1", "reason": "Another host."}]}}
+    assert agent._completed(had, without)["chain"] == without["chain"]  # no longer linked, and said why
 
 
 def test_the_references_go_from_the_comment_not_from_a_command():
@@ -158,3 +203,13 @@ def test_the_checker_is_given_the_comment_and_records_that_are_json():
     step = {"seq": 1, "kind": "lookup", "status": "ok", "data": {"records": records}}
     [item] = json.loads(verdict_check.evidence([step], True))
     assert 0 < len(item["records"]) < 10 and item["records_shown"] == len(item["records"])
+
+
+def test_a_long_analysis_of_another_alarm_loses_its_last_findings():
+    step = {"seq": 2, "of_alarm": "#12", "alarm_step": 4, "kind": "analysis", "status": "ok",
+            "data": {"ref": "#12", "evidence": [f"{n} " + "f" * 700 for n in range(18)]}}
+    [item] = json.loads(verdict_check.evidence([step], True))
+    assert item["of_alarm"] == "#12" and item["evidence_shown"] == len(item["evidence"]) > 9
+    step = {**step, "kind": "query", "data": {"sample": [["x" * 20_000]], "text": "t"}}
+    [item] = json.loads(verdict_check.evidence([step], True))
+    assert (item["of_alarm"], item["alarm_step"]) == ("#12", 4)

@@ -34,6 +34,7 @@ Stored in the verdict as `check`: {"mode", "status": "ok" | "issues", "judge": "
 "minor": [as an "unsupported" or "wording" issue], "checker": "provider · model" | None, "retried": bool}.
 """
 
+import ipaddress
 import json
 import re
 from pathlib import Path
@@ -84,21 +85,41 @@ def _text(verdict: dict[str, Any]) -> str:
     return "\n".join(str(p) for p in parts if p)
 
 
+ESCAPE = re.compile(r"\\(u[0-9a-fA-F]{4}|.)", re.DOTALL)
+
+
 def _escaped(text: str) -> str:
-    """A text that is, or holds, JSON (the original event, a cell with an object) as its values are written."""
-    return text.replace("\\\\", "\\").replace("\\/", "/").replace('\\"', '"')
+    """A text that is, or holds, JSON (the original event, a cell with an object) as its values are written: a line break or
+    a tab ends a value."""
+    def plain(m: re.Match) -> str:
+        c = m[1]
+        if len(c) == 5:
+            return chr(int(c[1:], 16))
+        return " " if c in "nrtbf" else c if c in "\\/\"" else m[0]
+    return ESCAPE.sub(plain, text)
 
 
 # Markdown around a value: `C:\\Temp\\a.exe`, **https://…**. A space, so that the value ends there.
 MARKS = re.compile(r"`+|\*\*+")
 
 
-def _in_data(value: check_values.Value, corpus: str) -> bool:
-    """The value is written in the data as it is, not as a piece of another one ("10.0.0.1" of "110.0.0.12"). A domain is also
-    in its subdomains and in the addresses of its mailboxes."""
+# What ends a value of each kind on its left and on its right, where it is a piece of a longer one otherwise. %2F and the
+# like, before a value in an address, are the character they stand for.
+EDGES = {"ip": (r"(?<![\d.])", r"(?!\d|\.\d)"), "hash": (r"(?<![0-9a-f])", r"(?![0-9a-f])"),
+         "domain": (r"(?:(?<![\w-])|(?<=%[0-9a-f]{2}))", r"(?![\w-]|\.\w)")}
+EDGE = (r"(?:(?<![\w.-])|(?<=%[0-9a-f]{2}))", r"(?![\w-]|\.\w)")
+SHORTENED = r"\s?(?:…|\.\.\.|\[(?:…|\.\.\.)\])"
+
+
+def _in_data(value: check_values.Value, corpus: str, said: str) -> bool:
+    """The value is written in the data as it is, not as a piece of another one ("10.0.0.1" of "110.0.0.12"), or as its
+    beginning where the verdict says so ("a1b2c3…"). A domain is also in its subdomains and in the addresses of its
+    mailboxes."""
     text = value.text.lower().rstrip(")]}*,;:.") if value.kind in ("path", "url") else value.text.lower()
-    before = r"(?<![\w-])" if value.kind == "domain" else r"(?<![\w.-])"
-    return bool(re.search(before + re.escape(text) + r"(?![\w-]|\.\w)", corpus))
+    left, right = EDGES.get(value.kind, EDGE)
+    if re.search(re.escape(text) + SHORTENED, said.lower()):
+        right = ""
+    return bool(re.search(left + re.escape(text) + right, corpus))
 
 
 def _answers_text(verdict: dict[str, Any]) -> str:
@@ -122,23 +143,43 @@ def _flat(data: Any) -> str:
             for v in x:
                 walk(v)
         elif x is not None:
-            out.append(str(x))
-            if "\\" in out[-1] and (plain := _escaped(out[-1])) != out[-1]:
+            text = str(x)
+            plain = _escaped(text) if "\\" in text else text
+            if plain == text or not text.lstrip().startswith(("{", "[")):  # JSON is read as its values only
+                out.append(text)
+            if plain != text:
                 out.append(plain)
     walk(data)
     return "\n".join(out)
 
 
 def _not_given(said: str, passages: list[str]) -> list[str]:
-    return [v.text for v in _missing(said, passages)]
+    return [v.text for v in _missing(_checked(said), passages)]
 
 
-def _missing(said: str, passages: list[str]) -> list[check_values.Value]:
+def _checked(said: str) -> list[check_values.Value]:
+    """The values of a checked kind that a text states."""
+    return [v for v in check_values.extract(said) if v.kind in CHECKED_KINDS
+            and not (v.kind == "domain" and v.key.rsplit(".", 1)[-1] not in TLDS)]
+
+
+def _advised(said: str) -> list[check_values.Value]:
+    """Of a recommendation, only what can come from nowhere but the data: a hash, a public address. It may well name a
+    private network to block, a mailbox to write to, a file to collect or a page to open that no step showed."""
+    return [v for v in _checked(said) if v.kind == "hash" or v.kind == "ip" and _public(v.key)]
+
+
+def _public(address: str) -> bool:
+    try:
+        return ipaddress.ip_address(address).is_global
+    except ValueError:  # a network, an address with its port
+        return False
+
+
+def _missing(values: list[check_values.Value], passages: list[str]) -> list[check_values.Value]:
     """The values of a checked kind that no passage gives, read and compared as Mentis's check does. Its `check` also
     tells a value given for another fact, which is no issue here and takes most of its time: tens of seconds on the
     rows of a whole investigation."""
-    values = [v for v in check_values.extract(said) if v.kind in CHECKED_KINDS
-              and not (v.kind == "domain" and v.key.rsplit(".", 1)[-1] not in TLDS)]
     if not values:
         return []
     known = [k for p in passages for k in check_values.extract(p, passage=True)]
@@ -182,12 +223,11 @@ def rules(verdict: dict[str, Any], alarm_context: dict[str, Any], steps: list[di
     corpus = "\n".join(passages).lower()
     issues: list[dict[str, Any]] = []
     if on["invented_values"]:
-        # A recommendation may send to a page or a site that the data does not name.
-        todo = "\n".join(str(x) for x in verdict.get("recommendations") or [])
-        missing = [*_missing(MARKS.sub(" ", f"{said}\n{_answers_text(verdict)}"), passages),
-                   *(v for v in _missing(MARKS.sub(" ", todo), passages) if v.kind not in ("url", "domain"))]
+        texts = MARKS.sub(" ", f"{said}\n{_answers_text(verdict)}")
+        advice = MARKS.sub(" ", "\n".join(str(x) for x in verdict.get("recommendations") or []))
+        missing = _missing([*_checked(texts), *_advised(advice)], passages)
         # Written as in the data (an account's short form read as a domain, "e.russo"): not invented.
-        unknown = dict.fromkeys(v.text.lower() for v in missing if not _in_data(v, corpus))
+        unknown = dict.fromkeys(v.text.lower() for v in missing if not _in_data(v, corpus, f"{texts}\n{advice}"))
         written = {v.text.lower(): v.text for v in reversed(missing)}
         issues = [{"level": 1, "code": "unknown_value", "value": written[x]} for x in unknown][:MAX_VALUES]
     names = _names(alarm_context.get("entities") or [])
@@ -268,17 +308,21 @@ def _item(s: dict[str, Any], raw_logs: bool, rows: int | None = None) -> dict[st
 
 
 def _fitted(item: dict[str, Any]) -> str:
-    """The step as JSON within its bound: fewer rows or records (saying how many are shown), never cut in the middle."""
+    """The step as JSON within its bound: fewer items of its longest list (rows, records, findings: saying how many are
+    shown), never cut in the middle."""
     item = dict(item)
+
+    def size(v: Any) -> int:
+        return len(json.dumps(v, ensure_ascii=False, default=str))
+
+    while size(item) > STEP_CHARS and (lists := [k for k, v in item.items() if isinstance(v, list) and v]):
+        k = max(lists, key=lambda x: size(item[x]))
+        item[k] = item[k][:len(item[k]) * 3 // 4]
+        item[f"{k}_shown"] = len(item[k])
     text = json.dumps(item, ensure_ascii=False, default=str)
-    for k in ("rows", "records", "alarms"):
-        while len(text) > STEP_CHARS and item.get(k):
-            item[k] = item[k][:len(item[k]) * 3 // 4]
-            item[f"{k}_shown"] = len(item[k])
-            text = json.dumps(item, ensure_ascii=False, default=str)
     if len(text) > STEP_CHARS:  # one value alone is longer: its start, said to be cut
-        text = json.dumps({"step": item.get("step"), "kind": item.get("kind"), "status": item.get("status"), "cut": True,
-                           "text": text[:STEP_CHARS // 2]}, ensure_ascii=False)
+        known = {k: item[k] for k in ("step", "of_alarm", "alarm_step", "kind", "status") if k in item}
+        text = json.dumps({**known, "cut": True, "text": text[:STEP_CHARS // 2]}, ensure_ascii=False)
     return text
 
 

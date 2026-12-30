@@ -66,7 +66,7 @@ async def request_assessment(db: AsyncSession, case: Case, new: bool = False) ->
                if a.id != alarm.id and a.case_status == "to_verify" and str(a.id) not in done]
     if rejected:
         since = await assessed.joined_since(db, case, latest.started_at or latest.created_at)
-        pending = [a for a in pending if a.id in since]
+        pending = [a for a in await members(db, case.id) if a.case_status == "to_verify" and a.id in since]
     current = latest.investigation_id if goes_on else None
     if (current is not None or rejected) and not pending:
         return None

@@ -759,7 +759,7 @@ class InvestigationRunner(Runner):
                     if had:
                         call["arguments"]["questions"] = questions.kept(self._questions(), had.get("questions"), answers_now)
                     call["arguments"] = self.linked.named(call["arguments"])
-                    self.sent_back = {}
+                    self.sent_back, self.removable = {}, ()
                     self.last_proposal = call["arguments"] or {}  # kept: never lost if the turns run out
                 if call["name"] == "propose_verdict" and closing_from is None and (threat := self._not_guided(call["arguments"])):
                     # The verdict is about a threat the queries were not guided for: its guidance first, then the verdict.
@@ -831,7 +831,6 @@ class InvestigationRunner(Runner):
                         closing_from = None
                         self.stage = "screening"
                         self.sent_back = dict(call["arguments"] or {})
-                        self.removable = _removable(check)
                         self.checked = {**verdict, "check": {**verdict_check.settled(check), "retried": False}}
                         messages.append({"role": "tool", "tool_call_id": call["id"], "name": call["name"],
                                          "content": json.dumps({
@@ -1473,24 +1472,22 @@ ACCOUNT_COLUMNS = {"accountname", "userprincipalname", "userid", "targetusername
 EMERGED_MAX = 8
 
 
-REMOVABLE = ("events", "recommendations", "chain")
-
-
 def _removable(check: dict[str, Any]) -> tuple[str, ...]:
-    """The parts of a verdict sent back by the check that may come back empty; the evidence only when some of it cites
-    no step."""
-    without = any(i["code"] == "evidence_without_step" for i in check["issues"])
-    return (*REMOVABLE, "evidence") if without else REMOVABLE
+    """The parts of a verdict that its check asked to correct, which may so come back empty: what no step shows is removed.
+    Never the links to other alarms: one that is no longer linked is given in `left_out`, with why."""
+    codes = {i["code"] for i in check["issues"]}
+    return (*(("events", "recommendations") if codes & {"unknown_value", "unsupported"} else ()),
+            *(("evidence",) if "evidence_without_step" in codes else ()))
 
 
 def _completed(before: dict[str, Any], given: dict[str, Any], removable: tuple[str, ...] = ()) -> dict[str, Any]:
-    """A verdict sent back, as given again: a part not given, or left empty, keeps what it had. After the check an empty one
-    of `removable` is what the model decided: it was asked to remove what the steps do not show."""
+    """A verdict sent back, as given again: a part not given, or left empty, keeps what it had; one of `removable`, given
+    empty, was removed because the check asked."""
     def empty(v: Any) -> bool:
         return not any(v.values()) if isinstance(v, dict) else v in (None, "", [])
 
     return {**before, **{k: v for k, v in given.items() if not (empty(v) and before.get(k))
-                         or (k in removable and isinstance(v, (list, dict)))}}
+                         or (k in removable and isinstance(v, list))}}
 
 
 def _comment_of(args: dict[str, Any] | None) -> str:

@@ -20,24 +20,38 @@ JOINING = re.compile(r"[\s,;]*(?:\b(?:and|e|ed)\b)?[\s,;]*$", re.IGNORECASE)
 KEYS = re.compile(rf"\b{KEY}(\d+)\b", re.IGNORECASE)
 
 
-# What a short number comes after when it is an incident's: "12 failed logons", "at 12:30" and "10.0.7.1" name none.
-CALLED = r"(?:\b(?:incident|alarm|allarm|alert|offense|notable)\w*\s+(?:n[.°]?\s*)?)"
+# What a short number comes after when it is an incident's ("incident 12", "incidenti n. 11, 12 e 13", "case number 12"):
+# "12 failed logons", "at 12:30", "in this case 12 hosts" and "10.0.7.1" name none.
+_OPEN, _CLOSE = r"[\s(\[*_]{0,4}#?", r"[)\]*_]{0,3}"
+_NUMBER = r"(?:n|no|nr|num|number|numero|id)\b[.°:]?"
+CALLED = (rf"(?:\b(?:(?:incident|alarm|allarm|alert|offense|notable)\w*{_OPEN}(?:{_NUMBER}{_OPEN})?|"
+          rf"(?:cases?|cas[oi]|ticket)\s+{_NUMBER}{_OPEN})"
+          rf"(?:\d{{1,12}}{_CLOSE}\s?(?:,\s?(?:and|e|ed)\b|[,;/&]|\b(?:and|e|ed)\b){_OPEN}){{0,30}})")
 LONG = 4  # digits: a number this long, alone, is the incident's
+_AFTER = r"(?![\w%-]|[.,:]\d|/\d{1,3}(?!\d))"
+_ALONE = r"(?<![\w.,#-])(?<!\d:)(?<!\b\d/)(?<!\b\d\d/)"  # not of a time, a date, a decimal
 
 
 def find_incident(text: str, name: str) -> re.Match | None:
-    """Where the text names an incident: its number with # (or as the source writes it) or its key; without #, a long number
-    alone, or a short one said to be an incident's."""
+    """Where the text names an incident (group `at`): its number with # (or as the source writes it) or its key; without #, a
+    long number alone, or a short one said to be an incident's."""
     number = name.lstrip("#")
     if not number.isdigit():
-        return re.search(rf"(?<!\w)#?{re.escape(number)}(?!\w)", text, re.IGNORECASE)
-    alone = rf"(?<![\w.,:/#-]){number}(?![\w%/-]|[.,:]\d)"
-    return re.search(rf"(?<!\w)#{number}(?!\w)|{CALLED}{number}(?![\w%/-]|[.,:]\d)"
-                     + (f"|{alone}" if len(number) >= LONG else ""), text, re.IGNORECASE)
+        return re.search(rf"(?<!\w)(?P<at>#?{re.escape(number)})(?!\w)", text, re.IGNORECASE)
+    if found := re.search(rf"(?<!\w)(?P<at>#{number})(?!\w)", text):
+        return found
+    if len(number) >= LONG and (found := re.search(rf"{_ALONE}(?P<at>{number}){_AFTER}", text)):
+        return found
+    return re.search(rf"{CALLED}(?P<at>{number}){_AFTER}", text, re.IGNORECASE)
 
 
 def names_incident(text: str, name: str) -> bool:
     return find_incident(text, name) is not None
+
+
+def is_incident(item: str, name: str) -> bool:
+    """Whether an item of a list of incidents is this one: there its number needs nothing else ("12", "#12 (title)")."""
+    return bool(re.search(rf"(?<!\w){re.escape(name.lstrip('#'))}(?!\w)", item, re.IGNORECASE))
 
 
 class LinkedAlarms:
@@ -130,8 +144,8 @@ class LinkedAlarms:
         here = find_incident(whole, ref)
         if here is None or not others:
             return whole
-        piece = whole[here.start():]
-        ends = [m.start() for o in others if (m := find_incident(piece, o)) and m.start() > 0]
+        piece = whole[here.start("at"):]
+        ends = [m.start("at") for o in others if (m := find_incident(piece, o)) and m.start("at") > 0]
         piece = JOINING.sub("", piece[:min(ends, default=len(piece))])
         return piece if len(piece.split()) > 2 else whole
 
@@ -155,7 +169,7 @@ class LinkedAlarms:
         found, known = [], set()
         for alarm_id, a in related.items():
             names = [n for n in (keys.get(alarm_id), a["ref"] or a["title"]) if n]
-            hits = {x for x in said if any(names_incident(x, n) for n in names)}
+            hits = {x for x in said if any(is_incident(x, n) for n in names)}
             known |= hits
             if hits or any(names_incident(reason, n) for n in names):
                 found.append({"alarm_id": alarm_id, "ref": a["ref"], "title": a["title"]})

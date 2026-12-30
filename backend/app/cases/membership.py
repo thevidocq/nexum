@@ -13,6 +13,7 @@ its audit record and journal entries, in the caller's transaction.
 """
 
 import uuid
+from collections.abc import Collection
 
 from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert
@@ -22,6 +23,7 @@ from sqlalchemy.sql.elements import ColumnElement
 from app.ai import standing
 from app.cases import charge
 from app.cases.keys import full_key, joinable, short_key
+from app.cases.locks import alarms_in
 from app.cases.timing import event_at, last_event_at
 from app.domain.alarm_states import OPEN_STATES
 from app.models import Alarm, AlarmEntity, Case, CaseExclusion, CaseMergeProposal, JournalEntry
@@ -133,12 +135,26 @@ async def join(db: AsyncSession, case: Case, alarm: Alarm, *, status: str, reaso
                                 "duplicates": [str(d.id) for d in dups]},
                        log_fields={"case_id": str(case.id), "alarm_id": str(alarm.id), "reason": reason, "duplicates": len(dups)})
     await db.refresh(alarm)
+    joined = [alarm.id, *(d.id for d in dups)]
     if await standing.adopt(db, case.id, alarm.id):
         await set_main(db, case, alarm)
+        await not_given(db, case, set(await alarms_in(db, [case.id])) - set(joined))
     else:
         await standing.hold(db, [alarm.id])
+        await not_given(db, case, joined)
+    await db.refresh(alarm)
     await charge.align(db, case)
     return True
+
+
+async def not_given(db: AsyncSession, case: Case, alarm_ids: Collection[uuid.UUID]) -> None:
+    """Alarms of a case whose verdict, which waits for a decision or is being made, says nothing of them: they came after it,
+    or it came with another alarm. They are to verify, and its approval leaves them open."""
+    last = await standing.latest(db, case_id=case.id)
+    if last is None or not (last.status == "running" or last.review_state in ("awaiting", "needs_analyst")):
+        return
+    await db.execute(update(Alarm).where(Alarm.id.in_(alarm_ids), Alarm.case_id == case.id, Alarm.case_status == "confirmed")
+                     .values(case_status="to_verify", version=Alarm.version + 1))
 
 
 async def take_out(db: AsyncSession, case: Case, alarm: Alarm, *, by: str, actor: Actor | None = None,
@@ -260,4 +276,4 @@ def tactics(alarms: list[Alarm]) -> list[str]:
 
 
 __all__ = ["case_label", "alarm_label", "case_title", "members", "size", "is_open", "excluded_cases", "followed", "new_case",
-           "join", "take_out", "main_alarm", "set_main", "propose_merge", "subjects_of", "refresh", "tactics"]
+           "not_given", "join", "take_out", "main_alarm", "set_main", "propose_merge", "subjects_of", "refresh", "tactics"]

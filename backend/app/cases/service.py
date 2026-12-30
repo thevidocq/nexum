@@ -23,6 +23,7 @@ from app.cases.membership import (
     followed,
     join,
     new_case,
+    not_given,
     refresh,
     set_main,
     tactics,
@@ -240,22 +241,13 @@ def _too_small(case: Case, alarms_: list[Alarm]) -> bool:
 
 async def shrunk(db: AsyncSession, actor: Actor, case: Case) -> bool:
     """One of its alarms became the repetition of another: a case nobody decided is dissolved when fewer than two are left,
-    as when they are taken out. True when it was (the case and its alarms are locked)."""
+    as when they are taken out. One with no alarm open is over instead, and closes. True when it was dissolved (the case and
+    its alarms are locked)."""
     rest = await case_alarms(db, case.id)
-    if case.status == "confirmed" or not _too_small(case, rest):
+    if case.status == "confirmed" or not _too_small(case, rest) or not any(a.state in OPEN_STATES for a in rest):
         return False
     await dissolve(db, actor, case, rest)
     return True
-
-
-async def _not_given(db: AsyncSession, case: Case, alarm_ids: list[uuid.UUID]) -> None:
-    """Alarms that came into a case with a verdict that waits for a decision, or is being made: it says nothing of them, so
-    they are to verify, and its approval leaves them open."""
-    last = await standing.latest(db, case_id=case.id)
-    if last is None or not (last.status == "running" or last.review_state in ("awaiting", "needs_analyst")):
-        return
-    await db.execute(update(Alarm).where(Alarm.id.in_(alarm_ids), Alarm.case_id == case.id, Alarm.case_status == "confirmed")
-                     .values(case_status="to_verify", version=Alarm.version + 1))
 
 
 async def dissolve(db: AsyncSession, actor: Actor, case: Case, rest: list[Alarm]) -> None:
@@ -288,7 +280,7 @@ async def merge(db: AsyncSession, actor: Actor, case_id: uuid.UUID, other_id: uu
         raise Invalid("case_other_organization", "Only cases of the same organization can be merged.")
     await _bump(db, case, version)
     await _bump(db, other, other_version)
-    moved = await case_alarms(db, other.id)
+    mine, moved = await alarms_in(db, [case.id]), await case_alarms(db, other.id)
     await db.execute(update(Alarm).where(Alarm.case_id == other.id).values(case_id=case.id))
     for a in moved:
         db.add(_entry(a, actor, f"Moved to case {case_label(case)} (merged with {case_label(other)}).",
@@ -323,13 +315,13 @@ async def merge(db: AsyncSession, actor: Actor, case_id: uuid.UUID, other_id: uu
     await _manual(db, case)
     await refresh(db, case)
     await db.flush()
-    # The verdict there is knows nothing of the alarms that came: a new one, where the investigations start on their own;
-    # elsewhere the page says which alarms it does not assess, and the analyst asks for it.
+    # The verdict there is knows nothing of the alarms that came (nor, when it came with them, of those that were here): a new
+    # one, where the investigations start on their own; elsewhere they are to verify, and the analyst asks for it.
     from app.cases import case_runs, left_out
     if run_id := await case_runs.request_verdict(db, case):
         db.info.setdefault(left_out.STARTED, []).append(run_id)
     else:
-        await _not_given(db, case, [a.id for a in moved])
+        await not_given(db, case, mine if taken else [a.id for a in moved])
     return case
 
 
@@ -427,7 +419,6 @@ async def add_alarm(db: AsyncSession, actor: Actor, case_id: uuid.UUID, alarm_id
     await db.execute(delete(CaseExclusion).where(CaseExclusion.case_id == case.id, CaseExclusion.alarm_id == alarm.id))
     if not await join(db, case, alarm, status="confirmed", reason="manual", by=actor.name or actor.label or "", actor=actor):
         raise Conflict("alarm_in_case", "This alarm is already in a case.")  # joined another case meanwhile
-    await _not_given(db, case, [alarm.id])
     await _manual(db, case)
     await refresh(db, case)
     return case
