@@ -7,20 +7,25 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 sql() { docker compose exec -T postgres sh -c 'psql -qAt -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <<<"$1"; }
-running="$(sql "SELECT count(*) FROM ai_runs WHERE status = 'running'")"
-if [ "$running" -gt 0 ] && [ "${1:-}" != "--force" ]; then
-  echo "$running investigations are running. Wait for them to end, or ./upgrade.sh --force to interrupt them." >&2
+FORCE="${1:-}"
+idle() {
+  local n; n="$(sql "SELECT count(*) FROM ai_runs WHERE status = 'running'")"
+  [ "$n" -eq 0 ] || [ "$FORCE" = "--force" ] && return
+  echo "$n investigations are running. Wait for them to end, or ./upgrade.sh --force to interrupt them. Nothing was changed." >&2
   exit 1
-fi
+}
+idle
 
 ./backup.sh
 sim=(); [ -z "$(docker compose --profile sim ps -q simulator 2>/dev/null)" ] || sim=(--profile sim)
 echo "Building"
 docker compose "${sim[@]}" build
+idle  # those that began meanwhile
 # Nothing of the old version runs while the data is migrated: its code does not know the new tables.
 echo "Stopping the application"
 docker compose stop web scheduler worker api
 echo "Migrating and starting"
 docker compose "${sim[@]}" up -d --remove-orphans
 ./check.sh --wait
-docker image prune -f >/dev/null
+# The images of the previous version, of this application only.
+docker image prune -f --filter "label=com.docker.compose.project=$(docker compose config | sed -n 's/^name: //p')" >/dev/null

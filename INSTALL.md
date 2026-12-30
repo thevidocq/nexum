@@ -13,8 +13,9 @@ Nexum runs with Docker Compose. Only the `web` container publishes a port (127.0
 ```sh
 git clone https://github.com/thevidocq/nexum.git /opt/nexum
 cd /opt/nexum
-git checkout v0.9.0-alpha.1
+git checkout main          # or a release: git checkout vX.Y.Z
 cp .env.example .env
+chmod 600 .env
 sed -i "s|^NEXUM_SECRET_KEY=.*|NEXUM_SECRET_KEY=$(openssl rand -base64 48 | tr -d '\n')|" .env
 sed -i "s|^NEXUM_DB_PASSWORD=.*|NEXUM_DB_PASSWORD=$(openssl rand -hex 24)|" .env
 sed -i "s|^NEXUM_APP_DB_PASSWORD=.*|NEXUM_APP_DB_PASSWORD=$(openssl rand -hex 24)|" .env
@@ -59,8 +60,9 @@ PostgreSQL and Redis are on an internal network without outbound access. Contain
 | `NEXUM_COOKIE_SECURE` | `true` | `false` only for a test install over plain HTTP |
 | `NEXUM_API_WORKERS` | `4` | API processes |
 | `NEXUM_TRUSTED_PROXIES` | `*` | Addresses whose forwarded client address the API accepts. Only `web` reaches the API: `*` is right as installed |
-| `NEXUM_WORKER_CONCURRENCY` | `4` | Connector runs in parallel per worker container; scale with `docker compose up -d --scale worker=N` |
-| `NEXUM_DB_MAX_CONNECTIONS` | `200` | Connections PostgreSQL accepts. Each API process, worker and scheduler opens 15 at most: keep it above 15 × (`NEXUM_API_WORKERS` + workers + 1) + 10 |
+| `NEXUM_WORKERS` | `1` | Worker containers |
+| `NEXUM_WORKER_CONCURRENCY` | `4` | Connector runs in parallel per worker container |
+| `NEXUM_DB_MAX_CONNECTIONS` | `200` | Connections PostgreSQL accepts. Each API process, worker and scheduler opens 15 at most: keep it above 15 × (`NEXUM_API_WORKERS` + `NEXUM_WORKERS` + 1) + 10 |
 | `NEXUM_WORKER_TMP_SIZE` | `256m` | Temporary space of the worker (in memory). At least 128m: the language model that recognises the language of a request is unpacked there |
 | `NEXUM_WORKER_AI_CONCURRENCY` | `8` | AI runs (analyses, investigations) in parallel per worker container, on their own queue. The platform-wide limit is the setting *Investigations in parallel* (Platform › AI analysis, default 2): runs over it wait in the queue |
 | `NEXUM_LOG_LEVEL` | `info` | `debug`, `info`, `warning`, `error` |
@@ -218,9 +220,15 @@ git checkout vX.Y.Z          # the version in the backup's manifest.txt, or a la
 ./restore.sh backups/nexum-<date> --with-env
 ```
 
-It checks the backup before touching anything, asks for confirmation, **replaces all the data**, and ends with `check.sh`. Images that are missing are built. What happened after the backup is lost in Nexum, not in the sources: the alarms are read again from where the backup had arrived.
+It checks the backup before touching anything, asks for confirmation, **replaces all the data**, and ends with `check.sh`. The new database is made beside the present one, which is replaced only when the new one is complete. What happened after the backup is lost in Nexum, not in the sources: the alarms are read again from where the backup had arrived.
 
-Try it on another machine now and then: a backup nobody ever restored is not a backup.
+**Try it on another machine** now and then, a backup nobody ever restored is not a backup:
+
+```sh
+./restore.sh backups/nexum-<date> --with-env --trial
+```
+
+`--trial` leaves worker and scheduler off. Without it the copy, which has the real credentials, would read the real sources, send them comments and closures, and start investigations. When done: `docker compose down -v`.
 
 ## Going back after an upgrade
 
@@ -228,7 +236,7 @@ Migrations are not undone: the way back is the backup that `upgrade.sh` made.
 
 ```sh
 cd /opt/nexum
-git checkout <previous version>
-docker compose build
-./restore.sh backups/nexum-<date of the upgrade>
+./restore.sh backups/nexum-<date of the upgrade> --with-version
 ```
+
+`--with-version` checks out the version the backup was made with (`commit` in its `manifest.txt`), builds it and restores the data. To upgrade again: `git checkout main` or the new release, then `./upgrade.sh`.

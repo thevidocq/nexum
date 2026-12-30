@@ -121,6 +121,7 @@ services:
     healthcheck:
       disable: true
     deploy:
+      replicas: ${NEXUM_WORKERS:-1}
       resources:
         limits: { memory: 512m, pids: 128 }
     # default: outbound access to the sources (SIEM / EDR APIs); data: PostgreSQL and Redis.

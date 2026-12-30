@@ -10,7 +10,8 @@ Installation, upgrade and backup.
 
 ### Added
 - **`backup.sh` and `restore.sh`:** database and `.env` with checksums, encryption on request, the last 7 kept; restored on the same server or on a new one. The build in GitHub tries it at every change, losing every volume first.
-- **`upgrade.sh`:** backup, build, stop, migrations, start, check; it refuses while investigations are running.
+- **`upgrade.sh`:** backup, build, stop, migrations, start, check; it refuses while investigations are running. `restore.sh --with-version` goes back; `--trial` tries a backup elsewhere without touching the sources.
+- `NEXUM_WORKERS`: number of worker containers, kept at every upgrade.
 - **`check.sh`** (`app.cli health`): what works and what does not, the secret key and the age of the last backup included.
 
 ### Changed

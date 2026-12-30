@@ -69,7 +69,7 @@ jobs:
           sed -n '/^cp .env.example .env$/,/^```$/p' INSTALL.md | grep -v '^```$' > /tmp/configure.sh
           test "$(wc -l < /tmp/configure.sh)" -ge 4
           bash -e /tmp/configure.sh
-          ! grep -q CHANGE_ME .env
+          if grep -q '=CHANGE_ME' .env; then echo 'a secret was not generated'; exit 1; fi
           echo "NEXUM_COOKIE_SECURE=false" >> .env
           shellcheck *.sh
       - run: docker compose build
@@ -86,7 +86,7 @@ jobs:
           curl -fsS http://127.0.0.1:8080/ | grep -q '<div id="root">'
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/api/v1/auth/me)" = 401
           # /metrics must not be proxied: the web container answers with the app, never with metrics.
-          ! curl -s http://127.0.0.1:8080/metrics | grep -q nexum_http_requests_total
+          if curl -s http://127.0.0.1:8080/metrics | grep -q nexum_http_requests_total; then exit 1; fi
           curl -sI http://127.0.0.1:8080/ | grep -qi "content-security-policy"
           docker compose ps --format '{{.Service}} {{.State}}'
           test -z "$(docker compose ps --format '{{.Service}} {{.State}}' | grep -v ' running$')"
@@ -133,8 +133,22 @@ jobs:
           docker compose exec -T api python -m app.cli audit-verify
           docker compose up -d
           ./check.sh --wait
-          ./upgrade.sh --force
           docker compose --profile sim up -d --wait simulator
+          # An upgrade, then back to the version before it.
+          before="$(git rev-parse HEAD)"
+          sleep 2
+          git -c user.name=ci -c user.email=ci@localhost commit -q --allow-empty -m "next version"
+          NEXUM_BACKUP_PASSPHRASE_FILE="" ; sed -i '/^NEXUM_BACKUP_PASSPHRASE_FILE/d' .env
+          ./upgrade.sh --force
+          last="$(find backups -maxdepth 1 -type d -name 'nexum-*' | sort | tail -1)"
+          grep -q "^commit: $before$" "$last/manifest.txt"
+          ./restore.sh "$last" --with-version --yes
+          test "$(git rev-parse HEAD)" = "$before"
+          # A trial: the application without what acts on the sources.
+          ./restore.sh "$last" --trial --yes
+          test -z "$(docker compose ps -q --status running worker scheduler)"
+          docker compose up -d
+          ./check.sh --wait
       - name: Reset of the simulation
         run: |
           docker compose exec -T api python -m app.cli sim reset | grep -q "Simulation – mssp-demo"

@@ -1,27 +1,34 @@
 #!/usr/bin/env bash
 # Restore a backup made by backup.sh. REPLACES all the data of this installation.
-# Run from the installation folder:  ./restore.sh backups/nexum-<date>[.tar.gpg] [--with-env] [--yes]
-#   --with-env  restore .env too: needed on a new server (its secret key decrypts the stored credentials)
-#   --yes       do not ask for confirmation
-# The images must be built, of the version of the backup or a later one (a later one migrates the data at the start).
+# Run from the installation folder:  ./restore.sh backups/nexum-<date>[.tar.gpg] [options]
+#   --with-env      restore .env too: needed on a new server (its secret key decrypts the stored credentials)
+#   --with-version  go back to the version the backup was made with, and build it (after an upgrade that went wrong)
+#   --trial         start without worker and scheduler: nothing is read from the sources, sent to them or investigated.
+#                   To try a backup on another machine while the real installation works
+#   --yes           do not ask for confirmation
+# Without --with-version the images of this folder are used: of the version of the backup or a later one (which migrates the
+# data at the start).
 set -euo pipefail
 cd "$(dirname "$0")"
 umask 077
 
 fail() { echo "$1" >&2; exit 1; }
 setting() {  # name, file
-  [ -f "$2" ] && grep -E "^$1=" "$2" | tail -1 | cut -d= -f2- | tr -d "\"'\r" || true
+  [ -f "$2" ] && grep -E "^$1=" "$2" | tail -1 | cut -d= -f2- | sed -E 's/[[:space:]]+#.*$//' | tr -d "\"'\r" || true
 }
-SRC=""; WITH_ENV=0; YES=0
+main() {  # read whole before it starts: --with-version replaces this very file
+SRC=""; WITH_ENV=0; WITH_VERSION=0; TRIAL=0; YES=0
 for a in "$@"; do
   case "$a" in
     --with-env) WITH_ENV=1 ;;
+    --with-version) WITH_VERSION=1 ;;
+    --trial) TRIAL=1 ;;
     --yes) YES=1 ;;
     -*) fail "Unknown option $a" ;;
     *) SRC="$a" ;;
   esac
 done
-[ -n "$SRC" ] || fail "Usage: ./restore.sh <backup folder or .tar.gpg> [--with-env] [--yes]"
+[ -n "$SRC" ] || fail "Usage: ./restore.sh <backup folder or .tar.gpg> [--with-env] [--with-version] [--trial] [--yes]"
 
 if [ -f "$SRC" ]; then
   case "$SRC" in *.gpg) ;; *) fail "Not a backup folder nor a .tar.gpg file: $SRC" ;; esac
@@ -38,10 +45,16 @@ SRC="$(cd "$SRC" && pwd)"
 (cd "$SRC" && sha256sum -c --quiet SHA256SUMS) || fail "The checksums do not match: the backup is damaged."
 cat "$SRC/manifest.txt"
 
-# An older version cannot read newer data: said before anything is touched.
+commit="$(sed -n 's/^commit: //p' "$SRC/manifest.txt")"
 revision="$(sed -n 's/^migration: //p' "$SRC/manifest.txt")"
-grep -rqE "^revision[^=]*= *[\"']${revision}[\"']" backend/migrations/versions \
-  || fail "This backup is of a newer version (migration $revision): check out that version, build, and restore."
+if [ "$WITH_VERSION" -eq 1 ]; then
+  git cat-file -e "$commit^{commit}" 2>/dev/null || fail "The version of the backup ($commit) is not in this folder: git fetch --all --tags, and try again."
+  git diff --quiet HEAD || fail "Files of this folder were changed by hand (git status): put them back first."
+else
+  # An older version cannot read newer data: said before anything is touched.
+  grep -rqE "^revision[^=]*= *[\"']${revision}[\"']" backend/migrations/versions \
+    || fail "This backup is of a newer version (migration $revision): check out that version, build, and restore."
+fi
 
 if [ "$WITH_ENV" -eq 0 ]; then
   [ -f .env ] || fail "No .env here: restore the one of the backup with --with-env."
@@ -62,6 +75,12 @@ if [ "$WITH_ENV" -eq 1 ]; then
   echo "- .env restored (the previous one, if any, is .env.before-restore.*)"
 fi
 
+if [ "$WITH_VERSION" -eq 1 ]; then
+  echo "- Going back to $commit"
+  git checkout -q "$commit"
+  docker compose build
+fi
+
 echo "- Stopping the application"
 docker compose stop web api worker scheduler >/dev/null
 # Recreated when .env changed. PostgreSQL on an empty volume first starts by itself to create its roles: ready is when it
@@ -72,21 +91,47 @@ for _ in $(seq 1 60); do
 done
 
 echo "- Database"
-# The roles keep the passwords they were created with: those of the .env in force are given to them again.
-docker compose exec -T postgres sh -c 'psql -q -v ON_ERROR_STOP=1 -v db="$POSTGRES_DB" -v owner="$POSTGRES_USER" \
-  -v owner_pw="$POSTGRES_PASSWORD" -v app="$NEXUM_APP_DB_USER" -v app_pw="$NEXUM_APP_DB_PASSWORD" -U "$POSTGRES_USER" -d postgres' <<'SQL'
+# Beside the present one, which is replaced only when the new one is complete.
+admin() { docker compose exec -T postgres sh -c 'psql -q -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d postgres'; }
+if ! { admin && docker compose exec -T postgres sh -c 'pg_restore -U "$POSTGRES_USER" -d "${POSTGRES_DB}_restore" --exit-on-error --no-owner' < "$SRC/nexum.dump"; } <<'SQL'
+\getenv db POSTGRES_DB
+\getenv app NEXUM_APP_DB_USER
 SELECT format('CREATE ROLE %I LOGIN', :'app') WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = :'app') \gexec
+SELECT format('DROP DATABASE IF EXISTS %I WITH (FORCE)', :'db' || '_restore') \gexec
+SELECT format('CREATE DATABASE %I', :'db' || '_restore') \gexec
+SQL
+then
+  fail "The backup could not be restored: the data of this installation is untouched. Start it again with: docker compose up -d"
+fi
+# The roles keep the passwords they were created with: those of the .env in force are given to them again. Read from the
+# environment of the container, never written in a command.
+admin <<'SQL'
+\getenv db POSTGRES_DB
+\getenv owner POSTGRES_USER
+\getenv owner_pw POSTGRES_PASSWORD
+\getenv app NEXUM_APP_DB_USER
+\getenv app_pw NEXUM_APP_DB_PASSWORD
 ALTER ROLE :"app" PASSWORD :'app_pw';
 ALTER ROLE :"owner" PASSWORD :'owner_pw';
 DROP DATABASE IF EXISTS :"db" WITH (FORCE);
-CREATE DATABASE :"db" OWNER :"owner";
+SELECT format('ALTER DATABASE %I RENAME TO %I', :'db' || '_restore', :'db') \gexec
 GRANT CONNECT ON DATABASE :"db" TO :"app";
 SQL
-docker compose exec -T postgres sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --exit-on-error --no-owner' < "$SRC/nexum.dump"
 # Queues, locks and rate limits of the data that was replaced. What was waiting is in the database and is queued again.
 docker compose exec -T redis redis-cli FLUSHALL >/dev/null
 
 echo "- Starting"
-docker compose up -d
-./check.sh --wait
-echo "Restore complete. An investigation that was running when the backup was made ends as interrupted within two minutes."
+if [ "$TRIAL" -eq 1 ]; then
+  docker compose up -d web api
+  ./check.sh --wait --trial
+  echo "Trial restore complete, without worker and scheduler. Never run \"docker compose up -d\" here: this copy would work on"
+  echo "the real sources. When done: docker compose down -v"
+else
+  docker compose up -d
+  # A version from before these scripts has none.
+  if [ -x check.sh ]; then ./check.sh --wait; else docker compose ps; fi
+  echo "Restore complete. An investigation that was running when the backup was made ends as interrupted within two minutes."
+fi
+}
+
+main "$@"; exit
