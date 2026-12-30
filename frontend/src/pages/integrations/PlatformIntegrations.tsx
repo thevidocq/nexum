@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { api } from "../../api/client";
+import { readAgainOnConflict } from "../../components/conflict";
 import { ErrorAlert } from "../../components/Feedback";
 import { PageHead } from "../../layouts/Shell";
 import type { IntegrationPlugin } from "./api";
@@ -17,6 +18,7 @@ export function PlatformIntegrations() {
     mutationFn: (body: { enabled: string[]; allow_private: boolean }) =>
       api.put<PlatformView>("/api/v1/platform/integrations", { version: view.data!.version, ...body }),
     onSuccess: (v) => qc.setQueryData(["platform-integrations"], v),
+    onError: readAgainOnConflict(qc, ["platform-integrations"]),
   });
   const v = view.data;
   const enabled = v ? v.plugins.filter((p) => p.enabled).map((p) => p.name) : [];

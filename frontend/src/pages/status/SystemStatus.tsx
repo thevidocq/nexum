@@ -133,8 +133,8 @@ export function SystemStatus() {
               <thead><tr>
                 <th>{t("status.integration")}</th><th>{t("status.organization")}</th><th>{t("status.state")}</th>
                 <th>{t("status.last_action")}</th>
-                <th style={{ textAlign: "right" }}>{t("status.sent_24h")}</th>
-                <th style={{ textAlign: "right" }}>{t("status.failed_24h")}</th>
+                <th style={{ textAlign: "right" }}>{t("status.playbooks_ok_24h")}</th>
+                <th style={{ textAlign: "right" }}>{t("status.playbooks_failed_24h")}</th>
               </tr></thead>
               <tbody>
                 {d.integrations.map((x) => (

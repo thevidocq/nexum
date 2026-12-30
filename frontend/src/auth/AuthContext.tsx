@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { createContext, useCallback, useContext, useEffect, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, type ReactNode } from "react";
 import { api, ApiError } from "../api/client";
 import type { Me } from "../api/types";
 import { setLanguage } from "../i18n";
@@ -8,6 +8,8 @@ import { applyTheme } from "../theme";
 interface AuthState {
   me: Me | null;
   loading: boolean;
+  /** The server did not say who is signed in: it is not the same as signed out. */
+  error: unknown;
   can: (permission: string) => boolean;
   refresh: () => Promise<void>;
   signOut: () => Promise<void>;
@@ -28,8 +30,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     },
     staleTime: 60_000,
+    refetchInterval: (x) => (x.state.status === "error" && !x.state.data ? 5_000 : false), // until it answers
   });
   const me = q.data ?? null;
+
+  // Another account in the same browser (signed in from another tab): nothing of the one before stays on screen.
+  const was = useRef(me?.id);
+  useEffect(() => {
+    if (was.current && me && was.current !== me.id) void qc.resetQueries({ predicate: (x) => x.queryKey[0] !== "me" });
+    was.current = me?.id;
+  }, [me?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (me?.language) setLanguage(me.language);
@@ -67,7 +77,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const can = useCallback((p: string) => !!me?.permissions.includes(p), [me]);
 
-  return <Ctx.Provider value={{ me, loading: q.isLoading, can, refresh, signOut }}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={{ me, loading: q.isLoading, error: q.data === undefined ? q.error ?? q.failureReason : null, can, refresh, signOut }}>{children}</Ctx.Provider>;
 }
 
 export function useAuth(): AuthState {

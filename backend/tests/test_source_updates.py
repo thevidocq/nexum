@@ -98,7 +98,7 @@ async def test_approval_sends_the_comment_once(client, simulated):  # noqa: F811
     r = await client.post(f"/api/v1/alarms/{w['alarm']}/investigations/{inv['id']}/approve",
                           json={"version": inv["version"]})
     assert r.status_code == 204
-    item = (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[0]["source_update"]
+    item = (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[0]["source_updates"][0]
     assert item["status"] == "pending"
 
     relayed = await outbox.relay()
@@ -108,7 +108,7 @@ async def test_approval_sends_the_comment_once(client, simulated):  # noqa: F811
     labels, comments = await _comments(w)
     assert labels == [] and comments == ["Nexum: malicious true positive."]  # no labels: the AI proposes none
     inv = (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[0]
-    assert inv["source_update"]["status"] == "sent" and inv["source_update"]["attempts"] == 1
+    assert inv["source_updates"][0]["status"] == "sent" and inv["source_updates"][0]["attempts"] == 1
     journal = (await client.get(f"/api/v1/alarms/{w['alarm']}/journal")).json()
     assert any(e["type"] == "sync" and e["details"]["event"] == "source_update_sent" for e in journal)
 
@@ -117,7 +117,7 @@ async def test_transient_failure_retries_and_permanent_goes_to_dead_letter(clien
     w = await _setup(client)
     inv = await _investigate(client, w, _verdict_model("true_positive_malicious", 0.8))
     await client.post(f"/api/v1/alarms/{w['alarm']}/investigations/{inv['id']}/approve", json={"version": inv["version"]})
-    item_id = uuid.UUID((await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[0]["source_update"]["id"])
+    item_id = uuid.UUID((await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[0]["source_updates"][0]["id"])
 
     assert await outbox.deliver(item_id, transport=Source(fail=503)) == "pending"
     with owner_conn() as c:
@@ -127,13 +127,13 @@ async def test_transient_failure_retries_and_permanent_goes_to_dead_letter(clien
         c.execute("UPDATE outbox SET next_attempt_at = now() WHERE id = %s", (item_id,))
     assert await outbox.deliver(item_id, transport=Source(fail=403)) == "dead"
     inv = (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[0]
-    assert inv["source_update"]["status"] == "dead" and inv["source_update"]["last_error_code"] == "permission_denied"
+    assert inv["source_updates"][0]["status"] == "dead" and inv["source_updates"][0]["last_error_code"] == "permission_denied"
     with owner_conn() as c:
         assert c.execute("SELECT count(*) FROM platform_events WHERE event = 'source.update.failed' "
                          "AND resolved_at IS NULL").fetchone()[0] == 1
 
     r = await client.post(f"/api/v1/alarms/{w['alarm']}/source-updates/{item_id}/resend",
-                          json={"version": inv["source_update"]["version"]})
+                          json={"version": inv["source_updates"][0]["version"]})
     assert r.status_code == 204
     assert await outbox.deliver(item_id, transport=Source()) == "sent"
     with owner_conn() as c:
@@ -166,9 +166,9 @@ async def test_policy_automatic_for_benign_and_never(client, simulated):  # noqa
     w = await _setup(client, {"source_updates": "automatic", "auto_min_confidence": 90})
     inv = await _investigate(client, w, _verdict_model("benign", 0.95))
     assert inv["review_state"] == "approved" and inv["reviewed_label"] == "Approval policy"
-    assert inv["source_update"]["status"] == "pending"
+    assert inv["source_updates"][0]["status"] == "pending"
     inv = await _investigate(client, w, _verdict_model("true_positive_malicious", 0.99))
-    assert inv["review_state"] == "awaiting" and inv["source_update"] is None  # malicious: always an analyst
+    assert inv["review_state"] == "awaiting" and inv["source_updates"] == []  # malicious: always an analyst
     inv = await _investigate(client, w, _verdict_model("benign", 0.85))
     assert inv["review_state"] == "awaiting"  # below the threshold
 
@@ -179,7 +179,7 @@ async def test_policy_automatic_for_benign_and_never(client, simulated):  # noqa
                           json={"version": inv["version"]})
     assert r.status_code == 204
     inv = (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[0]
-    assert inv["review_state"] == "approved" and inv["source_update"] is None and inv["source_update_policy"] == "never"
+    assert inv["review_state"] == "approved" and inv["source_updates"] == [] and inv["source_update_policy"] == "never"
 
 
 async def _guardrail(client, w, key: str, active: bool) -> None:
@@ -197,7 +197,7 @@ async def test_a_verdict_without_logs_read_is_not_approved_automatically(client,
     """A text in the alarm may have talked the model into it: nothing was read that says so."""
     w = await _setup(client, {"source_updates": "automatic", "auto_min_confidence": 90})
     inv = await _investigate(client, w, _verdict_model("benign", 0.99, reads=False))
-    assert inv["review_state"] == "awaiting" and inv["source_update"] is None
+    assert inv["review_state"] == "awaiting" and inv["source_updates"] == []
     assert await _hits(client, w) == {"auto_needs_data": 1, "auto_needs_check": 0}
 
     await _guardrail(client, w, "auto_needs_data", False)
@@ -246,16 +246,16 @@ async def test_after_a_request_or_a_changed_outcome_the_analyst_approves(client,
     model = _verdict_model("benign", 0.99, ask)
     assert await engine.run_analysis(uuid.UUID(run_id), transport=Source(model)) == "succeeded"
     inv = (await client.get(url)).json()[0]
-    assert inv["id"] == run_id and inv["review_state"] == "awaiting" and inv["source_update"] is None
+    assert inv["id"] == run_id and inv["review_state"] == "awaiting" and inv["source_updates"] == []
     # A new investigation that agrees with it is approved; one that turns a malicious verdict into a benign one is not.
     assert (await _investigate(client, w, _verdict_model("benign", 0.95)))["review_state"] == "approved"
     await _investigate(client, w, _verdict_model("true_positive_malicious", 0.95))
     inv = await _investigate(client, w, _verdict_model("benign", 0.99))
-    assert inv["review_state"] == "awaiting" and inv["source_update"] is None
+    assert inv["review_state"] == "awaiting" and inv["source_updates"] == []
     # Nor one that settles what was undetermined.
     assert (await _investigate(client, w, _verdict_model("undetermined", 0.99)))["review_state"] == "needs_analyst"
     inv = await _investigate(client, w, _verdict_model("benign", 0.99))
-    assert inv["review_state"] == "awaiting" and inv["source_update"] is None
+    assert inv["review_state"] == "awaiting" and inv["source_updates"] == []
 
 
 async def _choose(client, w, key: str, value: str) -> None:
@@ -289,7 +289,10 @@ async def test_approval_closes_the_alarm_here_and_in_the_source(client, simulate
     assert inv["closes_on_approval"] == "source"
     r = await client.post(f"/api/v1/alarms/{w['alarm']}/investigations/{inv['id']}/approve", json={"version": inv["version"]})
     assert r.status_code == 204 and _alarm(w["alarm"]) == ("closed", outcome) and _alarm(dup) == ("closed", "duplicate")
-    item = (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[0]["source_update"]
+    run = (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[0]
+    updates = {u["alarm_id"]: u for u in run["source_updates"]}
+    assert set(updates) == {str(w["alarm"]), str(dup)}  # the closure of its repetition too
+    item = updates[str(w["alarm"])]
     assert await outbox.deliver(uuid.UUID(item["id"]), transport=Source()) == "sent"
     incident = await _incident(w)
     assert (incident["status"], incident["classification"]) == ("Closed", classification)
@@ -312,7 +315,7 @@ async def test_the_setting_says_what_an_approval_closes(client, simulated, choic
     assert inv["closes_on_approval"] == choice
     await client.post(f"/api/v1/alarms/{w['alarm']}/investigations/{inv['id']}/approve", json={"version": inv["version"]})
     assert _alarm(w["alarm"])[0] == state
-    item = (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[0]["source_update"]
+    item = (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[0]["source_updates"][0]
     assert await outbox.deliver(uuid.UUID(item["id"]), transport=Source()) == "sent"
     assert (await _incident(w))["status"] == before
 

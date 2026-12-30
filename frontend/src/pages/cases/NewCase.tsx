@@ -244,7 +244,7 @@ function ReviewStep({ data, picked, onRemove, investigate, onInvestigate }: {
       <div className="table-wrap">
         <table className="tbl queue">
           <colgroup><col className="c-sev" /><col className="c-id" /><col /><col className="c-age" /><col style={{ width: 70 }} /></colgroup>
-          <thead><tr><th>{t("alarm.severity")}</th><th>{t("alarms.col_id")}</th><th>{t("alarms.col_alarm")}</th><th>{t("alarm.age")}</th><th /></tr></thead>
+          <thead><tr><th>{t("alarm.severity")}</th><th>{t("alarms.col_id")}</th><th>{t("alarms.col_alarm")}</th><th>{t("alarm.age")}</th><th><span className="sr-only">{t("common.actions")}</span></th></tr></thead>
           <tbody>
             {rows.map((a) => (
               <tr key={a.id} className={`sev-row ${a.severity}`}>

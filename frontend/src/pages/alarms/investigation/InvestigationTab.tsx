@@ -40,6 +40,8 @@ export function InvestigationTab({ alarmId, runs, inv, source, canAct, focus, ka
   const number = run && (investigationNumber(runs, run.id) ?? 1);
   // A follow-up that failed leaves the answers and the evidence of the verdict before it.
   const settled = standingRun([...group].reverse());
+  if (inv.list.isLoading) return <div className="muted">{t("common.loading")}</div>; // not yet known: never "not analysed"
+  if (inv.list.error && !inv.list.data) return null; // the band says it
   if (!run) return <section className="panel"><div className="empty">{t(kase ? "investigation.none_case" : "investigation.none")}</div></section>;
   const parts = screeningParts(group);
   const steps = parts.reduce((n, p) => n + p.rows.length, 0);

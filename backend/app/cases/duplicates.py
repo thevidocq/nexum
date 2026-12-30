@@ -179,11 +179,11 @@ async def mark(db: AsyncSession, alarm: Alarm, original: Alarm, hours: int) -> b
 
 
 async def close_for(db: AsyncSession, alarm: Alarm, label: str, *, with_case: bool, send: bool,
-                    why: str = "its verdict was approved") -> list[uuid.UUID]:
+                    why: str = "its verdict was approved", run_id: uuid.UUID | None = None) -> list[uuid.UUID]:
     """At the approval of the alarm's verdict, or when the alarm is closed (`why`): close the open alarms that repeat
     it (and, with `with_case`, those that repeat the other alarms the analyst confirmed in its case) as duplicates,
     each with its journal entry and audit record; with `send`, the source incident gets a comment and is closed too
-    (sources that accept it). Returns the closed alarms."""
+    (sources that accept it), as an update of the approved investigation (`run_id`). Returns the closed alarms."""
     originals = [alarm.id]
     if with_case and alarm.case_id is not None:
         originals += list((await db.scalars(select(Alarm.id).where(Alarm.case_id == alarm.case_id,
@@ -210,7 +210,7 @@ async def close_for(db: AsyncSession, alarm: Alarm, label: str, *, with_case: bo
         if send and await _accepts(db, d):
             from app.sync import outbox  # the outbox builds on the alarm models; imported where it is used
             await outbox.add(db, d, comment=f"Duplicate of {of}: closed by Nexum when the verdict of {of} was approved.",
-                             labels=("Duplicate",), created_label=label, close=f"Duplicate of {of}")
+                             labels=("Duplicate",), created_label=label, run_id=run_id, close=f"Duplicate of {of}")
         closed.append(d.id)
     if closed:
         emit("alarm.duplicate.closed", alarm_id=str(alarm.id), closed=len(closed))

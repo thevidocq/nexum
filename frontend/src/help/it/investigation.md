@@ -53,7 +53,7 @@ L'approfondimento può modificare il verdetto. In questo caso è riportata l'ind
 Pagina di dettaglio sull'esecuzione dell'indagine:
 
 - **Mappa:** l'agente e i sistemi interrogati.
-- **Linea del tempo:** durata di ogni scambio, con evidenza di quelli non riusciti.
+- **Cronologia:** durata di ogni scambio, con evidenza di quelli non riusciti.
 - **Registro:** elenco completo, con durata e token.
 
 Per un caso, in alto è presente la cronologia dei suoi allarmi con lo stato di ciascuna analisi (*In corso*, *In coda* con la posizione, oppure l'esito) e, nel punto in cui è stato creato, il caso, riconoscibile dalla sua icona. Selezionando una riga viene mostrata la relativa analisi; la riga selezionata ha il titolo in grassetto.

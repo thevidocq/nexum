@@ -23,7 +23,7 @@ describe("the analysis of an alarm of a case", () => {
 });
 
 it("finds the analysis of an alarm while its case is investigated: its own, or the one it is assessed with", () => {
-  const going = [{ alarm_id: "1", ref: "#1", status: "queued", with: ["#3"] }, { alarm_id: "2", ref: "#2", status: "running" }] as unknown as CaseAnalysis[];
+  const going = [{ alarm_id: "1", ref: "#1", status: "queued", with: ["#3"], with_ids: ["3"] }, { alarm_id: "2", ref: "#2", status: "running" }] as unknown as CaseAnalysis[];
   expect(analysisGoing({ id: "2", ref: "#2" }, going).own?.status).toBe("running");
   expect(analysisGoing({ id: "3", ref: "#3" }, going)).toEqual({ withRef: "#1" });
   expect(analysisGoing({ id: "4", ref: null }, going)).toEqual({ withRef: undefined });

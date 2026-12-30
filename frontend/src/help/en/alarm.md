@@ -34,7 +34,7 @@ Located below the alarm's details. Depending on progress it shows:
 
 | Tab | Content |
 | --- | --- |
-| **Overview** | Description of the detection, MITRE tactics, entities involved, occurrences and related alarms |
+| **Overview** | Description of the detection, MITRE tactics, entities involved and occurrences |
 | **Investigation** | Hypothesis, questions with their answers and searches run by the agent |
 | **Attack graph** | Chronological reconstruction of the attack |
 | **Timeline** | Record of activities, with author and time, and entry of notes |

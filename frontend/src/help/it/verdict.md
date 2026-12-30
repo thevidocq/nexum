@@ -45,7 +45,7 @@ L'approvazione è consentita a ogni analista, anche per un allarme in carico a u
 
 ## Rifiuto di un verdetto
 
-La finestra di rifiuto richiede la motivazione e propone l'opzione *Avvia una nuova indagine considerando questa motivazione*, selezionata all'apertura. **La scelta spetta all'analista:**
+La finestra di rifiuto richiede la motivazione e propone l'opzione *Avvia una nuova indagine che consideri questo motivo*, selezionata all'apertura. **La scelta spetta all'analista:**
 
 - **Opzione selezionata:** inizia una nuova indagine, dalla classificazione. Ogni punto della motivazione diventa una domanda da verificare.
 - **Opzione non selezionata:** il verdetto resta rifiutato, l'allarme resta aperto e viene gestito manualmente.

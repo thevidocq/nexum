@@ -3,6 +3,7 @@ import { Fragment, useEffect, useState, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import type { Investigation, InvestigationStep, Verdict } from "../../../api/types";
 import { Icon } from "../../../components/Icon";
+import { RowToggle } from "../../../components/RowToggle";
 import { formatTime } from "../../../i18n";
 import type { InvestigationApi } from "../useInvestigation";
 import { StepDetail } from "./StepDetail";
@@ -20,8 +21,16 @@ export function StepTable({ parts, verdictRun, inv, source, canAct, focus }: {
   const { t } = useTranslation();
   const latest = [...parts].reverse().find((p) => !isFailedFollowUp(p.run))?.run;
   const key = (p: ScreeningPart, seq: number | null) => `${p.run.id}:${seq}`;
-  const [open, setOpen] = useState<Set<string>>(() => new Set(parts.flatMap((p) =>
-    p.rows.filter((r) => r.step.status === "held").map((r) => key(p, r.step.seq)))));
+  const held = parts.flatMap((p) => p.rows.filter((r) => r.step.status === "held").map((r) => key(p, r.step.seq)));
+  const [open, setOpen] = useState<Set<string>>(() => new Set(held));
+  // Each opens once, also one that arrives while the page is open; closed by the analyst, it stays so.
+  const seen = useRef(new Set(held));
+  useEffect(() => {
+    const arrived = held.filter((k) => !seen.current.has(k));
+    if (!arrived.length) return;
+    arrived.forEach((k) => seen.current.add(k));
+    setOpen((o) => new Set([...o, ...arrived]));
+  }, [held.join()]); // eslint-disable-line react-hooks/exhaustive-deps
   const all = parts.flatMap((p) => p.rows);
   const questions = questionsByRow(verdictRun, all);
   const evidence = evidenceByRow(verdictRun, all);
@@ -68,10 +77,10 @@ export function StepTable({ parts, verdictRun, inv, source, canAct, focus }: {
               const alt = stripe++ % 2 === 1 ? " alt" : "";
               return (
                 <Fragment>
-                  <tr className={`step-row request-row${alt}${isOpen ? " open" : ""}`} onClick={() => toggle(k)} aria-expanded={isOpen}>
+                  <tr className={`step-row request-row${alt}${isOpen ? " open" : ""}`} onClick={() => toggle(k)}>
                     <td className="mono muted">{r.seq === null ? "" : r.seq + p.offset}</td>
-                    <td><span className="step-type"><span className="chev"><Icon name="chevron" size={12} /></span>
-                      {t(r.data.rejection ? "investigation.action_rejection" : "investigation.action_request")}</span></td>
+                    <td><RowToggle open={isOpen} className="step-type"><span className="chev"><Icon name="chevron" size={12} /></span>
+                      {t(r.data.rejection ? "investigation.action_rejection" : "investigation.action_request")}</RowToggle></td>
                     <td className="step-src">{r.data.by}</td>
                     <td className="step-goal">{r.data.text}</td>
                     <td>{requestState(p.run, t)}</td>
@@ -102,9 +111,9 @@ export function StepTable({ parts, verdictRun, inv, source, canAct, focus }: {
               return (
                 <Fragment key={k}>
                   <tr className={`step-row${alt}${isOpen ? " open" : ""}`} data-status={s.status} id={`step-${n}`}
-                    onClick={() => toggle(k)} aria-expanded={isOpen}>
+                    onClick={() => toggle(k)}>
                     <td className="mono muted">{n}</td>
-                    <td><span className="step-type"><span className="chev"><Icon name="chevron" size={12} /></span>{t(`investigation.action_${action(s)}`)}</span></td>
+                    <td><RowToggle open={isOpen} className="step-type"><span className="chev"><Icon name="chevron" size={12} /></span>{t(`investigation.action_${action(s)}`)}</RowToggle></td>
                     <td className="mono step-src">{sourceOf(s, source, t)}</td>
                     <td className="step-goal">{objective(s, t)}</td>
                     <td>{result(s, t)}</td>

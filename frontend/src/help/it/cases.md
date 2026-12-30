@@ -35,7 +35,7 @@ La casella accanto a ciascun allarme consente all'analista di modificarne l'incl
 - **Correlati:** l'indagine ha individuato in un altro caso allarmi riconducibili allo stesso attacco. L'unione è generalmente consigliata.
 - **Entità in comune:** i casi condividono un account o un host. La correlazione deve essere valutata dall'analista.
 
-**Unisci** trasferisce gli allarmi nel caso aperto e rende necessario un nuovo verdetto. **Ignora** elimina la proposta, che viene ripresentata soltanto in presenza di un nuovo allarme in comune. L'unione avviene sempre su decisione dell'analista.
+**Unisci** trasferisce gli allarmi nel caso aperto e rende necessario un nuovo verdetto. **Scarta** elimina la proposta, che viene ripresentata soltanto in presenza di un nuovo allarme in comune. L'unione avviene sempre su decisione dell'analista.
 
 ## Creazione manuale
 

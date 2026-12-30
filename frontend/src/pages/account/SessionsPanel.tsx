@@ -23,7 +23,7 @@ export function SessionsPanel() {
       <div className="table-wrap">
         <table className="tbl">
           <thead><tr><th>{t("account.device")}</th><th>{t("audit.ip")}</th><th>{t("account.started")}</th>
-            <th>{t("account.last_seen")}</th><th>{t("account.expires")}</th><th /></tr></thead>
+            <th>{t("account.last_seen")}</th><th>{t("account.expires")}</th><th><span className="sr-only">{t("common.actions")}</span></th></tr></thead>
           <tbody>
             {sessions.data?.map((s) => (
               <tr key={s.id}>

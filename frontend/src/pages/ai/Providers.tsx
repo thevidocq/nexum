@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../../api/client";
 import type { AiProvider, ModelLimits, ProviderKind, ProviderKindInfo, Reasoning } from "../../api/types";
@@ -79,8 +79,10 @@ function ProviderForm({ base, provider, platform, queryKey, onClose }: {
   const set = (patch: Partial<typeof f>) => setF((x) => ({ ...x, ...patch }));
   const done = () => { void qc.invalidateQueries({ queryKey }); toast.success(t("common.saved")); onClose(); };
   const save = useMutation({
-    mutationFn: () => {
-      const body = { ...f, endpoint: f.endpoint || null, api_version: f.api_version || null, api_key: f.api_key || null,
+    mutationFn: async () => {
+      // Saved while the window of the model just typed is being read, or before: with its own, never with that of the model before.
+      const read = await (reading.current ?? (f.model !== known.current ? readWindow(f.model) : null));
+      const body = { ...f, context_window: read ?? f.context_window, endpoint: f.endpoint || null, api_version: f.api_version || null, api_key: f.api_key || null,
         max_reply_tokens: f.max_reply_tokens ? Number(f.max_reply_tokens) : null };
       return provider ? api.patch(`${base}/${provider.id}`, { ...body, version: provider.version }) : api.post(base, body);
     },
@@ -100,8 +102,11 @@ function ProviderForm({ base, provider, platform, queryKey, onClose }: {
   useEffect(() => {
     if (kinds.data && !f.endpoint) set({ endpoint: defaultEndpoint(f.kind) });
   }, [kinds.data]); // eslint-disable-line react-hooks/exhaustive-deps
-  const chooseKind = (k: ProviderKind) =>
+  const chooseKind = (k: ProviderKind) => {
+    stopReading();
+    known.current = "";
     set({ kind: k, model: "", endpoint: !f.endpoint || f.endpoint === defaultEndpoint(f.kind) ? defaultEndpoint(k) : f.endpoint });
+  };
   // The models are read again only when a field is committed (blur, change of kind), not on every keystroke.
   const commit = (): ModelProbe => ({ kind: f.kind, endpoint: f.endpoint, api_version: f.api_version, api_key: f.api_key,
     provider_id: provider?.id ?? null });
@@ -110,17 +115,30 @@ function ProviderForm({ base, provider, platform, queryKey, onClose }: {
   const recommit = () => setProbe(commit());
   // The context window: read from the provider when the model is chosen (as in Mentis), typed when it does not say.
   const [ctxSource, setCtxSource] = useState<ContextSource | null>(null);
-  const chooseModel = (model: string, label: string, listed: number | null) => {
-    set({ model, name: f.name || label });
-    if (listed) { set({ context_window: listed }); setCtxSource("provider"); return; }
+  // The model whose window is known (read, being read, or typed by hand): leaving its field again asks nothing.
+  const known = useRef(provider?.model ?? "");
+  const reading = useRef<Promise<number | null> | null>(null);
+  const stopReading = () => { reading.current = null; }; // a late answer changes nothing
+  const readWindow = (model: string): Promise<number | null> => {
+    known.current = model;
     setCtxSource(null);
-    api.post<ModelLimits>(`${base}/model-limits`, { ...probe, endpoint: probe.endpoint || null,
+    const mine: Promise<number | null> = api.post<ModelLimits>(`${base}/model-limits`, { ...probe, endpoint: probe.endpoint || null,
       api_version: probe.api_version || null, api_key: probe.api_key || null, model })
+      .catch(() => null)
       .then((r) => {
-        if (r.context_window) { set({ context_window: r.context_window }); setCtxSource(r.source ?? "provider"); }
-        else setCtxSource("unknown");
-      })
-      .catch(() => setCtxSource("unknown"));
+        if (reading.current !== mine) return null;
+        reading.current = null;
+        if (r?.context_window) set({ context_window: r.context_window });
+        setCtxSource(r?.context_window ? r.source ?? "provider" : "unknown");
+        return r?.context_window ?? null;
+      });
+    reading.current = mine;
+    return mine;
+  };
+  const chooseModel = (model: string, label: string, listed: number | null) => {
+    setF((x) => ({ ...x, model, name: x.name || label }));
+    if (listed) { known.current = model; stopReading(); set({ context_window: listed }); setCtxSource("provider"); }
+    else if (model && model !== known.current) void readWindow(model);
   };
   const ready = !!probe.endpoint && (!!probe.api_key || !!provider?.key_set || probe.kind === "openai_compatible");
 
@@ -161,10 +179,10 @@ function ProviderForm({ base, provider, platform, queryKey, onClose }: {
             hint={provider?.key_set ? provider.key_hint ?? t("ai.key_kept") : null} onChange={(e) => set({ api_key: e.target.value })} />
           <span className="hint">{t("ai.key_hint")}</span></label>
         <ModelPicker base={base} probe={probe} ready={ready} value={f.model}
-          onChange={chooseModel} />
+          onChange={chooseModel} onType={(model) => { stopReading(); if (known.current !== model) known.current = ""; set({ model }); }} />
         <label className="field"><span>{t("ai.context_window")}</span>
           <IntInput className="input mono" min={1000} max={10_000_000} value={f.context_window} style={{ maxWidth: 220 }}
-            onChange={(n) => { set({ context_window: n }); setCtxSource("manual"); }} />
+            onChange={(n) => { stopReading(); known.current = f.model; set({ context_window: n }); setCtxSource("manual"); }} />
           {ctxSource && ctxSource !== "ollama_max" && <span className="hint">{{ provider: t("ai.context_provider"),
             ollama: t("ai.context_ollama"), unknown: t("ai.context_unknown"), manual: t("ai.context_manual") }[ctxSource]}</span>}
         </label>

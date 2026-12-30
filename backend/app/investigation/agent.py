@@ -1349,10 +1349,10 @@ class InvestigationRunner(Runner):
             issues.insert(0, {"level": 1, "code": "queries_waiting"})
         minor: list[dict[str, Any]] = []
         found_leads: list[dict[str, Any]] = []
-        judge, checker = "off", None
+        judge, checker, why = "off", None, None
         if self.check_mode != "off":
             try:
-                report = await self._report(verdict_check.judge_messages(
+                report, why = await self._report(verdict_check.judge_messages(
                     verdict, self.alarm_context, steps, self.check_language, self.raw_logs, self.prompts,
                     self.checker.context_window, self.rules["model_rows"],
                     corrections.applied(self.triage or {}, verdict.get("classification") or {})))
@@ -1364,33 +1364,33 @@ class InvestigationRunner(Runner):
                     found_leads = verdict_check.leads(report)
                     judge = "ok"
             except AnalysisFailed as exc:
-                judge = "unavailable"
+                judge, why = "unavailable", exc.code
                 emit("ai.verdict.check_unavailable", run_id=str(self.run.id), error_code=exc.code)
             checker = f"{self.checker.name} · {self.checker.model}"
         status = "issues" if issues else "ok"
         emit("ai.verdict.checked", run_id=str(self.run.id), mode=self.check_mode, status=status, judge=judge,
              issues=len(issues), minor=len(minor))
         return {"mode": self.check_mode, "status": status, "judge": judge, "issues": issues[:verdict_check.MAX_ISSUES],
-                "minor": minor, "leads": found_leads, "checker": checker}
+                "minor": minor, "leads": found_leads, "checker": checker, **({"reason": why} if why else {})}
 
-    async def _report(self, messages: list[dict[str, Any]]) -> dict[str, Any] | None:
+    async def _report(self, messages: list[dict[str, Any]]) -> tuple[dict[str, Any] | None, str | None]:
         """The checker's report; a reply without one is asked for once more. One cut at the model's length limit is not
         read (what it found may be missing): it is asked for again with the lowest level of reasoning, which is most of its
-        length; at that level already it is not, it would only be as long. None, with its reason in the log."""
+        length; at that level already it is not, it would only be as long. Without one, why."""
         reason, checker = "", self.checker
         for _ in range(CHECK_TRIES):
             reply = await self._chat(checker, messages, [self.prompts.tool(TOOLS["report_check"])],
                                      force="report_check", activity="check")
             call = next((c for c in reply.tool_calls if c["name"] == "report_check"), None)
             if call is not None and not reply.truncated:
-                return call["arguments"]
+                return call["arguments"], None
             reason = "reply_truncated" if reply.truncated else "no_report"
             if reply.truncated:
                 if checker.reasoning in ("low", "off"):
                     break
                 checker = replace(checker, reasoning="low")
         emit("ai.verdict.check_unavailable", run_id=str(self.run.id), error_code=reason)
-        return None
+        return None, reason
 
     def _nothing_read(self) -> bool:
         """A request or a rejection whose queries were all refused or failed: no answer to it, only the earlier verdict

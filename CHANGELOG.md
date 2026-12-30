@@ -7,6 +7,29 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ## [Unreleased]
 
 ### Fixed
+Consolidation of the interface, after the same study.
+
+- **Alarms and cases:**
+  - the updates that the approval of a case sends to the source are followed one by one: how many alarms have it, which do not and why, and *Send again* sends those. Only the update of the alarm the verdict is about was shown;
+  - investigations, or a case, that cannot be read show the error. The alarm looked never investigated and could be started again;
+  - *Start again* and *Analyze again*, when refused, say why;
+  - what is opened in a step of a live analysis stays open; it closed every 250 ms;
+  - in a case with alarms of two sources, entities and analyses go by alarm and no longer by its number, which two sources can share;
+  - a query held while the page is open opens by itself; the timeline is read again while it is open;
+  - an investigation interrupted by a restart has the same name in the lists and on its page.
+- **Verdict check:** the checker is given the severity, the state and the outcome of the related alarms, as the agent is: it reported as *not shown* what the verdict said of them. When it does not read the verdict, the notice says why, and no longer *Checked by*.
+- **Settings:** what is being written stays when the page is read again, and can be saved after somebody else's change; typing a model name no longer fills the provider's name nor asks the server at every key; *Suspend* a tenant does not save its form.
+- **Session:** with the server unreachable the page says so, instead of showing the sign-in page; nothing of the previous user stays on screen when another one signs in.
+- **Keyboard and reading:** the rows of steps, audit and schema open from the keyboard; the settings fields have a name for screen readers; the closed menu on a phone is out of the tab order; one focus ring; text contrast of at least 4.5:1.
+
+### Changed
+- *Show analysis* is only in the *Investigation* tab.
+- *Try a lookup* gives its result and its errors in the language of the user, without leaving the dialog on a phone.
+- *System status*: the counts of the integrations are named for what they count, the playbooks.
+- One word for each concept in both languages (source, timeline, disabled, dismissed, ...); the Italian texts are impersonal. English dates have the day first and 24 hours everywhere.
+- One size for headings, title bars, corners and text.
+
+### Fixed
 Consolidation of the sources, the playbooks and the usage limits, after the same study. Each point has a test that failed before. Migration **0054**.
 
 - **Sources:**

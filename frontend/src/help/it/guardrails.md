@@ -10,7 +10,7 @@ La configurazione è disponibile in *Impostazioni › Guardrail*, per l'intero t
 2. Modificare il valore e selezionare **Salva**.
 3. Verificare le organizzazioni con valori diversi e lo storico delle modifiche, riportati sotto il campo.
 
-*Ripristina default* reimposta il valore predefinito. I guardrail contrassegnati come **Fisso** tutelano i dati o le decisioni dell'analista e non sono modificabili.
+*Ripristina predefinito* reimposta il valore predefinito. I guardrail contrassegnati come **Fisso** tutelano i dati o le decisioni dell'analista e non sono modificabili.
 
 Nella pagina dell'organizzazione, la colonna **Interventi, 30 giorni** riporta il numero di attivazioni di ogni guardrail. Un numero elevato segnala l'opportunità di una revisione.
 

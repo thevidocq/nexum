@@ -40,7 +40,7 @@ Una query rifiutata non raggiunge la sorgente e **non viene conteggiata** nel li
 ## Gestione di una query sospesa
 
 1. Aprire la scheda **Indagine**: le righe *Da approvare* riportano il testo della query e il motivo della sospensione.
-2. Selezionare **Esegui** per avviarla, **Modifica** per correggerla o **Annulla** per scartarla.
+2. Selezionare **Esegui** per avviarla, **Modifica** per correggerla o **Scarta** per escluderla.
 3. Per includere il risultato nella valutazione, inviare una richiesta con **Chiedi all'agente**: l'esecuzione della query, da sola, non aggiorna il verdetto.
 
 Il limite conteggia soltanto le query riuscite. Ogni richiesta inviata con *Chiedi all'agente* dispone di un limite separato.

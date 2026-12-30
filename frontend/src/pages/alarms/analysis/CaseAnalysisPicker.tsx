@@ -2,7 +2,8 @@ import { useTranslation } from "react-i18next";
 import type { CaseAnalysis } from "../../../api/types";
 import { Icon } from "../../../components/Icon";
 import type { CaseDetail } from "../../cases/api";
-import { formatDay, formatTime, shortName, useCaseName } from "../../cases/name";
+import { formatDay, formatTime } from "../../../i18n";
+import { shortName, useCaseName } from "../../cases/name";
 import { AnalysisState, investigated } from "../investigation/CaseAnalyses";
 import { withCase } from "./order";
 

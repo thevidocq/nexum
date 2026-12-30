@@ -8,7 +8,7 @@ export function ThemePicker({ value, onChange, disabled }: { value: Theme; onCha
     <div className="theme-picker" role="radiogroup" aria-label={t("theme.label")}>
       {THEMES.map((th) => (
         <label key={th} className={`theme-option${value === th ? " selected" : ""}`}>
-          <input type="radio" name="theme" className="visually-hidden" value={th} checked={value === th}
+          <input type="radio" name="theme" className="sr-only" value={th} checked={value === th}
             disabled={disabled} onChange={() => onChange(th)} />
           <span className="theme-swatch" data-theme={th} aria-hidden="true">
             <span className="sw-nav" /><span className="sw-main"><span className="sw-line" /><span className="sw-line short" /><span className="sw-accent" /></span>

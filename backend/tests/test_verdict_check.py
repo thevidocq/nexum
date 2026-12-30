@@ -307,7 +307,7 @@ async def test_a_report_that_cannot_be_read_is_no_passed_check(client, simulated
     else:
         assert len(checker.rooms) >= 2 and len(reasons) == 1 and None not in reasons
     check = (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[0]["result"]["verdict"]["check"]
-    assert check["judge"] == "unavailable"
+    assert check["judge"] == "unavailable" and check["reason"] in reasons
 
 
 async def test_a_report_missing_once_is_read_at_the_second_try(client, simulated):  # noqa: F811

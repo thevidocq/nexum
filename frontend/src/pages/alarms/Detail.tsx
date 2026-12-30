@@ -152,7 +152,7 @@ export function AlarmPage({ id, kase, caseError }: { id: string; kase?: CaseDeta
     ...(handled && a.owner && canAct ? [{ group: gOwner, label: t("alarm.release"), disabled: act.isPending,
       onSelect: () => act.mutate({ path: "release", body: { version: a.version } }) }] : []),
     ...(canRestart ? [{ group: gAi, label: t(several ? "investigation.menu_case_verdict" : "investigation.menu_start_again"),
-      disabled: inv.start.isPending || caseQuery.isLoading, onSelect: starting.start }] : []),
+      disabled: inv.start.isPending || (!kase && !!a.case && !inCase), onSelect: starting.start }] : []),
     ...(canRestart && several ? [{ group: gAi, label: t("investigation.menu_case_whole"), disabled: inv.start.isPending,
       onSelect: () => inv.start.mutate({ wholeCase: true }) }] : []),
     ...(occurrence && open && can("alarm.handle") ? [{ group: gSeries, label: t("alarm.separate"), disabled: act.isPending,
@@ -191,7 +191,7 @@ export function AlarmPage({ id, kase, caseError }: { id: string; kase?: CaseDeta
         </div>
       </PageHead>
 
-      <ErrorAlert error={q.error ?? caseError} />
+      <ErrorAlert error={q.error ?? caseError ?? (inCase ? null : caseQuery.error)} />
       <AlarmProperties alarm={a} kase={kase} />
       {/* In the verdict when there is one to read; else here, in the same place of the page. */}
       {kase && !(withAi && (inv.list.isLoading || standingRun(runs)?.result?.verdict)) && <LinkedCases kase={kase} canWrite={can("alarm.handle") && open} panel />}
@@ -201,7 +201,7 @@ export function AlarmPage({ id, kase, caseError }: { id: string; kase?: CaseDeta
         <InvestigationBand alarmId={a.id} runs={runs} inv={inv} source={source} canDecide={can("alarm.handle") && open}
           canStart={can("alarm.handle") && open} canRunPlaybooks={can("playbook.run") && open}
           scope={kase?.ref}
-          newOccurrences={a.series} kase={kase} inCase={!kase && a.case ? inCase : undefined} onStart={caseQuery.isLoading ? undefined : starting.start} />
+          newOccurrences={a.series} kase={kase} inCase={!kase && a.case ? inCase : undefined} onStart={!kase && a.case && !inCase ? undefined : starting.start} />
       )}
 
       <div className="tabs page-tabs" role="tablist">

@@ -6,7 +6,7 @@ Descrive le attività necessarie all'attivazione di un cliente, nell'ordine cons
 lanes: Amministratore, Nexum
 org 1.1! building Organizzazione | Nome e codice identificativo.
 source 1.2! plug Sorgente | SIEM, credenziali e severità.
-test 2.3 check-circle Test connessione | Credenziali e permessi.
+test 2.3 check-circle Verifica connessione | Credenziali e permessi.
 import 2.4 download Prima acquisizione | Per il numero di ore configurato.
 tools 1.5! layers Integrazioni | EDR, identità, ticketing, threat intelligence.
 mentis 1.6! file Cliente Mentis | Procedure e asset, se Mentis è in uso.
@@ -38,7 +38,7 @@ Nella scheda **Sorgenti** selezionare *Aggiungi sorgente*, specificare il tipo e
 - **Primo import, ore indietro:** periodo da recuperare alla prima acquisizione, fino a 720 ore.
 - **Mappatura severità:** da verificare prima dell'attivazione, perché determina la severità di tutti gli allarmi.
 
-Eseguire **Test connessione** prima di attivare la sorgente.
+Eseguire **Verifica connessione** prima di attivare la sorgente.
 
 ## 3. Integrazioni
 

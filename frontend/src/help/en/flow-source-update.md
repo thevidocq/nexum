@@ -46,7 +46,7 @@ The state is shown below the comment:
 | Source turned off in Nexum | Turn the source on, then select *Send again* |
 | Incident not found | The incident was deleted or merged in the SIEM: no further update is required |
 
-## Authorisation to send
+## Authorization to send
 
 The guardrail **Source updates** has three modes:
 

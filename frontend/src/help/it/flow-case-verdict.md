@@ -39,7 +39,7 @@ again > open : No
 
 ## Rifiuto del verdetto
 
-**La nuova indagine non è automatica.** Nella finestra di rifiuto l'analista stabilisce se avviarla, con l'opzione *Avvia una nuova indagine considerando questa motivazione*:
+**La nuova indagine non è automatica.** Nella finestra di rifiuto l'analista stabilisce se avviarla, con l'opzione *Avvia una nuova indagine che consideri questo motivo*:
 
 - **Se selezionata**, l'analisi del caso riparte dalla classificazione, sulla base della motivazione. Le analisi individuali valide vengono riutilizzate.
 - **Se non selezionata**, il verdetto resta rifiutato e il caso resta aperto, in gestione manuale. Con l'analisi automatica attiva, soltanto un allarme aggiunto al caso in seguito avvia una nuova indagine.

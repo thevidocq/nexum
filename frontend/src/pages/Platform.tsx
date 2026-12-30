@@ -134,7 +134,7 @@ function TenantManage({ tenant, onClose }: { tenant: Tenant; onClose: () => void
 
   const update = useMutation({
     mutationFn: (status?: "active" | "suspended") =>
-      api.patch(`/api/v1/platform/tenants/${tenant.id}`, { version: tenant.version, name, default_language: lang, ...(status ? { status } : {}) }),
+      api.patch(`/api/v1/platform/tenants/${tenant.id}`, { version: tenant.version, ...(status ? { status } : { name, default_language: lang }) }),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ["tenants"] });
       toast.success(t("common.saved"));
@@ -221,7 +221,7 @@ export function SuperAdmins() {
     },
   });
   const reinvite = useMutation({ mutationFn: (id: string) => api.post<Link>(`/api/v1/platform/users/${id}/invitation`), onSuccess: (l) => { setLink(l); setInviting(true); } });
-  const close = () => { setInviting(false); setLink(null); setForm({ email: "", display_name: "" }); };
+  const close = () => { invite.reset(); setInviting(false); setLink(null); setForm({ email: "", display_name: "" }); };
 
   return (
     <>
@@ -232,7 +232,7 @@ export function SuperAdmins() {
         <ErrorAlert error={q.error ?? reinvite.error} />
         <div className="table-wrap">
           <table className="tbl">
-            <thead><tr><th>{t("users.name")}</th><th>{t("users.email")}</th><th>{t("common.status")}</th><th>{t("users.last_login")}</th><th /></tr></thead>
+            <thead><tr><th>{t("users.name")}</th><th>{t("users.email")}</th><th>{t("common.status")}</th><th>{t("users.last_login")}</th><th><span className="sr-only">{t("common.actions")}</span></th></tr></thead>
             <tbody>
               {q.data?.map((u) => (
                 <tr key={u.id}>

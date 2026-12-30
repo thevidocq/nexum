@@ -161,7 +161,7 @@ async def _carry_out(db: AsyncSession, alarm: Alarm, run: AiRun, final: dict[str
     to_case = run.case_id is not None and conf.values["correlation"]["apply_verdict_to_case"]
     repeats = conf.values["guardrails"]["close_duplicates"]
     if repeats != "off":
-        closed = await duplicates.close_for(db, alarm, label, with_case=to_case,
+        closed = await duplicates.close_for(db, alarm, label, run_id=run.id, with_case=to_case,
                                             send=repeats == "source" and policy["source_updates"] != "never")
         for alarm_id in closed:
             guardrail_events.record(db, "close_duplicates", tenant_id=alarm.tenant_id, organization_id=alarm.organization_id,
@@ -195,11 +195,11 @@ async def _send(db: AsyncSession, alarm: Alarm, run_id: uuid.UUID, final: dict[s
     if own:
         await outbox.add(db, alarm, comment=comment, created_label=label, run_id=run_id,
                          close=why if outcome and close_own else None, outcome=outcome)
-    await _propagate_to_case(db, alarm, others, comment, label, why if outcome else None, outcome)
+    await _propagate_to_case(db, alarm, others, comment, label, run_id, why if outcome else None, outcome)
     if outcome:
         for a in accept:
             if a not in others:
-                await outbox.add(db, a, comment=None, created_label=label, close=why, outcome=outcome)
+                await outbox.add(db, a, comment=None, created_label=label, run_id=run_id, close=why, outcome=outcome)
 
 
 def case_head(number: int, alarms: list[Alarm]) -> str:
@@ -209,11 +209,11 @@ def case_head(number: int, alarms: list[Alarm]) -> str:
 
 
 async def _propagate_to_case(db: AsyncSession, alarm: Alarm, others: list[Alarm], comment: str, label: str,
-                             close: str | None, outcome: str | None) -> None:
+                             run_id: uuid.UUID, close: str | None, outcome: str | None) -> None:
     """The verdict is the case's: the same comment is queued for each of `others`, with its own outbox item and journal
     entry."""
     for other in others:
-        await outbox.add(db, other, comment=comment, created_label=label, close=close, outcome=outcome)
+        await outbox.add(db, other, comment=comment, created_label=label, run_id=run_id, close=close, outcome=outcome)
         db.add(JournalEntry(tenant_id=other.tenant_id, alarm_id=other.id, author_label="Nexum", type="sync",
                             body=f"Update queued from the verdict approved on {alarm.external_ref or alarm.id} (same case).",
                             details={"event": "case_verdict", "from": alarm.external_ref or str(alarm.id)}))

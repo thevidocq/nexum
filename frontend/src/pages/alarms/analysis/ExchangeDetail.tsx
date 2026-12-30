@@ -30,11 +30,12 @@ export function ExchangeDetail({ run, e, exchanges, t: at, inv, source, names, t
           over && tokens > 0 && t("analysis.tokens_in_out", { read: formatNumber(e.input_tokens), written: formatNumber(e.output_tokens) })]
           .filter(Boolean).join(" · ")}{over && <> · <Outcome e={e} step={step} /></>}</span>
       </div>}
-      {over ? <Content /> : <Pending />}
+      {/* Called, not used as components: declared here they would be new ones at every render, and what is open in them would close. */}
+      {over ? content() : pending()}
     </div>
   );
 
-  function Pending() {
+  function pending() {
     const question = step?.kind === "context" ? step.data.question as string : null;
     return <>
       {question && <div className="step-reason"><span className="step-label">{t("investigation.mentis_question")}</span>{question}</div>}
@@ -42,7 +43,7 @@ export function ExchangeDetail({ run, e, exchanges, t: at, inv, source, names, t
     </>;
   }
 
-  function Content() {
+  function content() {
     const row = step && screeningRows(run).find((r) => r.step.seq === step.seq);
     if (row) return <StepDetail run={run} row={row} inv={inv} source={source} canAct={false} />;
     if (e.party === "alarm" && step) return <Classification data={step.data} />;

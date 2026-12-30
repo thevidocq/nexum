@@ -45,7 +45,7 @@ Per rispondere alle domande l'agente dispone dei seguenti strumenti:
 | **Correlazione** | Ricerca di allarmi con lo stesso account, host o indirizzo negli ultimi 30 giorni |
 | **Lookup** | Lettura di ticket, dispositivi, utenti e reputazione dalle integrazioni |
 | **Consultazione** | Richiesta a Mentis di procedure e asset del cliente |
-| **Guida** | Consultazione delle linee guida per un'ulteriore categoria di minaccia |
+| **Linee guida** | Consultazione delle linee guida per un'ulteriore categoria di minaccia |
 
 ### 3. Verdetto
 

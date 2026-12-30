@@ -318,7 +318,9 @@ def _item(s: dict[str, Any], raw_logs: bool, rows: int | None = None) -> dict[st
     if d.get("records"):
         item["records"] = [r for r in d["records"][:10] if isinstance(r, dict)]
     if d.get("items"):
+        # With where each stands: the verdict may say it, and unseen it was reported as not shown.
         item["alarms"] = [{"ref": a.get("reference"), "title": a.get("title"),
+                            **{k: a[k] for k in ("severity", "state", "outcome", "matched_as", "matched_value") if a.get(k)},
                             "at": a.get("first_event_at") or a.get("created_at"),
                             "from_this_alarm": a.get("from_this_alarm")} for a in d["items"][:10]
                           if isinstance(a, dict)]

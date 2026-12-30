@@ -53,7 +53,7 @@ On the organization's page, the column **Interventions, 30 days** shows the numb
 
 | Guardrail | Function | Default |
 | --- | --- | --- |
-| **Source updates** | Authorisation to send | After approval |
+| **Source updates** | Authorization to send | After approval |
 | **Automatic approval threshold** | Minimum confidence for automatic sending | 90% |
 | **Logs read** | Excludes automatic approval when no logs were read | Active |
 | **Check done** | Excludes automatic approval if the check did not succeed | Active |

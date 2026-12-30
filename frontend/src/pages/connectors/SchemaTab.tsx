@@ -3,6 +3,7 @@ import { Fragment, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../../api/client";
 import { ErrorAlert, useToast } from "../../components/Feedback";
+import { RowToggle } from "../../components/RowToggle";
 import { formatDateTime } from "../../i18n";
 
 interface SourceSchemaView {
@@ -55,7 +56,7 @@ export function SchemaTab({ connectorId, canManage }: { connectorId: string; can
                 {shown.map((x) => (
                   <Fragment key={x.name}>
                     <tr className="clickable" onClick={() => setOpen(open === x.name ? null : x.name)}>
-                      <td className="mono">{x.name}</td>
+                      <td><RowToggle className="mono" open={open === x.name}>{x.name}</RowToggle></td>
                       <td>{x.has_data ? t("schema.has_data") : <span className="muted">{t("schema.no_data")}</span>}</td>
                       <td className="mono" style={{ textAlign: "right" }}>{x.columns.length}</td>
                     </tr>

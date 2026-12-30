@@ -47,27 +47,32 @@ export function setLanguage(lang: string): void {
 
 document.documentElement.lang = i18n.language;
 
+/** How numbers and dates are written: English with the day first and the 24-hour clock, as a SOC reads times. */
+export function locale(): string {
+  return i18n.language === "it" ? "it-IT" : "en-GB";
+}
+
 /** Numbers in the user's language (24.576 in Italian, 24,576 in English). */
 export function formatNumber(n: number, decimals?: number): string {
-  return n.toLocaleString(i18n.language === "it" ? "it-IT" : "en-GB",
+  return n.toLocaleString(locale(),
     decimals == null ? undefined : { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
 }
 
 /** Dates and times in the user's language and time zone. */
 export function formatDateTime(iso: string | null | undefined): string {
   if (!iso) return "—";
-  return new Intl.DateTimeFormat(i18n.language, { dateStyle: "short", timeStyle: "medium" }).format(new Date(iso));
+  return new Intl.DateTimeFormat(locale(), { dateStyle: "short", timeStyle: "medium" }).format(new Date(iso));
 }
 
 /** Day and month, in the order of the user's language. */
-export function formatDay(day: Date): string {
-  return new Intl.DateTimeFormat(i18n.language === "it" ? "it-IT" : "en-GB", { day: "2-digit", month: "2-digit" }).format(day);
+export function formatDay(day: Date | string): string {
+  return new Intl.DateTimeFormat(locale(), { day: "2-digit", month: "2-digit" }).format(new Date(day));
 }
 
 /** Time of day only, in the user's language. */
 export function formatTime(iso: string | null | undefined): string {
   if (!iso) return "—";
-  return new Intl.DateTimeFormat(i18n.language, { timeStyle: "short" }).format(new Date(iso));
+  return new Intl.DateTimeFormat(locale(), { timeStyle: "short" }).format(new Date(iso));
 }
 
 export default i18n;

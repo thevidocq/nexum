@@ -60,7 +60,7 @@ class InvestigationOut(Out):
     approved_update: dict[str, Any] | None
     version: int
     steps: list[StepOut] = []
-    source_update: dict[str, Any] | None = None  # the outbox item: status, attempts, sent_at, last_error_code
+    source_updates: list[dict[str, Any]] = []  # one per alarm it was sent for: ref, status, attempts, sent_at, last_error_code
     source_update_policy: str | None = None  # approval | automatic | never
     source_accepts_updates: bool | None = None
     closes_on_approval: str | None = None  # source | nexum | off
@@ -98,7 +98,8 @@ async def _shown(found: service.Investigations) -> list[InvestigationOut]:
     for a in analyses:
         a["queue"] = places.get(uuid.UUID(a["run_id"])) if a["run_id"] else None
     return [InvestigationOut.model_validate(run).model_copy(update={
-        "steps": [StepOut.model_validate(x) for x in steps], "source_update": outbox.view(found.updates.get(run.id)),
+        "steps": [StepOut.model_validate(x) for x in steps],
+        "source_updates": [outbox.view(item, ref) for item, ref in found.updates.get(run.id, [])],
         "source_update_policy": found.policy, "source_accepts_updates": found.source_accepts_updates,
         "closes_on_approval": found.closes,
         "analyses": found.analyses.get(run.id, []), "queue": places.get(run.id), "activity": live.get(run.id)})

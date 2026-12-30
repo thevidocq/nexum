@@ -63,7 +63,7 @@ export function QueryStep({ run, step, inv, source, canAct }: {
       {step.status === "held" && (
         <div className="held-reason">{t("investigation.held_reason", { reason: t(`investigation.reason_${d.reason}`, { defaultValue: d.reason }) })}</div>
       )}
-      {edit ? <textarea className="input mono query-edit" rows={Math.min(12, text.split("\n").length + 1)} value={text} onChange={(e) => setText(e.target.value)} />
+      {edit ? <textarea className="input mono query-edit" aria-label={t("investigation.action_query")} rows={Math.min(12, text.split("\n").length + 1)} value={text} onChange={(e) => setText(e.target.value)} />
         : <pre className="query">{d.query}</pre>}
       <div className="query-meta">
         {step.status === "ok" && <span>{t("investigation.rows", { count: d.row_count })}{d.truncated && <> · {t("investigation.truncated")}</>}</span>}

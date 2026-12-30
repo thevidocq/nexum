@@ -129,7 +129,7 @@ export function JournalTab({ alarmId, caseId, canWrite }: { alarmId: string; cas
   const keyRef = useRef({ key: newKey(), body: "" });
   useEffect(() => { keyRef.current = { key: newKey(), body: "" }; }, [alarmId]);
   const q = useQuery({ queryKey: ["journal", alarmId, caseId ?? null],
-    queryFn: () => api.get<JournalEntry[]>(caseId ? `/api/v1/cases/${caseId}/journal` : `/api/v1/alarms/${alarmId}/journal`) });
+    queryFn: () => api.get<JournalEntry[]>(caseId ? `/api/v1/cases/${caseId}/journal` : `/api/v1/alarms/${alarmId}/journal`), refetchInterval: 30_000 });
   const entries = together(q.data ?? []);
 
   const add = useMutation({
@@ -156,7 +156,7 @@ export function JournalTab({ alarmId, caseId, canWrite }: { alarmId: string; cas
       {canWrite && (
         <form onSubmit={submit} className="note-composer">
           <label className="note-field">
-            <span className="visually-hidden">{t("journal.text")}</span>
+            <span className="sr-only">{t("journal.text")}</span>
             <textarea className="input" rows={2} maxLength={20000} value={body} onChange={(e) => setBody(e.target.value)}
               placeholder={t("journal.placeholder")} />
           </label>

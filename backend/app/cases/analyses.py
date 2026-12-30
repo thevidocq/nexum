@@ -454,7 +454,8 @@ def _line(run: AiRun, alarm: Alarm, same: list[Alarm], kept: bool) -> dict[str, 
             "status": run.status, "kept": kept, "outcome": v.get("outcome"), "confidence": v.get("confidence"),
             "waits_for_room": run.status == "queued" and run.not_before is not None,
             "error_code": run.error_code, "started_at": run.started_at, "finished_at": run.finished_at,
-            "with": [a.external_ref or a.title[:300] for a in same]}
+            "with": [a.external_ref or a.title[:300] for a in same],
+            "with_ids": [str(a.id) for a in same]}
 
 
 async def _made(db: AsyncSession, run_ids: list[uuid.UUID]) -> dict[uuid.UUID, list[tuple[AiRun, Alarm]]]:
@@ -485,7 +486,8 @@ async def _going(db: AsyncSession, run: AiRun, made: list[tuple[AiRun, Alarm]]) 
             alone_, same = g.first, g.others
             out.append({"run_id": None, "alarm_id": str(alone_.id), "ref": alone_.external_ref, "title": alone_.title,
                         "status": "here", "kept": False, "outcome": None, "confidence": None, "error_code": None,
-                        "started_at": None, "finished_at": None, "with": [a.external_ref or a.title[:300] for a in same]})
+                        "started_at": None, "finished_at": None, "with": [a.external_ref or a.title[:300] for a in same],
+                        "with_ids": [str(a.id) for a in same]})
             continue
         its = mine.get(of.id) or known[of.id]
         out.append(_line(its, of, [a for a in g.alarms if a.id != of.id], of.id not in mine))

@@ -11,7 +11,7 @@ La fascia superiore riporta gli allarmi aperti per severità, quelli non assegna
 | Vista | Contenuto |
 | --- | --- |
 | **Da approvare** | Verdetti completi, in attesa della decisione dell'analista |
-| **Richiede analista** | Verdetti con elementi da approfondire: domande aperte, affidabilità ridotta o regola dell'organizzazione |
+| **Richiede un analista** | Verdetti con elementi da approfondire: domande aperte, affidabilità ridotta o regola dell'organizzazione |
 | **Indagine non riuscita** | Indagini interrotte: il motivo è riportato nella pagina dell'allarme |
 | **Indagine in corso** | Indagini in esecuzione o in coda |
 | **Aperti**, **Non assegnati**, **Assegnati a me** | Allarmi da gestire |
@@ -21,7 +21,7 @@ La fascia superiore riporta gli allarmi aperti per severità, quelli non assegna
 
 Il contatore accanto alla voce *Allarmi* del menu indica i verdetti in attesa di decisione.
 
-> **Priorità consigliata a inizio turno:** *Da approvare*, *Richiede analista*, quindi *Non assegnati* in ordine di severità.
+> **Priorità consigliata a inizio turno:** *Da approvare*, *Richiede un analista*, quindi *Non assegnati* in ordine di severità.
 
 ## Filtri e ricerca
 

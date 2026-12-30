@@ -62,4 +62,4 @@ Parameters for the recognition of duplicates and the grouping into cases. Refere
 
 ## Tuning
 
-For SIEM rules that generate numerous false positives (5 in 30 days) Nexum prepares an exclusion proposal. The proposals will be available in the future *Reports* section. The rule in the SIEM is always modified by authorised personnel.
+For SIEM rules that generate numerous false positives (5 in 30 days) Nexum prepares an exclusion proposal. The proposals will be available in the future *Reports* section. The rule in the SIEM is always modified by authorized personnel.
