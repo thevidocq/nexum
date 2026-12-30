@@ -1164,7 +1164,7 @@
     "max_parallel_runs_hint": "Indagini AI che girano contemporaneamente su tutta la piattaforma; le altre aspettano in coda. Impostalo su quanto regge il server del modello.",
     "group_prompts": "Prompt",
     "check_correct": "Correzione prima dell'analista",
-    "check_correct_hint": "Se la verifica trova errori, il verdetto torna una volta al modello che lo ha scritto, che lo corregge; vedi solo ciò che resta. Aggiunge un turno del modello e una seconda verifica. Con Blocca è sempre attiva.",
+    "check_correct_hint": "Se la verifica trova errori, il verdetto torna una volta al modello che lo ha scritto, che lo corregge; se manca una ricerca decisiva, il modello riprende l'indagine una volta. Vedi solo ciò che resta. Può aggiungere alcuni minuti all'indagine. Con Blocca è sempre attiva.",
     "models_other": "Altro modello…",
     "models_back": "Torna all'elenco",
     "models_typed_hint": "Il nome esatto indicato dal fornitore, per esempio mistral-5-nano. Verificare anche la finestra di contesto.",

@@ -21,7 +21,7 @@ Values are defined at platform, tenant and organization level. **The most specif
 | **Block** | The approval requires confirmation that the issues were read |
 | **Off** | Only the deterministic rules are applied |
 
-*Correction before the analyst*, active by default, allows the model one correction of the verdict. The use of a **checker model different** from that of the investigation increases the independence of the check.
+*Correction before the analyst*, active by default, allows the model one correction of the verdict and, when the check finds a missing search, one resumption of the investigation. The use of a **checker model different** from that of the investigation increases the independence of the check.
 
 ## Knowledge
 

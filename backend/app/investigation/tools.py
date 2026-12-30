@@ -69,6 +69,7 @@ TOOLS: dict[str, dict[str, Any]] = {name: {"name": name, "parameters": parameter
                                                  statement=TEXT, reason=TEXT,
                                                  finding=_one_of(("contradicted", "not_shown", "shown")),
                                                  importance=_one_of(("important", "minor"))), maxItems=8),
+                            unexplored=_list(_object(["question", "why"], question=TEXT, why=TEXT), maxItems=3),
                             wording=_list(_object(["words", "correction", "where"], words=TEXT, correction=TEXT,
                                                   where=_one_of(("comment", "other"))), maxItems=8)),
 }.items()}

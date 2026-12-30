@@ -30,3 +30,12 @@ The same words, written correctly in the report's language.
 
 [wording.where]
 comment: in the comment for the source, which the customer reads. other: anywhere else.
+
+[unexplored]
+What nobody looked for and could change the outcome, the severity or the reach. Empty when the investigation went far enough.
+
+[unexplored.question]
+The question left without a search, one sentence.
+
+[unexplored.why]
+What in the data raises it, one sentence, with its step or alarm.

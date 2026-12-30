@@ -21,7 +21,7 @@ I valori sono definiti a livello di piattaforma, tenant e organizzazione. **Prev
 | **Blocca** | L'approvazione richiede la conferma di lettura delle segnalazioni |
 | **Disattivata** | Sono applicate soltanto le regole deterministiche |
 
-*Correzione prima dell'analista*, attiva per impostazione predefinita, consente al modello una correzione del verdetto. L'uso di un **modello di verifica diverso** da quello dell'indagine aumenta l'indipendenza del controllo.
+*Correzione prima dell'analista*, attiva per impostazione predefinita, consente al modello una correzione del verdetto e, se la verifica rileva una ricerca mancante, una ripresa dell'indagine. L'uso di un **modello di verifica diverso** da quello dell'indagine aumenta l'indipendenza del controllo.
 
 ## Conoscenza
 

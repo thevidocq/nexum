@@ -12,6 +12,10 @@ investigation's steps. It says whether the verdict assesses the main alarm, whic
 (a question left open that a step answers included) and which words are not in the report's language. Its failure never fails the
 investigation: the check says it could not run.
 
+The checker also asks what was not looked for (`leads`): a lead in the data that nobody followed and that could change
+the outcome, the severity or the reach of the attack. The verdict then goes back to the model once with its tools, and
+the model decides how to look (agent.py); a lead that stays is minor. Nexum only passes the question on.
+
 Modes (AI settings, section `verdict_check`):
 - "warn" (default): the verdict goes back to the model once with its issues (setting `correct`, on by default) and is
   shown with those that remain;
@@ -48,6 +52,7 @@ CONTEXT_CHARS = 8_000
 PARTS_CHARS = 10_000  # the verdict's findings, answers and actions
 CLASSIFICATION_CHARS = 8_000
 MAX_WORDING = 4
+MAX_LEADS = 3
 # What the investigation knew of other alarms before its first step: a verdict may state it without citing a step.
 GIVEN = ("chain_candidates", "case", "known_false_positives")
 
@@ -307,6 +312,25 @@ def judge_issues(args: dict[str, Any] | None) -> tuple[list[dict[str, Any]], lis
     return issues + important[:MAX_IMPORTANT] + in_comment, minor[:MAX_MINOR] + elsewhere
 
 
+def leads(args: dict[str, Any] | None) -> list[dict[str, Any]]:
+    """What the checker asks that nobody looked for."""
+    out: list[dict[str, Any]] = []
+    given = (args or {}).get("unexplored")
+    for x in given if isinstance(given, list) else []:
+        if not isinstance(x, dict) or not (question := verdict_text.text(x.get("question"), 300)):
+            continue
+        why = verdict_text.text(x.get("why"), 300)
+        out.append({"level": 2, "code": "unexplored", "text": f"{question} {why}".strip()})
+    return out[:MAX_LEADS]
+
+
+def settled(check: dict[str, Any]) -> dict[str, Any]:
+    """The check as stored: the leads that nobody follows any more are minor, for the analyst to read."""
+    check = dict(check)
+    found = check.pop("leads", [])
+    return {**check, "minor": [*found, *check["minor"]]}
+
+
 def _wording(given: Any) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """The words in another language: those of the comment, which is sent to the source, and the others."""
     out: tuple[list[dict[str, Any]], list[dict[str, Any]]] = ([], [])
@@ -339,6 +363,8 @@ def feedback(issues: list[dict[str, Any]]) -> str:
                          "from them.")
         elif i["code"] == "not_main_alarm":
             lines.append(f"- The verdict does not assess the main alarm. {i.get('text', '')}".rstrip())
+        elif i["code"] == "unexplored":
+            lines.append(f"- Not looked for: {i.get('text', '')}")
         elif i["code"] == "wording":
             lines.append(f"- Not in the report's language, write it so: {i.get('text', '')}")
         else:

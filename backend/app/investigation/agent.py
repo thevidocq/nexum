@@ -146,6 +146,7 @@ class InvestigationRunner(Runner):
         self.void: set[int] = set()  # steps that showed nothing (refused, failed, held): never evidence
         self.proven: set[int] = set()
         self.check_retried = False
+        self.leads_given = False  # the check asked for what nobody looked for, once: the model went on investigating
         self.sent_back: dict[str, Any] = {}  # the verdict just sent back: a missing part, the issues of the check
         self.checked: dict[str, Any] | None = None  # the verdict sent back for its issues, while it is corrected
         self.check_mode = "off"
@@ -590,7 +591,9 @@ class InvestigationRunner(Runner):
                 "threat found; `with`: the alarms of the same kind it stands for; `unlike`: the alarms whose investigation "
                 "found it to be something else, and why; `answers`: what it verified; `[searched: ...]`, "
                 "added by Nexum: the only period that a finding and its numbers are of; `check_issues`: its statements that the "
-                "data did not support, not to be repeated as facts. Rely on the rest: do not repeat their queries. "
+                "data did not support, not to be repeated as facts. They are where your investigation starts, not its "
+                "conclusion: each looked at its own alarm. Do not run their queries again; go on from what they found, as an "
+                "analyst would, as far as the activity goes: what came next, what else it reached, what they left open. "
                 "Check what links them: same actor, address, account, process, order in time, and what they left open. Two "
                 "that share only a host or an account are not one attack. The verdict is of the whole case and about its main "
                 "threat: outcome, severity, category and comment are those of the attack this alarm is part of, told from its "
@@ -801,11 +804,31 @@ class InvestigationRunner(Runner):
                     self.proven = await self._proven_steps()
                     verdict = self._verdict(call["arguments"] or {})
                     check = await self._check_verdict(verdict)
+                    if check["leads"] and self.check_corrects and not self.leads_given and i + 1 < screen_turns \
+                            and await self._queries_used() < limits["max_queries"]:
+                        # The check asks for what nobody looked for: the model gets its tools back, with the queries it
+                        # has left, and decides how to look. Once; the verdict it gives then is checked as any other.
+                        self.leads_given = True
+                        closing_from = None
+                        self.stage = "screening"
+                        self.sent_back = dict(call["arguments"] or {})
+                        self.checked = {**verdict, "check": {**verdict_check.settled(check), "retried": False}}
+                        messages.append({"role": "tool", "tool_call_id": call["id"], "name": call["name"],
+                                         "content": json.dumps({
+                                             "status": "investigate_further",
+                                             "issues": verdict_check.feedback([*check["leads"], *check["issues"],
+                                                                               *check["minor"]]),
+                                             "note": "You have your tools again: go on investigating. The questions are where "
+                                                     "to start, not a list to tick off: you decide how to look, and follow "
+                                                     "what you find. Then call propose_verdict again with the verdict that "
+                                                     "all the steps support, its scope and severity included. When a "
+                                                     "question cannot be answered, say why."})})
+                        continue
                     if check["status"] == "issues" and self.check_corrects and not self.check_retried and not final_turn:
                         # The verdict goes back to the model once with the issues; what remains is shown.
                         self.check_retried = True
                         self.sent_back = dict(call["arguments"] or {})
-                        self.checked = {**verdict, "check": {**check, "retried": False}}
+                        self.checked = {**verdict, "check": {**verdict_check.settled(check), "retried": self.leads_given}}
                         messages.append({"role": "tool", "tool_call_id": call["id"], "name": call["name"],
                                          "content": json.dumps({
                                              "status": "check_failed",
@@ -817,7 +840,7 @@ class InvestigationRunner(Runner):
                                                      "wrong: where a step does show a statement, keep it and cite that "
                                                      "step."})})
                         continue
-                    verdict["check"] = {**check, "retried": self.check_retried}
+                    verdict["check"] = {**verdict_check.settled(check), "retried": self.check_retried or self.leads_given}
                     return await self._conclude(verdict, with_context, notes)
                 output = await self._investigation_tool(call, alarm, mentis_url, conf.mentis_key, kb,
                                                         data["raw_logs"])
@@ -837,7 +860,8 @@ class InvestigationRunner(Runner):
         self.proven = await self._proven_steps()
         verdict = self._verdict(self.last_proposal or {})
         verdict["needs_analyst"] = verdict["needs_analyst"] or needs_analyst
-        verdict["check"] = {**await self._check_verdict(verdict), "retried": self.check_retried}
+        verdict["check"] = {**verdict_check.settled(await self._check_verdict(verdict)),
+                            "retried": self.check_retried or self.leads_given}
         return await self._conclude(verdict, with_context, notes)
 
     async def _conclude(self, verdict: dict[str, Any], with_context: bool, notes: list[str]) -> dict[str, Any]:
@@ -1283,6 +1307,7 @@ class InvestigationRunner(Runner):
         if self.run.question and self.queries_held and not self.queries_ok:
             issues.insert(0, {"level": 1, "code": "queries_waiting"})
         minor: list[dict[str, Any]] = []
+        found_leads: list[dict[str, Any]] = []
         judge, checker = "off", None
         if self.check_mode != "off":
             try:
@@ -1294,6 +1319,7 @@ class InvestigationRunner(Runner):
                 else:
                     found, minor = verdict_check.judge_issues(report)
                     issues += found
+                    found_leads = verdict_check.leads(report)
                     judge = "ok"
             except AnalysisFailed as exc:
                 judge = "unavailable"
@@ -1303,7 +1329,7 @@ class InvestigationRunner(Runner):
         emit("ai.verdict.checked", run_id=str(self.run.id), mode=self.check_mode, status=status, judge=judge,
              issues=len(issues), minor=len(minor))
         return {"mode": self.check_mode, "status": status, "judge": judge, "issues": issues[:verdict_check.MAX_ISSUES],
-                "minor": minor, "checker": checker}
+                "minor": minor, "leads": found_leads, "checker": checker}
 
     async def _report(self, messages: list[dict[str, Any]]) -> dict[str, Any] | None:
         """The checker's report; one that cannot be read (cut at the reply's limit, so what it found may be missing, or
