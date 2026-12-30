@@ -174,6 +174,9 @@ async def test_the_closing_note_reaches_the_investigation(client):
 
 async def test_a_long_title_is_proposed_for_tuning_once(client):
     w = _world()
+    with owner_conn() as c:  # off by default
+        c.execute("INSERT INTO ai_settings (id, level, tenant_id, data, version) VALUES (gen_random_uuid(), 'tenant', %s, %s, 1)",
+                  (w["tid"], '{"tuning": {"enabled": true}}'))
     for _ in range(5):
         _set(make_alarm(w["tid"], w["bo"], w["k"], "T" * 400), state="closed", outcome="false_positive", closed_at=NOW)
     assert await tuning.scan() == {"rules": 1, "created": 1, "failed": 0}

@@ -279,7 +279,7 @@ def resolve_rows(platform: AiSettings | None, tenant: AiSettings | None, org: Ai
     values = {k: dict(v) for k, v in DEFAULTS.items()}
     source = {k: "default" for k in DEFAULTS}
     mentis_key: str | None = None
-    keys: list[tuple[str, str | None, str]] = []  # (level, the URL the key was saved with, encrypted key)
+    keys: list[tuple[str | None, str]] = []  # (the URL the key was saved with, encrypted key)
     for level, row in (("platform", platform), ("tenant", tenant), ("organization", org)):
         if row is None:
             continue
