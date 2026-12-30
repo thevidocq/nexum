@@ -27,7 +27,7 @@ MENTIS_MINUTES = (1, 15)
 # Questions to Mentis during one investigation's screening, on what the queries bring up (the final one aside).
 MENTIS_CONSULTATIONS = (0, 20)
 QUERY_BOUNDS = {"max_window_hours": (1, 24 * 90), "max_rows": (1, 50_000), "max_queries": (1, 200),
-                "max_queries_follow_up": (1, 200)}
+                "max_queries_follow_up": (1, 200), "max_queries_check": (0, 200)}
 CORRELATION_BOUNDS = {"duplicate_window_hours": (1, 168), "idle_hours": (1, 168), "max_age_days": (1, 30),
                       "ip_window_hours": (1, 168), "host_window_hours": (1, 168), "max_alarms": (2, 200),
                       "hub_threshold": (2, 100), "max_candidates": (1, 50), "case_analyses": (0, 15)}
@@ -49,7 +49,9 @@ DEFAULTS: dict[str, dict[str, Any]] = {
     # Inside these limits a query runs on its own; outside them it waits for an analyst's approval.
     # `allowed_tables` empty: any table of the source.
     "queries": {"allowed_tables": [], "max_window_hours": 168, "max_rows": 5000, "max_queries": 10,
-                "max_queries_follow_up": 10},
+                "max_queries_follow_up": 10,
+                # Set aside for what the verdict check asks nobody looked for, whatever the investigation used before.
+                "max_queries_check": 10},
     # The organization's own instructions for the investigation: what to always check, what is normal for it
     # (given to the model with the guidance for the alarm's category; the most specific level wins).
     "investigation": {"instructions": ""},

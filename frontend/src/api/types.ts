@@ -360,7 +360,7 @@ export type AiValues = {
   automatic: { enabled: boolean; min_severity: Severity };
   data: { raw_logs: boolean; exclude_llm: boolean };
   limits: { analyses_per_hour: number; tokens_per_day: number };
-  queries: { allowed_tables: string[]; max_window_hours: number; max_rows: number; max_queries: number; max_queries_follow_up: number };
+  queries: { allowed_tables: string[]; max_window_hours: number; max_rows: number; max_queries: number; max_queries_follow_up: number; max_queries_check: number };
   investigation: { instructions: string };
   approval: { source_updates: "approval" | "automatic" | "never"; auto_min_confidence: number; queries: "within_limits" | "approval" };
   correlation: {
