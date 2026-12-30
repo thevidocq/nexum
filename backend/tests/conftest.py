@@ -83,6 +83,7 @@ async def release_connections(database):
 @pytest_asyncio.fixture(autouse=True)
 async def clean(release_connections):
     with owner_conn() as c:
+        c.execute("SET lock_timeout = '20s'")  # a transaction that a test left open: it fails here, the run does not stop
         c.execute(f"TRUNCATE {', '.join(TABLES)} RESTART IDENTITY CASCADE")
     from app.core.redis import get_redis
 
