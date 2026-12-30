@@ -14,13 +14,14 @@ Speed with many alarms and many analysts.
 ### Changed
 - **Counts of the alarms and of the cases:** they no longer look at the investigations of every closed alarm; those of the cases are one query instead of eight. Pages that show the same counts ask for them once.
 - **Search** of alarms and cases uses indexes (migration 0055, which adds the PostgreSQL extension `pg_trgm`).
+- The search of the cases finds an alarm by its identifier and by the reference of one of its occurrences too.
 - **Related alarms** use the indexed form of the values: `CORP\ada` and `ada` are the same account.
 - **Case list, queue and alarm lists** no longer read what they do not show (original events, whole alarms). The total of the queue comes with its first page only.
 - ***Show analysis*** of a running investigation reads that investigation only.
 - **System status** reads the settings of all the organizations at once.
 
 ### Fixed
-- Requests that held every connection and asked for a second one could stop each other until the time limit.
+- Requests that held every connection and asked for a second one for the settings, the providers or the place in the queue could stop each other until the time limit.
 - An alarm assessed with another one was shown as not analysed after the investigation of its case was stopped.
 
 Reopening a case, and what its pages say of its alarms.

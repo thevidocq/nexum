@@ -673,4 +673,12 @@ async def test_a_run_stopped_while_it_waits_still_lists_the_analyses_it_had(clie
     assert (await client.post(f"/api/v1/alarms/{run['alarm_id']}/investigations/{run['id']}/stop")).status_code < 300
     after = {x["alarm_id"]: x for x in (await client.get(f"/api/v1/cases/{case_id}/investigations")).json()[0]["analyses"]}
     assert after.pop(str(late))["error_code"] == "stopped"
-    assert {k: (x["run_id"], x["with"], x["kept"]) for k, x in after.items()} == {x["alarm_id"]: (x["run_id"], x["with"], True) for x in before}
+    assert {k: (x["run_id"], x["with"], x["kept"]) for k, x in after.items()} \
+        == {x["alarm_id"]: (x["run_id"], x["with"], True) for x in before}
+    # Another run, later, changes nothing of what this one had.
+    again = (await client.post(f"/api/v1/cases/{case_id}/investigations", json={})).json()
+    await engine.run_analysis(again["id"], transport=Agent())
+    await engine.run_analysis(_runs(f"r.case_run_id = '{again['id']}'")[0]["id"], transport=Agent())
+    runs_ = (await client.get(f"/api/v1/cases/{case_id}/investigations")).json()
+    late_ = [x for x in next(r for r in runs_ if r["id"] == run["id"])["analyses"] if x["alarm_id"] == str(late)]
+    assert [x["error_code"] for x in late_] == ["stopped"]

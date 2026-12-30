@@ -697,7 +697,7 @@ Full specification: [`RELIABILITY.md`](RELIABILITY.md).
 - Keyset pagination for long lists, the total with the first page only; counters from aggregated queries: the views of the open alarms (and cases) in one pass over the open ones, those of the closed ones as plain counts.
 - **Search** (`search_alarms`, migration 0055): a part of a title or of an entity value is found through trigram indexes (`pg_trgm`). Row-level security keeps PostgreSQL from using them, so the function reads as the owner of the tables, checks that the tenant is the one of the transaction, and returns ids that the query then reads under the policies.
 - **Original events** (`alarms.raw`, up to 1 MB each) are read only by who asks for them: the column is deferred.
-- **A connection never waits for another:** a short read made while a request holds a connection (platform settings, place in the queue) uses a pool of its own (`session_scope(aside=True)`, 2 for each process).
+- **A connection never waits for another:** a short read made while a request holds a connection (platform settings, shared providers, place in the queue) uses a pool of its own (`session_scope(aside=True)`, 2 for each process).
 - API: Gunicorn with Uvicorn workers; async SQLAlchemy with a sized connection pool.
 - The lists read the page first, then the names and the whole rows of that page only; the counts of all the views are one query. The application's connections run without PostgreSQL's JIT (`app/core/db.py`): compiling these queries took longer than running them.
 - **Load test before every release** ([loadtest/](../loadtest/README.md): 20 simulated analysts on 100,000 alarms: queue browsing, filtering, take-ownership races, notes; the last results are there).

@@ -495,8 +495,8 @@ async def test_the_search_finds_parts_of_values_and_never_leaves_the_tenant(clie
     theirs = make_alarm(other, org, make_connector(other, org, "OT"), "Impossible travel", "high")
     with owner_conn() as c:
         for tid, alarm in ((w["tid"], w["a2"]), (other, theirs)):
-            c.execute("INSERT INTO alarm_entities (tenant_id, alarm_id, type, value) VALUES (%s, %s, 'host', '100%%_SRV\\A.corp')",
-                      (tid, alarm))
+            c.execute("INSERT INTO alarm_entities (tenant_id, alarm_id, type, value) "
+                      "VALUES (%s, %s, 'host', '100%%_SRV\\A.corp')", (tid, alarm))
         c.execute("UPDATE alarms SET external_ref = '#77', external_id = 'ext-9' WHERE id = %s", (w["a1"],))
     await sign_in(client, "lead@acme.test")
 

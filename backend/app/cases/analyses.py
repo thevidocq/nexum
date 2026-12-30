@@ -498,21 +498,19 @@ async def _going(db: AsyncSession, run: AiRun, made: list[tuple[AiRun, Alarm]]) 
 async def listed(db: AsyncSession, items: list[AiRun],
                  steps: dict[uuid.UUID, list[InvestigationStep]]) -> dict[uuid.UUID, list[dict[str, Any]]]:
     """The alarms of the case with their analyses, for the page of each run that decides a case. While it goes on, as they
-    are now, as when it ended before it was given them; once it ended, as it was given them (its steps)."""
+    are now; once it ended, as it was given them (its steps); when it ended before that, with those the run before it had."""
     ofs = [r for r in items if r.case_id is not None and r.case_analyses is not None]
     if not ofs:
         return {}
     made = await _made(db, [r.id for r in ofs])
     out: dict[uuid.UUID, list[dict[str, Any]]] = {}
+    unread: list[AiRun] = []
     for run in ofs:
         mine = made.get(run.id, [])
         if run.status in ACTIVE:
             out[run.id] = await _going(db, run, mine)
             continue
         given = {s.data.get("run_id"): s.data for s in steps.get(run.id, []) if s.kind == "analysis"}
-        if run.status == "failed" and not given:  # it ended before it was given them
-            out[run.id] = [x for x in await _going(db, run, mine) if x["run_id"] is not None]
-            continue
         lines = []
         for r, a in mine:
             same = (given.pop(str(r.id), None) or {}).get("with") or []
@@ -522,6 +520,13 @@ async def listed(db: AsyncSession, items: list[AiRun],
                           "status": "succeeded", "kept": True, "outcome": d.get("outcome"), "confidence": d.get("confidence"),
                           "error_code": None, "started_at": None, "finished_at": None, "with": _same(d.get("with") or [])})
         out[run.id] = lines
+        if run.status == "failed" and not any(s.kind == "analysis" for s in steps.get(run.id, [])):
+            unread.append(run)
+    for run in reversed(unread):  # the oldest first: each may go on from another
+        earlier = next((r for r in items if r.case_id == run.case_id and r.created_at < run.created_at), None)
+        own = {x["alarm_id"] for x in out[run.id]}
+        out[run.id] += [{**x, "kept": True} for x in out.get(earlier.id, []) if x["status"] == "succeeded"
+                        and x["alarm_id"] not in own] if earlier is not None else []
     return out
 
 
