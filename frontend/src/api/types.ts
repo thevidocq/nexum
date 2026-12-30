@@ -519,6 +519,8 @@ export interface VerdictCheck {
   /** Statements that could not change the decision (0.4); missing in earlier checks. */
   minor?: { level: 2; code: "unsupported" | "wording" | "unexplored"; text?: string }[];
   checker: string | null;
+  /** `judge` unavailable: why the checker gave no report (an error code). */
+  reason?: string;
   retried?: boolean;
 }
 
@@ -615,7 +617,8 @@ export interface Investigation {
   approved_update: { comment: string; edited: boolean; automatic?: boolean; head?: string } | null;
   version: number;
   steps: InvestigationStep[];
-  source_update: SourceUpdate | null;
+  /** One per alarm the approval was sent for (of a case, several). */
+  source_updates: SourceUpdate[];
   source_update_policy: "approval" | "automatic" | "never" | null;
   /** What an approval closes, and where. */
   closes_on_approval?: "source" | "nexum" | "off" | null;
@@ -656,6 +659,7 @@ export interface CaseAnalysis {
   kept?: boolean;
   /** The alarms like it, which its investigation stands for. */
   with?: string[];
+  with_ids?: string[];
   outcome: Outcome | null;
   confidence: number | null;
   error_code: string | null;
@@ -667,6 +671,8 @@ export interface CaseAnalysis {
 
 export interface SourceUpdate {
   id: string;
+  alarm_id: string;
+  ref: string | null;
   status: "pending" | "sending" | "sent" | "dead";
   attempts: number;
   sent_at: string | null;

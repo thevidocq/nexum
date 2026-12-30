@@ -1,6 +1,6 @@
 # Integrations and Mentis
 
-Integrations complement the logs with information on **users, devices, authorisations and reputation**. The agent consults them during the investigation.
+Integrations complement the logs with information on **users, devices, authorizations and reputation**. The agent consults them during the investigation.
 
 ## Available integrations
 
@@ -27,7 +27,7 @@ Types not present in the list must be enabled by the Super admin.
 
 - **Entra ID**, with numerous sign-in alarms: provides MFA state and the user's usual sign-ins.
 - **Threat intelligence**, if questions about the reputation of addresses frequently remain open.
-- **Ticketing**, if a significant share of the alarms concerns authorised activity: it allows the corresponding change to be identified.
+- **Ticketing**, if a significant share of the alarms concerns authorized activity: it allows the corresponding change to be identified.
 
 Only public indicators are transmitted to external threat intelligence services: private addresses and internal names are blocked, and the query of a URL is removed. A server name under a public domain, for example `server01.company.com`, is not recognized as internal.
 

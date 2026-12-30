@@ -6,6 +6,7 @@ import remarkGfm from "remark-gfm";
 import { useAuth } from "../auth/AuthContext";
 import { Flow } from "../components/Flow";
 import { Icon, Wordmark } from "../components/Icon";
+import { useEscape } from "../components/useEscape";
 import { bodyOf, guideFor, titleOf } from "../help";
 import { helpReturn } from "../layouts/helpReturn";
 
@@ -20,6 +21,7 @@ export function Help() {
   const { me, can } = useAuth();
   const [params] = useSearchParams();
   const [menuOpen, setMenuOpen] = useState(false);
+  useEscape(menuOpen, () => setMenuOpen(false));
   const main = useRef<HTMLElement>(null);
   const language = i18n.resolvedLanguage ?? "en";
   const groups = guideFor(can).map((g) => ({ ...g, topics: g.topics.map((x) => ({ id: x.id, title: titleOf(bodyOf(language, x.id)) })) }));

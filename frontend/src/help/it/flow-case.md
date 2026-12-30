@@ -51,6 +51,6 @@ Un nuovo allarme correlato resta singolo, con l'indicazione *collegato a CASE-n*
 
 ## Corrispondenza con più casi
 
-L'allarme viene associato al caso con il maggior numero di entità in comune e Nexum **propone** l'unione dei due casi. La decisione spetta all'analista, con *Unisci* o *Ignora*.
+L'allarme viene associato al caso con il maggior numero di entità in comune e Nexum **propone** l'unione dei due casi. La decisione spetta all'analista, con *Unisci* o *Scarta*.
 
 Un caso contiene sempre almeno due allarmi. Se ne resta uno solo, il caso viene eliminato e l'allarme torna singolo.

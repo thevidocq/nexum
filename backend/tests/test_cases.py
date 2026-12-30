@@ -184,8 +184,8 @@ async def test_investigation_builds_the_case_and_approval_closes_duplicates(clie
     detail = (await client.get(f"/api/v1/cases/{case_id}")).json()
     assert [a["ref"] for a in detail["alarms"] if a["duplicate_of"]] == [_row(dup, "external_ref")]
     host = next(e for e in detail["entities"] if e["value"] == "BO-WS-0114")
-    assert sorted(host["alarms"]) == sorted([_row(w["alarm"], "external_ref"), _row(step, "external_ref")])
-    assert host["duplicates"] == [_row(dup, "external_ref")]
+    assert sorted(host["alarms"]) == sorted([str(w["alarm"]), str(step)])  # by id: two sources can share a number
+    assert host["duplicates"] == [str(dup)]
     queue = {i["id"]: i for i in (await client.get("/api/v1/alarms", params={"view": "awaiting"})).json()["items"]}
     assert not queue  # decided in the case: its verdict is in the list of the cases only
     listed = {i["id"]: i for i in (await client.get("/api/v1/alarms", params={"view": "all"})).json()["items"]}
@@ -208,7 +208,20 @@ async def test_investigation_builds_the_case_and_approval_closes_duplicates(clie
     head = f"**Nexum {case['ref']}** · {_row(w['alarm'], 'external_ref')}, {_row(step, 'external_ref')}"
     assert items[step][1]["comment"] == items[w["alarm"]][1]["comment"]
     assert items[step][1]["comment"].startswith(f"{head}\n\n")
-    sent = (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[0]["approved_update"]
+    run = (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[0]
+    # The update of each alarm is listed; one that failed is sent again at the address of its own alarm.
+    updates = {u["alarm_id"]: u for u in run["source_updates"]}
+    assert {str(w["alarm"]), str(step)} <= set(updates) and updates[str(step)]["ref"] == _row(step, "external_ref")
+    with owner_conn() as c:
+        c.execute("UPDATE outbox SET status = 'dead', failed_at = now(), last_error_code = 'permission_denied' WHERE id = %s",
+                  (items[step][0],))
+    dead = next(u for u in (await client.get(f"/api/v1/cases/{case_id}/investigations")).json()[0]["source_updates"]
+                if u["status"] == "dead")
+    assert dead["alarm_id"] == str(step)
+    r = await client.post(f"/api/v1/alarms/{dead['alarm_id']}/source-updates/{dead['id']}/resend",
+                          json={"version": dead["version"]})
+    assert r.status_code == 204, r.text
+    sent = run["approved_update"]
     assert sent["head"] == head and head not in sent["comment"]
     # The approval confirmed the case and the alarm the verdict linked.
     assert _row(step, "case_status") == "confirmed" and _row(w["alarm"], "case_status") == "confirmed"

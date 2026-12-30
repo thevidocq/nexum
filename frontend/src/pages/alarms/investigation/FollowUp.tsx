@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { ErrorAlert } from "../../../components/Feedback";
 import { Icon } from "../../../components/Icon";
-import type { InvestigationApi } from "../useInvestigation";
+import { isAsked, type InvestigationApi } from "../useInvestigation";
 
 /** The analyst's follow-up request ("Ask the agent"), a panel like the phases above it: a new run that starts at the screening with the request and the investigation
  *  so far. Disabled while a run is going on. */
@@ -11,7 +11,7 @@ export function FollowUp({ inv, busy }: { inv: InvestigationApi; busy: boolean }
   const [request, setRequest] = useState("");
   const send = (e: FormEvent) => {
     e.preventDefault();
-    if (request.trim()) inv.start.mutate(request.trim(), { onSuccess: () => setRequest("") });
+    if (request.trim()) inv.start.mutate({ ask: request.trim() }, { onSuccess: () => setRequest("") });
   };
   return (
     <>
@@ -24,7 +24,7 @@ export function FollowUp({ inv, busy }: { inv: InvestigationApi; busy: boolean }
             <Icon name="spark" /> {t("investigation.follow_up_send")}</button>
         </div>
       </form>
-      <ErrorAlert error={inv.start.error} />
+      <ErrorAlert error={isAsked(inv.start.variables) ? inv.start.error : null} />
     </>
   );
 }

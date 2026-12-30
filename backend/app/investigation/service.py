@@ -67,7 +67,7 @@ async def start_many(db: AsyncSession, actor: Actor, alarm_ids: list[uuid.UUID])
 @dataclass
 class Investigations:
     runs: list[tuple[AiRun, list[InvestigationStep]]]
-    updates: dict[uuid.UUID, OutboxItem]  # the update sent (or to send) to the source, per run
+    updates: dict[uuid.UUID, list[tuple[OutboxItem, str | None]]]  # sent (or to send) to the source, per run
     policy: str  # approval policy for source updates: approval | automatic | never
     source_accepts_updates: bool
     closes: str  # what an approval closes: source | nexum | off

@@ -31,7 +31,7 @@ export function PromptVersions({ prompt: p, base, pending, onRestore }: {
     <>
       <div className="table-wrap">
         <table className="tbl">
-          <thead><tr><th>{t("prompts.version")}</th><th>{t("prompts.date")}</th><th>{t("prompts.author")}</th><th>{t("prompts.note")}</th><th /></tr></thead>
+          <thead><tr><th>{t("prompts.version")}</th><th>{t("prompts.date")}</th><th>{t("prompts.author")}</th><th>{t("prompts.note")}</th><th><span className="sr-only">{t("common.actions")}</span></th></tr></thead>
           <tbody>
             {p.versions.map((v) => (
               <tr key={v.number}>

@@ -210,9 +210,9 @@ async def try_lookup(db: AsyncSession, tenant_id: uuid.UUID, organization_id: uu
     try:
         records = await instances.run(db, inst, c, operation, args, purpose="try")
     except instances.IntegrationFailed as e:
-        return {"ok": False, "detail": e.public, "records": []}
+        return {"ok": False, "detail": e.public, "code": e.code, "records": []}
     about = instances.notice(c, operation, args)
-    return {"ok": True, "detail": f"{len(records)} found" + (f". {about}" if about else ""),
+    return {"ok": True, "detail": f"{len(records)} found" + (f". {about}" if about else ""), "shortened": bool(about),
             "records": [instances.record_dict(r) for r in records]}
 
 

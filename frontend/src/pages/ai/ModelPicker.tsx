@@ -18,8 +18,12 @@ const OTHER = "__other__";
 
 /** The model field of a provider: the models the key can call, read from the provider (Azure: its deployments).
  *  A text field when the provider does not list them, or for a model that its list leaves out (a preview). */
-export function ModelPicker({ base, probe, ready, value, onChange }: {
-  base: string; probe: ModelProbe; ready: boolean; value: string; onChange: (id: string, label: string, contextWindow: number | null) => void;
+export function ModelPicker({ base, probe, ready, value, onChange, onType }: {
+  base: string; probe: ModelProbe; ready: boolean; value: string;
+  /** A model chosen: from the list, or typed, once the field is left. */
+  onChange: (id: string, label: string, contextWindow: number | null) => void;
+  /** While it is typed: the value only. */
+  onType: (id: string) => void;
 }) {
   const { t } = useTranslation();
   const [typed, setTyped] = useState(false);
@@ -43,7 +47,8 @@ export function ModelPicker({ base, probe, ready, value, onChange }: {
     return (
       <label className="field"><span>{label}</span>
         <div className="field-row">
-          <input className="input mono" required autoFocus value={value} onChange={(e) => onChange(e.target.value, "", null)} />
+          <input className="input mono" required autoFocus value={value} onChange={(e) => onType(e.target.value)}
+            onBlur={(e) => { if (e.target.value) onChange(e.target.value, "", null); }} />
           <button type="button" className="icon-btn" title={t("ai.models_back")} aria-label={t("ai.models_back")}
             onClick={() => { setTyped(false); onChange("", "", null); }}><Icon name="x" size={16} /></button>
         </div>
@@ -55,7 +60,8 @@ export function ModelPicker({ base, probe, ready, value, onChange }: {
     return (
       <label className="field"><span>{label}</span>
         <div className="field-row">
-          <input className="input mono" required value={value} onChange={(e) => onChange(e.target.value, e.target.value, null)} />
+          <input className="input mono" required value={value} onChange={(e) => onType(e.target.value)}
+            onBlur={(e) => { if (e.target.value) onChange(e.target.value, e.target.value, null); }} />
           {reload}
         </div>
         <span className="hint">{r.ok ? t("ai.models_none")

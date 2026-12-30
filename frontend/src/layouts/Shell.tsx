@@ -6,6 +6,7 @@ import { api } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
 import { ErrorBoundary } from "../components/ErrorBoundary";
 import { Icon, Wordmark } from "../components/Icon";
+import { useEscape } from "../components/useEscape";
 import { useListAddress } from "../components/listAddress";
 import { rememberHelpReturn } from "./helpReturn";
 
@@ -25,6 +26,7 @@ export function Shell() {
   const { pathname } = useLocation();
   // Narrow screens: the sidebar is a drawer, closed again on every navigation.
   const [menuOpen, setMenuOpen] = useState(false);
+  useEscape(menuOpen, () => setMenuOpen(false));
   useEffect(() => setMenuOpen(false), [pathname]);
   // Desktop: the sidebar folds into a rail of icons; the choice is kept in this browser.
   const [rail, setRail] = useState(() => readRail());

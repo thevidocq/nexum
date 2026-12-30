@@ -6,7 +6,7 @@ The verdict is a **proposal** of the AI agent. It takes effect only with the ana
 
 | Element | Description |
 | --- | --- |
-| **Outcome** | Malicious, authorised activity, benign, false positive or *Undetermined*. Reference: [States and outcomes](?topic=outcomes) |
+| **Outcome** | Malicious, authorized activity, benign, false positive or *Undetermined*. Reference: [States and outcomes](?topic=outcomes) |
 | **Confidence** | Degree of certainty of the agent. Below 50% the assessment of an analyst is always required |
 | **n of m answered** | Number of questions answered by the logs |
 | **Category** | Type of threat |
@@ -15,10 +15,10 @@ The verdict is a **proposal** of the AI agent. It takes effect only with the ana
 | **Comment** | Text intended for the incident in the SIEM |
 | **Verdict details** | Rationale of category and severity, check, model used |
 
-## *To approve* and *Requires an analyst*
+## *To approve* and *Needs an analyst*
 
 - **To approve:** every question was answered. The verdict is ready for the decision.
-- **Requires an analyst:** there are open questions, low confidence, an undetermined outcome, or a rule of the organization that reserves the decision to the analyst.
+- **Needs an analyst:** there are open questions, low confidence, an undetermined outcome, or a rule of the organization that reserves the decision to the analyst.
 
 ## Checks before the approval
 

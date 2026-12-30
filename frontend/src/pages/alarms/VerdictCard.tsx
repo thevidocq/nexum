@@ -1,7 +1,7 @@
 import { Fragment, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
-import type { Investigation } from "../../api/types";
+import type { Investigation, SourceUpdate } from "../../api/types";
 import { ErrorAlert } from "../../components/Feedback";
 import { ModelLine } from "./investigation/ModelLine";
 import { CheckAckDialog, CheckNotice } from "./investigation/VerdictCheck";
@@ -15,6 +15,7 @@ import { JoinedDialog } from "../cases/JoinedDialog";
 import { alreadyConfirmed, caseHead, confirmedOpen, CaseComposition, pendingOf, undecidedOf } from "../cases/CaseComposition";
 import { LinkedCases } from "../cases/LinkedCases";
 import type { CaseDetail } from "../cases/api";
+import { groupBy } from "../cases/chain";
 import { SEVERITIES } from "../../components/AlarmBits";
 import { useAuth } from "../../auth/AuthContext";
 
@@ -75,7 +76,7 @@ export function VerdictCard({ run, inv, source, canDecide, scope, notice, failur
     ? kase.alarms.filter((a) => !a.duplicate_of && a.case_status === "to_verify" && a.id !== kase.main_alarm_id && a.state !== "closed") : [];
 
   const update = run.approved_update ?? v.source_update;
-  const error = inv.approve.error ?? inv.reject.error ?? inv.resend.error ?? (superseded ? inv.start.error : null);
+  const error = inv.approve.error ?? inv.reject.error ?? inv.resend.error;
   const note = !run.source_accepts_updates ? "investigation.note_no_updates"
     : run.source_update_policy === "never" ? "investigation.note_manual" : "investigation.approve_note";
   // With a case, the incidents the approval updates: the main alarm's, those the analyst put in it and the alarms it confirms.
@@ -183,7 +184,6 @@ export function VerdictCard({ run, inv, source, canDecide, scope, notice, failur
               <div>{t("cases.arrived_after_approval", { count: arrived.length, refs: arrived.map((a) => a.ref ?? a.title).join(", ") })}</div>
               {canDecide && <button className="btn" type="button" disabled={inv.start.isPending} onClick={() => inv.start.mutate(undefined)}>
                 {t("investigation.menu_case_verdict")}</button>}
-              <ErrorAlert error={inv.start.error} />
             </div>
           )}
           <details className="vband-more">
@@ -210,9 +210,9 @@ export function VerdictCard({ run, inv, source, canDecide, scope, notice, failur
             <button className="btn primary" type="button" disabled={inv.approve.isPending}
               onClick={() => (update.comment.trim() ? approveOrAsk() : setMode("edit"))}>{approveLabel}</button>
           </>}
-          {run.source_update?.status === "dead" && canResend && (
+          {run.source_updates.some((u) => u.status === "dead") && canResend && (
             <button className="btn" type="button" disabled={inv.resend.isPending}
-              onClick={() => run.source_update && inv.resend.mutate(run.source_update)}>{t("investigation.send_again")}</button>
+              onClick={() => inv.resend.mutate(run.source_updates.filter((u) => u.status === "dead"))}>{t("investigation.send_again")}</button>
           )}
         </div>
       </div>
@@ -248,16 +248,25 @@ export function VerdictCard({ run, inv, source, canDecide, scope, notice, failur
   );
 }
 
-/** Where the approved update stands at the source: not sent, sending, sent, or not sent (dead letter). */
+/** Where the approved update stands at the source: not sent, sending, sent, or not sent (dead letter). Of a case, which
+ *  sends it to each of its alarms: how many have it, and those that do not, by reason. */
 function SendState({ run, source }: { run: Investigation; source: string }) {
   const { t } = useTranslation();
-  const u = run.source_update;
-  if (!u) return <span className="send-state muted">{t("investigation.nothing_sent", { source })}</span>;
-  if (u.status === "sent") return <span className="send-state sent">{t("investigation.sent", { source, when: formatDateTime(u.sent_at) })}</span>;
-  if (u.status === "dead") {
-    return <span className="send-state dead">{t("investigation.not_sent", { source, code: t(`errors.${u.last_error_code}`, { defaultValue: u.last_error_code ?? "" }) })}</span>;
-  }
-  return <span className="send-state muted">{t(u.attempts > 0 ? "investigation.retrying" : "investigation.sending", { source, n: u.attempts })}</span>;
+  const all = run.source_updates;
+  if (!all.length) return <span className="send-state muted">{t("investigation.nothing_sent", { source })}</span>;
+  const refs = (list: SourceUpdate[]) => (all.length > 1 ? ` (${list.map((u) => u.ref ?? "—").join(", ")})` : "");
+  const sent = all.filter((u) => u.status === "sent");
+  const going = all.filter((u) => u.status === "pending" || u.status === "sending");
+  const dead = groupBy(all.filter((u) => u.status === "dead"), (u) => u.last_error_code ?? "");
+  const attempts = Math.max(0, ...going.map((u) => u.attempts));
+  return <>
+    {sent.length > 0 && <span className="send-state sent">{all.length > 1
+      ? t("investigation.sent_of", { source, sent: sent.length, count: all.length })
+      : t("investigation.sent", { source, when: formatDateTime(sent[0].sent_at) })}</span>}
+    {going.length > 0 && <span className="send-state muted">{t(attempts > 0 ? "investigation.retrying" : "investigation.sending", { source, n: attempts })}{refs(going)}</span>}
+    {[...dead].map(([code, list]) => <span key={code} className="send-state dead">
+      {t("investigation.not_sent", { source, code: t(`errors.${code}`, { defaultValue: code }) })}{refs(list)}</span>)}
+  </>;
 }
 
 /** Questions of the classification the investigation answered (confirmed or ruled out). */

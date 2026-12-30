@@ -8,7 +8,7 @@ import { AnalysisState } from "../alarms/investigation/CaseAnalyses";
 import { analysisGoing, analysisText, isAnalysed } from "./analysed";
 import { type CaseAlarm, type CaseDetail, tacticLabel } from "./api";
 import { timeline } from "./chain";
-import { formatDay, formatTime } from "./name";
+import { formatDay, formatTime } from "../../i18n";
 import { useDetach } from "./useDetach";
 
 /** Up to this many lines are shown at first; the others on request. */

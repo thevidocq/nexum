@@ -6,11 +6,10 @@ import { ErrorAlert } from "../../../components/Feedback";
 import { Icon } from "../../../components/Icon";
 import { formatDateTime } from "../../../i18n";
 import { RunActivity } from "../RunActivity";
-import type { InvestigationApi } from "../useInvestigation";
+import { isAsked, type InvestigationApi } from "../useInvestigation";
 import { isAnalysed } from "../../cases/analysed";
 import type { CaseDetail } from "../../cases/api";
 import { VerdictCard } from "../VerdictCard";
-import { AnalysisLink } from "../analysis/AnalysisLink";
 import { waitsForAlarms } from "./CaseAnalyses";
 import { caseGoing } from "./useStartAlarm";
 import { PlaybooksPanel } from "./PlaybooksPanel";
@@ -23,8 +22,14 @@ import { failureText, verdictLabel } from "./StepTable";
  *  which needs their outcomes; which alarms are being analysed, the timeline of the overview says. Done: the
  *  verdict to decide on. Failed or stopped: why, and Start again; a follow-up that failed leaves the verdict it was
  *  to continue, with why and Try again. None yet: Start. */
-export function InvestigationBand({ alarmId, runs, inv, source, canDecide, canStart, canRunPlaybooks, scope,
-  newOccurrences = [], kase, inCase, onStart }: {
+export function InvestigationBand(props: BandProps) {
+  const { list, start } = props.inv;
+  // Not read: it never looks like an alarm that was not analysed, to be started again.
+  if (list.error && !list.data) return <ErrorAlert error={list.error} />;
+  return <><Band {...props} /><ErrorAlert error={isAsked(start.variables) ? null : start.error} /></>;
+}
+
+interface BandProps {
   alarmId: string; runs: Investigation[]; inv: InvestigationApi; source: string; canDecide: boolean; canStart: boolean;
   canRunPlaybooks: boolean; scope?: string; newOccurrences?: Occurrence[]; kase?: CaseDetail;
   /** On the alarm page: the case the alarm is in. */
@@ -32,7 +37,10 @@ export function InvestigationBand({ alarmId, runs, inv, source, canDecide, canSt
   /** A new analysis: of an alarm in a case it asks first whether to analyse the case. None while
    *  that case is being read. */
   onStart?: () => void;
-}) {
+}
+
+function Band({ alarmId, runs, inv, source, canDecide, canStart, canRunPlaybooks, scope,
+  newOccurrences = [], kase, inCase, onStart }: BandProps) {
   const { t } = useTranslation();
   const latest = standingRun(runs);
   if (inv.list.isLoading) return null;
@@ -63,7 +71,6 @@ export function InvestigationBand({ alarmId, runs, inv, source, canDecide, canSt
               <Icon name="search" size={15} /> {t("investigation.start_short")}</button>
           </div>
         </div>
-        <ErrorAlert error={inv.start.error} />
       </section>
     );
   }
@@ -94,7 +101,6 @@ export function InvestigationBand({ alarmId, runs, inv, source, canDecide, canSt
             {phases}
           </div>
           <div className="vband-actions">
-            <AnalysisLink alarmId={alarmId} runId={latest.id} caseId={kase?.id} />
             <RunActivity run={latest} waiting={waiting} stopping={stopping} onStop={() => inv.stop.mutate(latest)} />
           </div>
         </div>
@@ -121,7 +127,6 @@ export function InvestigationBand({ alarmId, runs, inv, source, canDecide, canSt
             </div>
           )}
         </div>
-        <ErrorAlert error={inv.start.error} />
       </section>
     );
   }
@@ -151,7 +156,6 @@ export function InvestigationBand({ alarmId, runs, inv, source, canDecide, canSt
               <div className="muted">{t("investigation.follow_up_text", { text: lost.question })}</div></div>
             {canStart && <button className="btn" type="button" disabled={inv.start.isPending}
               onClick={() => inv.start.mutate(lost.question!)}>{t("investigation.follow_up_again")}</button>}
-            <ErrorAlert error={inv.start.error} />
           </div>
         )}
         extra={<PlaybooksPanel alarmId={alarmId} canRun={canRunPlaybooks} />} />

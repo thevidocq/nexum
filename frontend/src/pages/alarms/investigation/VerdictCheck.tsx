@@ -8,13 +8,15 @@ import { Modal } from "../../../components/Modal";
 export function CheckNotice({ check }: { check?: VerdictCheck }) {
   const { t } = useTranslation();
   if (!check) return null;
-  const by = check.checker ? ` · ${t("investigation.check_by", { checker: check.checker })}` : "";
+  // Not read by the checker: never "checked by" it.
+  const unread = check.judge === "unavailable";
+  const rulesOnly = [t("investigation.check_rules_only"), why(check.reason, t)].filter(Boolean).join(" ");
+  const by = check.checker && !unread ? ` · ${t("investigation.check_by", { checker: check.checker })}` : "";
   if (check.status === "ok") {
-    const unread = check.judge === "unavailable";  // no error found, but the checker did not read it: not a passed check
     return (
       <div className={unread ? "ctx-warn inv-ctx" : "check-ok"} role={unread ? "note" : undefined}>
         <Icon name={unread ? "alert-triangle" : "check-circle"} size={14} />
-        <div>{unread ? t("investigation.check_rules_only") : t("investigation.check_ok")}
+        <div>{unread ? rulesOnly : t("investigation.check_ok")}
           {check.retried ? ` · ${t("investigation.check_retried")}` : ""}{by}<MinorIssues check={check} /></div></div>
     );
   }
@@ -27,11 +29,20 @@ export function CheckNotice({ check }: { check?: VerdictCheck }) {
           <span className="muted">({i.level === 1 ? t("investigation.check_level_rule") : t("investigation.check_level_judge")})</span></li>)}
         </ul>
         <MinorIssues check={check} />
-        {check.judge === "unavailable" && <p className="muted">{t("investigation.check_rules_only")}</p>}
-        {check.checker && <p className="muted">{t("investigation.check_by", { checker: check.checker })}</p>}
+        {unread && <p className="muted">{rulesOnly}</p>}
+        {check.checker && !unread && <p className="muted">{t("investigation.check_by", { checker: check.checker })}</p>}
       </div>
     </div>
   );
+}
+
+/** Why the checker gave no report; nothing on a check made before the reason was kept. */
+function why(reason: string | undefined, t: T): string {
+  if (!reason) return "";
+  if (reason === "reply_truncated") return t("investigation.check_cut");
+  if (reason === "no_report") return t("investigation.check_no_report");
+  if (reason === "context_exceeded" || reason === "context_cut_by_server") return t("investigation.check_too_long");
+  return t(`errors.${reason}`, { defaultValue: "" });
 }
 
 /** What the checker noted that could not change the decision: one line, opened on request. */

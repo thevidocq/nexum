@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import i18n from "../../i18n";
+import i18n, { formatDay, formatTime } from "../../i18n";
 
 /** The name an analyst gave the case, or else one from its subjects (accounts first, then hosts): "Alarms correlated on a and b" (and N more). */
 export function useCaseName(): (of: { name: string | null; subjects: string[] }) => string {
@@ -22,22 +22,8 @@ export function shortName(subjects: string[]): string {
 /** "10/12 03:39 → 20:26" (the day once when it does not change). */
 export function formatWindow(from: string | null, to: string | null): string {
   if (!from) return "—";
-  const day = new Intl.DateTimeFormat(i18n.language, { day: "2-digit", month: "2-digit" });
-  const time = new Intl.DateTimeFormat(i18n.language, { hour: "2-digit", minute: "2-digit" });
-  const a = new Date(from);
-  const b = new Date(to ?? from);
-  const start = `${day.format(a)} ${time.format(a)}`;
-  return day.format(a) === day.format(b) ? `${start} → ${time.format(b)}` : `${start} → ${day.format(b)} ${time.format(b)}`;
-}
-
-/** "10/12" */
-export function formatDay(iso: string): string {
-  return new Intl.DateTimeFormat(i18n.language, { day: "2-digit", month: "2-digit" }).format(new Date(iso));
-}
-
-/** "03:39" */
-export function formatTime(iso: string): string {
-  return new Intl.DateTimeFormat(i18n.language, { hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
+  const end = to ?? from;
+  return formatDay(from) === formatDay(end) ? `${formatShort(from)} → ${formatTime(end)}` : `${formatShort(from)} → ${formatShort(end)}`;
 }
 
 /** "10/12 03:39": day and time, for rows. */

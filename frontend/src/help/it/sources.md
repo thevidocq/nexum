@@ -27,7 +27,7 @@ Selezionare *Organizzazione › Sorgenti › Aggiungi sorgente* e compilare i ca
 | **Importa anche gli incidenti già chiusi** | Da attivare soltanto per il recupero dello storico |
 | **Mappatura severità** | Corrispondenza tra i valori del SIEM e le severità di Nexum |
 
-**Test connessione** verifica credenziali e permessi e indica quelli mancanti.
+**Verifica connessione** verifica credenziali e permessi e indica quelli mancanti.
 
 ## Schede
 

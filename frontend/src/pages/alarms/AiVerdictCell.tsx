@@ -8,7 +8,7 @@ export function AiVerdictCell({ inv }: { inv?: InvestigationSummary | null }) {
   if (!inv) return <td className="muted">—</td>;
   if (inv.status === "queued" || inv.status === "running") return <td className="ai-verdict-cell">{t("review.state_running")}</td>;
   if (inv.status === "failed") {
-    const stopped = inv.error_code === "stopped" || inv.error_code === "interrupted";
+    const stopped = inv.error_code === "stopped"; // interrupted by a restart is a failure, as on its page
     return <td className="ai-verdict-cell muted">{t(stopped ? "alarms.ai_stopped" : "alarms.ai_failed")}</td>;
   }
   const state = t(`review.state_${inv.review_state ?? "approved"}`);

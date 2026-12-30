@@ -34,7 +34,7 @@ Si trova sotto i dettagli dell'allarme e riporta, in base all'avanzamento:
 
 | Scheda | Contenuto |
 | --- | --- |
-| **Panoramica** | Descrizione della rilevazione, tattiche MITRE, entità coinvolte, occorrenze e allarmi correlati |
+| **Panoramica** | Descrizione della rilevazione, tattiche MITRE, entità coinvolte e occorrenze |
 | **Indagine** | Ipotesi, domande con risposta e ricerche eseguite dall'agente |
 | **Attack graph** | Ricostruzione cronologica dell'attacco |
 | **Cronologia** | Registro delle attività, con autore e ora, e inserimento delle note |

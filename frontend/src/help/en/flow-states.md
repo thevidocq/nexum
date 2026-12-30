@@ -1,6 +1,6 @@
 # Alarm lifecycle
 
-Describes the states of an alarm, the permitted transitions and the authorised roles. The state indicates the progress of handling; the outcome indicates its conclusion.
+Describes the states of an alarm, the permitted transitions and the authorized roles. The state indicates the progress of handling; the outcome indicates its conclusion.
 
 ```flow
 lanes: Handling, Other states
@@ -27,7 +27,7 @@ closed ^> ack : Reopening
 | **Escalated** | Customer involved, containment under way | Owner of the alarm |
 | **Closed** | Alarm concluded with outcome and note | Owner of the alarm, or approval of the verdict |
 
-## Operations and authorised roles
+## Operations and authorized roles
 
 - **Take ownership:** any analyst, on an alarm without an owner. With simultaneous requests the first one recorded prevails; the second analyst is shown the name of the owner.
 - **Assign:** SOC lead and Tenant admin, to users enabled for the organization.

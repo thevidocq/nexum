@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 import { lazy, Suspense } from "react";
 import { AuthProvider, useAuth } from "./auth/AuthContext";
 import { ErrorBoundary } from "./components/ErrorBoundary";
-import { ToastProvider } from "./components/Feedback";
+import { ErrorAlert, ToastProvider } from "./components/Feedback";
 import { Shell } from "./layouts/Shell";
 import { Account } from "./pages/account/Account";
 import { AlarmDetail } from "./pages/alarms/Detail";
@@ -49,8 +49,9 @@ function Guard({ perm, children }: { perm: string | string[]; children: JSX.Elem
 }
 
 function Routed() {
-  const { me, loading } = useAuth();
+  const { me, loading, error } = useAuth();
   const { t } = useTranslation();
+  if (error) return <div className="auth-page"><ErrorAlert error={error} /></div>; // asked again until the server answers
   if (loading) return <div className="auth-page muted">{t("common.loading")}</div>;
   return (
     <Routes>
@@ -62,7 +63,7 @@ function Routed() {
         <Route path="/help" element={<ErrorBoundary><Suspense fallback={<div className="auth-page muted">{t("common.loading")}</div>}>
           <Help />
         </Suspense></ErrorBoundary>} />
-        <Route element={<Shell />}>
+        <Route element={<Shell key={me.id} />}>
           <Route index element={<Home />} />
           <Route path="/platform/tenants" element={<Guard perm="platform.manage"><Tenants /></Guard>} />
           <Route path="/platform/admins" element={<Guard perm="platform.manage"><SuperAdmins /></Guard>} />

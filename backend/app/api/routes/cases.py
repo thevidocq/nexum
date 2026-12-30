@@ -189,7 +189,7 @@ async def _detail(s: Signed, case: Case) -> dict[str, Any]:
         entry = ents.setdefault((e.type, e.value.lower()), {"type": e.type, "value": e.value, "alarms": [],
                                                             "duplicates": []})
         a = next(x for x in alarms if x.id == e.alarm_id)
-        (entry["duplicates"] if a.duplicate_of else entry["alarms"]).append(a.external_ref or str(a.id))
+        (entry["duplicates"] if a.duplicate_of else entry["alarms"]).append(str(a.id))
     order = {"account": 0, "user": 0, "mailbox": 0, "host": 1, "device": 1, "ip": 2}
     entities = sorted(ents.values(), key=lambda x: (order.get(x["type"], 3), -len(x["alarms"]), x["value"].lower()))
     products = list(dict.fromkeys(p for a in alarms if not a.duplicate_of for p in a.products or []))

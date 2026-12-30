@@ -21,14 +21,14 @@ export function CaseEntityTree({ kase }: { kase: CaseDetail }) {
             <TreeNode key={type} name={label} open={i === 0} className="top" row={<>
               <span className="tree-name strong">{label}</span><span className="tree-count">{list.length}</span></>}>
               {list.map((e) => {
-                const refs = new Set(e.alarms.length ? e.alarms : e.duplicates);
-                const alarms = ordered.filter((a) => a.ref && refs.has(a.ref));
+                const ids = new Set(e.alarms.length ? e.alarms : e.duplicates);
+                const alarms = ordered.filter((a) => ids.has(a.id));
                 return (
                   <TreeNode key={e.value} name={e.value} row={<><span className="tree-name mono" title={e.value}>{e.value}</span>
-                    <span className="tree-count">{t(e.alarms.length ? "cases.alarms_n" : "cases.duplicates_n", { count: refs.size })}</span></>}>
+                    <span className="tree-count">{t(e.alarms.length ? "cases.alarms_n" : "cases.duplicates_n", { count: ids.size })}</span></>}>
                     {alarms.length > 0 && alarms.map((a) => (
                       <TreeNode key={a.id} name={a.title} row={<><SeverityLabel severity={a.severity} />
-                        <Link className="mono tree-id" to={`/alarms/${a.id}`}>{a.ref}</Link>
+                        <Link className="mono tree-id" to={`/alarms/${a.id}`}>{a.ref ?? "—"}</Link>
                         <Link className="tree-name" to={`/alarms/${a.id}`} title={a.title}>{a.title}</Link>
                         <span className="tree-time">{formatShort(a.first_event_at)}</span></>} />
                     ))}

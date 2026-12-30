@@ -11,8 +11,12 @@ import type { CaseDetail as Detail } from "./api";
 /** One case: its verdict, state, owner and actions, on the page an alarm has, with the case's header, figures and overview
  *  (chain, entities). The alarm its verdict is about gives the page its source. */
 export function CaseDetail() {
-  const { t } = useTranslation();
   const { id = "" } = useParams();
+  return <OneCase key={id} id={id} />; // another case starts from a clean page
+}
+
+function OneCase({ id }: { id: string }) {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const toast = useToast();
   const listAddress = useListAddress();

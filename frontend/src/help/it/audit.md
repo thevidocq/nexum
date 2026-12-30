@@ -20,7 +20,7 @@ I filtri disponibili sono **autore**, **azione**, **oggetto** ed **esito**, da c
 | --- | --- |
 | Modifica di un limite | Azione: modifica di un guardrail |
 | Approvazione di un verdetto | Oggetto: numero dell'allarme |
-| Tentativi di accesso a un account | Esito: *Negato* o *Fallito*. Autore: e-mail dell'account |
+| Tentativi di accesso a un account | Esito: *Negato* o *Non riuscito*. Autore: e-mail dell'account |
 
 Per la storia di un singolo allarme è disponibile la relativa scheda **Cronologia**.
 

@@ -90,12 +90,14 @@ A state change is a platform event and, from `failing`, a notification. Stalenes
 
 ## User interface
 
-- **Reads:** TanStack Query with retries (3, backoff) for GET requests; cached data shown with an "updated n s ago" marker when a refresh fails.
-- **Writes:** never retried automatically unless they carry an **`Idempotency-Key`** header (all creating POSTs do; keys stored 24 h server-side, a replay returns the original result, the same key with other content is refused with 422). The same write asked again before its answer (a double click) is sent once (`frontend/src/api/client.ts`).
-- **Conflicts:** a 409 (ownership or version) opens a dialog showing who changed what, with *Reload*; the user's unsaved text stays in the form.
-- **Real time:** every WebSocket event carries a per-tenant sequence number. After a reconnect (exponential backoff, max 30 s), the client asks for events since the last sequence it saw; if the gap is too old, it refetches the visible lists. While disconnected, a banner says data may not be current.
+- **Reads:** TanStack Query, retried 3 times with backoff, then the error is shown. A page that already has its data stays when a refresh fails for a passing reason. What could not be read never looks like something missing: an alarm whose investigations cannot be read is not shown as one never investigated.
+- **Real time:** pages ask again at an interval, short while something is going on (an investigation, an update of the source), long otherwise. There is no push channel.
+- **Writes:** never retried automatically. Creating a note, a case or a source carries an **`Idempotency-Key`** header (kept 24 h server-side: a replay returns the original result, the same key with other content is refused with 422). The same write asked again before its answer (a double click) is sent once (`frontend/src/api/client.ts`).
+- **Conflicts:** after a 409 the page says that somebody else changed the item and reads it again, so that the next try is on the new version; what was being written stays in the form.
+- **Server unreachable at the start:** the page says so and asks again every 5 seconds. It is not a session that ended: the sign-in page shows only when the server says that nobody is signed in.
+- **Another account in the same browser:** when the session passes to another user, everything read for the one before is dropped.
 - **Errors:** an error boundary per page (one broken widget does not blank the app); every error message shows the `request_id`; forms keep their input on failure.
-- **Sessions:** an expiring session warns 5 minutes before; unsaved journal text is kept locally (per alarm) until sent.
+- **Drafts:** unsent note text is kept locally, per alarm, until sent.
 
 ## Data safety
 

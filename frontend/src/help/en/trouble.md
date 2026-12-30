@@ -37,7 +37,7 @@ In every case the investigation can be restarted with **Start again**: no data w
 
 | Problem | Solution |
 | --- | --- |
-| High number of verdicts *Requires an analyst* | Examine the open questions: the most frequent causes are a missing integration and the query limit |
+| High number of verdicts *Needs an analyst* | Examine the open questions: the most frequent causes are a missing integration and the query limit |
 | The agent does not consider known information about the customer | Add it to the organization's *investigation instructions* |
 | Two investigations of the same alarm produced different outcomes | Possible in borderline cases: compare the evidence and reject the less supported verdict, stating the decisive element |
 | Comment not sent | Examine the reason given, resolve the cause and select **Send again**. Reference: [Source update](?topic=flow-source-update) |

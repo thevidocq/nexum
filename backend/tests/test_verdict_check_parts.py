@@ -57,6 +57,16 @@ def test_the_checker_is_given_what_it_needs_to_find_each_error():
     assert "CLASSIFICATION (as" not in _read()  # none known
 
 
+def test_the_checker_sees_where_each_related_alarm_stands():
+    """A verdict that said "#12, closed as malicious" was reported as not shown by the data."""
+    step = {"seq": 21, "kind": "related", "status": "ok", "data": {"value": "g.donati", "count": 1, "items": [
+        {"id": "x", "reference": "#12", "title": "T", "severity": "high", "state": "closed", "outcome": "true_positive_malicious",
+         "matched_as": "account", "matched_value": "g.donati@cantieriortona.it", "first_event_at": "2026-12-26T01:04:00Z"}]}}
+    alarm = json.loads(verdict_check.evidence([step], True))[0]["alarms"][0]
+    assert (alarm["severity"], alarm["state"], alarm["outcome"]) == ("high", "closed", "true_positive_malicious")
+    assert alarm["matched_value"] == "g.donati@cantieriortona.it"
+
+
 def test_long_parts_stay_valid_json_and_say_what_is_left_out():
     many = {**VERDICT, "evidence": [{"n": n, "finding": f"{n} " + "x" * 900, "steps": [18]} for n in range(20)]}
     text = verdict_check.parts(many)

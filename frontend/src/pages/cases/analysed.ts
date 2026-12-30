@@ -28,6 +28,6 @@ export function analysisText(a: Pick<CaseAlarm, "investigation">, t: T): string 
 export function analysisGoing(a: Pick<CaseAlarm, "id" | "ref">, going: CaseAnalysis[]): { own?: CaseAnalysis; withRef?: string } {
   const own = going.find((x) => x.alarm_id === a.id);
   if (own) return { own };
-  const other = a.ref ? going.find((x) => x.with?.includes(a.ref!)) : undefined;
+  const other = going.find((x) => x.with_ids?.includes(a.id));
   return { withRef: other?.ref ?? undefined };
 }

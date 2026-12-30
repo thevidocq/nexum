@@ -7,6 +7,9 @@ import { Modal } from "../../components/Modal";
 import { orgBase, type Integration, type IntegrationPlugin, type LookupRecord } from "./api";
 import { RecordList } from "./RecordList";
 
+/** The reasons Nexum itself gives. Of the others the system asked says its own, which is what is checked here. */
+const SAID = new Set(["internal_value", "invalid_arguments"]);
+
 /** *Try a lookup*: runs one read operation, to check credentials, permissions and field mapping (as in Mentis). */
 export function TryLookup({ orgId, integration, plugin, onClose }: {
   orgId: string; integration: Integration; plugin: IntegrationPlugin; onClose: () => void;
@@ -16,7 +19,7 @@ export function TryLookup({ orgId, integration, plugin, onClose }: {
   const operation = plugin.operations.find((o) => o.name === op);
   const [args, setArgs] = useState<Record<string, string>>({});
   const run = useMutation({
-    mutationFn: () => api.post<{ ok: boolean; detail: string; records: LookupRecord[] }>(
+    mutationFn: () => api.post<{ ok: boolean; detail: string; code?: string; shortened?: boolean; records: LookupRecord[] }>(
       `${orgBase(orgId)}/${integration.id}/lookup`, { operation: op, args }),
   });
   const submit = (e: FormEvent) => { e.preventDefault(); if (operation) run.mutate(); };
@@ -41,7 +44,11 @@ export function TryLookup({ orgId, integration, plugin, onClose }: {
       <ErrorAlert error={run.error} />
       {r && (
         <div style={{ marginTop: 14 }}>
-          <div className="sev"><span className={`dot ${r.ok ? "healthy" : "failing"}`} aria-hidden="true" />{r.detail}</div>
+          <div className="sev"><span className={`dot ${r.ok ? "healthy" : "failing"}`} aria-hidden="true" />
+            <span className="wrap-any">{r.ok ? t("investigation.found", { count: r.records.length })
+              : SAID.has(r.code ?? "") ? t(`errors.${r.code}`) : t("integrations.lookup_failed")}</span></div>
+          {!r.ok && !SAID.has(r.code ?? "") && <p className="hint wrap-any">{r.detail}</p>}
+          {r.shortened && <p className="hint">{t("integrations.shortened")}</p>}
           <RecordList records={r.records} />
         </div>
       )}

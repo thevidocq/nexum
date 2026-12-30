@@ -57,7 +57,7 @@ export function OrganizationIntegrations({ orgId, canManage, adding, onAdded }: 
         <div className="table-wrap">
           <table className="tbl" style={{ minWidth: 720 }}>
             <thead><tr><th>{t("integrations.name")}</th><th>{t("integrations.product")}</th><th>{t("integrations.type")}</th>
-              <th>{t("common.status")}</th><th>{t("integrations.last_test")}</th>{canManage && <th />}</tr></thead>
+              <th>{t("common.status")}</th><th>{t("integrations.last_test")}</th>{canManage && <th><span className="sr-only">{t("common.actions")}</span></th>}</tr></thead>
             <tbody>
               {d.integrations.map((i) => {
                 const r = tests[i.id];

@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 /** Parts of the AI analysis settings: sections made of rows (what the setting does on the left, its control on the
@@ -19,11 +19,12 @@ export function SetSection({ id, title, status, intro, children }: {
 }
 
 export function Row({ label, hint, children, wide }: { label: string; hint?: ReactNode; children: ReactNode; wide?: boolean }) {
+  const id = useId(); // names the controls on the right for who does not see the row
   return (
-    <div className={wide ? "set-row wide" : "set-row"}>
+    <div className={wide ? "set-row wide" : "set-row"} role="group" aria-labelledby={id} aria-describedby={hint ? `${id}-hint` : undefined}>
       <div className="set-label">
-        <div className="lbl">{label}</div>
-        {hint && <div className="desc">{hint}</div>}
+        <div className="lbl" id={id}>{label}</div>
+        {hint && <div className="desc" id={`${id}-hint`}>{hint}</div>}
       </div>
       <div className="set-ctl">{children}</div>
     </div>

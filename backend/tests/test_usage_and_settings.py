@@ -190,8 +190,8 @@ async def test_a_check_cut_by_its_reasoning_is_asked_again_with_less(level, aske
                              context_window=100_000, api_key=None, reasoning=level)
     runner = SimpleNamespace(checker=checker, _chat=chat, prompts=SimpleNamespace(tool=lambda t: t),
                              run=SimpleNamespace(id=uuid.uuid4()))
-    report = await InvestigationRunner._report(runner, [])
-    assert levels == asked and (report is None) == (level == "low")
+    report, why = await InvestigationRunner._report(runner, [])
+    assert levels == asked and (report is None) == (level == "low") and why == ("reply_truncated" if level == "low" else None)
     assert checker.reasoning == level
 
 

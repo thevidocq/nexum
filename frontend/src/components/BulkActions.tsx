@@ -44,7 +44,7 @@ export function BulkActions({ kind, selected, organizationId, toVerify = 0, onCl
           onClick={() => act.mutate({ action: "investigate" })}>{t("alarms.bulk_investigate")}</button>}
         {can("alarm.handle") && <button className="btn small" type="button" disabled={tooMany}
           onClick={() => setDialog("assign")}>{t("alarms.bulk_assign")}</button>}
-        {can("alarm.handle") && <button className="btn small" type="button" disabled={tooMany}
+        {can("alarm.close") && <button className="btn small" type="button" disabled={tooMany}
           onClick={() => setDialog("close")}>{t("alarms.bulk_close")}</button>}
         <button className="btn small ghost" type="button" onClick={onClear}>{t("alarms.clear_selection")}</button>
         {tooMany && <span className="muted">{t("alarms.bulk_max")}</span>}

@@ -35,7 +35,7 @@ Stato dei servizi interni. Le anomalie devono essere segnalate all'amministrator
 
 Elenco dei SIEM per organizzazione. Un valore di **Ultima lettura** molto superiore all'intervallo configurato indica un'anomalia. L'apertura della riga ne mostra i dettagli.
 
-### Servizi di intelligenza artificiale
+### Servizi AI
 
 Modelli in uso e Mentis, con ultima risposta, errori, tempi di risposta e **token del giorno**. *Latenza p95* indica il tempo entro cui è fornito il 95% delle risposte.
 

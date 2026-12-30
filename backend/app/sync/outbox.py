@@ -332,19 +332,21 @@ async def updated(db: AsyncSession, alarm_ids: list[uuid.UUID]) -> set[uuid.UUID
                                                                    OutboxItem.status != "dead"))).all())
 
 
-async def for_runs(db: AsyncSession, run_ids: list[uuid.UUID]) -> dict[uuid.UUID, OutboxItem]:
-    """The latest update of each investigation run."""
-    out: dict[uuid.UUID, OutboxItem] = {}
+async def for_runs(db: AsyncSession, run_ids: list[uuid.UUID]) -> dict[uuid.UUID, list[tuple[OutboxItem, str | None]]]:
+    """The updates of the source of each investigation run, with the number of their alarm: the approval of a case sends one
+    to each alarm it confirms. The latest of each alarm, in the order they were made."""
+    found: dict[uuid.UUID, dict[uuid.UUID, tuple[OutboxItem, str | None]]] = {}
     if run_ids:
-        for item in await db.scalars(select(OutboxItem).where(OutboxItem.run_id.in_(run_ids))
-                                     .order_by(OutboxItem.created_at)):
-            out[item.run_id] = item  # type: ignore[index]
-    return out
+        rows = await db.execute(select(OutboxItem, Alarm.external_ref).join(Alarm, Alarm.id == OutboxItem.alarm_id)
+                                .where(OutboxItem.run_id.in_(run_ids), OutboxItem.kind == "source_update")
+                                .order_by(OutboxItem.created_at))
+        for item, ref in rows:
+            found.setdefault(item.run_id, {})[item.alarm_id] = (item, ref)  # type: ignore[arg-type]
+    return {run_id: list(by_alarm.values()) for run_id, by_alarm in found.items()}
 
 
-def view(item: OutboxItem | None) -> dict[str, Any] | None:
-    if item is None:
-        return None
-    return {"id": str(item.id), "status": item.status, "attempts": item.attempts, "sent_at": item.sent_at,
+def view(item: OutboxItem, ref: str | None) -> dict[str, Any]:
+    return {"id": str(item.id), "alarm_id": str(item.alarm_id), "ref": ref, "status": item.status,
+            "attempts": item.attempts, "sent_at": item.sent_at,
             "next_attempt_at": item.next_attempt_at, "last_error_code": item.last_error_code,
             "created_label": item.created_label, "version": item.version}
