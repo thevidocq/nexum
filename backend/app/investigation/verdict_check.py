@@ -158,7 +158,8 @@ def evidence(steps: list[dict[str, Any]], raw_logs: bool, first: set[int] = froz
     for and how much they found."""
     items = [_item(s, raw_logs, rows) for s in steps]
     texts = [_fitted(x) for x in items]
-    order = sorted(range(len(steps)), key=lambda i: (steps[i].get("seq") not in first, -i))
+    # Those behind the case's alarms are all cited, by the verdicts of their alarms.
+    order = sorted(range(len(steps)), key=lambda i: (steps[i].get("seq") not in first and "of_alarm" not in steps[i], -i))
     kept: set[int] = set()
     size = 2
     for i in order:
@@ -168,7 +169,8 @@ def evidence(steps: list[dict[str, Any]], raw_logs: bool, first: set[int] = froz
     out = [texts[i] for i in range(len(steps)) if i in kept]
     if left := [i for i in range(len(steps)) if i not in kept]:
         stubs = [{k: str(items[i][k])[:160] if k == "purpose" else items[i][k]
-                  for k in ("step", "kind", "status", "purpose", "row_count") if k in items[i]} for i in left]
+                  for k in ("step", "of_alarm", "alarm_step", "kind", "status", "purpose", "row_count")
+                  if k in items[i]} for i in left]
         while len(json.dumps(stubs, ensure_ascii=False)) > STUBS_CHARS:
             longest = next((x for x in stubs if "purpose" in x), None)
             if longest is None:
@@ -181,14 +183,16 @@ def evidence(steps: list[dict[str, Any]], raw_logs: bool, first: set[int] = froz
 def _item(s: dict[str, Any], raw_logs: bool, rows: int | None = None) -> dict[str, Any]:
     """A step as the judge reads it."""
     d = s.get("data") or {}
-    item: dict[str, Any] = {"step": s.get("seq"), "kind": s.get("kind"), "status": s.get("status")}
+    number = {"of_alarm": s["of_alarm"], "alarm_step": s.get("alarm_step")} if "of_alarm" in s else {"step": s.get("seq")}
+    item: dict[str, Any] = {**number, "kind": s.get("kind"), "status": s.get("status")}
     for k in ("purpose", "query", "row_count", "columns", "question", "answer", "value", "reason", "text",
               "product", "operation"):
         if d.get(k) not in (None, "", []):
             limit = 4000 if k == "answer" else 800
             item[k] = str(d[k])[:limit] if isinstance(d[k], str) else d[k]
     if s.get("kind") == "analysis":  # what the investigation of another alarm of the case concluded
-        item |= {k: d[k] for k in ("ref", "title", "outcome", "summary", "evidence", "events", "with", "unlike") if d.get(k)}
+        item |= {k: d[k] for k in ("ref", "title", "outcome", "summary", "evidence", "events", "with", "unlike", "answers",
+                                   "check_issues") if d.get(k)}
     if d.get("start") and d.get("end"):
         item["period"] = {"from": d["start"], "to": d["end"]}
     if raw_logs and d.get("sample"):
