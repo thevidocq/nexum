@@ -13,7 +13,7 @@ verdict 2.6 file Verdetto unico | Riferito alla minaccia principale, con la valu
 check 1.7 shield Verifica del verdetto | Controllo dei valori e delle evidenze citate.
 decide 3.8! user Decisione | Approvazione, modifica o rifiuto del verdetto.
 again 3.5! user Nuova indagine? | Scelta dell'analista, nella finestra di rifiuto.
-open 3.3 clock Gestione manuale | Il caso resta aperto, in carico all'analista.
+open 3.3 clock Gestione manuale | Il caso resta aperto, gestito dall'analista.
 start > alike
 alike > each
 each > rank

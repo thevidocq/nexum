@@ -177,17 +177,16 @@ async def test_review_held_query_follow_up_and_decision(client, simulated):
         "queries": {"allowed_tables": [], "max_window_hours": 72, "max_rows": 1000, "max_queries": 10,
                     "screening": False}}})
     run_id = (await client.post(f"/api/v1/alarms/{w['alarm']}/investigations")).json()["id"]
-    assert (await client.get("/api/v1/review/counts")).json()["running"] == 1
+    assert (await client.get("/api/v1/alarms/counts")).json()["running"] == 1
     from app.investigation import review
     fakes = Fakes()
     review_transport = fakes  # the held query, run by the analyst, goes to the simulator too
     assert await engine.run_analysis(uuid.UUID(run_id), transport=fakes) == "succeeded"
 
-    counts = (await client.get("/api/v1/review/counts")).json()
+    counts = (await client.get("/api/v1/alarms/counts")).json()
     assert counts["awaiting"] == 1 and counts["running"] == 0
-    item = (await client.get("/api/v1/review?view=awaiting")).json()[0]
-    assert item["alarm_id"] == str(w["alarm"]) and item["investigation"]["review_state"] == "awaiting"
-    assert item["triage"]["category"] == "identity_access"
+    item = (await client.get("/api/v1/alarms?view=awaiting")).json()["items"][0]
+    assert item["id"] == str(w["alarm"]) and item["investigation"]["review_state"] == "awaiting"
 
     inv = (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[0]
     held = inv["steps"][3]
@@ -217,7 +216,7 @@ async def test_review_held_query_follow_up_and_decision(client, simulated):
     inv = (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[0]
     assert inv["review_state"] == "approved" and inv["approved_update"]["edited"] is True
     assert "tags" not in inv["approved_update"]  # the AI proposes no labels for the source
-    assert (await client.get("/api/v1/review/counts")).json()["approved_today"] == 1
+    assert (await client.get("/api/v1/alarms/counts")).json()["awaiting"] == 0
 
     # A follow-up: a new run that starts with the analyst's request and sees the investigation so far.
     r = await client.post(f"/api/v1/alarms/{w['alarm']}/investigations", json={"request": "Other hosts of a.ferri?"})

@@ -11,9 +11,6 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base, created_at, updated_at, uuid_pk
 
-CASE_REASONS = ("chain", "manual", "grouping")
-CASE_STATUSES = ("to_verify", "confirmed")
-
 
 class Case(Base):
     """A group of alarms. `reason`: grouping (at arrival), chain (linked by the investigation), manual (changed by an

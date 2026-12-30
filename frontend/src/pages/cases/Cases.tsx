@@ -25,7 +25,7 @@ import { PageHead } from "../../layouts/Shell";
 import { AiVerdictCell } from "../alarms/AiVerdictCell";
 import { type CaseItem, type CaseView } from "./api";
 
-import { shortName, useCaseName } from "./name";
+import { useCaseName, useShortCaseName } from "./name";
 
 // To verify comes from grouping at arrival (no AI needed); the other decisions come from its investigation.
 const DECIDE: CaseView[] = ["awaiting", "needs_analyst", "failed", "running"];
@@ -45,6 +45,7 @@ export function Cases() {
   const { can } = useAuth();
   const navigate = useNavigate();
   const caseName = useCaseName();
+  const shortCaseName = useShortCaseName();
   const [params, setParams] = useSearchParams();
   useRememberList("/cases");
   const view = (params.get("view") as CaseView) || "open";
@@ -172,7 +173,7 @@ export function Cases() {
                   <td className="sev-cell"><SeverityLabel severity={c.severity} /></td>
                   <td className="mono">{c.ref}</td>
                   <td className="alarm-cell">
-                    <a className="alarm-title" href={`/cases/${c.id}`} onClick={titleClick} title={caseName(c)}>{c.name ?? (shortName(c.subjects) || caseName(c))}</a>
+                    <a className="alarm-title" href={`/cases/${c.id}`} onClick={titleClick} title={caseName(c)}>{shortCaseName(c)}</a>
                     <div className="alarm-sub">
                       {c.organization}<span className="sep">·</span>
                       {c.duplicate_count ? `${t("cases.alarms_n", { count: c.alarm_count })}, ${t("cases.duplicates_n", { count: c.duplicate_count })}`

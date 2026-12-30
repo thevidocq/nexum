@@ -9,7 +9,7 @@ Nexum keeps four separate records, each with one purpose. They never replace eac
 | **Application log** | What did the software do, and why did it fail? | JSON lines on stdout, per container | Super Admin, operators |
 | **Audit log** | Who did what, when, from where, with what result? | PostgreSQL `audit_log` (append-only, hash-chained) | Tenant Admin (own tenant), Super Admin (all) |
 | **Integration log** | What happened in every exchange with a SIEM, an EDR or Mentis? | PostgreSQL `connector_runs`, `connector_errors` | Tenant Admin, SOC Lead, Super Admin |
-| **Platform events** | Is the platform healthy right now, and what changed? | PostgreSQL `platform_events` | Service status page, notifications |
+| **Platform events** | Is the platform healthy right now, and what changed? | PostgreSQL `platform_events` | System status |
 
 Metrics (Prometheus) and health endpoints complete the picture (see *Metrics and health*).
 
@@ -23,7 +23,7 @@ Every log line, audit record, run and event carries the identifiers needed to fo
 | `job_id` | Producer when enqueuing to a Redis Stream | Worker log lines, `connector_runs.job_id` |
 | `run_id` | Worker at the start of a connector run | Every line and error of that run |
 | `session_id` (hashed) | Authentication | Audit records, application log |
-| `tenant_id`, `organization_id`, `user_id`, `connector_id`, `alarm_id`, `incident_id` | Request / job context | Every record where they apply |
+| `tenant_id`, `organization_id`, `user_id`, `connector_id`, `alarm_id` | Request / job context | Every record where they apply |
 
 - The UI shows the `request_id` in every error message ("Error code: 7f3a9c21"), so a user's report leads straight to the log lines.
 - Context is bound once (structlog `contextvars`) at the edge of a request or job; code never passes identifiers by hand to the logger.
@@ -93,7 +93,7 @@ No `print`, no unstructured logging. A handled exception is logged once, where i
 
 ### What is recorded
 
-Every authentication event, every change to tenants, organizations, users, roles, scopes, connectors, Mentis settings, SLA policies and tenant settings, and every action on alarms and incidents (ownership, state, outcome, journal entry, analysis save, merge, reopen, Mentis request). Permission denials are recorded too.
+Every authentication event, every change to tenants, organizations, users, roles, scopes, connectors, AI settings and guardrails, and every action on alarms and cases (ownership, state, outcome, note, investigation, approval, merge, reopen). Permission denials are recorded too.
 
 ### Record
 
@@ -111,7 +111,7 @@ Every authentication event, every change to tenants, organizations, users, roles
 | `prev_hash`, `hash` | SHA-256 chain per tenant |
 
 - **Append-only:** the application database role has `INSERT` and `SELECT` only on `audit_log`; no `UPDATE`, no `DELETE`.
-- **Tamper evidence:** each record's `hash` covers its content and the previous record's hash. `python -m app.cli audit verify` checks the chain; the result is a platform event.
+- **Tamper evidence:** each record's `hash` covers its content and the previous record's hash. `python -m app.cli audit-verify` checks the chain; the result is a platform event.
 - Written in the same database transaction as the change it records: a change without its audit record cannot exist.
 - UI: *Audit log* page with filters (time, actor, action, target, outcome) and CSV export; Tenant Admins see their tenant, Super Admin everything.
 
@@ -137,7 +137,7 @@ Every connector run (fetch or outbound sync) and every Mentis call is recorded.
 One row per failed exchange: `run_id`, time, operation, endpoint path (no query string with secrets), HTTP status, vendor error code, normalised `error_code` (`auth_failed`, `permission_denied`, `not_found`, `rate_limited`, `timeout`, `server_error`, `conflict`, `invalid_response`, `network`), attempt number, will-retry flag.
 
 - UI: connector panel → *Runs* tab (timeline, filters by status) and *Errors* tab; each run opens its errors and quarantined records.
-- Mentis calls use the same tables with `kind = mentis_chat | mentis_triage` and the Mentis integration as the connector.
+- The calls to the models and to Mentis are in `ai_requests`.
 
 ## Platform events
 
@@ -151,7 +151,7 @@ Operational facts that matter to people: a connector became degraded or failed, 
 | `event`, `message` | Catalogue name, human text (translated in the UI by `event`) |
 | `opened_at`, `resolved_at` | A problem stays open until resolved; Service status shows open ones |
 
-Platform events drive the Service status page and notifications (email / Microsoft Teams / webhook, tenant setting).
+Platform events are shown in *System status*.
 
 ## Metrics and health
 
@@ -160,7 +160,7 @@ Platform events drive the Service status page and notifications (email / Microso
 | Endpoint | Meaning |
 | --- | --- |
 | `GET /health/live` | Process is running |
-| `GET /health/ready` | Database and Redis reachable, migrations at head; used by Docker healthchecks and the reverse proxy |
+| `GET /health/ready` | Database reachable and migrated; the state of Redis is in the answer and does not change the outcome (reads go on without it). Used by the Docker healthcheck |
 
 ### Prometheus metrics (`/metrics`, internal, not published)
 
@@ -168,23 +168,11 @@ Platform events drive the Service status page and notifications (email / Microso
 | --- | --- | --- |
 | `nexum_http_requests_total` | counter | `route`, `method`, `status` |
 | `nexum_http_request_duration_seconds` | histogram | `route`, `method` |
-| `nexum_ws_connections` | gauge | |
-| `nexum_ws_events_sent_total` | counter | `type` |
-| `nexum_connector_runs_total` | counter | `connector_type`, `kind`, `status` |
-| `nexum_connector_run_duration_seconds` | histogram | `connector_type`, `kind` |
-| `nexum_ingestion_lag_seconds` | histogram | `connector_type` |
-| `nexum_connector_state` | gauge (0–3) | `connector_id`, `state` |
-| `nexum_stream_pending` | gauge | `stream` |
-| `nexum_outbox_pending` | gauge | |
-| `nexum_dead_letter_total` | gauge | `stream` |
-| `nexum_alarms_open` | gauge | `tenant_id`, `severity` |
-| `nexum_db_pool_in_use` | gauge | `service` |
 
-Labels never contain user-controlled free text. A Grafana dashboard definition ships in `deploy/grafana/` (optional stack).
+Labels never contain user-controlled free text. The state of sources, queues and updates is in *System status*.
 
 ## Forwarding
 
-- **Audit log → organization or SOC SIEM:** per tenant, syslog RFC 5424 over TLS or CEF; delivery through the outbox with retries, so a SIEM outage delays but never loses records.
 - **Application log:** any Docker logging driver, or a log shipper reading the JSON lines; nothing in Nexum depends on it.
 
 ## Retention
@@ -229,7 +217,6 @@ The catalogue lives in `backend/app/core/events.py`; `backend/tests/test_event_c
 | `user.deleted` | info | yes | User deleted |
 | `user.role.changed` | info | yes | User role changed |
 | `user.scope.changed` | info | yes | User organization scope changed |
-| `settings.changed` | info | yes | Tenant or platform setting changed |
 | `connector.created` | info | yes | Connector created |
 | `connector.updated` | info | yes | Connector updated |
 | `connector.deleted` | info | yes | Connector deleted |
@@ -252,13 +239,8 @@ The catalogue lives in `backend/app/core/events.py`; `backend/tests/test_event_c
 | `simulator.evaluation.started` | info | no | Evaluation of the investigations started on alarms whose truth is known |
 | `simulator.loaded` | info | yes | Simulated tenant created from a scenario and the scenario started |
 | `simulator.reset` | warning | yes | Simulated tenants and all their data deleted, scenario stopped |
-| `connector.reconciliation.mismatch` | warning | no | Source and Nexum counts differ |
-| `sync.job.failed` | warning | no | Outbound sync attempt failed, will retry |
-| `sync.job.dead_lettered` | error | no | Outbound sync gave up after max attempts |
-| `sync.job.retried` | info | yes | Dead-letter job retried by a user |
 | `alarm.created` | info | no | New alarm stored |
 | `alarm.updated_from_source` | info | no | Alarm updated from its source |
-| `alarm.linked` | info | yes | Same detection from another source linked |
 | `alarm.ownership.taken` | info | yes | Analyst took ownership |
 | `alarm.ownership.released` | info | yes | Ownership released |
 | `alarm.ownership.assigned` | info | yes | Alarm assigned to a user |
@@ -268,12 +250,7 @@ The catalogue lives in `backend/app/core/events.py`; `backend/tests/test_event_c
 | `alarm.closed` | info | yes | Alarm closed with an outcome |
 | `alarm.ownership.released_stalled` | info | yes | Stalled alarm released back to the queue |
 | `alarm.reopened` | info | yes | Alarm reopened |
-| `alarm.sla.breached` | warning | yes | SLA breached |
 | `journal.entry.added` | info | yes | Journal entry added |
-| `incident.created` | info | yes | Incident created |
-| `incident.updated` | info | yes | Incident updated |
-| `incident.closed` | info | yes | Incident closed |
-| `incident.alarm_added` | info | yes | Alarm added to an incident |
 | `ai.analysis.requested` | info | yes | AI analysis of an alarm requested |
 | `ai.analysis.completed` | info | no | AI analysis finished with a proposal |
 | `ai.analysis.postponed` | info | no | An automatic investigation waits for room within the usage limits |
@@ -355,9 +332,6 @@ The catalogue lives in `backend/app/core/events.py`; `backend/tests/test_event_c
 | `source.update.retry` | warning | no | Writing an update to the source failed; it will be retried |
 | `source.update.failed` | error | yes | An update could not be written to the source (dead letter) |
 | `source.update.resent` | info | yes | An analyst sent a failed update again |
-| `ws.connected` | debug | no | WebSocket connected |
-| `ws.disconnected` | debug | no | WebSocket disconnected |
-| `ws.resync` | info | no | Client caught up after reconnect |
 | `ui.error.reported` | warning | no | Frontend error report |
 | `http.request.completed` | info | no | HTTP request served |
 | `http.request.failed` | error | no | Unhandled error while serving a request |

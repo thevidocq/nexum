@@ -72,10 +72,6 @@ class Settings(BaseSettings):
                     raise ValueError("Database passwords still contain CHANGE_ME: set them in .env")
         return self
 
-    @property
-    def is_production(self) -> bool:
-        return self.env not in NON_PRODUCTION_ENVS
-
 
 @lru_cache
 def get_settings() -> Settings:

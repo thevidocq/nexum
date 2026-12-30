@@ -163,8 +163,6 @@ export interface AlarmListItem {
   last_occurrence_at?: string | null;
   /** In no case: the closed, old or full one it is related to (alarm page only). */
   follows?: { id: string; ref: string } | null;
-  /** Its role in its case's chain (alarm page only). */
-  case_role?: string | null;
 }
 
 export interface InvestigationSummary {
@@ -230,23 +228,6 @@ export interface JournalEntry {
   /** In the timeline of a case: the alarm it is about. */
   alarm_id?: string;
   alarm_ref?: string | null;
-}
-
-export interface RelatedAlarm {
-  id: string;
-  external_ref: string | null;
-  title: string;
-  severity: Severity;
-  state: AlarmState;
-  outcome: Outcome | null;
-  created_at: string;
-  shared: string[];
-}
-
-export interface RelatedAlarms {
-  total: number;
-  days: number;
-  items: RelatedAlarm[];
 }
 
 export interface ConnectorField {
@@ -506,7 +487,6 @@ export interface TenantStatus {
 /** `in_case`: made for the case the alarm is in, whose verdict decides it. `superseded`: the verdict of a case whose main
  *  alarm left it. */
 export type ReviewState = "awaiting" | "needs_analyst" | "approved" | "rejected" | "in_case" | "superseded";
-export type ReviewView = "awaiting" | "needs_analyst" | "running" | "approved_today" | "all";
 export type StepKind = "request" | "triage" | "plan" | "query" | "context" | "lookup" | "related" | "verdict" | "analysis";
 export type StepStatus = "ok" | "running" | "held" | "dismissed" | "refused" | "failed";
 
@@ -682,23 +662,3 @@ export interface SourceUpdate {
   version: number;
 }
 
-export interface ReviewItem {
-  alarm_id: string;
-  title: string;
-  severity: Severity;
-  state: AlarmState;
-  external_ref: string | null;
-  organization: string;
-  alarm_created_at: string;
-  investigation: Investigation;
-  triage: Triage | null;
-}
-
-export interface Triage {
-  category: string;
-  hypothesis: string;
-  severity: Severity | null;
-  rationale: string | null;
-  questions: string[];
-  classified: boolean;
-}

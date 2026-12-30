@@ -31,10 +31,10 @@ from app.cases.timing import event_at
 from app.core.db import session_scope
 from app.core.logging import emit, emit_error
 from app.domain.alarm_states import OPEN_STATES
+from app.domain.severity import SEVERITIES, rank
 from app.guardrails import events as guardrail_events
 from app.investigation import alarm_steps
 from app.models import AiRun, Alarm, AlarmEntity, Case, GuardrailEvent, InvestigationStep
-from app.models.connectors import SEVERITIES
 from app.services import audit, history, working
 from app.services.context import system_actor
 
@@ -168,12 +168,12 @@ async def _main_threat(db: AsyncSession, case: Case, now: Alarm) -> Alarm:
         verdict = known[of.id].result["verdict"]
         outcome = verdict.get("outcome")
         severity = _severity(verdict)
-        rank = (0 if outcome == ATTACK else 1 if outcome is None else 2,
-                SEVERITIES.index(severity) if severity in SEVERITIES else SEVERITIES.index(of.severity),
-                SEVERITIES.index(of.severity),
-                all(a.id != now.id for a in g.alarms))
-        if best is None or rank < best[0]:
-            best = (rank, g, of)
+        place = (0 if outcome == ATTACK else 1 if outcome is None else 2,
+                 -rank(severity if severity in SEVERITIES else of.severity),
+                 -rank(of.severity),
+                 all(a.id != now.id for a in g.alarms))
+        if best is None or place < best[0]:
+            best = (place, g, of)
     if best is None or best[0][0] == 2 or not best[0][3]:
         return now
     return best[2]
@@ -274,7 +274,7 @@ async def _limit(db: AsyncSession, run: AiRun) -> int:
 
 async def _within(db: AsyncSession, run: AiRun, case: Case, todo: list[Group], limit: int) -> list[Group]:
     """Those the limit allows, the most severe first; the others are recorded as held back by it, once for the run."""
-    todo = sorted(todo, key=lambda g: min(SEVERITIES.index(a.severity) for a in g.alarms))
+    todo = sorted(todo, key=lambda g: min(-rank(a.severity) for a in g.alarms))
     said = set((await db.scalars(select(GuardrailEvent.alarm_id).where(
         GuardrailEvent.guardrail == "case_analyses", GuardrailEvent.created_at >= run.created_at,
         GuardrailEvent.alarm_id.in_([g.first.id for g in todo[limit:]])))).all())

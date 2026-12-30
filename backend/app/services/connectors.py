@@ -20,9 +20,9 @@ from app.connectors.factory import build_connector
 from app.connectors.http import ODD_CONTENT, ConnectorError, ErrorReport, SourceHttp, new_client, odd_content
 from app.core import crypto
 from app.core.errors import Conflict, Invalid, NotFound
+from app.domain.severity import SEVERITIES
 from app.models import Alarm, Connector, ConnectorRun, ConnectorState, Organization
 from app.models import ConnectorError as ConnectorErrorRow
-from app.models.connectors import SEVERITIES
 from app.services import audit, working
 from app.services.context import Actor
 

@@ -2,6 +2,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useParams, useSearchParams } from "react-router-dom";
+import { readAgain } from "../../components/readAgain";
 import { api, isPassing } from "../../api/client";
 import type { Alarm, AlarmState } from "../../api/types";
 import { useAuth } from "../../auth/AuthContext";
@@ -24,9 +25,8 @@ import { AttackGraphTab } from "./investigation/AttackGraphTab";
 import { RawPanel } from "./RawPanel";
 import { LinkedCases } from "../cases/LinkedCases";
 import { CaseOverview } from "../cases/CaseOverview";
-import { shortName, useCaseName } from "../cases/name";
+import { useShortCaseName } from "../cases/name";
 import type { CaseDetail } from "../cases/api";
-import { staleCase } from "../cases/staleCase";
 
 // Three tabs, each thing in one place: the overview (the alarm, the assessment, the original event); with AI use, the
 // investigation (how the AI reached its verdict: classification, screening, the case's chain); the timeline (the
@@ -78,7 +78,7 @@ export function AlarmPage({ id, kase, caseError }: { id: string; kase?: CaseDeta
     placeholderData: kase ? keepPreviousData : undefined });  // the verdict of the case moved to another alarm: the page stays
   // Of a case, the state and the owner are its own.
   const a = q.data && kase ? { ...q.data, state: kase.state, outcome: kase.outcome as Alarm["outcome"], owner: kase.owner } : q.data;
-  const caseName = useCaseName();
+  const caseName = useShortCaseName();
   const listAddress = useListAddress();
   // On the alarm's own page, the case it is in: its verdict names it and says which incidents the approval updates.
   const caseQuery = useQuery({ queryKey: ["case", a?.case?.id], enabled: !kase && withAi && !!a?.case,
@@ -88,16 +88,7 @@ export function AlarmPage({ id, kase, caseError }: { id: string; kase?: CaseDeta
 
   const refresh = (updated?: Alarm) => {
     if (updated) qc.setQueryData(["alarm", id], updated);
-    void qc.invalidateQueries({ queryKey: ["alarm", id] });
-    void qc.invalidateQueries({ queryKey: ["journal", id] });
-    void qc.invalidateQueries({ queryKey: ["alarms"] });
-    void qc.invalidateQueries({ queryKey: ["alarm-counts"] });
-    const caseId = kase?.id ?? a?.case?.id;
-    if (caseId) {
-      void qc.invalidateQueries({ queryKey: ["case", caseId] });
-      void qc.invalidateQueries({ queryKey: ["cases"] });
-      void qc.invalidateQueries({ queryKey: ["case-counts"] });
-    }
+    void readAgain(qc);
   };
   const act = useMutation({
     // On the page of a case they are actions on the case: all its open alarms, or none. An alarm is reopened on its own.
@@ -109,7 +100,7 @@ export function AlarmPage({ id, kase, caseError }: { id: string; kase?: CaseDeta
     },
     onSuccess: (updated) => { refresh(updated); setDialogState(null); },
     // In a dialog the error shows there; otherwise as a notice.
-    onError: (e) => { if (!dialog) toast.error(e); if (kase) staleCase(qc, e, kase.id); refresh(); },
+    onError: (e) => { if (!dialog) toast.error(e); refresh(); },
   });
   // Opening or closing a dialog clears the last action's error (it belongs to the dialog it was shown in).
   const setDialog = (d: typeof dialog) => { act.reset(); setDialogState(d); };
@@ -168,7 +159,7 @@ export function AlarmPage({ id, kase, caseError }: { id: string; kase?: CaseDeta
       <PageHead
         crumb={kase ? <><Link to={listAddress("/cases")}>{t("cases.title")}</Link> / <span className="mono">{kase.ref}</span></>
           : <><Link to={listAddress("/alarms")}>{t("alarms.title")}</Link>{a.external_ref && <> / <span className="mono">{a.external_ref}</span></>}</>}
-        title={kase ? kase.name ?? (shortName(kase.subjects) || caseName(kase)) : a.title} titleClass={`sev-mark ${kase?.severity ?? a.severity}`}
+        title={kase ? caseName(kase) : a.title} titleClass={`sev-mark ${kase?.severity ?? a.severity}`}
         sub={<div className="meta-line">
         <span>{a.organization.name}</span>
         {kase ? <span>{source}</span> : <span title={a.connector.name}>{source}{a.external_ref && <> {a.external_url

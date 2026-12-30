@@ -1,20 +1,19 @@
 """The analyst's side of an investigation: approve or reject the proposed verdict, run or dismiss a held query,
-request a follow-up, and the review queue (docs/DESIGN.md, *Review*).
+request a follow-up (docs/DESIGN.md, *Review*).
 
 Approval records the verdict and the source update as approved (the proposal or the analyst's edit) and, unless the
 organization's approval policy says the analyst updates the source, queues the update in the outbox in the same
-transaction (app.sync.outbox). The policy may also approve benign verdicts on its own (`auto_approve`). The
-incident's closure is always the analyst's own action.
+transaction (app.sync.outbox). The policy may also approve benign verdicts on its own (`auto_approve`). An
+approval closes what it decides, here and in the source, as the guardrail *Closing on approval* says.
 Every decision is a conditional update on the run's or the step's `version`, with its audit record.
 """
 
 import uuid
-from dataclasses import dataclass, replace
+from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import Select, exists, func, not_, select, update
-from sqlalchemy.dialects.postgresql import distinct_on
+from sqlalchemy import exists, func, not_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai import run_control, runs, standing
@@ -28,15 +27,14 @@ from app.guardrails import events as guardrail_events
 from app.guardrails import rules as guardrail_rules
 from app.investigation.source_query import run_query
 from app.investigation.tools import UNDETERMINED
-from app.models import AiRun, Alarm, Case, Connector, InvestigationStep, JournalEntry, Organization
+from app.models import AiRun, Alarm, Case, Connector, InvestigationStep, JournalEntry
 from app.services import audit, history, working
-from app.services.alarm_queries import get_alarm, scoped
+from app.services.alarm_queries import get_alarm
 from app.services.context import Actor, system_actor
 from app.sync import outbox
 
 SAMPLE_ROWS = 50  # as many as the agent is given: the verdict check reads the same rows
 CELL_CHARS = 300
-VIEWS = ("awaiting", "needs_analyst", "running", "approved_today", "all")
 AUTO_OUTCOMES = ("benign", "false_positive")  # the only verdicts the approval policy may approve on its own
 POLICY_LABEL = "Approval policy"
 OPEN_REVIEW = ("awaiting", "needs_analyst")
@@ -422,61 +420,6 @@ async def follow_up(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, request
         if of_case is None or await standing.latest(db, alarm_id) is not None:
             case = None
     return await runs.request(db, actor, alarm_id, request, case)
-
-
-# --- Review queue -------------------------------------------------------------------------------------------
-
-@dataclass
-class QueueItem:
-    alarm: Alarm
-    organization: str
-    run: AiRun
-    triage: dict[str, Any] | None  # the first-stage classification, as soon as the run has it
-
-
-def _latest_runs() -> Any:
-    """The run that stands for each case and for each alarm alone."""
-    one = func.coalesce(AiRun.case_id, AiRun.alarm_id)
-    return (select(AiRun).where(AiRun.kind == "investigation", standing.counts()).ext(distinct_on(one))
-            .order_by(one, AiRun.created_at.desc()).subquery())
-
-
-def _view(q: Select, latest: Any, view: str) -> Select:
-    if view in OPEN_REVIEW:
-        return q.where(latest.c.review_state == view, Alarm.state != "closed")
-    if view == "running":
-        return q.where(latest.c.status.in_(("queued", "running")))
-    if view == "approved_today":
-        return q.where(latest.c.review_state == "approved",
-                       latest.c.reviewed_at >= now().replace(hour=0, minute=0, second=0, microsecond=0))
-    return q
-
-
-async def queue(db: AsyncSession, actor: Actor, view: str, limit: int = 200) -> list[QueueItem]:
-    if view not in VIEWS:
-        raise Invalid("invalid_view", "Unknown view.", field="view")
-    latest = _latest_runs()
-    q = scoped(actor, select(Alarm, Organization.name, latest.c.id)
-               .join(latest, latest.c.alarm_id == Alarm.id)
-               .join(Organization, Organization.id == Alarm.organization_id))
-    rows = (await db.execute(_view(q, latest, view).order_by(latest.c.created_at.desc()).limit(limit))).all()
-    ids = [x[2] for x in rows]
-    by_id = {r.id: r for r in (await db.scalars(select(AiRun).where(AiRun.id.in_(ids)))).all()}
-    triage: dict[uuid.UUID, dict[str, Any]] = {}  # the latest classification of each alarm (follow-ups have none)
-    for t in (await db.scalars(select(InvestigationStep).where(
-            InvestigationStep.alarm_id.in_([a.id for a, _, _ in rows]), InvestigationStep.kind == "triage")
-            .order_by(InvestigationStep.created_at))).all():
-        triage[t.alarm_id] = t.data
-    return [QueueItem(alarm=a, organization=org, run=by_id[rid], triage=triage.get(a.id)) for a, org, rid in rows]
-
-
-async def counts(db: AsyncSession, actor: Actor) -> dict[str, int]:
-    latest = _latest_runs()
-    out: dict[str, int] = {}
-    for view in VIEWS:
-        q = scoped(actor, select(func.count()).select_from(Alarm).join(latest, latest.c.alarm_id == Alarm.id))
-        out[view] = await db.scalar(_view(q, latest, view)) or 0
-    return out
 
 
 async def stop(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, run_id: uuid.UUID) -> str:

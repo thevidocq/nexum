@@ -11,7 +11,7 @@ API (https://{region}-chronicle.googleapis.com/v1/projects/{project}/locations/{
              read, those changed since the cursor (`updateTime`) kept, oldest change first
 - entities:  GET  …/cases/{case}/caseAlerts/-/involvedEntities  (the entities of all the case's alerts)
 - updates:   GET  …/cases/{case}/caseComments, then POST the comment unless one ends with its Nexum reference;
-             POST …/cases:executeBulkClose (a duplicate: reason NOT_MALICIOUS, the reason as root cause)
+             POST …/cases:executeBulkClose (reason by the outcome, the reason as root cause)
 - queries:   GET  …:udmSearch?query=…&timeRange.startTime=…&timeRange.endTime=…&limit=…
 - schema:    one UDM search over the last day: the event types with data, and their fields
 """

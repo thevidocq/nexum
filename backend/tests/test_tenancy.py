@@ -1,5 +1,6 @@
 """Tenant isolation (row-level security), administration flows, permissions, audit chain."""
 
+import asyncio
 import os
 import uuid
 
@@ -7,8 +8,9 @@ import psycopg
 import pytest
 
 from app.core.db import session_scope
-from app.services import audit
+from app.services import audit, users
 from tests.conftest import PASSWORD, make_organization, make_tenant, make_user, owner_conn, sign_in
+from tests.test_alarms import browser
 
 APP_URL = lambda: os.environ["NEXUM_DATABASE_URL"].replace("postgresql+psycopg://", "postgresql://")  # noqa: E731
 
@@ -158,3 +160,57 @@ async def test_every_tenant_setting_changed_is_audited(client):
     changed = [i["changes"] for i in (await client.get("/api/v1/audit?action=tenant.updated")).json()["items"]]
     assert changed == [{"stalled_warn_hours": [before["stalled_warn_hours"], 6],
                         "stalled_release_hours": [before["stalled_release_hours"], 48]}]
+
+
+async def test_administrators_are_disabled_and_reset_from_the_platform(client):
+    """A super admin who leaves, or an only tenant admin without the second factor, were helped only in the database."""
+    make_user("root@nexum.test", "super_admin")
+    left = make_user("left@nexum.test", "super_admin")
+    tid = make_tenant("Acme SOC")
+    admin, analyst = make_user("admin@acme.test", "tenant_admin", tid), make_user("ana@acme.test", "analyst", tid)
+    async with browser() as other:
+        await sign_in(other, "left@nexum.test")
+        me = await sign_in_and_read(client, "root@nexum.test")
+        at = "/api/v1/platform/users"
+        version = next(u for u in (await client.get("/api/v1/platform/admins")).json() if u["id"] == str(left))["version"]
+        r = await client.patch(f"{at}/{left}", json={"version": version, "status": "disabled"})
+        assert r.status_code == 200 and r.json()["status"] == "disabled", r.text
+        assert (await other.get("/api/v1/auth/me")).status_code == 401  # their sessions end
+    stale = await client.patch(f"{at}/{left}", json={"version": version, "status": "active"})
+    assert stale.json()["error"]["code"] == "version_conflict"
+    back = await client.patch(f"{at}/{left}", json={"version": r.json()["version"], "status": "active"})
+    assert back.json()["status"] == "active"
+    for path, body in (("", {"version": me["version"], "status": "disabled"}), ("/reset-mfa", None), ("/reset-link", None)):
+        r = await client.request("POST" if path else "PATCH", f"{at}/{me['id']}{path}", json=body)
+        assert r.status_code == 403 and r.json()["error"]["code"] == "cannot_change_self"  # nobody locks themselves out
+    assert (await client.post(f"{at}/{admin}/reset-mfa")).status_code == 204
+    assert "token=" in (await client.post(f"{at}/{admin}/reset-link")).json()["url"]
+    for path, body in (("", {"version": 1, "status": "disabled"}), ("/reset-mfa", None), ("/reset-link", None)):
+        r = await client.request("POST" if path else "PATCH", f"{at}/{analyst}{path}", json=body)
+        assert r.status_code == 404  # the other users are their tenant's
+    with owner_conn() as c:
+        chains = {a: t for a, t in c.execute(
+            "SELECT action, tenant_id FROM audit_log WHERE action IN ('user.disabled', 'auth.mfa.reset')")}
+    assert chains == {"user.disabled": None, "auth.mfa.reset": tid}
+
+
+async def test_one_super_admin_always_stays_active(client):
+    from app.core.errors import Conflict
+    from app.services.context import Actor
+    a, b = make_user("a@nexum.test", "super_admin"), make_user("b@nexum.test", "super_admin")
+
+    async def disable(by, who):
+        async with session_scope("platform") as db:
+            await users.set_administrator_status(db, Actor(user_id=by, tenant_id=None, role="super_admin", label="x"), who,
+                                                 version=1, status="disabled")
+            await db.commit()
+    done = await asyncio.gather(disable(a, b), disable(b, a), return_exceptions=True)
+    assert sorted(type(x) for x in done if x is not None) == [Conflict] and done.count(None) == 1
+    assert next(x for x in done if x is not None).code == "last_super_admin"
+    with owner_conn() as c:
+        assert c.execute("SELECT count(*) FROM users WHERE status = 'active'").fetchone()[0] == 1
+
+
+async def sign_in_and_read(client, email: str) -> dict:
+    await sign_in(client, email)
+    return next(u for u in (await client.get("/api/v1/platform/admins")).json() if u["email"] == email)

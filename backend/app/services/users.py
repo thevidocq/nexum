@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import security
 from app.core.errors import AppError, Conflict, Forbidden, Invalid, NotFound
-from app.core.permissions import TENANT_ROLES, Perm, Role, is_tenant_wide
+from app.core.permissions import TENANT_ROLES, Role, is_tenant_wide
 from app.models import Organization, User, UserOrganization
 from app.services import audit, auth, tokens
 from app.services.alarms import release_alarms_of
@@ -101,7 +101,30 @@ async def invite(db: AsyncSession, actor: Actor, tenant_id: uuid.UUID | None, *,
 
 async def update_user(db: AsyncSession, actor: Actor, tenant_id: uuid.UUID, user_id: uuid.UUID, *, version: int,
                       **changes) -> UserView:
-    user = await get_tenant_user(db, tenant_id, user_id)
+    return await _update(db, actor, await get_tenant_user(db, tenant_id, user_id), version, changes)
+
+
+async def get_administrator(db: AsyncSession, user_id: uuid.UUID) -> User:
+    """A tenant admin or a super admin: whom the platform looks after. The other users are their tenant's."""
+    user = await db.get(User, user_id)
+    if user is None or user.role not in (Role.TENANT_ADMIN.value, Role.SUPER_ADMIN.value):
+        raise NotFound("user_not_found", "User not found.")
+    return user
+
+
+async def set_administrator_status(db: AsyncSession, actor: Actor, user_id: uuid.UUID, *, version: int, status: str) -> User:
+    """Disable an administrator, or enable them again. One super admin stays active whatever two of them do at once."""
+    user = await get_administrator(db, user_id)
+    if user.role == Role.SUPER_ADMIN.value and status == "disabled":
+        active = (await db.scalars(select(User.id).where(User.tenant_id.is_(None), User.status == "active")
+                                   .order_by(User.id).with_for_update())).all()
+        if not [i for i in active if i != user.id]:
+            raise Conflict("last_super_admin", "This is the last active super admin.")
+    return (await _update(db, actor, user, version, {"status": status})).user
+
+
+async def _update(db: AsyncSession, actor: Actor, user: User, version: int, changes: dict) -> UserView:
+    tenant_id = user.tenant_id
     if user.version != version:
         raise Conflict("version_conflict", "This user was changed by someone else. Reload and try again.",
                        current_version=user.version)
@@ -112,9 +135,11 @@ async def update_user(db: AsyncSession, actor: Actor, tenant_id: uuid.UUID, user
     before = _snapshot(user, before_ids)
 
     role = changes.get("role") or user.role
-    _check_role(role)
+    if tenant_id is not None:  # a super admin has no other role, and no organizations
+        _check_role(role)
     new_ids = before_ids if changes.get("organization_ids") is None else list(changes["organization_ids"])
-    await _check_organizations(db, tenant_id, new_ids)
+    if tenant_id is not None:
+        await _check_organizations(db, tenant_id, new_ids)
     all_organizations = user.all_organizations if changes.get("all_organizations") is None else changes["all_organizations"]
     if is_tenant_wide(role):
         all_organizations, new_ids = False, []
@@ -258,8 +283,3 @@ async def _set_password(db: AsyncSession, actor: Actor, user: User, password: st
               user_agent=actor.user_agent, request_id=actor.request_id, session_ref=actor.session_ref)
     await audit.record(db, a, "auth.password.changed", tenant_id=user.tenant_id, target_type="user",
                        target_id=user.id, target_label=user.email, changes={"sessions_revoked": n})
-
-
-def require(actor: Actor, perm: Perm) -> None:
-    if not actor.can(perm):
-        raise Forbidden(permission=perm.value)

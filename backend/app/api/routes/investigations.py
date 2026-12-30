@@ -1,10 +1,10 @@
-"""Investigations of an alarm by the agent, the analyst's review of them, and the review queue."""
+"""Investigations of an alarm by the agent, and the analyst's review of them."""
 
 import uuid
 from datetime import UTC, datetime
 from typing import Any
 
-from fastapi import APIRouter, Depends, Query, Response
+from fastapi import APIRouter, Depends, Response
 from pydantic import BaseModel, Field
 
 from app.ai import run_control, runs, turns
@@ -193,25 +193,6 @@ async def start_case_investigation(case_id: uuid.UUID, body: StartCaseIn | None 
     return InvestigationOut.model_validate(run)
 
 
-class BulkStartIn(BaseModel):
-    alarm_ids: list[uuid.UUID] = Field(min_length=1, max_length=service.MAX_BULK)
-
-
-class BulkStartOut(BaseModel):
-    started: int
-    skipped: dict[str, str]  # alarm id → error code (e.g. ai_analysis_running)
-
-
-@router.post("/investigations/bulk", response_model=BulkStartOut)
-async def start_investigations(body: BulkStartIn, s: Signed = Depends(require(Perm.AI_USE))) -> BulkStartOut:
-    """Investigations of the alarms selected in the queue (up to 100); an alarm that cannot start is skipped."""
-    started, skipped = await service.start_many(s.db, s.actor, body.alarm_ids)
-    await s.db.commit()
-    for run in started:
-        await runs.enqueue(run.id)
-    return BulkStartOut(started=len(started), skipped=skipped)
-
-
 class ApproveIn(BaseModel):
     version: int
     comment: str | None = Field(None, max_length=8000)  # none: as proposed
@@ -299,33 +280,3 @@ async def resend_update(alarm_id: uuid.UUID, item_id: uuid.UUID, body: VersionIn
     await outbox.resend(s.db, s.actor, alarm_id, item_id, body.version, "source_update")
     await s.db.commit()
     return Response(status_code=204)
-
-
-class ReviewItemOut(BaseModel):
-    alarm_id: uuid.UUID
-    title: str
-    severity: str
-    state: str
-    external_ref: str | None
-    organization: str
-    alarm_created_at: datetime
-    investigation: InvestigationOut
-    triage: dict[str, Any] | None = None
-
-
-@router.get("/review", response_model=list[ReviewItemOut])
-async def review_queue(view: str = Query("awaiting"), s: Signed = Depends(require(Perm.ALARM_READ))) -> list[ReviewItemOut]:
-    if not s.actor.can(Perm.AI_USE):
-        return []
-    return [ReviewItemOut(alarm_id=i.alarm.id, title=i.alarm.title, severity=i.alarm.severity, state=i.alarm.state,
-                          external_ref=i.alarm.external_ref, organization=i.organization,
-                          alarm_created_at=i.alarm.created_at, investigation=InvestigationOut.model_validate(i.run),
-                          triage=i.triage)
-            for i in await review.queue(s.db, s.actor, view)]
-
-
-@router.get("/review/counts", response_model=dict[str, int])
-async def review_counts(s: Signed = Depends(require(Perm.ALARM_READ))) -> dict[str, int]:
-    if not s.actor.can(Perm.AI_USE):
-        return {v: 0 for v in review.VIEWS}
-    return await review.counts(s.db, s.actor)

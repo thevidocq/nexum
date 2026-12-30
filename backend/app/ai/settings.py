@@ -16,8 +16,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core import crypto, outbound
 from app.core.db import session_scope
 from app.core.errors import Conflict, Invalid
+from app.domain.severity import SEVERITIES
 from app.models import AiSettings, Organization
-from app.models.connectors import SEVERITIES
 from app.services import audit
 from app.services.context import Actor
 
@@ -78,7 +78,8 @@ DEFAULTS: dict[str, dict[str, Any]] = {
                     "closed_case": "linked", "apply_verdict_to_case": True},
     # Detection tuning (app.tuning): at least `min_false_positives` alarms of one rule closed as false positive in
     # `window_days` days give a proposal to exclude what they have in common.
-    "tuning": {"enabled": True, "min_false_positives": 5, "window_days": 30},
+    # Off: no page shows the proposals yet.
+    "tuning": {"enabled": False, "min_false_positives": 5, "window_days": 30},
     # SOAR playbooks (app.soar): analysts may start the organization's playbooks on an alarm.
     "playbooks": {"enabled": True},
     # Verdict check (app.investigation.verdict_check): "warn" shows the verdict with the issues, "block" sends a verdict
@@ -146,7 +147,6 @@ class Resolved:
     source: dict[str, str]  # section -> "default" | "platform" | "tenant" | "organization"
     enforced: dict[str, Any]
     mentis_key: str | None = None
-    mentis_key_source: str | None = None
     notes: list[str] = field(default_factory=list)
 
     @property
@@ -279,7 +279,6 @@ def resolve_rows(platform: AiSettings | None, tenant: AiSettings | None, org: Ai
     values = {k: dict(v) for k, v in DEFAULTS.items()}
     source = {k: "default" for k in DEFAULTS}
     mentis_key: str | None = None
-    mentis_key_source: str | None = None
     keys: list[tuple[str, str | None, str]] = []  # (level, the URL the key was saved with, encrypted key)
     for level, row in (("platform", platform), ("tenant", tenant), ("organization", org)):
         if row is None:
@@ -289,17 +288,17 @@ def resolve_rows(platform: AiSettings | None, tenant: AiSettings | None, org: Ai
                 values[section] = _stored(section, row.data[section], values[section])
                 source[section] = level
         if row.mentis_key_enc and "mentis" in row.data and "mentis" in LEVEL_SECTIONS[level]:
-            keys.append((level, _stored("mentis", row.data["mentis"])["url"], row.mentis_key_enc))
+            keys.append((_stored("mentis", row.data["mentis"])["url"], row.mentis_key_enc))
     # A Mentis key goes only to the URL it was saved with: a level that sets another URL without its own key gets
     # no key, so a lower level can never send a higher level's key to an address of its choice.
     url = values["mentis"]["url"]
-    for level, key_url, enc in reversed(keys):
+    for key_url, enc in reversed(keys):
         if url and key_url == url:
-            mentis_key, mentis_key_source = crypto.decrypt(enc), level
+            mentis_key = crypto.decrypt(enc)
             break
     enforced = values["enforced"]
     notes = ["raw_logs_forbidden"] if enforced["no_raw_logs"] and values["data"]["raw_logs"] else []
-    return Resolved(enforce(values, enforced), source, enforced, mentis_key, mentis_key_source, notes)
+    return Resolved(enforce(values, enforced), source, enforced, mentis_key, notes)
 
 
 def enforce(values: dict[str, dict[str, Any]], enforced: dict[str, Any]) -> dict[str, dict[str, Any]]:

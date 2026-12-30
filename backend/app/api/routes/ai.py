@@ -338,8 +338,7 @@ async def platform_settings(s: Signed = Depends(PLATFORM)) -> dict:
 async def save_platform_settings(body: SettingsIn, s: Signed = Depends(PLATFORM)) -> dict:
     for chosen in _chosen_providers(body.sections):
         await providers.get_own(s.db, None, chosen)
-    await ai_settings.save_level(s.db, s.actor, "platform", None, None, version=body.version, sections=body.sections,
-                                 mentis_key=body.mentis_key)
+    await ai_settings.save_level(s.db, s.actor, "platform", None, None, version=body.version, sections=body.sections)
     await s.db.commit()
     return await ai_settings.level_view(s.db, "platform", None, None)
 

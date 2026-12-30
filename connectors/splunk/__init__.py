@@ -9,7 +9,7 @@ API (management port, usually 8089; Splunk Cloud: https://<stack>.splunkcloud.co
 - notables:  POST /services/search/jobs  exec_mode=oneshot, output_mode=json: the `notable` macro, which joins each
              notable with its current review (status, owner, urgency, last review time), changed since the cursor,
              oldest change first, paged with `offset`
-- updates:   POST /services/notable_update  ruleUIDs=<event_id>, comment, status (5: Closed, to close a duplicate).
+- updates:   POST /services/notable_update  ruleUIDs=<event_id>, comment, status (5: Closed, with the approval of the verdict).
              The review history (`incident_review_lookup`) is read first, so a repeated delivery adds no second
              comment: each comment ends with its Nexum reference.
 - queries:   POST /services/search/jobs  oneshot, the organization's SPL over [start, end]

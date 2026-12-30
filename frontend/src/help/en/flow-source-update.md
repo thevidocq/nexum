@@ -26,7 +26,7 @@ again > send
 | **Splunk Enterprise Security** | On the notable, plain text | Closed status |
 | **Google Security Operations** | On the case, plain text | Closure of the case |
 
-The severity is never sent. The comment corresponds exactly to the approved text.
+The severity is never sent. The comment carries the approved text. For a case it is preceded by a line with the case and the incidents that receive it, visible before the approval. Splunk and Google SecOps do not keep the formatting and add Nexum's reference.
 
 ## State of the update
 
@@ -34,7 +34,7 @@ The state is shown below the comment:
 
 - **Nothing sent:** verdict not yet approved.
 - **Sending:** update queued, normally for a few seconds.
-- **Attempt n failed, trying again:** automatic repetition scheduled.
+- **Attempt n failed, retrying:** automatic repetition scheduled.
 - **Sent:** operation completed, with date and time.
 - **Not sent:** intervention required. After resolving the cause, select **Send again**.
 

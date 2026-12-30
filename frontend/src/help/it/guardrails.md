@@ -45,7 +45,7 @@ Nella pagina dell'organizzazione, la colonna **Interventi, 30 giorni** riporta i
 | **Protezione dei log grezzi** | Trasmette al modello i valori più frequenti, non le righe | Attivo |
 | **Esclusione dal modello linguistico** | Esclude gli allarmi dell'organizzazione dall'analisi AI: nessuna indagine viene avviata e nessun dato va al modello. Disponibile solo a livello di organizzazione | Disattivato |
 | **Righe inviate al modello** | Applicato quando i log grezzi sono condivisi | 50 |
-| **Turni dell'agente** | Oltre il limite l'agente deve formulare il verdetto | 40 |
+| **Turni dell'agente** | Oltre il limite l'agente deve formulare il verdetto. Si applica il valore minore tra questo e le *Query per indagine* più 6 | 40 |
 | **Ricerca di allarmi correlati** | Periodo considerato | 30 giorni |
 | **Falsi positivi già noti** | Periodo considerato per la stessa regola | 90 giorni |
 

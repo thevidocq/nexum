@@ -4,7 +4,7 @@
 
 ## Indicatori
 
-La fascia superiore riporta gli allarmi aperti per severità, quelli non assegnati e quelli ricevuti e chiusi nelle ultime 24 ore. I valori rispettano i filtri impostati.
+La fascia superiore riporta gli allarmi aperti per severità, quelli non assegnati e quelli ricevuti e chiusi nelle ultime 24 ore. I valori seguono il filtro *Organizzazione*; gli altri filtri agiscono soltanto sull'elenco.
 
 ## Viste
 

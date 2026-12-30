@@ -10,18 +10,10 @@ import { Icon } from "../components/Icon";
 import { LinkBox, Modal } from "../components/Modal";
 import { formatDateTime } from "../i18n";
 import { PageHead } from "../layouts/Shell";
-import { ConfirmButton } from "../components/ConfirmButton";
+import { StatusTag, UserActions } from "./UserActions";
 
 const ROLES: TenantRole[] = ["tenant_admin", "soc_lead", "analyst", "viewer"];
 const TENANT_WIDE: TenantRole[] = ["tenant_admin", "soc_lead"];
-
-export function StatusTag({ user }: { user: User }) {
-  const { t } = useTranslation();
-  if (user.locked) return <span className="tag danger">{t("users.locked")}</span>;
-  // Colour only for what needs attention: a disabled account. Active and invited are normal states.
-  const cls = user.status === "disabled" ? "danger" : "";
-  return <span className={`tag ${cls}`}>{t(`users.status_${user.status}`)}</span>;
-}
 
 export function Users() {
   const { t } = useTranslation();
@@ -125,27 +117,6 @@ function UserForm({ user, organizations, onClose }: { user: User | null; organiz
     onError: stale,
   });
 
-  const action = useMutation({
-    mutationFn: async (kind: "reset-mfa" | "reset-link" | "invitation" | "disable" | "enable") => {
-      if (!user) return null;
-      if (kind === "disable" || kind === "enable") {
-        await api.patch(`/api/v1/users/${user.id}`, { version: user.version, status: kind === "disable" ? "disabled" : "active" });
-        return null;
-      }
-      if (kind === "reset-mfa") {
-        await api.post(`/api/v1/users/${user.id}/reset-mfa`);
-        return null;
-      }
-      return api.post<Link>(`/api/v1/users/${user.id}/${kind}`);
-    },
-    onSuccess: (res) => {
-      done(t("common.saved"));
-      if (res) setLink(res);
-      else onClose();
-    },
-    onError: stale,
-  });
-
   const submit = (e: FormEvent) => {
     e.preventDefault();
     save.mutate();
@@ -174,7 +145,7 @@ function UserForm({ user, organizations, onClose }: { user: User | null; organiz
       }
     >
       <form id="user-form" onSubmit={submit} style={{ display: "contents" }}>
-        <ErrorAlert error={save.error ?? action.error} />
+        <ErrorAlert error={save.error} />
         {!user && (
           <label className="field">
             <span>{t("users.email")}</span>
@@ -217,19 +188,7 @@ function UserForm({ user, organizations, onClose }: { user: User | null; organiz
         )}
         {user && !mfaRequired && <div className="alert info">{t("users.mfa_exempt_warning")}</div>}
       </form>
-      {user && !self && (
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 8, borderTop: "1px solid var(--border)", paddingTop: 14 }}>
-          {user.status === "invited" && <button className="btn small" type="button" onClick={() => action.mutate("invitation")}>{t("users.new_invite_link")}</button>}
-          {user.status === "active" && <button className="btn small" type="button" onClick={() => action.mutate("reset-link")}>{t("users.reset_link")}</button>}
-          {user.mfa_enabled && <ConfirmButton className="btn small" label={t("users.reset_mfa")} disabled={action.isPending}
-            onConfirm={() => action.mutate("reset-mfa")} />}
-          {/* An invitation is withdrawn by disabling the user: the link stops working. */}
-          {(user.status === "active" || user.status === "invited") && <ConfirmButton disabled={action.isPending}
-            label={user.status === "invited" ? t("users.withdraw_invitation") : t("users.disable")}
-            onConfirm={() => action.mutate("disable")} />}
-          {user.status === "disabled" && <button className="btn small" type="button" onClick={() => action.mutate("enable")}>{t("users.enable")}</button>}
-        </div>
-      )}
+      {user && !self && <UserActions user={user} base="/api/v1/users" listed={["users"]} onLink={setLink} onDone={onClose} />}
     </Modal>
   );
 }

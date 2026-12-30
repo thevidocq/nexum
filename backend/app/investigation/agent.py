@@ -32,7 +32,7 @@ from sqlalchemy import func, select, update
 from app.ai import llm, mentis, run_control, standing
 from app.ai import prompts as prompt_texts
 from app.ai import settings as ai_settings
-from app.ai.engine import LANG, OUTCOMES, AnalysisFailed, Runner, _alarm_context
+from app.ai.engine import LANG, AnalysisFailed, Runner, _alarm_context
 from app.ai.prompts import ORIGINAL, Prompts
 from app.ai.prompts.catalog import GUIDED
 from app.ai.providers import ProviderAccess, access
@@ -43,6 +43,8 @@ from app.connectors import registry
 from app.connectors.contract import SOAR
 from app.core.db import session_scope
 from app.core.logging import emit
+from app.domain.alarm_states import OUTCOMES
+from app.domain.severity import SEVERITIES, rank
 from app.guardrails import rules as guardrail_rules
 from app.integrations import instances as integration_instances
 from app.investigation import (
@@ -62,7 +64,6 @@ from app.investigation.source_query import QueryOutcome, run_query
 from app.investigation.tools import (
     CATEGORIES,
     EVENT_STATUSES,
-    SEVERITIES,
     TACTICS,
     TOOLS,
     UNDETERMINED,
@@ -930,12 +931,14 @@ class InvestigationRunner(Runner):
             return await self._threat_guidance(str(args.get("category", "")), str(args.get("reason") or ""))
         output = await self._tool(call, alarm)
         if call["name"] == "related_alarms":
+            found = output if isinstance(output, list) else []
+            async with session_scope("tenant", self.run.tenant_id) as db:
+                keys = await self.linked.add(db, found)
+            # Whether the verdict can link each: its check must know, or an alarm rightly left out reads as forgotten.
             seq = await self.add_step("related", {"value": str(args.get("value", ""))[:300], "days": self.related_days,
-                                                  "count": len(output) if isinstance(output, list) else 0,
-                                                  "items": output[:10] if isinstance(output, list) else []})
+                                                  "count": len(found),
+                                                  "items": [{**x, "linkable": x["id"] in keys} for x in found[:10]]})
             if isinstance(output, list):  # the ids are for the page's links
-                async with session_scope("tenant", self.run.tenant_id) as db:
-                    keys = await self.linked.add(db, output)
                 output = [{**({"key": keys[x["id"]]} if x["id"] in keys else {}),
                            **{k: v for k, v in x.items() if k != "id"}} for x in output]
             return {"step": seq, "alarms": output}
@@ -1262,7 +1265,7 @@ class InvestigationRunner(Runner):
             self.reasons_asked = True
             out["chain.left_out"] = [self._wanted("chain", "left_out"), "The same `chain`, with the reason for:", *left]
         if not (isinstance(args.get("severity"), dict) and args["severity"].get("value") in SEVERITIES):
-            out["severity"] = f"{self._wanted('severity')} One of: {', '.join(SEVERITIES)}."
+            out["severity"] = f"{self._wanted('severity')} One of: {', '.join(reversed(SEVERITIES))}."
         elif not self.raising_asked and self._raised(args["severity"]["value"]) \
                 and (other := self.linked.raising(args["severity"], args.get("chain"))[1]):
             self.raising_asked = True
@@ -1283,7 +1286,7 @@ class InvestigationRunner(Runner):
         return out
 
     def _raised(self, value: str) -> bool:
-        return self.alarm_severity in SEVERITIES and SEVERITIES.index(value) > SEVERITIES.index(self.alarm_severity)
+        return self.alarm_severity in SEVERITIES and rank(value) > rank(self.alarm_severity)
 
     def _severity(self, given: Any, chain: Any) -> dict[str, Any] | None:
         """The severity the verdict gives the alarm, against the alarm's own: confirmed, raised or lowered (worked
@@ -1292,7 +1295,7 @@ class InvestigationRunner(Runner):
         value = given.get("value") if isinstance(given, dict) else None
         if value not in SEVERITIES or self.alarm_severity not in SEVERITIES:
             return None
-        before, after = SEVERITIES.index(self.alarm_severity), SEVERITIES.index(value)
+        before, after = rank(self.alarm_severity), rank(value)
         return {"from": self.alarm_severity, "to": value, "reason": verdict_text.text(given.get("reason"), 1000) or None,
                 "change": "confirmed" if after == before else "raised" if after > before else "lowered",
                 "incidents": self.linked.raising(given, chain)[0] if after > before else []}

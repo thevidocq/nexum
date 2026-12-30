@@ -80,15 +80,6 @@ export function evidenceByRow(run: Investigation, rows: ScreeningRow[]): Map<num
   return out;
 }
 
-/** The latest run that classified the alarm (a follow-up starts at the screening and has no classification). */
-export function latestClassification(runs: Investigation[]): { run: Investigation; step: InvestigationStep } | null {
-  for (const run of runs) { // newest first
-    const step = run.steps.find((s) => s.kind === "triage");
-    if (step) return { run, step };
-  }
-  return null;
-}
-
 /** The classification's consultation of Mentis, kept on the triage step or, for older runs, as its own step. */
 export function classificationContext(run: Investigation, triage: InvestigationStep) {
   return triage.data.context ?? run.steps.find((s) => s.kind === "context" && stageOf(s) === "classification")?.data ?? null;
@@ -113,7 +104,7 @@ export function standingRun(runs: Investigation[]): Investigation | undefined {
 
 /** The alarm's investigations, newest first, each as its first run (a follow-up continues an investigation; starting
  *  again begins a new one). */
-export function investigationsOf(runs: Investigation[]): Investigation[] {
+function investigationsOf(runs: Investigation[]): Investigation[] {
   return runs.filter((r) => r.id === r.investigation_id);
 }
 

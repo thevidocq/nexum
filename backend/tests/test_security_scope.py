@@ -30,7 +30,7 @@ def test_mentis_is_each_tenants_own_connection():
     same = resolve_rows(platform, _row("tenant", "https://mentis.mssp.example"), None)
     assert same.mentis_key is None  # the same address without the tenant's own key: no key
     own = resolve_rows(platform, _row("tenant", "https://mentis.tenant.example", "tenant-key"), None)
-    assert own.mentis_key == "tenant-key" and own.mentis_key_source == "tenant"
+    assert own.mentis_key == "tenant-key"
 
 
 async def test_the_mentis_test_never_sends_the_stored_key_to_a_typed_address(client, monkeypatch):

@@ -109,6 +109,9 @@ async def test_an_alarm_found_while_investigating_joins_the_case_to_verify(clien
     model = Finder()
     assert await engine.run_analysis(uuid.UUID(run_id), transport=model) == "succeeded"
     assert {a["reference"]: "key" in a for a in model.found} == {"#1198": True, "#1001": False}
+    with owner_conn() as c:  # the check of the verdict knows it too
+        items = c.execute("SELECT data->'items' FROM investigation_steps WHERE kind = 'related'").fetchone()[0]
+    assert {a["reference"]: a["linkable"] for a in items} == {"#1198": True, "#1001": False}
     # First the guidance of the threat it found, then what the verdict lacks.
     assert len(model.sent_back) == 2 and "another_threat" in model.sent_back[0]
     assert "#1198 (Ransomware on OSL-WS-0087)" in model.sent_back[1]

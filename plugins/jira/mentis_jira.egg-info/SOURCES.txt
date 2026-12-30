@@ -1,8 +1,0 @@
-pyproject.toml
-mentis_jira/__init__.py
-mentis_jira.egg-info/PKG-INFO
-mentis_jira.egg-info/SOURCES.txt
-mentis_jira.egg-info/dependency_links.txt
-mentis_jira.egg-info/entry_points.txt
-mentis_jira.egg-info/top_level.txt
-tests/test_jira.py

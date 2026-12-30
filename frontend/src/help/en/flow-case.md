@@ -53,4 +53,4 @@ A new related alarm remains single, marked *related to CASE-n*. When a further a
 
 The alarm is associated with the case with the most entities in common, and Nexum **proposes** merging the two cases. The analyst decides, with *Merge* or *Dismiss*.
 
-A case always contains at least two alarms. If only one remains, the case is removed and the alarm is single again.
+A case not decided yet always contains at least two alarms. If only one remains, the case is removed and the alarm is single again. A case already decided stays, even with one alarm.

@@ -1,2 +1,0 @@
-[mentis.connectors]
-crowdstrike = mentis_crowdstrike:connector

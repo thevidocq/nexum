@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { api } from "../../api/client";
 import { useToast } from "../../components/Feedback";
 import { useListAddress } from "../../components/listAddress";
+import { readAgain } from "../../components/readAgain";
 import type { CaseDetail } from "./api";
 import { staleCase } from "./staleCase";
 
@@ -18,13 +19,10 @@ export function useDetach(kase: CaseDetail) {
     mutationKey: changing,
     mutationFn: (alarmId: string) => api.post<CaseDetail & { dissolved?: boolean }>(`/api/v1/cases/${kase.id}/alarms/${alarmId}/detach`, { version: kase.version }),
     onSuccess: (r) => {
-      void qc.invalidateQueries({ queryKey: ["cases"] });
-      void qc.invalidateQueries({ queryKey: ["case-counts"] });
-      // The verdict of the case is superseded when it was about this alarm.
-      void qc.invalidateQueries({ queryKey: ["investigations", kase.id] });
       if (r.dissolved) navigate(listAddress("/cases")); else qc.setQueryData(["case", kase.id], r);
+      void readAgain(qc); // its verdict too: it is superseded when it was about this alarm
     },
-    onError: (e) => { toast.error(e); staleCase(qc, e, kase.id); },
+    onError: (e) => { toast.error(e); staleCase(qc, e); },
   });
   return { busy, detach };
 }

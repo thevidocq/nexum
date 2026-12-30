@@ -48,6 +48,3 @@ class TooManyRequests(AppError):
                          {"retry_after": retry_after}, {"Retry-After": str(retry_after)})
 
 
-class Unavailable(AppError):
-    def __init__(self, code: str = "service_unavailable", message: str = "Service temporarily unavailable."):
-        super().__init__(code, message, 503)

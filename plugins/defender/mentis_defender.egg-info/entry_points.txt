@@ -1,2 +1,0 @@
-[mentis.connectors]
-defender = mentis_defender:connector

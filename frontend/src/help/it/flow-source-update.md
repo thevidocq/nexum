@@ -26,7 +26,7 @@ again > send
 | **Splunk Enterprise Security** | Sul notable, in testo semplice | Stato di chiusura |
 | **Google Security Operations** | Sul caso, in testo semplice | Chiusura del caso |
 
-La severità non viene mai inviata. Il commento corrisponde esattamente al testo approvato.
+La severità non viene mai inviata. Il commento riporta il testo approvato. Per un caso è preceduto da una riga con il caso e gli incidenti che lo ricevono, visibile prima dell'approvazione. Splunk e Google SecOps non conservano la formattazione e aggiungono il riferimento di Nexum.
 
 ## Stato dell'invio
 

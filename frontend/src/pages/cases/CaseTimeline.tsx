@@ -5,6 +5,7 @@ import { SEVERITIES } from "../../components/AlarmBits";
 import type { CaseAnalysis } from "../../api/types";
 import { Icon } from "../../components/Icon";
 import { AnalysisState } from "../alarms/investigation/CaseAnalyses";
+import { TimelineMark } from "./TimelineMark";
 import { analysisGoing, analysisText, isAnalysed } from "./analysed";
 import { type CaseAlarm, type CaseDetail, tacticLabel } from "./api";
 import { timeline } from "./chain";
@@ -48,8 +49,8 @@ function Line({ at, severity, name, title, number, result, children }: {
     <li>
       <div className="tline-row" onClick={toggle}>
         <span className="tline-at"><span className="tline-day">{formatDay(at)} </span>{formatTime(at)}</span>
-        <span className={`sq ${severity}`} role="img" aria-label={t(`severity.${severity}`)} title={t(`severity.${severity}`)} />
-        <span className="tline-name">{title}</span>
+        <TimelineMark />
+        <span className="tline-name">{number} {t(`severity.${severity}`)} - {title}</span>
         <span className="tline-result" title={t("cases.col_analysis")}><span className="tline-under">{number}{number && " · "}{formatDay(at)} · </span>{result}</span>
         <button type="button" className="tline-open" aria-expanded={open} onClick={() => setOpen(!open)}
           aria-label={t(open ? "common.collapse_name" : "common.expand_name", { name })}><Icon name="chevron" /></button>
@@ -75,7 +76,7 @@ function Entry({ kase, alarm: a, canWrite, going }: { kase: CaseDetail; alarm: C
   return (
     <Line at={a.first_event_at} severity={a.severity} name={`${a.ref ?? ""} ${a.title}`.trim()} result={own ? <AnalysisState a={own} /> : withRef && !isAnalysed(a) ? t("investigation.case_with", { ref: withRef }) : analysisText(a, t)}
       number={<Link className="mono" to={`/alarms/${a.id}`}>{a.ref ?? "—"}</Link>}
-      title={<Link to={`/alarms/${a.id}`} title={a.title}><span className="mono">{a.ref ?? "—"}</span> {a.title}</Link>}>
+      title={<Link to={`/alarms/${a.id}`} title={a.title}>{a.title}</Link>}>
       {a.role && <p>{a.role}</p>}
       <p className="muted">{facts.join(" · ")}</p>
       {duplicates.length > 0 && <p className="muted">{t("cases.duplicates")}: {duplicates.map((d, i) => (

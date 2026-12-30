@@ -253,6 +253,11 @@ class AdminInviteIn(BaseModel):
     display_name: str = Field(min_length=1, max_length=120)
 
 
+class AdminStatusIn(BaseModel):
+    version: int
+    status: Literal["active", "disabled"]
+
+
 class UserUpdateIn(BaseModel):
     version: int
     display_name: str | None = Field(default=None, min_length=1, max_length=120)

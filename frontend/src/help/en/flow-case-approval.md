@@ -28,7 +28,7 @@ stay > redo
 ## Checks before the approval
 
 1. **Outcome and summary:** they must be consistent with *all* the alarms of the group *Correlated*.
-2. **Composition of the case:** beside each group the effect of the approval is stated: *Closed with the verdict*, *Leave the case*, *Stay in the case*.
+2. **Composition of the case:** beside each group the effect of the approval is stated: *Closed with the verdict*, *Removed from the case*, *Stay in the case*.
 3. **Inclusion of the alarms:** the checkbox beside each alarm determines its inclusion in the verdict.
 4. **Incidents concerned:** the note below the commands lists the incidents that will receive the comment.
 5. **Confirmation:** select **Approve and close**. If the case has alarms *To assess*, the command is **Approve** and a window lists them: *Analyse the case again* includes them in a new verdict, *Approve* applies the current one and leaves the case open.

@@ -13,7 +13,7 @@ verdict 3.6 file Verdetto proposto | Esito, affidabilità, evidenze e commento.
 check 2.7 shield Verifica del verdetto | Controllo dei valori e delle evidenze citate.
 decide 4.8! user Decisione | Approvazione, modifica o rifiuto del verdetto.
 again 4.4! user Nuova indagine? | Scelta dell'analista, nella finestra di rifiuto.
-open 4.2 clock Gestione manuale | L'allarme resta aperto, in carico all'analista.
+open 4.2 clock Gestione manuale | L'allarme resta aperto, gestito dall'analista.
 close 2.9 check-circle Chiusura | Con l'esito del verdetto approvato.
 update 1.10 refresh Incidente aggiornato | Commento e chiusura nella sorgente.
 alarm > read
@@ -52,6 +52,6 @@ close > update
 
 - **Verdetto rifiutato.** Nessun dato viene inviato alla sorgente. **La nuova indagine non è automatica:** inizia soltanto se l'analista mantiene selezionata l'opzione *Avvia una nuova indagine che consideri questo motivo*. In caso contrario l'allarme resta aperto e viene gestito manualmente.
 - **Esito *Non determinato*.** L'approvazione invia il commento ma non chiude l'allarme: la chiusura è a cura dell'analista.
-- **Approvazione automatica.** Se configurata, riguarda esclusivamente i verdetti *Benigno* e *Falso positivo* con affidabilità superiore alla soglia. I verdetti malevoli richiedono sempre l'approvazione dell'analista.
+- **Approvazione automatica.** Se configurata, riguarda esclusivamente i verdetti *Benigno* e *Falso positivo* con affidabilità superiore alla soglia. L'approvazione automatica ha gli stessi effetti di quella dell'analista: l'allarme viene chiuso, anche nella sorgente se previsto dal guardrail *Chiusura all'approvazione*. I verdetti malevoli richiedono sempre l'approvazione dell'analista.
 
 Approfondimenti: [Metodo di indagine dell'agente AI](?topic=flow-agent), [Verdetto e approvazione](?topic=verdict), [Aggiornamento della sorgente](?topic=flow-source-update).

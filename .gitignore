@@ -20,7 +20,10 @@ dist/
 .vscode/
 
 # Runtime
-backend/*.egg-info/
+*.egg-info/
+plugins/*/build/
+connectors/*/build/
+*.tsbuildinfo
 frontend/node_modules/
 frontend/dist/
 .env

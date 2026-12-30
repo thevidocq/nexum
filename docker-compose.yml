@@ -63,6 +63,7 @@ services:
       <<: *backend-env
       NEXUM_SERVICE: api
       NEXUM_API_WORKERS: ${NEXUM_API_WORKERS:-4}
+      NEXUM_TRUSTED_PROXIES: ${NEXUM_TRUSTED_PROXIES:-*}
     deploy:
       resources:
         limits: { memory: 1g, pids: 256 }

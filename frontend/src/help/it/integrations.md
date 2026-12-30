@@ -42,6 +42,8 @@ Mentis è la knowledge base con procedure, asset e documenti dei clienti. L'agen
 
 **Disattivazione** per una singola organizzazione: impostare *Cliente Mentis* su *Nessuno*. Le indagini proseguono con il solo modello.
 
+**Rimozione della chiave:** *Rimuovi la chiave*, accanto al campo, elimina la chiave memorizzata al salvataggio.
+
 | Impostazione | Descrizione | Valore predefinito |
 | --- | --- | --- |
 | **Consultazioni durante lo screening** | Numero massimo di consultazioni per indagine, oltre a quella finale | 5 |
