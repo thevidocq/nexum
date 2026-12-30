@@ -1394,8 +1394,11 @@ textarea.input.prompts-text { field-sizing: content; min-height: 200px; max-heig
 .case-picker .tline li::before { left: calc(var(--at) + 28px); }
 .case-picker .tline-row { grid-template-columns: var(--at) 9px minmax(0, 1fr) auto; width: 100%; padding: 5px 16px 5px 14px; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
 .case-picker .tline-row:hover { background: var(--hover); }
-.case-picker .tline-row[aria-pressed="true"] { background: var(--selected); box-shadow: inset 3px 0 0 var(--accent); }
-.case-picker .tline-row[aria-pressed="true"] .sq { box-shadow: 0 0 0 3px var(--selected); }
+.case-picker .tline-row[aria-pressed="true"] .tline-name { color: var(--text-strong); font-weight: 600; }
+.tline-case { position: relative; display: grid; place-items: center; width: 21px; height: 18px; margin-left: -6px; color: var(--accent-text); background: var(--panel); }
+.case-picker .tline-row:hover .tline-case { background: var(--hover); }
+.case-picker .tline-row:hover .sq { box-shadow: 0 0 0 3px var(--hover); }
+.case-picker .tline-name .mono { font-weight: 400; }
 .case-picker .tline-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .case-picker .tline-result .mono { color: var(--text-2); }
 @media (hover: hover) { .tline-name a:hover { text-decoration: underline; } .tline-row:hover .tline-open { opacity: 1; } }
