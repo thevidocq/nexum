@@ -21,11 +21,13 @@ takes of the same alarms, notes. It fails when a request fails, or when 5% of a 
 
 | Request | Before: half | Before: 95% | Now: half | Now: 95% |
 | --- | ---: | ---: | ---: | ---: |
-| Search | 4,708 | 11,150 | 30 | 95 |
-| Cases, open | 3,303 | 8,107 | 85 | 181 |
-| Alarm counts | 2,252 | 5,628 | 108 | 219 |
-| Queue, all | 2,277 | 5,509 | 184 | 307 |
-| Queue, open | 1,181 | 4,365 | 107 | 257 |
-| Related alarms | 1,160 | 3,923 | 18 | 67 |
-| Case counts | 981 | 3,316 | 63 | 151 |
-| Alarm | 405 | 1,553 | 24 | 99 |
+| Search | 4,708 | 11,150 | 33 | 75 |
+| Cases, open | 3,303 | 8,107 | 88 | 191 |
+| Alarm counts | 2,252 | 5,628 | 105 | 251 |
+| Queue, all | 2,277 | 5,509 | 205 | 418 |
+| Queue, open | 1,181 | 4,365 | 92 | 313 |
+| Related alarms | 1,160 | 3,923 | 20 | 82 |
+| Case counts | 981 | 3,316 | 58 | 184 |
+| Alarm | 405 | 1,553 | 24 | 128 |
+
+The queue is just over the target at its slowest 5%, on half the processors of the minimum production host.
