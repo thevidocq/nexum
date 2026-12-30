@@ -100,7 +100,7 @@ _DEFS: list[tuple[str, str, bool, str]] = [
     ("ai.verdict.correction_failed", "warning", False, "The model failed while correcting a checked verdict: the verdict stands"),
     ("ai.verdict.check_unavailable", "warning", False, "The checker model could not check a verdict (the rules still did)"),
     ("ai.mentis.failed", "warning", False, "Mentis gave no answer to an investigation's question (code, reason, duration)"),
-    ("ai.model.adapted", "info", False, "A model refuses a request setting: the request is sent without it from now on"),
+    ("ai.model.adapted", "info", False, "A model refuses a request setting: left out, or changed, from now on"),
     ("ai.model.retried", "warning", False, "A model turn failed (server or connection error, rate limit) and is asked again"),
     ("ai.reply.truncated", "warning", False, "A model's reply was cut at its length limit (what filled it: reasoning, answer)"),
     ("ai.context.shortened", "warning", False, "Oldest tool results shortened to fit the model's context window"),
