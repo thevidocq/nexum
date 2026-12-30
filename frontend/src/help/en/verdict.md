@@ -57,6 +57,8 @@ The reason must contain verifiable elements:
 
 Before being presented to the analyst, the verdict is checked for non-existent values, undocumented evidence and unsupported statements. The check covers everything shown to the analyst: verdict, comment, findings, recommendations, answers to the questions and classification. It also reports questions left open although the data answers them, and words in another language. It also asks what was not looked for: when a lead that could change the verdict was left without a search, the investigation resumes once before the verdict is presented. Leads still open are listed among the minor remarks. Remaining issues are shown as *Verdict check: 1 issue*, with the passage concerned, and must be examined before the approval.
 
+When the checker model does not answer, the verdict shows a **yellow warning**: only the fixed rules were applied, and the analyst has to check the content.
+
 ## SOAR playbooks
 
 If the organization has an integrated SOAR, the section **SOAR playbooks** is available below the verdict. The analyst selects the playbook, chooses *Start* and confirms. The state changes from *Starting* to *Started*, with the link to the execution.

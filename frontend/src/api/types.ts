@@ -459,6 +459,8 @@ export interface AiProvider {
   endpoint: string | null;
   api_version: string | null;
   context_window: number;
+  /** The longest reply, its reasoning included; null: automatic, from the context window. */
+  max_reply_tokens: number | null;
   reasoning: Reasoning;
   key_set: boolean;
   key_hint?: string | null;

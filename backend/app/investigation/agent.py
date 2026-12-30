@@ -77,10 +77,9 @@ MENTIS_ATTEMPTS = 4  # a question refused for too many requests is asked again, 
 MENTIS_BACKOFF_S = 15.0
 MENTIS_VERDICT_WAIT_S = 600  # at the verdict, the longest wait for the knowledge base's answers still due
 TOOL_RESULT_CHARS = 8000  # one tool result in the conversation: every later turn sends it again
-CHECK_TOKENS = (4000, 8000)  # room for the checker's report: at first, then when it was cut or could not be read
+CHECK_TRIES = 2  # requests of the checker's report: one that is no report is asked for once more
 VERDICT_TURNS = 4  # turns reserved for the verdict: draft, revision with Mentis, completion, correction (see _screen)
 VOID_STATUSES = ("refused", "failed", "held")  # a step with this status showed nothing
-REPLY_TOKENS = 8000  # one reply of the model: a full verdict (evidence, questions, chain, comment) fits; billed as used
 CELL_CHARS = 300
 TOP_VALUES = 5
 MAX_COLUMNS = 20
@@ -677,7 +676,7 @@ class InvestigationRunner(Runner):
             final_turn = closing and i == closing_from + VERDICT_TURNS - 1
             try:
                 reply = await self._chat(provider, messages, [self.verdict_tool] if closing else tools,
-                                         force="propose_verdict" if closing else None, max_tokens=REPLY_TOKENS,
+                                         force="propose_verdict" if closing else None,
                                          purpose="verdict" if closing else None)
             except AnalysisFailed as exc:
                 if self.checked is None and self.last_proposal is None:
@@ -1332,16 +1331,18 @@ class InvestigationRunner(Runner):
                 "minor": minor, "leads": found_leads, "checker": checker}
 
     async def _report(self, messages: list[dict[str, Any]]) -> dict[str, Any] | None:
-        """The checker's report; one that cannot be read (cut at the reply's limit, so what it found may be missing, or
-        no report at all) is asked for once more, with more room. None, with its reason in the log, when neither can."""
+        """The checker's report; a reply without one is asked for once more. One cut at the model's length limit is not
+        read (what it found may be missing) nor asked again: it would only be as long. None, with its reason in the log."""
         reason = ""
-        for max_tokens in CHECK_TOKENS:
+        for _ in range(CHECK_TRIES):
             reply = await self._chat(self.checker, messages, [self.prompts.tool(TOOLS["report_check"])],
-                                     force="report_check", max_tokens=max_tokens, activity="check")
+                                     force="report_check", activity="check")
             call = next((c for c in reply.tool_calls if c["name"] == "report_check"), None)
             if call is not None and not reply.truncated:
                 return call["arguments"]
             reason = "reply_truncated" if reply.truncated else "no_report"
+            if reply.truncated:
+                break
         emit("ai.verdict.check_unavailable", run_id=str(self.run.id), error_code=reason)
         return None
 

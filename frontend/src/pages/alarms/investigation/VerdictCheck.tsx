@@ -10,9 +10,11 @@ export function CheckNotice({ check }: { check?: VerdictCheck }) {
   if (!check) return null;
   const by = check.checker ? ` · ${t("investigation.check_by", { checker: check.checker })}` : "";
   if (check.status === "ok") {
+    const unread = check.judge === "unavailable";  // no error found, but the checker did not read it: not a passed check
     return (
-      <div className="check-ok"><Icon name="check-circle" size={14} />
-        <div>{check.judge === "unavailable" ? t("investigation.check_rules_only") : t("investigation.check_ok")}
+      <div className={unread ? "ctx-warn inv-ctx" : "check-ok"} role={unread ? "note" : undefined}>
+        <Icon name={unread ? "alert-triangle" : "check-circle"} size={14} />
+        <div>{unread ? t("investigation.check_rules_only") : t("investigation.check_ok")}
           {check.retried ? ` · ${t("investigation.check_retried")}` : ""}{by}<MinorIssues check={check} /></div></div>
     );
   }

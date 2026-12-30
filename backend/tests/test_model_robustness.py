@@ -186,11 +186,11 @@ async def test_the_verdict_check_is_not_compared_with_the_investigation(run):
 async def test_the_room_for_the_reasoning_is_part_of_the_window(run, window):
     server = Reasons()
     p = _p("anthropic", window)
-    await run(server)._chat(p, [{"role": "user", "content": "x"}], [TOOL], max_tokens=8000)
+    await run(server)._chat(p, [{"role": "user", "content": "x"}], [TOOL])
     most = 0
     for size in range(window, window * 3, 3000):
         try:
-            await run(server)._chat(p, [{"role": "user", "content": "a" * size}], [TOOL], max_tokens=8000)
+            await run(server)._chat(p, [{"role": "user", "content": "a" * size}], [TOOL])
         except engine.AnalysisFailed as exc:
             assert exc.code == "context_exceeded"
             break

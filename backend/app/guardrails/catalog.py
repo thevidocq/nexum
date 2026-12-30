@@ -106,6 +106,7 @@ CATALOG: tuple[Guardrail, ...] = (
     Guardrail("private_addresses", "cases", counted=False),
     Guardrail("case_merge", "cases", counted=False),
 
+    Guardrail("reply_limit", "usage"),  # set on each model (its form), not in a settings section
     _number("analyses_per_hour", "usage", "limits", "analyses_per_hour", (0, 100_000), "analyses"),
     _number("tokens_per_day", "usage", "limits", "tokens_per_day", (0, 2_000_000_000), "tokens", active=lambda v, _: v > 0),
 )

@@ -79,6 +79,7 @@ Nella pagina dell'organizzazione, la colonna **Interventi, 30 giorni** riporta i
 
 | Guardrail | Funzione | Predefinito |
 | --- | --- | --- |
+| **Lunghezza della risposta** | Interrompe una risposta del modello che raggiunge il limite impostato nella scheda del modello | Automatica, fino a 32.000 token |
 | **Analisi all'ora** | Oltre il limite l'indagine non viene avviata | 30 |
 | **Token al giorno** | Oltre il limite l'indagine non viene avviata | Nessun limite |
 

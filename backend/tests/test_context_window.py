@@ -26,7 +26,7 @@ async def test_the_oldest_results_are_shortened_the_instructions_and_latest_kept
     runner = engine.Runner(AiRun(id=uuid.uuid4()))
     messages = conversation()
     system = messages[0]["content"]
-    assert await runner._fit(provider(12000), messages, [], 8000) == 3000  # a reply takes at most a quarter
+    await runner._fit(provider(12000), messages, [])  # a reply takes at most a quarter
     assert messages[0]["content"] == system
     shortened = [json.loads(m["content"]) for m in messages if m.get("shortened")]
     assert [m["step"] for m in shortened] == sorted(runner.context_shortened) and shortened
@@ -39,7 +39,7 @@ async def test_the_oldest_results_are_shortened_the_instructions_and_latest_kept
 async def test_a_conversation_that_does_not_fit_stops_the_run():
     runner = engine.Runner(AiRun(id=uuid.uuid4()))
     with pytest.raises(engine.AnalysisFailed) as exc:
-        await runner._fit(provider(3000), conversation(), [], 8000)
+        await runner._fit(provider(3000), conversation(), [])
     assert exc.value.code == "context_exceeded"
 
 
@@ -47,7 +47,7 @@ async def test_a_conversation_that_fits_is_left_alone():
     runner = engine.Runner(AiRun(id=uuid.uuid4()))
     messages = conversation()
     before = json.dumps(messages)
-    assert await runner._fit(provider(200000), messages, [], 8000) == 8000
+    await runner._fit(provider(200000), messages, [])
     assert json.dumps(messages) == before and runner.context() is None
 
 
@@ -76,16 +76,17 @@ async def test_the_size_is_corrected_by_what_the_model_read():
     p = provider(24576)
     messages = conversation()
     estimate = engine.Runner(AiRun(id=uuid.uuid4()))._estimate(messages, [])
-    budget = int(24576 * engine.CONTEXT_USE) - 2000
+    budget = int(24576 * engine.CONTEXT_USE) - 24576 // 4
     # Nothing that could be shortened, and an estimate a little over the budget.
     big = [{"role": "system", "content": "Instructions."}, {"role": "user", "content": "y" * (3 * budget + 3000)}]
     guessed = engine.Runner(AiRun(id=uuid.uuid4()))
     with pytest.raises(engine.AnalysisFailed):
-        await guessed._fit(p, json.loads(json.dumps(big)), [], 2000)
+        await guessed._fit(p, json.loads(json.dumps(big)), [])
     learned = engine.Runner(AiRun(id=uuid.uuid4()))
     learned._learn_scale(p, messages, [], int(estimate * 0.75))  # the model read a quarter less than estimated
     sent = json.loads(json.dumps(big))
-    assert await learned._fit(p, sent, [], 2000) == 2000 and not learned.context_shortened
+    await learned._fit(p, sent, [])
+    assert not learned.context_shortened
 
 
 async def test_a_server_cut_does_not_shrink_the_size_below_half():
