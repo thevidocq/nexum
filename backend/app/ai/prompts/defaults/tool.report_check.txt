@@ -20,7 +20,7 @@ What the reason comes to. contradicted: the data shows something else. not_shown
 important: it could change the outcome, the severity or the actions. minor: anything else.
 
 [wording]
-The words of the verdict that are not in the report's language; empty when there are none.
+The common words of the verdict left in another language or half translated; empty when there are none. Never the terms of the trade.
 
 [wording.words]
 The words as they are written, with the one or two around them.
