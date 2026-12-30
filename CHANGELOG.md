@@ -6,6 +6,23 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+Installation, upgrade and backup.
+
+### Added
+- **`backup.sh` and `restore.sh`:** database and `.env` with checksums, encryption on request, the last 7 kept; restored on the same server or on a new one. The build in GitHub tries it at every change, losing every volume first.
+- **`upgrade.sh`:** backup, build, stop, migrations, start, check; it refuses while investigations are running.
+- **`check.sh`** (`app.cli health`): what works and what does not, the secret key and the age of the last backup included.
+
+### Changed
+- **Migrations** run in a service of their own, `migrate`, before the application starts: worker and scheduler of the old version no longer meet the new tables, and a long migration no longer fails the start.
+- **Exact dependencies** (`backend/requirements.lock`, with checksums) for the image and the tests: the same commit gives the same image.
+- PostgreSQL accepts 200 connections (`NEXUM_DB_MAX_CONNECTIONS`): with two workers the default 100 could be exceeded.
+- The API has 40 seconds to end the requests in progress at a stop; it was killed after 10.
+
+### Security
+- Worker and scheduler no longer hold the password of the owner of the database.
+- With the simulator off nobody signs in to a simulated tenant: its accounts have no second factor.
+
 Clarity of an investigation that is going on or was interrupted.
 
 ### Changed

@@ -10,3 +10,6 @@ connectors/*/build
 frontend/dist
 backend/tests
 .env
+backups
+.env.*
+!.env.example

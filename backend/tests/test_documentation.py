@@ -14,9 +14,9 @@ def test_design_lists_the_tables():
     assert sorted(re.findall(r"`(\w+)`", section)) == sorted(Base.metadata.tables)
 
 
-def test_the_variables_of_install_reach_the_containers():
+def test_the_variables_of_install_reach_the_containers_or_the_scripts():
     install = (ROOT / "INSTALL.md").read_text()
     documented = {n for line in install.splitlines() if line.startswith("| `NEXUM_")
                   for n in re.findall(r"`(NEXUM_\w+)`", line.split("|")[1])}
-    compose = (ROOT / "docker-compose.yml").read_text()
-    assert documented and sorted(n for n in documented if "${" + n not in compose) == []
+    compose, backup = (ROOT / "docker-compose.yml").read_text(), (ROOT / "backup.sh").read_text()
+    assert documented and sorted(n for n in documented if "${" + n not in compose and f"setting {n})" not in backup) == []

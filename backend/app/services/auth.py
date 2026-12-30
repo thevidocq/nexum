@@ -51,8 +51,9 @@ def _actor_for(user: User, actor: Actor) -> Actor:
 async def _tenant_active(db: AsyncSession, user: User) -> bool:
     if user.tenant_id is None:
         return True
-    status = await db.scalar(select(Tenant.status).where(Tenant.id == user.tenant_id))
-    return status == "active"
+    tenant = (await db.execute(select(Tenant.status, Tenant.simulated).where(Tenant.id == user.tenant_id))).one_or_none()
+    # The accounts of a simulation have no second factor: with the simulator off nobody signs in with them.
+    return tenant is not None and tenant.status == "active" and (not tenant.simulated or get_settings().simulator_enabled)
 
 
 async def register_failure(db: AsyncSession, user: User, actor: Actor, reason: str) -> None:

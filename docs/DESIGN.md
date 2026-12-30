@@ -716,6 +716,7 @@ Full specification: [`RELIABILITY.md`](RELIABILITY.md).
 | Service | Role |
 | --- | --- |
 | `web` | nginx serving the React build, reverse proxy to `api` (only published port) |
+| `migrate` | Database migrations, once at every start, as the owner role; the others wait for it |
 | `api` | REST |
 | `worker` | Ingestion, updates of the sources, investigations (scalable) |
 | `scheduler` | Queues the due readings and investigations, grouping into cases, staleness checks, retention purges |
@@ -723,7 +724,7 @@ Full specification: [`RELIABILITY.md`](RELIABILITY.md).
 | `redis` | Streams, locks, rate limits |
 
 - Networks as in Mentis: data services on an internal network with no outbound access; only `web` is published; containers run non-root, read-only root filesystem, dropped capabilities, `no-new-privileges`, rotated logs.
-- Backup: a PostgreSQL dump and `.env` ([`INSTALL.md`](../INSTALL.md)).
+- Scripts in the root, the same names as Mentis: `backup.sh`, `restore.sh`, `upgrade.sh`, `check.sh` (`app.cli health` answers the last). The build in GitHub loses every volume and restores a backup at each change. Exact dependencies: `backend/requirements.lock`, installed by the image and by the tests.
 
 ## Data model (tables)
 

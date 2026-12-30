@@ -175,3 +175,21 @@ async def test_links_work_once_even_when_used_at_the_same_time(client):
     codes = [r.status_code for r in await asyncio.gather(*(client.post(
         "/api/v1/auth/password-reset", json={"token": token, "password": f"Parallel-Secret-{i}0"}) for i in range(4)))]
     assert sorted(codes) == [204, 400, 400, 400]
+
+
+async def test_nobody_signs_in_to_a_simulation_while_the_simulator_is_off(client, monkeypatch):
+    """Its accounts have no second factor: they work on test servers only."""
+    from app.core.config import get_settings
+
+    tid = make_tenant("Simulation")
+    make_user("demo@sim.test", "tenant_admin", tid, mfa_required=False)
+    with owner_conn() as c:
+        c.execute("UPDATE tenants SET simulated = true WHERE id = %s", (tid,))
+    body = {"email": "demo@sim.test", "password": PASSWORD}
+    monkeypatch.setattr(get_settings(), "simulator_enabled", True)
+    assert (await client.post("/api/v1/auth/login", json=body)).status_code == 200
+    assert (await client.get("/api/v1/auth/me")).status_code == 200
+    monkeypatch.setattr(get_settings(), "simulator_enabled", False)
+    assert (await client.get("/api/v1/auth/me")).status_code == 401  # the sessions already open too
+    r = await client.post("/api/v1/auth/login", json=body)
+    assert (r.status_code, r.json()["error"]["code"]) == (403, "tenant_suspended")

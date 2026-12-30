@@ -92,7 +92,7 @@ A state change is a platform event. Staleness matters most: a connector that ret
 
 ## Data safety
 
-- **Backups:** a dump of the database, taken by the administrator ([`INSTALL.md`](../INSTALL.md), *Backup*).
+- **Backups:** `backup.sh` (the database, `.env`, checksums; read again to its end; encrypted if asked), restored by `restore.sh` ([`INSTALL.md`](../INSTALL.md)). Tried at every change of the code: the build loses every volume, restores, compares the counts and verifies the audit chains.
 - **Audit chain:** checked every day by the scheduler, and with `python -m app.cli audit-verify`.
 - **Migrations:** Alembic, backward-compatible (expand, migrate, contract over two releases), tested up and down in CI on a copy of realistic data.
 

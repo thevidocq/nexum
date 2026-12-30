@@ -22,7 +22,6 @@ x-backend-env: &backend-env
   NEXUM_SECRET_KEY: ${NEXUM_SECRET_KEY:?set NEXUM_SECRET_KEY in .env}
   NEXUM_SECRET_KEY_PREVIOUS: ${NEXUM_SECRET_KEY_PREVIOUS:-}
   NEXUM_DATABASE_URL: postgresql+psycopg://${NEXUM_APP_DB_USER:-nexum_app}:${NEXUM_APP_DB_PASSWORD:?set NEXUM_APP_DB_PASSWORD}@postgres:5432/${NEXUM_DB_NAME:-nexum}
-  NEXUM_MIGRATION_DATABASE_URL: postgresql+psycopg://${NEXUM_DB_USER:-nexum}:${NEXUM_DB_PASSWORD:?set NEXUM_DB_PASSWORD}@postgres:5432/${NEXUM_DB_NAME:-nexum}
   NEXUM_APP_DB_ROLE: ${NEXUM_APP_DB_USER:-nexum_app}
   NEXUM_REDIS_URL: redis://redis:6379/0
   NEXUM_PUBLIC_URL: ${NEXUM_PUBLIC_URL:-http://127.0.0.1:8080}
@@ -31,6 +30,10 @@ x-backend-env: &backend-env
   # Source simulator (docs/SIMULATOR.md). Off by default; never on in production.
   NEXUM_SIMULATOR_ENABLED: ${NEXUM_SIMULATOR_ENABLED:-false}
   NEXUM_SIMULATOR_URL: http://simulator:8090
+
+# The owner role, which row-level security does not bind: only for the migrations and, in `api`, the commands of the simulator.
+x-owner-env: &owner-env
+  NEXUM_MIGRATION_DATABASE_URL: postgresql+psycopg://${NEXUM_DB_USER:-nexum}:${NEXUM_DB_PASSWORD:?set NEXUM_DB_PASSWORD}@postgres:5432/${NEXUM_DB_NAME:-nexum}
 
 services:
   web:
@@ -53,6 +56,27 @@ services:
     ports:
       - "${NEXUM_WEB_BIND:-127.0.0.1}:${NEXUM_WEB_PORT:-8080}:8080"
 
+  # Database migrations: runs at every `up`, ends, and only then the application starts.
+  migrate:
+    build: { context: ., dockerfile: backend/Dockerfile }
+    <<: *hardening
+    restart: "no"
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,mode=1777
+    entrypoint: ["python", "-m", "app.migrate"]
+    environment:
+      <<: [*backend-env, *owner-env]
+      NEXUM_SERVICE: migrate
+    healthcheck:
+      disable: true
+    deploy:
+      resources:
+        limits: { memory: 256m, pids: 64 }
+    networks: [data]
+    depends_on:
+      postgres: { condition: service_healthy }
+
   api:
     build: { context: ., dockerfile: backend/Dockerfile }
     <<: *hardening
@@ -60,10 +84,12 @@ services:
     tmpfs:
       - /tmp:size=64m,mode=1777
     environment:
-      <<: *backend-env
+      <<: [*backend-env, *owner-env]
       NEXUM_SERVICE: api
       NEXUM_API_WORKERS: ${NEXUM_API_WORKERS:-4}
       NEXUM_TRUSTED_PROXIES: ${NEXUM_TRUSTED_PROXIES:-*}
+    # Longer than Gunicorn gives to the requests in progress (gunicorn.conf.py, graceful_timeout).
+    stop_grace_period: 40s
     deploy:
       resources:
         limits: { memory: 1g, pids: 256 }
@@ -73,6 +99,7 @@ services:
       data:
         aliases: [nexum-api]
     depends_on:
+      migrate: { condition: service_completed_successfully }
       postgres: { condition: service_healthy }
       redis: { condition: service_healthy }
 
@@ -150,6 +177,8 @@ services:
   postgres:
     image: postgres:16-alpine
     <<: *hardening
+    # 15 connections at most for each API process, worker and scheduler (INSTALL.md, Configuration).
+    command: ["postgres", "-c", "max_connections=${NEXUM_DB_MAX_CONNECTIONS:-200}"]
     cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
     environment:
       POSTGRES_USER: ${NEXUM_DB_USER:-nexum}
