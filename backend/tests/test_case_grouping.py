@@ -8,7 +8,7 @@ import uuid
 from app.ai import runs
 from app.cases import case_runs, chains, grouping
 from app.core.db import session_scope
-from app.models import AiRun, Alarm, Case
+from app.models import Alarm, Case
 from tests.conftest import case_as_lead, make_alarm, make_organization, make_user, owner_conn, sign_in
 from tests.test_ai import world
 
@@ -243,7 +243,7 @@ async def test_the_case_investigation_runs_once_and_follows_up_what_arrived_mean
                   (__import__("json").dumps({"verdict": {"chain": {"alarms": [], "assessed": seen}}}), run_id))
     async with session_scope("tenant", w["tid"]) as db:
         # A verdict waiting for the analyst is never replaced: the new alarm waits for the decision.
-        assert await case_runs.after_run(db, await db.get(AiRun, run_id)) is None
+        assert await case_runs.after_decision(db, case_id) is None
     with owner_conn() as c:
         c.execute("UPDATE ai_runs SET review_state = 'approved' WHERE id = %s", (run_id,))
     async with session_scope("tenant", w["tid"]) as db:

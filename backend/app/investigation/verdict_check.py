@@ -5,7 +5,9 @@ Level 1 always runs, without a model, and checks what rules check exactly:
   verdict that is nowhere in the alarm, the chain candidates or the investigation's steps (an invented or mistyped
   value). Values are read and compared by Mentis's value check (check_values, copied from Mentis): normalised, so
   "10[.]0[.]0[.]1" is 10.0.0.1 and an address with its port is the address;
-- `main_alarm_absent`: the verdict names none of the main alarm's entities (it may be about another alarm).
+- `main_alarm_absent`: the verdict names none of the main alarm's entities (it may be about another alarm);
+- `evidence_without_step`: an evidence cites no step that showed data;
+- `queries_waiting` (added by the agent): none of the queries of an analyst's request has run, they wait for an approval.
 Level 2: a model (the checker: the setting's model, or the investigation's) reads the verdict with the alarm and the
 investigation's steps and says whether the verdict assesses the main alarm and which statements the data does not
 support. Its failure never fails the investigation: the check says it could not run.
@@ -26,21 +28,27 @@ Stored in the verdict as `check`: {"mode", "status": "ok" | "issues", "judge": "
 """
 
 import json
+import re
 from pathlib import Path
 from typing import Any
 
 from app.ai.prompts import ORIGINAL, Prompts
+from app.cases.keys import short_key
 from app.investigation import check_values, verdict_text
 from app.investigation.tools import UNDETERMINED
 
 QUOTES = " «»“”\"."  # a statement quoted by the checker is quoted here once
 MODES = ("warn", "block", "off")
 MAX_ISSUES = 10
+MAX_VALUES = 6  # invented values reported at once: more never hide the other issues
 MAX_IMPORTANT = MAX_MINOR = 4  # statements of the checker's report, as its prompt asks
 # The steps the checker reads, in characters: a part of its context window, between these bounds.
 EVIDENCE_CHARS = (24_000, 90_000)
 STEP_CHARS = 12_000
 STUBS_CHARS = 4_000
+MAIN_CHARS = (4_000, 24_000)  # the alarm, with its original event: a part of the window too
+VERDICT_CHARS = 16_000
+CUT = " … [cut here: more follows that is not shown; do not report what may be in it]"
 CONTEXT_CHARS = 8_000
 # What the investigation knew of other alarms before its first step: a verdict may state it without citing a step.
 GIVEN = ("chain_candidates", "case", "known_false_positives")
@@ -58,10 +66,29 @@ TLDS = frozenset((Path(__file__).parent / "tlds.txt").read_text(encoding="ascii"
 
 
 def _text(verdict: dict[str, Any]) -> str:
+    """What the verdict says of the alarm, the recommendations aside."""
     parts = [verdict.get("summary"), verdict.get("analysis"), (verdict.get("source_update") or {}).get("comment"),
-             (verdict.get("severity") or {}).get("reason")]
-    parts += [e.get("title") for e in verdict.get("events") or []]
+             (verdict.get("severity") or {}).get("reason"), verdict.get("reclassification_reason")]
+    for field, key in (("events", "title"), ("evidence", "finding"), ("questions", "answer")):
+        parts += [x.get(key) for x in verdict.get(field) or [] if isinstance(x, dict)]
     return "\n".join(str(p) for p in parts if p)
+
+
+def _escaped(text: str) -> str:
+    """A text that is, or holds, JSON (the original event, a cell with an object) as its values are written."""
+    return text.replace("\\\\", "\\").replace("\\/", "/").replace('\\"', '"')
+
+
+# Markdown around a value: `C:\\Temp\\a.exe`, **https://…**. A space, so that the value ends there.
+MARKS = re.compile(r"`+|\*\*+")
+
+
+def _in_data(value: check_values.Value, corpus: str) -> bool:
+    """The value is written in the data as it is, not as a piece of another one ("10.0.0.1" of "110.0.0.12"). A domain is also
+    in its subdomains and in the addresses of its mailboxes."""
+    text = value.text.lower().rstrip(")]}*,;:.") if value.kind in ("path", "url") else value.text.lower()
+    before = r"(?<![\w-])" if value.kind == "domain" else r"(?<![\w.-])"
+    return bool(re.search(before + re.escape(text) + r"(?![\w-]|\.\w)", corpus))
 
 
 def _flat(data: Any) -> str:
@@ -77,11 +104,17 @@ def _flat(data: Any) -> str:
                 walk(v)
         elif x is not None:
             out.append(str(x))
+            if "\\" in out[-1] and (plain := _escaped(out[-1])) != out[-1]:
+                out.append(plain)
     walk(data)
     return "\n".join(out)
 
 
 def _not_given(said: str, passages: list[str]) -> list[str]:
+    return [v.text for v in _missing(said, passages)]
+
+
+def _missing(said: str, passages: list[str]) -> list[check_values.Value]:
     """The values of a checked kind that no passage gives, read and compared as Mentis's check does. Its `check` also
     tells a value given for another fact, which is no issue here and takes most of its time: tens of seconds on the
     rows of a whole investigation."""
@@ -96,7 +129,25 @@ def _not_given(said: str, passages: list[str]) -> list[str]:
     # "10.0.0.5:443" for a passage that says "10.0.0.5 on port 443".
     pieces = [(s, set(), check_values.extract(s, passage=True)) for p in passages for s in check_values.segments(p)] \
         if any(v.kind == "ip" and ":" in v.key for v in left) else []
-    return [v.text for v in left if not check_values._ip_port(v, pieces)]
+    return [v for v in left if not check_values._ip_port(v, pieces)]
+
+
+def _names(entities: list[dict[str, Any]]) -> set[str]:
+    """The forms an entity can be named by: in full, an account without its domain, a host without its own."""
+    out = set()
+    for e in entities:
+        kind, value = str(e.get("type") or ""), str(e.get("value") or "").strip().lower()
+        out |= {value, value.split("@")[0], value.split("\\")[-1], short_key(kind, value) or value}
+        if kind == "ip":
+            out.add(check_values._ip_key(value))
+    return {x for x in out if len(x) >= 3}
+
+
+def _names_one(said: str, names: set[str]) -> bool:
+    plain = check_values.normalize(said)
+    text = f"{said}\n{plain}".lower()
+    return any(re.search(rf"(?<!\w){re.escape(n)}(?!\w)", text) for n in names) \
+        or any(v.kind == "ip" and v.key in names for v in check_values.extract(plain))
 
 
 # The guardrail (app/guardrails/catalog.py) each rule is.
@@ -111,24 +162,22 @@ def rules(verdict: dict[str, Any], alarm_context: dict[str, Any], steps: list[di
     passages = [_flat(alarm_context), *(_flat(s.get("data") or {}) for s in steps)]
     corpus = "\n".join(passages).lower()
     issues: list[dict[str, Any]] = []
-    seen: set[str] = set()
-    for value in _not_given(said, passages) if on["invented_values"] else []:
-        if value.lower() in seen:
-            continue
+    if on["invented_values"]:
+        # A recommendation may send to a page or a site that the data does not name.
+        todo = "\n".join(str(x) for x in verdict.get("recommendations") or [])
+        missing = [*_missing(MARKS.sub(" ", said), passages),
+                   *(v for v in _missing(MARKS.sub(" ", todo), passages) if v.kind not in ("url", "domain"))]
         # Written as in the data (an account's short form read as a domain, "e.russo"): not invented.
-        if value.lower() in corpus:
-            continue
-        seen.add(value.lower())
-        issues.append({"level": 1, "code": "unknown_value", "value": value})
-    # An entity named in full or by its short form (an account without its domain, a host without its domain).
-    values = {f for e in alarm_context.get("entities") or [] for v in [str(e.get("value") or "").lower()]
-              for f in (v, v.split("@")[0], v.split("\\")[-1]) if len(f) >= 3}
-    if on["main_alarm"] and values and not any(v in said.lower() for v in values):
+        unknown = dict.fromkeys(v.text.lower() for v in missing if not _in_data(v, corpus))
+        written = {v.text.lower(): v.text for v in reversed(missing)}
+        issues = [{"level": 1, "code": "unknown_value", "value": written[x]} for x in unknown][:MAX_VALUES]
+    names = _names(alarm_context.get("entities") or [])
+    if on["main_alarm"] and names and not _names_one(said, names):
         issues.append({"level": 1, "code": "main_alarm_absent"})
     # Evidence left with no step that showed something (it cited none, or only refused, failed or held ones).
     if on["evidence_steps"] and (without := [e.get("n") for e in verdict.get("evidence") or [] if not e.get("steps")]):
         issues.append({"level": 1, "code": "evidence_without_step", "ns": without})
-    return issues[:MAX_ISSUES]
+    return issues
 
 
 def cited(verdict: dict[str, Any]) -> set[int]:
@@ -196,14 +245,24 @@ def _item(s: dict[str, Any], raw_logs: bool, rows: int | None = None) -> dict[st
 
 
 def _fitted(item: dict[str, Any]) -> str:
-    """The step as JSON within its bound: fewer rows (saying how many are shown), never a text cut in the middle."""
+    """The step as JSON within its bound: fewer rows or records (saying how many are shown), never cut in the middle."""
     item = dict(item)
     text = json.dumps(item, ensure_ascii=False, default=str)
-    while len(text) > STEP_CHARS and item.get("rows"):
-        item["rows"] = item["rows"][:len(item["rows"]) * 3 // 4]
-        item["rows_shown"] = len(item["rows"])
-        text = json.dumps(item, ensure_ascii=False, default=str)
-    return text[:STEP_CHARS]
+    for k in ("rows", "records", "alarms"):
+        while len(text) > STEP_CHARS and item.get(k):
+            item[k] = item[k][:len(item[k]) * 3 // 4]
+            item[f"{k}_shown"] = len(item[k])
+            text = json.dumps(item, ensure_ascii=False, default=str)
+    if len(text) > STEP_CHARS:  # one value alone is longer: its start, said to be cut
+        text = json.dumps({"step": item.get("step"), "kind": item.get("kind"), "status": item.get("status"), "cut": True,
+                           "text": text[:STEP_CHARS // 2]}, ensure_ascii=False)
+    return text
+
+
+def _part(value: dict[str, Any], limit: int) -> str:
+    """A part of the message within its limit; the checker is told when it does not have all of it."""
+    text = json.dumps(value, ensure_ascii=False, default=str)
+    return text if len(text) <= limit else text[:limit] + CUT
 
 
 def judge_messages(verdict: dict[str, Any], alarm_context: dict[str, Any], steps: list[dict[str, Any]],
@@ -214,16 +273,17 @@ def judge_messages(verdict: dict[str, Any], alarm_context: dict[str, Any], steps
     main = {k: alarm_context.get(k) for k in ("title", "description", "severity", "rule", "mitre_tactics",
                                               "first_event_at", "last_event_at", "now_utc",
                                               "entities", *(("raw",) if raw_logs else ()))}
-    shown = {k: verdict.get(k) for k in ("outcome", "category", "severity", "summary", "analysis",
-                                         "events")}
+    # The longest last: the analysis, if anything, is cut, never the comment that goes to the source.
+    shown = {**{k: verdict.get(k) for k in ("outcome", "category", "severity", "summary")},
+             "comment": (verdict.get("source_update") or {}).get("comment"),
+             **{k: verdict.get(k) for k in ("events", "analysis")}}
     shown["outcome"] = shown["outcome"] or UNDETERMINED
-    shown["comment"] = (verdict.get("source_update") or {}).get("comment")
     given = {k: alarm_context[k] for k in GIVEN if alarm_context.get(k)}
     others = ("\n\nOTHER ALARMS (known to the investigation from the start):\n"
               + json.dumps(given, ensure_ascii=False, default=str)[:CONTEXT_CHARS]) if given else ""
     return [{"role": "system", "content": prompts.render("verdict_check", {"language": language})},
-            {"role": "user", "content": "MAIN ALARM:\n" + json.dumps(main, ensure_ascii=False, default=str)[:4000] + others
-             + "\n\nVERDICT:\n" + json.dumps(shown, ensure_ascii=False, default=str)[:12000]
+            {"role": "user", "content": "MAIN ALARM:\n" + _part(main, min(MAIN_CHARS[1], max(MAIN_CHARS[0], window // 2)))
+             + others + "\n\nVERDICT:\n" + _part(shown, VERDICT_CHARS)
              + "\n\nEVIDENCE:\n" + evidence(steps, raw_logs, cited(verdict), budget, rows)}]
 
 

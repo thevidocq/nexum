@@ -147,6 +147,7 @@ class InvestigationRunner(Runner):
         self.proven: set[int] = set()
         self.check_retried = False
         self.sent_back: dict[str, Any] = {}  # the verdict just sent back: a missing part, the issues of the check
+        self.removable: tuple[str, ...] = ()  # the parts it may leave out now: the check asked to remove what is not shown
         self.checked: dict[str, Any] | None = None  # the verdict sent back for its issues, while it is corrected
         self.check_mode = "off"
         self.check_corrects = False  # a verdict with issues goes back to the model once
@@ -199,15 +200,16 @@ class InvestigationRunner(Runner):
     async def add_step(self, kind: str, data: dict[str, Any], status: str = "ok") -> int:
         """Store a step at once (committed): the trace is visible while the run goes on."""
         self.seq += 1
+        seq = self.seq  # its own: another step may be stored while this one is
         data = {**data, "stage": self.stage}
         async with session_scope("tenant", self.run.tenant_id) as db:
             db.add(InvestigationStep(tenant_id=self.run.tenant_id, run_id=self.run.id, alarm_id=self.run.alarm_id,
-                                     seq=self.seq, kind=kind, status=status, data=data))
+                                     seq=seq, kind=kind, status=status, data=data))
             await db.commit()
-        self.seqs.add(self.seq)
+        self.seqs.add(seq)
         if status in VOID_STATUSES:
-            self.void.add(self.seq)
-        return self.seq
+            self.void.add(seq)
+        return seq
 
     async def update_step(self, seq: int, data: dict[str, Any], status: str) -> None:
         """Complete a step stored while it ran (a consultation of Mentis): its data and final status."""
@@ -733,7 +735,7 @@ class InvestigationRunner(Runner):
                     # another one: what the verdict had stays. On the last turn, what any earlier one had.
                     had = self.sent_back or (self.last_proposal or {} if final_turn else {})
                     answers_now = (call["arguments"] or {}).get("questions")
-                    call["arguments"] = _completed(had, call["arguments"] or {})
+                    call["arguments"] = _completed(had, call["arguments"] or {}, self.removable)
                     if had:
                         call["arguments"]["questions"] = questions.kept(self._questions(), had.get("questions"), answers_now)
                     call["arguments"] = self.linked.named(call["arguments"])
@@ -803,6 +805,9 @@ class InvestigationRunner(Runner):
                         # The verdict goes back to the model once with the issues; what remains is shown.
                         self.check_retried = True
                         self.sent_back = dict(call["arguments"] or {})
+                        self.removable = REMOVABLE
+                        if any(i["code"] == "evidence_without_step" for i in check["issues"]):
+                            self.removable += ("evidence",)
                         self.checked = {**verdict, "check": {**check, "retried": False}}
                         messages.append({"role": "tool", "tool_call_id": call["id"], "name": call["name"],
                                          "content": json.dumps({
@@ -1318,14 +1323,15 @@ class InvestigationRunner(Runner):
         return bool(self.run.question and self.queries_tried and not self.queries_ok and not self.queries_held)
 
     async def _proven_steps(self) -> set[int]:
-        """The steps of this investigation that hold data: queries that returned rows, answers of Mentis, findings of
-        the investigations of the case's other alarms."""
+        """The steps of this investigation that hold data: queries that returned rows, records of an integration, answers of
+        Mentis, findings of the investigations of the case's other alarms."""
         async with session_scope("tenant", self.run.tenant_id) as db:
             steps = (await db.execute(select(InvestigationStep.seq, InvestigationStep.kind, InvestigationStep.data)
                                       .join(AiRun, AiRun.id == InvestigationStep.run_id).where(
                 self._in_investigation(), InvestigationStep.status == "ok",
-                InvestigationStep.kind.in_(("query", "context", "analysis"))))).all()
+                InvestigationStep.kind.in_(("query", "lookup", "context", "analysis"))))).all()
         return {seq for seq, kind, d in steps if (kind == "query" and (d or {}).get("row_count"))
+                or (kind == "lookup" and (d or {}).get("records"))
                 or (kind == "analysis" and (d or {}).get("evidence"))  # findings that rest on that investigation's own steps
                 or (kind == "context" and (d or {}).get("answer"))}
 
@@ -1374,11 +1380,13 @@ def _fit_rows(out: dict[str, Any], rows: list[list[Any]]) -> dict[str, Any]:
 
 def _for_source(comment: str, known: int) -> str:
     """The comment without the investigation's reference numbers ([1], [1, 2]; `known`: the highest one): who reads the
-    incident in the source has no list they point to. Any other number in brackets stays."""
+    incident in the source has no list they point to. Any other number in brackets stays, and so does all code."""
     def drop(m: re.Match) -> str:
         return "" if all(1 <= int(n) <= known for n in re.findall(r"\d+", m[1])) else m[0]
 
-    return re.sub(r"[ \t]*\[(\d{1,3}(?:\s*[,;–-]\s*\d{1,3})*)\]", drop, comment)
+    return "".join(part if own_names.CODE.fullmatch(part) else
+                   re.sub(r"[ \t]*\[(\d{1,3}(?:\s*[,;–-]\s*\d{1,3})*)\]", drop, part)
+                   for part in own_names.CODE.split(comment))
 
 
 def _unnumbered(value: Any) -> Any:
@@ -1399,12 +1407,17 @@ ACCOUNT_COLUMNS = {"accountname", "userprincipalname", "userid", "targetusername
 EMERGED_MAX = 8
 
 
-def _completed(before: dict[str, Any], given: dict[str, Any]) -> dict[str, Any]:
-    """A verdict sent back for a missing part, as given again: a part left empty now keeps what it had."""
+REMOVABLE = ("events", "recommendations", "chain")
+
+
+def _completed(before: dict[str, Any], given: dict[str, Any], removable: tuple[str, ...] = ()) -> dict[str, Any]:
+    """A verdict sent back, as given again: a part not given, or left empty, keeps what it had. After the check an empty one
+    of `removable` is what the model decided: it was asked to remove what the steps do not show."""
     def empty(v: Any) -> bool:
         return not any(v.values()) if isinstance(v, dict) else v in (None, "", [])
 
-    return {**before, **{k: v for k, v in given.items() if not (empty(v) and before.get(k))}}
+    return {**before, **{k: v for k, v in given.items() if not (empty(v) and before.get(k))
+                         or (k in removable and isinstance(v, (list, dict)))}}
 
 
 def _comment_of(args: dict[str, Any] | None) -> str:

@@ -42,7 +42,7 @@ again > open : No
 **La nuova indagine non è automatica.** Nella finestra di rifiuto l'analista stabilisce se avviarla, con l'opzione *Avvia una nuova indagine considerando questa motivazione*:
 
 - **Se selezionata**, l'analisi del caso riparte dalla classificazione, sulla base della motivazione. Le analisi individuali valide vengono riutilizzate.
-- **Se non selezionata**, il verdetto resta rifiutato e il caso resta aperto, in gestione manuale.
+- **Se non selezionata**, il verdetto resta rifiutato e il caso resta aperto, in gestione manuale. Con l'analisi automatica attiva, soltanto un allarme aggiunto al caso in seguito avvia una nuova indagine.
 
 ## Composizione del caso
 
@@ -57,7 +57,7 @@ Il verdetto assegna ogni allarme a uno dei seguenti gruppi:
 
 ## Nuovi allarmi nel caso
 
-Con l'analisi automatica attiva, il verdetto viene aggiornato all'arrivo di nuovi allarmi. Un verdetto in attesa di decisione non viene mai sostituito: i nuovi allarmi sono valutati dopo la decisione dell'analista, oppure su richiesta con **Valuta ora**.
+Con l'analisi automatica attiva, il verdetto viene aggiornato all'arrivo di nuovi allarmi. Un verdetto in attesa di decisione non viene mai sostituito: i nuovi allarmi sono valutati dopo la decisione dell'analista, oppure su richiesta con **Valuta ora**. Lo stesso vale per gli allarmi provenienti da un caso unito: restano *Da valutare* e l'approvazione del verdetto precedente non li chiude.
 
 ## Ripetizione dell'analisi
 

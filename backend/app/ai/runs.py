@@ -9,7 +9,7 @@ from sqlalchemy import exists, or_, select, tuple_, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.ai import run_control, standing
+from app.ai import run_control, standing, turns
 from app.ai import settings as ai_settings
 from app.core.db import session_scope
 from app.core.errors import Conflict
@@ -42,9 +42,9 @@ async def enqueue(run_id: uuid.UUID) -> None:
 
 
 async def _gives_way(db: AsyncSession, actor: Actor, alarm: Alarm, run: AiRun) -> bool:
-    """An automatic run that waits because its organization is turned off (app.services.working) ends here when an
+    """A run that starts on its own and waits because its organization is turned off (app.services.working) ends here when an
     analyst asks for an investigation, which runs all the same: it would hold the alarm's one place until then."""
-    if run.trigger != "automatic" or run.status != "queued" or await working.organization_works(alarm.organization_id):
+    if run.status != "queued" or await turns.starts(run.id):
         return False
     ended = await db.execute(update(AiRun).where(AiRun.id == run.id, AiRun.status == "queued").values(
         status="failed", error_code="stopped", error_message=(actor.name or actor.label or "user")[:500],
@@ -180,7 +180,7 @@ async def queue_automatic(db: AsyncSession) -> dict:
             break
     stale = list((await db.scalars(select(AiRun.id).where(
         AiRun.status == "queued", AiRun.created_at < now() - REQUEUE_AFTER,
-        or_(AiRun.trigger != "automatic", AiRun.organization_id.in_(working.organizations()))).limit(100))).all())
+        turns.may_start()).limit(100))).all())
     await db.commit()
     for rid in created + stale:
         await enqueue(rid)

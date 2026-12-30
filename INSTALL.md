@@ -180,7 +180,7 @@ A restart of the worker interrupts the AI runs in progress: they end as *interru
 **Upgrading to 0.6 (two zones):** migration 0018 removes the cases formed at import by 0.5; new cases are built by the investigations. To mark the duplicates among the alarms already imported:
 
 ```sh
-docker compose exec api python -m app.cli find-duplicates --hours 72
+docker compose exec api python -m app.cli find-duplicates --hours 72   # new alarms in no case
 ```
 
 Migration 0019 merges the state *In progress* into *In charge* (`acknowledged`); alarms without an owner in it go back to *New*. Nothing to do by hand.

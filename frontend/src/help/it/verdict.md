@@ -39,6 +39,8 @@ Il verdetto è una **proposta** dell'agente AI. Diventa effettivo soltanto con l
 
 La nota sotto i comandi elenca **gli incidenti** che verranno aggiornati e chiusi.
 
+L'approvazione è consentita a ogni analista, anche per un allarme in carico a un altro: la cronologia e il registro di audit riportano chi ha approvato.
+
 > **Se l'esito non è corretto**, il verdetto deve essere rifiutato o l'allarme chiuso manualmente. La sola modifica del commento non cambia l'esito.
 
 ## Rifiuto di un verdetto

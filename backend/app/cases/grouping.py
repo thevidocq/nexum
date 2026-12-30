@@ -21,6 +21,7 @@ A grouping starts the case's investigation (app.cases.case_runs). A failure leav
 
 import time
 import uuid
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -32,7 +33,7 @@ from app.ai import settings as ai_settings
 from app.cases import case_runs
 from app.cases.keys import MACHINE, sharing
 from app.cases.locks import lock_alarms, lock_cases
-from app.cases.membership import case_label, excluded_cases, is_open, join, members, new_case, propose_merge, refresh
+from app.cases.membership import case_label, excluded_cases, followed, is_open, join, new_case, propose_merge, refresh, size
 from app.cases.timing import EVENT_AT, event_at
 from app.core.logging import emit, emit_error
 from app.domain.alarm_states import OPEN_STATES
@@ -61,15 +62,16 @@ async def run(db: AsyncSession) -> dict[str, int]:
         if time.monotonic() - began > MAX_SECONDS:
             break  # the rest at the next pass
         checked += 1
-        run_id = None
+        run_id, later = None, False
         try:
             async with db.begin_nested():
                 outcome = await group(db, alarm_id)
                 grouped += bool(outcome.get("case_id"))
-                run_id = outcome.get("run_id")
+                run_id, later = outcome.get("run_id"), bool(outcome.get("later"))
         except Exception as exc:  # noqa: BLE001 - the alarm stays alone; grouping is best effort
             emit_error("case.grouping.failed", exc, alarm_id=str(alarm_id))
-        await db.execute(update(Alarm).where(Alarm.id == alarm_id).values(grouping_checked_at=now()))
+        if not later:
+            await db.execute(update(Alarm).where(Alarm.id == alarm_id).values(grouping_checked_at=now()))
         await db.commit()
         if run_id:
             started += 1
@@ -77,16 +79,33 @@ async def run(db: AsyncSession) -> dict[str, int]:
     return {"checked": checked, "grouped": grouped, "investigations": started}
 
 
-async def group(db: AsyncSession, alarm_id: uuid.UUID) -> dict[str, Any]:
-    """Group one alarm (in the caller's transaction). Returns the case it joined and the run it started, if any.
-    Read first without locks; the cases it touches are then locked before the alarm (app/cases/locks.py)."""
-    alarm = await db.scalar(select(Alarm).where(Alarm.id == alarm_id))
-    if alarm is None or alarm.duplicate_of is not None or alarm.case_id is not None or alarm.state not in OPEN_STATES:
-        return {}
-    conf = await ai_settings.resolve(db, alarm.tenant_id, alarm.organization_id)
-    rules = conf.values["correlation"]
-    if not rules["enabled"] or not rules["grouping"] or not rules["group_entities"]:
-        return {}
+@dataclass
+class Match:
+    """What an alarm shares with others of its organization, near it in time."""
+    at: datetime
+    others: dict[uuid.UUID, Alarm]
+    near: dict[uuid.UUID, list[str]]  # by alarm: the entities it has in common, within their windows
+    before: dict[uuid.UUID, int]      # by alarm of a case: the accounts and mailboxes in common longer ago
+
+    def cases(self, excluded: set[uuid.UUID]) -> tuple[dict[uuid.UUID, int], dict[uuid.UUID, int]]:
+        """The entities in common with each case: near in time, and longer ago."""
+        near: dict[uuid.UUID, int] = {}
+        before: dict[uuid.UUID, int] = {}
+        for scores, found in ((near, {i: len(x) for i, x in self.near.items()}), (before, self.before)):
+            for other_id, score in found.items():
+                case_id = self.others[other_id].case_id
+                if case_id is not None and case_id not in excluded and score:
+                    scores[case_id] = scores.get(case_id, 0) + score
+        return near, before
+
+
+async def _others(db: AsyncSession, ids: list[uuid.UUID]) -> dict[uuid.UUID, Alarm]:
+    """As they are in the database now."""
+    return {a.id: a for a in (await db.scalars(select(Alarm).where(Alarm.id.in_(ids))
+                                               .execution_options(populate_existing=True))).all()}
+
+
+async def _matches(db: AsyncSession, alarm: Alarm, rules: dict[str, Any]) -> Match | None:
     types = tuple(t for e in rules["group_entities"] for t in TYPES.get(e, ()))
     entities = [(e.type, e.value) for e in (await db.scalars(
         select(AlarmEntity).where(AlarmEntity.alarm_id == alarm.id))).all()]
@@ -94,42 +113,57 @@ async def group(db: AsyncSession, alarm_id: uuid.UUID) -> dict[str, Any]:
     idle = timedelta(hours=rules["idle_hours"])
     windows = {"ip": timedelta(hours=rules["ip_window_hours"])} | dict.fromkeys(
         MACHINE, timedelta(hours=rules["host_window_hours"]))
-    max_age = timedelta(days=rules["max_age_days"])
     # Alarms of the organization near in event time: open ones, and closed ones still in a case (a closed case).
     shared = await sharing(db, entities, Alarm.organization_id == alarm.organization_id, Alarm.id != alarm.id,
-                           Alarm.duplicate_of.is_(None), EVENT_AT >= at - max(idle, max_age), EVENT_AT <= at + idle,
-                           or_(Alarm.state.in_(OPEN_STATES), Alarm.case_id.is_not(None)),
+                           Alarm.duplicate_of.is_(None), EVENT_AT >= at - max(idle, timedelta(days=rules["max_age_days"])),
+                           EVENT_AT <= at + idle, or_(Alarm.state.in_(OPEN_STATES), Alarm.case_id.is_not(None)),
                            types=types, hub=rules["hub_threshold"], hub_between=(at - idle, at + idle))
     if not shared:
-        return {}
-    others = {a.id: a for a in (await db.scalars(select(Alarm).where(Alarm.id.in_(list(shared))))).all()}
-    near = {}
-    before: dict[uuid.UUID, int] = {}  # by case: the accounts and mailboxes it had longer ago
+        return None
+    found = Match(at, await _others(db, list(shared)), {}, {})
     for other_id, labels in shared.items():
-        other = others[other_id]
+        other = found.others.get(other_id)
+        if other is None:
+            continue
         gap = abs(event_at(other) - at)
         # A public IP and a host link only within a window of their own (a server is in the alarms of many people: days
         # apart it would chain unrelated ones into one case); accounts and mailboxes within the idle time.
         kept = [x for x in labels if gap <= windows.get(x.split(":", 1)[0], idle)]
         if kept:
-            near[other_id] = kept
+            found.near[other_id] = kept
         elif other.case_id is not None:
-            people = sum(x.split(":", 1)[0] not in windows for x in labels)
-            before[other.case_id] = before.get(other.case_id, 0) + people
-    if not near and not any(before.values()):
+            found.before[other_id] = sum(x.split(":", 1)[0] not in windows for x in labels)
+    return found if found.near or any(found.before.values()) else None
+
+
+async def group(db: AsyncSession, alarm_id: uuid.UUID) -> dict[str, Any]:
+    """Group one alarm (in the caller's transaction). Returns the case it joined and the run it started, if any; or
+    `later`, when what it matches is moving between cases: the next pass looks at it again. What it matches is found without
+    locks; the cases are then locked, before the alarm (app/cases/locks.py), and read again: what is decided is decided on
+    them as they are."""
+    alarm = await db.scalar(select(Alarm).where(Alarm.id == alarm_id))
+    if alarm is None or alarm.duplicate_of is not None or alarm.case_id is not None or alarm.state not in OPEN_STATES:
         return {}
-    excluded = await excluded_cases(db, alarm.id)
-    by_case: dict[uuid.UUID, int] = {}
-    for other_id, labels in near.items():
-        cid = others[other_id].case_id
-        if cid is not None and cid not in excluded:
-            by_case[cid] = by_case.get(cid, 0) + len(labels)
+    conf = await ai_settings.resolve(db, alarm.tenant_id, alarm.organization_id)
+    rules = conf.values["correlation"]
+    if not rules["enabled"] or not rules["grouping"] or not rules["group_entities"]:
+        return {}
+    found = await _matches(db, alarm, rules)
+    if found is None:
+        return {}
+    held = await lock_cases(db, {a.case_id for a in found.others.values()})
+    found.others = await _others(db, list(found.others))
+    if any(a.case_id is not None and a.case_id not in held for a in found.others.values()):
+        return {"later": True}
+    found.near = {i: x for i, x in found.near.items() if i in found.others and (
+        found.others[i].case_id is not None or found.others[i].state in OPEN_STATES)}
+    found.before = {i: x for i, x in found.before.items() if i in found.others}
+    at, idle, max_age = found.at, timedelta(hours=rules["idle_hours"]), timedelta(days=rules["max_age_days"])
+    by_case, before = found.cases(await excluded_cases(db, alarm.id))
     eligible: list[tuple[int, Case]] = []
     stale: list[tuple[int, Case, str]] = []
     for cid, score in (before | by_case).items():
-        if not score or cid in excluded:
-            continue
-        case = await db.get(Case, cid)
+        case = await db.get(Case, cid, populate_existing=True)
         if case is None:
             continue
         state = await _state(db, case, at, idle, max_age, rules["max_alarms"])
@@ -141,7 +175,6 @@ async def group(db: AsyncSession, alarm_id: uuid.UUID) -> dict[str, Any]:
     if eligible:
         eligible.sort(key=lambda x: (-x[0], abs((case_last(x[1]) - at).total_seconds())))
         case = eligible[0][1]
-        await lock_cases(db, [c.id for _, c in eligible])  # the case it joins and those it proposes to merge
         if not await _still_alone(db, alarm.id):
             return {}
         await join(db, case, alarm, status="to_verify", reason="grouping")
@@ -154,25 +187,24 @@ async def group(db: AsyncSession, alarm_id: uuid.UUID) -> dict[str, Any]:
         stale.sort(key=lambda x: -x[0])
         _, previous, state = stale[0]
         young = at - (previous.first_event_at or previous.created_at) <= max_age
-        room = len(await members(db, previous.id)) < rules["max_alarms"]
         if state == "full":
             guardrail_events.record(db, "max_alarms", tenant_id=alarm.tenant_id, organization_id=alarm.organization_id,
                                     alarm_id=alarm.id, detail=case_label(previous))
-        await lock_cases(db, [previous.id])  # joined again, or continued (what follows refers to it)
         if not await _still_alone(db, alarm.id):
             return {}
-        if state == "closed" and rules["closed_case"] == "reopen" and young and room:
+        if state == "closed" and rules["closed_case"] == "reopen" and young \
+                and await size(db, previous.id) < rules["max_alarms"]:
             await join(db, previous, alarm, status="to_verify", reason="reopen")
             await refresh(db, previous)
             return {"case_id": previous.id, "run_id": await case_runs.request_assessment(db, previous)}
         continues = previous
-    alone = [others[i] for i in near if others[i].case_id is None and others[i].state in OPEN_STATES
-             and abs(event_at(others[i]) - at) <= idle]
+    alone = [a for i in found.near if (a := found.others[i]).case_id is None and a.state in OPEN_STATES
+             and abs(event_at(a) - at) <= idle]
     if not alone:
         if continues is not None:
             await _follow(db, alarm, continues)
         return {}
-    alone.sort(key=lambda a: (-len(near[a.id]), abs((event_at(a) - at).total_seconds()), str(a.id)))
+    alone.sort(key=lambda a: (-len(found.near[a.id]), abs((event_at(a) - at).total_seconds()), str(a.id)))
     picked = [alarm.id, *[a.id for a in alone[:rules["max_alarms"] - 1]]]
     # Locked and read again: an alarm another writer put in a case meanwhile stays out (and never begins this case).
     fresh = list((await lock_alarms(db, picked)).values())
@@ -184,8 +216,7 @@ async def group(db: AsyncSession, alarm_id: uuid.UUID) -> dict[str, Any]:
         return {}
     first = group_[0]
     if continues is None:  # an alarm that was alone followed one
-        followed = next((a.follows_case_id for a in group_ if a.follows_case_id), None)
-        continues = await db.get(Case, followed) if followed else None
+        continues = await followed(db, group_)
     case = await new_case(db, first, reason="grouping", continues=continues)
     for a in group_:
         await join(db, case, a, status="to_verify", reason="grouping")
@@ -222,7 +253,7 @@ async def _state(db: AsyncSession, case: Case, at: datetime, idle: timedelta, ma
     first = case.first_event_at or case.created_at
     if at - first > max_age:
         return "old"
-    if len(await members(db, case.id)) >= max_alarms:
+    if await size(db, case.id) >= max_alarms:
         return "full"
     if at - case_last(case) > idle:
         return "old"

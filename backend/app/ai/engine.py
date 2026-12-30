@@ -19,11 +19,11 @@ from sqlalchemy import and_, exists, func, or_, select, update
 from app.ai import adapt, language, llm, mentis, run_control, standing
 from app.ai.providers import ProviderAccess
 from app.cases.keys import written_as
+from app.cases.locks import lock_with_case
 from app.core.db import session_scope
 from app.core.logging import bind_context, emit, emit_error
 from app.guardrails import events as guardrail_events
-from app.models import AiRequest, AiRun, Alarm, AlarmEntity, JournalEntry, Tenant, User
-from app.services import working
+from app.models import AiRequest, AiRun, Alarm, AlarmEntity, Case, JournalEntry, Tenant, User
 from app.services.timespan import position
 
 OUTCOMES = ["true_positive_malicious", "true_positive_authorized", "benign", "false_positive", "duplicate"]
@@ -330,6 +330,7 @@ async def _take(run_id: uuid.UUID) -> AiRun | str:
     """Starts a queued run once fewer than the platform's parallel limit are running; until then it waits (the job
     stays with this worker, the run stays queued: the queue and System status show it waiting). Returns the run, or
     the status of a run that is not queued any more (taken by another worker, stopped, gone)."""
+    from app.ai import turns
     from app.ai.settings import parallel_runs  # settings reads providers, which build on this module
     while True:
         limit = await parallel_runs()
@@ -339,8 +340,7 @@ async def _take(run_id: uuid.UUID) -> AiRun | str:
                 return "missing"
             if run.status != "queued":
                 return run.status
-            if run.trigger == "automatic" and await pdb.scalar(select(AiRun.id).where(
-                    AiRun.id == run_id, AiRun.organization_id.in_(working.organizations()))) is None:
+            if await pdb.scalar(select(AiRun.id).where(AiRun.id == run_id, turns.may_start())) is None:
                 return run.status  # turned off since: it stays queued, for when the organization is at work again
             # Counted and claimed under one lock: two workers never both see a free slot.
             await pdb.execute(select(func.pg_advisory_xact_lock(PARALLEL_LOCK)))
@@ -414,10 +414,14 @@ async def run_analysis(run_id: uuid.UUID, transport: httpx.AsyncBaseTransport | 
     # What the review queue shows: a verdict to approve, or work for an analyst.
     verdict = (values.get("result") or {}).get("verdict") if values["status"] == "succeeded" else None
     async with session_scope("tenant", run.tenant_id) as db:
-        # As they are now: the alarm may have joined or left a case meanwhile, and the run become the case's.
+        # Its case and the alarms the verdict links first (app/cases/locks.py), then the run, as they are now: the alarm may
+        # have joined or left a case meanwhile, and the run become the case's.
+        chained = [uuid.UUID(x["alarm_id"]) for x in ((verdict or {}).get("chain") or {}).get("alarms") or []
+                   if x.get("alarm_id")]
+        await lock_with_case(db, run.alarm_id, await db.scalar(select(AiRun.case_id).where(AiRun.id == run.id)), chained)
         run = await db.get(AiRun, run.id, populate_existing=True) or run
         # About one alarm of a case: the case's verdict decides, nothing follows from this one alone.
-        alarm = await db.get(Alarm, run.alarm_id)
+        alarm = await db.get(Alarm, run.alarm_id, populate_existing=True)
         gone = run.of_case and (alarm is None or alarm.case_id != run.case_id or run.case_id is None)  # it left the case
         for_case = gone or analyses.alone(run, alarm)
         if values["status"] == "failed":
@@ -467,8 +471,10 @@ async def run_analysis(run_id: uuid.UUID, transport: httpx.AsyncBaseTransport | 
             await ai_runs.enqueue(run_id_)
     await run_control.clear(run.id)  # after the commit: the lease holds the run until its result is stored
     await _after_case_analysis(run)
-    if values["status"] == "succeeded" and not for_case:
-        await _case_follow_up(run)
+    if gone and run.case_id is not None and values.get("error_code") != "stopped":
+        await _start_for_case(run, verdict=True)  # the case is left without the verdict this was to give
+    elif values["status"] == "succeeded" and not for_case:
+        await _start_for_case(run)
     return values["status"]
 
 
@@ -497,16 +503,18 @@ async def _after_case_analysis(run: AiRun) -> None:
         emit_error("case.analyses.failed", exc, run_id=str(run.id))
 
 
-async def _case_follow_up(run: AiRun) -> None:
-    """After a run of a case: the alarms that joined the case meanwhile are assessed in one follow-up."""
+async def _start_for_case(run: AiRun, verdict: bool = False) -> None:
+    """After a run of a case, where the investigations start on their own: the assessment of the alarms that joined
+    meanwhile, once the policy approved the verdict; or (`verdict`) a new verdict."""
     from app.ai import runs as ai_runs
     from app.cases import case_runs  # cases build on the investigation's results
     try:
         async with session_scope("tenant", run.tenant_id) as db:
-            ended = await db.get(AiRun, run.id)
-            next_run = await case_runs.after_run(db, ended) if ended is not None else None
-            if next_run is None and ended is not None and ended.review_state == "approved":
-                # Approved by the policy at the end of the run: the decision is made, as when an analyst approves.
+            next_run = None
+            if verdict:
+                case = await db.get(Case, run.case_id)
+                next_run = await case_runs.request_verdict(db, case) if case is not None else None
+            elif (ended := await db.get(AiRun, run.id)) is not None and ended.review_state == "approved":
                 next_run = await case_runs.after_decision(db, ended.case_id)
             await db.commit()
         if next_run:

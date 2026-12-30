@@ -27,11 +27,12 @@ async def open_alarms(db: AsyncSession, case_id: uuid.UUID) -> list[Alarm]:
 
 
 async def _outcome(db: AsyncSession, case: Case) -> str | None:
-    """Of a closed case: an attack when one of its alarms was, else the outcome of the last alarm closed."""
-    found = [o for o in (await db.scalars(select(Alarm.outcome).where(
-        Alarm.case_id == case.id, Alarm.duplicate_of.is_(None), Alarm.outcome.is_not(None))
-        .order_by(Alarm.closed_at.desc().nulls_last(), Alarm.id))).all() if o != "duplicate"]
-    return "true_positive_malicious" if "true_positive_malicious" in found else next(iter(found), None)
+    """Of a closed case: an attack when one of its alarms was, else the outcome of the last alarm closed; `duplicate` when
+    all of them repeat others."""
+    found = (await db.scalars(select(Alarm.outcome).where(Alarm.case_id == case.id, Alarm.outcome.is_not(None))
+                              .order_by(Alarm.closed_at.desc().nulls_last(), Alarm.id))).all()
+    own = [o for o in found if o != "duplicate"]
+    return "true_positive_malicious" if "true_positive_malicious" in own else next(iter(own or found), None)
 
 
 async def align(db: AsyncSession, case: Case, source: Alarm | None = None, *, actor: Actor | None = None,
@@ -44,8 +45,9 @@ async def align(db: AsyncSession, case: Case, source: Alarm | None = None, *, ac
     alarms = await open_alarms(db, case.id)
     if not alarms:
         if case.state != "closed":
-            last = await db.scalar(select(Alarm).where(Alarm.case_id == case.id, Alarm.duplicate_of.is_(None))
-                                   .order_by(Alarm.closed_at.desc().nulls_last(), Alarm.id).limit(1))
+            # The last closed; of alarms that all repeat others, one of them. An empty case has nobody in charge.
+            last = await db.scalar(select(Alarm).where(Alarm.case_id == case.id).order_by(
+                Alarm.duplicate_of.is_not(None), Alarm.closed_at.desc().nulls_last(), Alarm.id).limit(1))
             if last is not None:
                 await db.execute(update(Case).where(Case.id == case.id).values(
                     state="closed", outcome=await _outcome(db, case), closed_at=func.now(),

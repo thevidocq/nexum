@@ -28,12 +28,14 @@ from app.cases.membership import (
     case_label,
     case_title,
     excluded_cases,
+    followed,
     is_open,
     join,
     members,
     new_case,
     propose_merge,
     refresh,
+    size,
     subjects_of,
     tactics,
     take_out,
@@ -60,7 +62,9 @@ async def candidates(db: AsyncSession, alarm: Alarm, only: set[str] | None = Non
     limit = rules["max_candidates"]
     pending: list[Alarm] = []
     if alarm.case_id is not None:
-        pending = [a for a in await members(db, alarm.case_id) if a.id != alarm.id and a.case_status == "to_verify"]
+        # Of an analysis, also those an analyst put in the case: that they are of its group is Nexum's guess.
+        pending = [a for a in await members(db, alarm.case_id) if a.id != alarm.id and (
+            a.case_status == "to_verify" if only is None else a.state in OPEN_STATES)]
         # Those not assessed yet first: a case with more than the limit is assessed a part at a time.
         case = await db.get(Case, alarm.case_id)
         done = await already.seen(db, case) if case is not None else set()
@@ -119,11 +123,11 @@ async def propose(db: AsyncSession, alarm_id: uuid.UUID, verdict: dict[str, Any]
         joinable = [a for a in linked.values() if a.case_id is None]
         if not joinable:
             return None  # all in other cases: nothing to form here (merging is the analyst's)
-        case = await new_case(db, alarm, reason="chain")
+        case = await new_case(db, alarm, reason="chain", continues=await followed(db, [alarm, *joinable]))
         await join(db, case, alarm, status="to_verify", reason="chain", role=str(chain.get("role") or "")[:500] or None)
     elif chain.get("role") and not alarm.case_role:
         await db.execute(update(Alarm).where(Alarm.id == alarm.id).values(case_role=str(chain["role"])[:500]))
-    count = len(await members(db, case.id))
+    count = await size(db, case.id)
     excluded = set((await db.scalars(select(CaseExclusion.alarm_id).where(CaseExclusion.case_id == case.id))).all())
     for a in linked.values():
         if a.case_id == case.id:
@@ -159,7 +163,7 @@ async def confirm(db: AsyncSession, alarm: Alarm, case_id: uuid.UUID | None, ver
     if case_id is None:
         await lock_series(db, [alarm.id])  # those that repeat it are closed by the approval
         return []
-    case = await db.scalar(select(Case).where(Case.id == case_id).with_for_update())
+    case = await db.scalar(select(Case).where(Case.id == case_id).with_for_update(key_share=True))
     await lock_series(db, [alarm.id, *await alarms_in(db, [case_id])])
     if case is None:
         return []

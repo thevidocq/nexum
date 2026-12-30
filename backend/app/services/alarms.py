@@ -133,7 +133,9 @@ async def separate(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, version:
         raise Invalid("alarm_closed", "The alarm is closed.")
     original = alarm.duplicate_of
     state = alarm_states.state_after_separate(alarm.owner_id)
-    await _guarded_update(db, alarm, version, {"duplicate_of": None, "state": state})
+    # Nobody said that it is part of the case's attack: its series was.
+    await _guarded_update(db, alarm, version, {"duplicate_of": None, "state": state,
+                                               **({"case_status": "to_verify"} if alarm.case_id is not None else {})})
     db.add(_entry(alarm, actor, "state_change", f"{actor.name or actor.label} separated it from its series",
                   {"event": "separated", "user": actor.name or actor.label, "original": str(original)}))
     await _record(db, actor, "alarm.duplicate.separated", alarm,
@@ -285,6 +287,10 @@ async def _update_case(db: AsyncSession, actor: Actor, alarm: Alarm, *, counted:
     case = await db.get(Case, alarm.case_id) if alarm.case_id is not None else None
     if case is None:
         return
+    if not counted:
+        from app.cases import service as cases  # builds on this module
+        if await cases.shrunk(db, actor, case):
+            return
     await charge.align(db, case, actor=actor)
     if not counted:
         await refresh(db, case)
@@ -324,6 +330,7 @@ async def journal(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID) -> list[J
 async def add_entry(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, type_: str, body: str,
                     organization_visible: bool) -> JournalEntry:
     _require(actor, Perm.ALARM_HANDLE)
+    await _hold(db, actor, alarm_id)
     alarm = await get_alarm(db, actor, alarm_id)
     if type_ not in USER_ENTRY_TYPES:
         raise Invalid("invalid_entry_type", "Unknown journal entry type.")

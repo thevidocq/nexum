@@ -20,9 +20,24 @@ JOINING = re.compile(r"[\s,;]*(?:\b(?:and|e|ed)\b)?[\s,;]*$", re.IGNORECASE)
 KEYS = re.compile(rf"\b{KEY}(\d+)\b", re.IGNORECASE)
 
 
+# What a short number comes after when it is an incident's: "12 failed logons", "at 12:30" and "10.0.7.1" name none.
+CALLED = r"(?:\b(?:incident|alarm|allarm|alert|offense|notable)\w*\s+(?:n[.°]?\s*)?)"
+LONG = 4  # digits: a number this long, alone, is the incident's
+
+
+def find_incident(text: str, name: str) -> re.Match | None:
+    """Where the text names an incident: its number with # (or as the source writes it) or its key; without #, a long number
+    alone, or a short one said to be an incident's."""
+    number = name.lstrip("#")
+    if not number.isdigit():
+        return re.search(rf"(?<!\w)#?{re.escape(number)}(?!\w)", text, re.IGNORECASE)
+    alone = rf"(?<![\w.,:/#-]){number}(?![\w%/-]|[.,:]\d)"
+    return re.search(rf"(?<!\w)#{number}(?!\w)|{CALLED}{number}(?![\w%/-]|[.,:]\d)"
+                     + (f"|{alone}" if len(number) >= LONG else ""), text, re.IGNORECASE)
+
+
 def names_incident(text: str, name: str) -> bool:
-    """Whether the text names an incident, by its number (with or without #) or its key."""
-    return bool(re.search(rf"(?<!\w){re.escape(name.lstrip('#'))}(?!\w)", text, re.IGNORECASE))
+    return find_incident(text, name) is not None
 
 
 class LinkedAlarms:
@@ -70,11 +85,11 @@ class LinkedAlarms:
                 continue
             seen.add(c["key"])
             alarms.append({"alarm_id": c["alarm_id"], "ref": c["ref"], "title": c["title"],
-                           "role": verdict_text.text(x.get("role"), 500), "reason": self._reason(x)})
+                           "role": verdict_text.text(self.named(x.get("role")), 500), "reason": self._reason(x)})
         # Every candidate offered was assessed: at approval, a case alarm to verify that is not linked is taken out.
         # One found meanwhile counts when it is linked.
         assessed = [*offered, *(a["alarm_id"] for a in alarms if a["alarm_id"] not in offered)]
-        return {"role": verdict_text.text(given.get("role"), 500) or None, "alarms": alarms, "assessed": assessed,
+        return {"role": verdict_text.text(self.named(given.get("role")), 500) or None, "alarms": alarms, "assessed": assessed,
                 "offered": assessed, "left_out": self._left_out(given, seen)}
 
     def _reason(self, x: dict[str, Any]) -> str | None:
@@ -111,11 +126,12 @@ class LinkedAlarms:
         """Of a sentence that goes through several alarms, the piece about this one; the whole of it when it says the same
         of all of them."""
         whole = sentence.strip(" -*\n")
-        others = [c["ref"] for c in self.offered if c["ref"] and c["ref"] != ref and c["ref"] in whole]
-        if ref not in whole or not others:
+        others = [c["ref"] for c in self.offered if c["ref"] and c["ref"] != ref and names_incident(whole, c["ref"])]
+        here = find_incident(whole, ref)
+        if here is None or not others:
             return whole
-        piece = whole[whole.index(ref):]
-        ends = [n for o in others if (n := piece.find(o)) > 0]
+        piece = whole[here.start():]
+        ends = [m.start() for o in others if (m := find_incident(piece, o)) and m.start() > 0]
         piece = JOINING.sub("", piece[:min(ends, default=len(piece))])
         return piece if len(piece.split()) > 2 else whole
 
