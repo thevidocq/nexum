@@ -54,7 +54,7 @@ Detail page on the execution of the investigation:
 - **Timeline:** duration of each exchange, with the failed ones highlighted.
 - **Log:** complete list, with duration and tokens.
 
-For a case, the timeline of its alarms is at the top, with the state of each analysis (*In progress*, *In queue* with its place, or the outcome) and, as the last line, the case with its creation date. Selecting a line shows its analysis.
+For a case, the timeline of its alarms is at the top, with the state of each analysis (*In progress*, *In queue* with its place, or the outcome) and, where it was created, the case, marked by its icon. Selecting a line shows its analysis; the selected line has its title in bold.
 
 During the investigation the page is updated in real time.
 
