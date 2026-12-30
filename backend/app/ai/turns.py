@@ -49,7 +49,7 @@ async def places(run_ids: list[uuid.UUID]) -> dict[uuid.UUID, dict[str, Any]]:
     whose the others are."""
     if not run_ids:
         return {}
-    async with session_scope("platform") as pdb:
+    async with session_scope("platform", aside=True) as pdb:
         queue = await waiting(pdb)
     wanted = set(run_ids)
     return {r: {"position": i, "total": len(queue)} for i, r in enumerate(queue, 1) if r in wanted}

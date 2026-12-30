@@ -232,7 +232,7 @@ async def related_alarms(alarm_id: uuid.UUID, limit: int = Query(5, ge=1, le=50)
 @router.get("/{alarm_id}/raw")
 async def raw(alarm_id: uuid.UUID, s: Signed = Depends(READ)) -> dict:
     a = await get_alarm(s.db, s.actor, alarm_id)
-    return a.raw or {}
+    return await s.db.scalar(select(Alarm.raw).where(Alarm.id == a.id)) or {}
 
 
 async def _done(s: Signed, a: Alarm) -> AlarmOut:

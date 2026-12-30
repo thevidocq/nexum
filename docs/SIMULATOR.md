@@ -176,7 +176,7 @@ the alarms of its attack stay together, without those of another attack. The las
 | --- | --- | --- |
 | `mssp-demo` | Banca Orizzonte, Ospedale San Luca, Energia Nord, each with its Sentinel workspace; about 60 incidents a day in total; 48 hours of history at load | Daily use, demos, trying the interface |
 | `mssp-multi` | Banca Orizzonte on Microsoft Sentinel, Ospedale San Luca on Splunk Enterprise Security, Energia Nord on Google SecOps; about 55 incidents a day; 48 hours of history | Trying the investigation and the updates on different SIEMs |
-| `load` | Five organizations, about 5,000 incidents a day, 72 hours of history (about 15,000 alarms at load); no faults | Load tests before a release |
+| `load` | Five organizations, about 5,000 incidents a day, 72 hours of history (about 15,000 alarms at load); no faults | Trying the ingestion of many alarms; the load test has its own data ([loadtest/](../loadtest/README.md)) |
 
 What `mssp-demo` contains:
 

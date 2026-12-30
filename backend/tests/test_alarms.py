@@ -52,6 +52,7 @@ async def test_queue_scope_order_filters_and_pagination(client):
     p2 = (await client.get(f"/api/v1/alarms?limit=1&sort=newest&cursor={p1['next_cursor']}")).json()
     assert [p1["items"][0]["title"], p2["items"][0]["title"]] == ["Impossible travel", "Encoded PowerShell"]
     assert p2["next_cursor"] is None
+    assert p1["total"] == 2 and p2["total"] is None  # counted once, with the first page
     assert (await client.get("/api/v1/alarms?severity=high")).json()["total"] == 1
     assert (await client.get("/api/v1/alarms?q=powershell")).json()["total"] == 1
     counts = (await client.get("/api/v1/alarms/counts")).json()
@@ -484,3 +485,33 @@ async def test_a_long_reference_and_title_do_not_stop_the_work(client):
         c.execute("UPDATE alarms SET external_ref = %s, title = %s WHERE id = %s", ("R" * 100, "T" * 500, w["a1"]))
     await sign_in(client, "ana@acme.test")
     assert (await client.post(f"/api/v1/alarms/{w['a1']}/take")).status_code == 200
+
+
+async def test_the_search_finds_parts_of_values_and_never_leaves_the_tenant(client):
+    """`search_alarms` reads without the policies of the tables (migration 0055): the tenant is checked by the function."""
+    w = world()
+    other = make_tenant("Other SOC")
+    org = make_organization(other, "Other Bank")
+    theirs = make_alarm(other, org, make_connector(other, org, "OT"), "Impossible travel", "high")
+    with owner_conn() as c:
+        for tid, alarm in ((w["tid"], w["a2"]), (other, theirs)):
+            c.execute("INSERT INTO alarm_entities (tenant_id, alarm_id, type, value) VALUES (%s, %s, 'host', '100%%_SRV\\A.corp')",
+                      (tid, alarm))
+        c.execute("UPDATE alarms SET external_ref = '#77', external_id = 'ext-9' WHERE id = %s", (w["a1"],))
+    await sign_in(client, "lead@acme.test")
+
+    async def found(q: str) -> set[str]:
+        return {i["id"] for i in (await client.get("/api/v1/alarms", params={"q": q, "view": "all"})).json()["items"]}
+
+    assert await found("impossible") == {str(w["a1"])} and await found("SRV\\a.C") == {str(w["a2"])}
+    assert await found("0%_s") == {str(w["a2"])} and await found("0%S") == await found("0_S") == set()  # not wildcards
+    assert await found("77") == await found("#77") == await found("ext-9") == {str(w["a1"])}
+    assert await found("a") >= {str(w["a1"])}  # shorter than a trigram
+    import psycopg as pg
+    url = os.environ["NEXUM_DATABASE_URL"].replace("+psycopg", "")
+    with pg.connect(url) as c:
+        for scope, tid, rows in (("tenant", w["tid"], 0), ("none", "", 0), ("tenant", other, 1), ("platform", "", 1)):
+            c.execute("SELECT set_config('app.scope', %s, true), set_config('app.tenant_id', %s, true)", (scope, str(tid)))
+            n = c.execute("SELECT count(*) FROM search_alarms(%s, 'impossible', '%%impossible%%', true)", (other,)).fetchone()[0]
+            assert n == rows, (scope, tid)
+            c.rollback()

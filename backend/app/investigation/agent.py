@@ -513,7 +513,8 @@ class InvestigationRunner(Runner):
                  self.prompts.tool(TOOLS["related_alarms"]), self.prompts.tool(TOOLS["threat_guidance"]), self.verdict_tool]
         names = [t["name"] for t in tools]
         self.raw_logs = data["raw_logs"]  # also decides what the verdict checker may see
-        context = _alarm_context(alarm, entities, data["raw_logs"])
+        context = _alarm_context(
+            alarm, entities, await db.scalar(select(Alarm.raw).where(Alarm.id == alarm.id)) if self.raw_logs else None)
         context["now_utc"] = now().replace(microsecond=0).isoformat()  # query windows are judged against it
         if case_context:
             context["case"] = case_context

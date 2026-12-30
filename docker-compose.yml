@@ -178,7 +178,7 @@ services:
   postgres:
     image: postgres:16-alpine
     <<: *hardening
-    # 15 connections at most for each API process, worker and scheduler (INSTALL.md, Configuration).
+    # 17 connections at most for each API process, worker and scheduler (INSTALL.md, Configuration).
     command: ["postgres", "-c", "max_connections=${NEXUM_DB_MAX_CONNECTIONS:-200}"]
     cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
     environment:

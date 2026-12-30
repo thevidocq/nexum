@@ -101,8 +101,9 @@ export function Cases() {
   const sevCounts = useQuery({ queryKey: ["cases", "severity-counts", query.toString(), time], enabled: pools.ready, refetchInterval: REFRESH_MS,
     queryFn: () => api.get<Record<Severity, number>>(`/api/v1/cases/severity-counts?${at()}`) });
   const orgIds = organization ? [organization] : pools.organizationIds;
-  // Counts for the view menu: every filter but the view.
-  const counts = useQuery({ queryKey: ["case-counts", "views", query.toString(), severity.join(","), time], enabled: pools.ready, refetchInterval: REFRESH_MS,
+  // Counts for the view menu: every filter but the view; without any they are the ones of the menu badge.
+  const filters = [...query].filter(([k]) => k !== "view").map(([k, v]) => `${k}=${v}`);
+  const counts = useQuery({ queryKey: filters.length || severity.length || time ? ["case-counts", "views", filters.join("&"), severity.join(","), time] : ["case-counts"], enabled: pools.ready, refetchInterval: REFRESH_MS,
     queryFn: () => api.get<Record<string, number>>(`/api/v1/cases/counts?${at(severity.map((x): [string, string] => ["severity", x]))}`) });
   // Without any filter: what the filtered rows are out of.
   const totals = useQuery({ queryKey: ["case-counts"], queryFn: () => api.get<Record<string, number>>("/api/v1/cases/counts"), refetchInterval: REFRESH_MS });

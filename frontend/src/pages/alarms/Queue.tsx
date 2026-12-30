@@ -33,6 +33,9 @@ const REST: AlarmView[] = ["closed_recent", "all"];
 // Until real-time updates arrive (0.3), the queue refreshes on its own.
 const REFRESH_MS = 30_000;
 
+/** The same counts are asked once, whoever shows them: the menu badge, the band, the view menu. */
+const countsKey = (filters: string) => (filters ? ["alarm-counts", filters] : ["alarm-counts"]);
+
 export function AlarmQueue() {
   const { t } = useTranslation();
   const { can } = useAuth();
@@ -98,7 +101,7 @@ export function AlarmQueue() {
   const counts = useQuery({ queryKey: ["alarm-counts"], queryFn: () => api.get<Record<string, number>>("/api/v1/alarms/counts"), refetchInterval: REFRESH_MS });
   // The band's figure follows the organization filter; `counts` (shared with the menu badge) stays the total.
   const orgIds = organization ? [organization] : pools.organizationIds;
-  const bandCounts = useQuery({ queryKey: ["alarm-counts", orgIds], enabled: pools.ready, refetchInterval: REFRESH_MS,
+  const bandCounts = useQuery({ queryKey: countsKey(organizationQuery(orgIds).slice(1)), enabled: pools.ready, refetchInterval: REFRESH_MS,
     queryFn: () => api.get<Record<string, number>>(`/api/v1/alarms/counts${organizationQuery(orgIds)}`) });
   const organizations = useQuery({ queryKey: ["organizations"], queryFn: () => api.get<Organization[]>("/api/v1/organizations") });
   const connectors = useQuery({ queryKey: ["connectors"], queryFn: () => api.get<Connector[]>("/api/v1/connectors"), enabled: can("connector.read") });
@@ -113,7 +116,7 @@ export function AlarmQueue() {
   // Counts for the view menu: every filter but the view.
   const viewQuery = new URLSearchParams(query);
   for (const k of ["view", "sort", "limit"]) viewQuery.delete(k);
-  const viewCounts = useQuery({ queryKey: ["alarm-counts", "views", viewQuery.toString()], enabled: pools.ready, refetchInterval: REFRESH_MS,
+  const viewCounts = useQuery({ queryKey: countsKey(viewQuery.toString()), enabled: pools.ready, refetchInterval: REFRESH_MS,
     queryFn: () => api.get<Record<string, number>>(`/api/v1/alarms/counts?${at(viewQuery)}`) });
   // Counts for the severity menu: every filter but severity.
   const sevQuery = new URLSearchParams(query);

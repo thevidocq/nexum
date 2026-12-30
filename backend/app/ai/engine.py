@@ -74,7 +74,8 @@ OWN_CONVERSATION = ("check", "classification")  # purposes of a request that is 
 MIN_SERVER_WINDOW = 1000  # the latest tool results are never shortened
 
 
-def _alarm_context(alarm: Alarm, entities: list[AlarmEntity], raw_logs: bool) -> dict[str, Any]:
+def _alarm_context(alarm: Alarm, entities: list[AlarmEntity], raw: dict[str, Any] | None) -> dict[str, Any]:
+    """`raw`: the original event, when the settings let the model see it."""
     ctx: dict[str, Any] = {
         "incident": alarm.external_ref, "title": alarm.title, "description": alarm.description, "severity": alarm.severity,
         "source": alarm.source_type, "source_severity": alarm.source_severity, "source_status": alarm.source_status,
@@ -84,8 +85,8 @@ def _alarm_context(alarm: Alarm, entities: list[AlarmEntity], raw_logs: bool) ->
         "last_event_at": alarm.last_event_at.isoformat() if alarm.last_event_at else None,
         "entities": [{"type": e.type, "value": e.value} for e in entities],
     }
-    if raw_logs and alarm.raw:
-        ctx["raw"] = json.dumps(alarm.raw, default=str)[:20000]
+    if raw:
+        ctx["raw"] = json.dumps(raw, default=str)[:20000]
     return ctx
 
 

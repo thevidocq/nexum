@@ -177,7 +177,8 @@ export interface InvestigationSummary {
 export interface AlarmPage {
   items: AlarmListItem[];
   next_cursor: string | null;
-  total: number;
+  /** With the first page only. */
+  total: number | null;
 }
 
 export interface AlarmEntity {

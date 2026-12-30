@@ -112,7 +112,10 @@ async def _ai(db: AsyncSession, tenant_id: uuid.UUID, scope: frozenset[uuid.UUID
     """Every model in use (by default, for the verdict check, for an organization, at its level) and Mentis; usage
     limited to the user's organizations. Returns the rows and the tenant's tokens today against its daily limit
     (the limit applies to all models together)."""
-    conf = await ai_settings.resolve(db, tenant_id)
+    organizations = (await db.execute(select(Organization.id, Organization.name).where(
+        Organization.tenant_id == tenant_id, Organization.active.is_(True), *_in(Organization.id, scope))
+        .order_by(Organization.name))).all()
+    conf, by_organization = await ai_settings.resolve_organizations(db, tenant_id, [o.id for o in organizations])
     uses: dict[str, list[str]] = {}  # provider id -> what it is used for
 
     def use(pid: Any, what: str) -> None:
@@ -125,10 +128,8 @@ async def _ai(db: AsyncSession, tenant_id: uuid.UUID, scope: frozenset[uuid.UUID
     if check["mode"] != "off":
         use(check["provider_id"] or default, "verdict_check")
     automatic = conf.values["automatic"]["enabled"]
-    for org_id, org_name in (await db.execute(select(Organization.id, Organization.name).where(
-            Organization.tenant_id == tenant_id, Organization.active.is_(True), *_in(Organization.id, scope))
-            .order_by(Organization.name))).all():
-        oc = await ai_settings.resolve(db, tenant_id, org_id)
+    for org_id, org_name in organizations:
+        oc = by_organization[org_id]
         automatic = automatic or oc.values["automatic"]["enabled"]
         if oc.values["data"]["exclude_llm"]:
             continue

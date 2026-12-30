@@ -6,6 +6,23 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+Speed with many alarms and many analysts.
+
+### Added
+- **Load test** (`loadtest/`): twenty analysts on 100,000 alarms, with the results before and after this change.
+
+### Changed
+- **Counts of the alarms and of the cases:** they no longer look at the investigations of every closed alarm; those of the cases are one query instead of eight. Pages that show the same counts ask for them once.
+- **Search** of alarms and cases uses indexes (migration 0055, which adds the PostgreSQL extension `pg_trgm`).
+- **Related alarms** use the indexed form of the values: `CORP\ada` and `ada` are the same account.
+- **Case list, queue and alarm lists** no longer read what they do not show (original events, whole alarms). The total of the queue comes with its first page only.
+- ***Show analysis*** of a running investigation reads that investigation only.
+- **System status** reads the settings of all the organizations at once.
+
+### Fixed
+- Requests that held every connection and asked for a second one could stop each other until the time limit.
+- An alarm assessed with another one was shown as not analysed after the investigation of its case was stopped.
+
 Reopening a case, and what its pages say of its alarms.
 
 ### Changed
