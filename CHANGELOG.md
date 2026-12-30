@@ -22,7 +22,7 @@ Consolidation of the code and of the documentation, after the same study.
 - What nothing used: 100 interface texts and 94 style rules, old components, `GET /api/v1/review`, `GET /api/v1/review/counts` and `POST /api/v1/investigations/bulk` (use `/alarms?view=`, `/alarms/counts`, `/alarms/bulk`), 14 events never written, generated files that were in the repository.
 
 ### Fixed
-- **Verdict check:** it no longer asks to link an alarm that cannot be linked (closed, or a repetition of another): it is told which can.
+- **Verdict check:** it no longer asks to link an alarm that cannot be linked (closed, a repetition of another, or in an investigation that links none): it is told which can.
 - *Try a lookup*: on a phone, a long message goes to a new line; it came out of the dialog.
 
 Consolidation of the interface, after the same study.

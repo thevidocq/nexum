@@ -143,6 +143,20 @@ async def test_settings_inherit_customize_and_enforced_rules(client):
     assert actions.count("ai.settings.updated") == 4 and "ai.provider.created" in actions
 
 
+async def test_the_stored_mentis_key_can_be_removed(client):
+    world()
+    await sign_in(client, "admin@acme.test")
+
+    async def save(**body):
+        version = (await client.get("/api/v1/ai/settings")).json()["version"]
+        r = await client.patch("/api/v1/ai/settings", json={"version": version, **body})
+        assert r.status_code == 200
+        return r.json()["mentis_key_set"]
+    assert await save(mentis_key="mk-1", sections={"mentis": {"url": "https://mentis.test"}})
+    assert await save(mentis_key=None, sections={})  # not written: kept
+    assert not await save(mentis_key="", sections={})
+
+
 async def test_no_provider_fails_with_a_reason(client):
     w = world()
     await sign_in(client, "admin@acme.test")

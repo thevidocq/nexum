@@ -46,7 +46,7 @@ These are supported, never report them:
   when the steps clearly point to another one, "undetermined" included.
 - One of the times of an alarm: its first event and the moment the source raised it differ by minutes, and both are right.
 - That an alarm is not linked, or that the verdict could not link it, when a step gives it with `can_be_linked` false:
-  it is closed, or repeats another. That it is related and how can still be wrong: judge those from the steps.
+  it is closed, it repeats another, or this investigation links no alarms. That it is related and how can still be wrong: judge those from the steps.
 If your own reason says that an alarm or a step confirms the statement, do not report it.
 Do report a deduction stated as a fact, such as "account compromised" when the steps show only a successful sign-in after
 failed ones.
