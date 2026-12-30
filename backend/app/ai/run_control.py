@@ -16,9 +16,11 @@ from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai import standing
+from app.cases.locks import lock_with_case
 from app.core.logging import emit, emit_error
 from app.core.redis import get_redis
 from app.models import AiRun
+from app.services import history
 
 TTL_S = 3600
 ALIVE_TTL_S = 60  # a running run's lease, renewed every few seconds by the worker that holds it
@@ -115,24 +117,28 @@ async def end_running_steps(db: AsyncSession, run_id, error_code: str) -> None: 
 
 async def recover_lost(db: AsyncSession, older_than_s: int = 120) -> dict[str, int]:
     """Runs still marked running that no worker holds (the worker was stopped or restarted mid-run) end as
-    'interrupted', so that the analyst sees it and can start again (scheduler, platform session)."""
+    'interrupted', so that the analyst sees it, in the timeline too, and can start again (scheduler, platform session).
+    One transaction each, with the locks in the order of the end of a run (app.cases.locks): its worker may be alive and
+    ending it now, and a run that has to wait does not hold back the others."""
     cutoff = datetime.now(UTC) - timedelta(seconds=older_than_s)
-    running = list((await db.scalars(select(AiRun).where(
+    running = list((await db.scalars(select(AiRun.id).where(
         AiRun.status == "running", AiRun.started_at < cutoff))).all())
-    held = await alive([r.id for r in running])
+    held = await alive(running)
     lost = 0
-    for run in running:
-        run_id, kind = run.id, run.kind
-        if run_id in held:
+    for run_id in running:
+        if run_id in held or (run := await db.get(AiRun, run_id)) is None:
             continue
+        await lock_with_case(db, run.alarm_id, run.case_id)
         # A follow-up that failed is left out of every list unless it waits for an analyst (app.ai.standing).
         state = await standing.state_when_failed(db, run, "interrupted") if run.question else None
         res = await db.execute(update(AiRun).where(AiRun.id == run_id, AiRun.status == "running").values(
             status="failed", error_code="interrupted", error_message="The worker stopped during the run.",
             finished_at=datetime.now(UTC), review_state=state))
         if res.rowcount == 1:
+            history.ai_failed(db, run, "interrupted")
             await end_running_steps(db, run_id, "interrupted")
+        await db.commit()
+        if res.rowcount == 1:
             lost += 1
-            emit("ai.run.interrupted", run_id=str(run_id), kind=kind)
-    await db.commit()
+            emit("ai.run.interrupted", run_id=str(run_id), kind=run.kind)
     return {"interrupted": lost}

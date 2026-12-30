@@ -107,7 +107,7 @@ function Classification({ run, verdict, checking }: { run: Investigation; verdic
       <section className="panel inv-sec">
         <h3 className="inv-h">{title}</h3>
         <p className="muted with-spinner"><span className="spinner" aria-hidden="true" />{waitsForAlarms(run)
-          ? t("investigation.waits_for", { refs: waitedFor(run).join(", ") }) : activityText(run, t)}</p>
+          ? t("investigation.waits_for", { refs: waitedFor(run, t) }) : activityText(run, t)}</p>
       </section>
     ) : null;
   }

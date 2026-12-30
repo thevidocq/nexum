@@ -6,6 +6,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+Clarity of an investigation that is going on or was interrupted.
+
+### Changed
+- **Case:** while its alarms are analysed, the first phase reads *Analysis of the alarms: 1 of 3* instead of *Classification*; *Waiting for* names each alarm with those assessed with it (*#1438 (with #1439)*).
+
+### Fixed
+- **Timeline:** an investigation interrupted by a restart of the worker is written in the timeline, with the reason; it ended without a trace.
+
 Consolidation of the code and of the documentation, after the same study.
 
 ### Added

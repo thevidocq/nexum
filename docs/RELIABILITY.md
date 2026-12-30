@@ -71,7 +71,7 @@ A state change is a platform event. Staleness matters most: a connector that ret
 | --- | --- |
 | PostgreSQL unavailable | `api` readiness fails, requests get 503 with a clear message; workers stop consuming (jobs stay pending in Redis) |
 | Redis unavailable | API keeps serving reads and writes; events and sync jobs wait in the outbox; ingestion pauses and resumes from the saved cursors |
-| Worker killed mid-job | Job not acknowledged; reclaimed by another worker after the idle timeout (`XAUTOCLAIM`); idempotent processing makes the retry safe |
+| Worker killed mid-job | Job not acknowledged; reclaimed by another worker after the idle timeout (`XAUTOCLAIM`); idempotent processing makes the retry safe. An investigation is not repeated by itself: it ends as interrupted (`recover_lost`, every minute: started at least 2 minutes before and no longer held by a worker), is written in the timeline with the reason, and the analyst starts it again |
 | Scheduler restarted | Leadership via Redis lock with TTL; a second scheduler stays passive |
 | Scheduler busy with a long job | The leadership and the heartbeat are renewed apart from the jobs: a long one never costs them |
 | Deploy / restart | Graceful shutdown: stop taking jobs, 60 s to finish the current ones (the worker's container is given 75), the others are not acknowledged and go to another worker; a queued investigation stays queued |

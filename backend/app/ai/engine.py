@@ -23,7 +23,8 @@ from app.cases.locks import lock_with_case
 from app.core.db import session_scope
 from app.core.logging import bind_context, emit, emit_error
 from app.guardrails import events as guardrail_events
-from app.models import AiRequest, AiRun, Alarm, AlarmEntity, Case, JournalEntry, Tenant, User
+from app.models import AiRequest, AiRun, Alarm, AlarmEntity, Case, Tenant, User
+from app.services import history
 from app.services.timespan import position
 
 RELATED_LIMIT = 10
@@ -460,13 +461,11 @@ async def run_analysis(run_id: uuid.UUID, transport: httpx.AsyncBaseTransport | 
             from app.investigation.agent import journal_text as verdict_text
             verdict = result["verdict"]
             body = verdict_text(result)
-            details = {"event": "ai_investigation", "run_id": str(run.id), "outcome": verdict["outcome"],
+            details = {"run_id": str(run.id), "outcome": verdict["outcome"],
                        "confidence": verdict["confidence"], "mode": result["mode"]}
+            history.record(db, run.tenant_id, run.alarm_id, "ai_investigation", body, label="AI", **details)
         else:
-            body = values.get("error_message") or ""
-            details = {"event": "ai_analysis_failed", "run_id": str(run.id), "error_code": values["error_code"]}
-        db.add(JournalEntry(tenant_id=run.tenant_id, alarm_id=run.alarm_id, author_label="AI", type="mentis",
-                            body=body, details=details, organization_visible=False))
+            history.ai_failed(db, run, values["error_code"], values.get("error_message") or "")
         await db.flush()
         if values["status"] == "succeeded" and not for_case:
             await _chain(db, run.alarm_id, values["result"]["verdict"])
