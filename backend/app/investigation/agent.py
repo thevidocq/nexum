@@ -164,6 +164,7 @@ class InvestigationRunner(Runner):
         self.downgraded: dict[str, None] = {}  # events the model called confirmed without data
         self.queries_tried = 0
         self.query_budget: int | None = None
+        self.check_queries = 0  # set aside for the leads of the verdict check
         self.told_nothing_read = False
         self.rejected: dict[str, Any] | None = None  # the verdict an analyst rejected, which this run starts again from
         self.rejected_investigation: Any = None
@@ -475,6 +476,7 @@ class InvestigationRunner(Runner):
         # A new investigation, and one started again by a rejection, have the full budget; a request has its own.
         self.query_budget = conf.values["queries"]["max_queries" if not run.question or self.rejected is not None
                                                    else "max_queries_follow_up"]
+        self.check_queries = conf.values["queries"]["max_queries_check"]
         limits = {**conf.values["queries"], "max_queries": self.query_budget}
         source_label = f"{connector.name} ({plugin.type_id})" if connector and plugin else None
         language = await self.language(tenant)
@@ -803,11 +805,13 @@ class InvestigationRunner(Runner):
                     self.proven = await self._proven_steps()
                     verdict = self._verdict(call["arguments"] or {})
                     check = await self._check_verdict(verdict)
-                    if check["leads"] and self.check_corrects and not self.leads_given and i + 1 < screen_turns \
-                            and await self._queries_used() < limits["max_queries"]:
-                        # The check asks for what nobody looked for: the model gets its tools back, with the queries it
-                        # has left, and decides how to look. Once; the verdict it gives then is checked as any other.
+                    if check["leads"] and self.check_corrects and self.check_queries and not self.leads_given:
+                        # The check asks for what nobody looked for: the model gets its tools back, with queries and
+                        # turns set aside for this (an investigation often has used its own by now), and decides how to
+                        # look. Once; the verdict it gives then is checked as any other.
                         self.leads_given = True
+                        self.query_budget = await self._queries_used() + self.check_queries
+                        screen_turns = i + 1 + min(self.check_queries + 6, self.rules["max_turns"])
                         closing_from = None
                         self.stage = "screening"
                         self.sent_back = dict(call["arguments"] or {})
@@ -817,7 +821,8 @@ class InvestigationRunner(Runner):
                                              "status": "investigate_further",
                                              "issues": verdict_check.feedback([*check["leads"], *check["issues"],
                                                                                *check["minor"]]),
-                                             "note": "You have your tools again: go on investigating. The questions are where "
+                                             "note": f"You have your tools again, with {self.check_queries} more queries: go on "
+                                                     "investigating. The questions are where "
                                                      "to start, not a list to tick off: you decide how to look, and follow "
                                                      "what you find. Then call propose_verdict again with the verdict that "
                                                      "all the steps support, its scope and severity included. When a "
@@ -1147,7 +1152,8 @@ class InvestigationRunner(Runner):
         """The guardrail that held or refused a query, if it was one."""
         if outcome.forbidden:
             return "read_only"
-        budget = "max_queries" if not self.run.question or self.rejected is not None else "max_queries_follow_up"
+        budget = "max_queries_check" if self.leads_given else \
+            "max_queries" if not self.run.question or self.rejected is not None else "max_queries_follow_up"
         return {"query_budget_spent": budget, "window_too_long": "max_window_hours", "table_not_allowed": "allowed_tables",
                 "approval_policy": "query_approval", "relative_time": "alarm_time"}.get(outcome.reason or "")
 

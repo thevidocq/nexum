@@ -70,6 +70,8 @@ CATALOG: tuple[Guardrail, ...] = (
     _number("max_queries", "queries", "queries", "max_queries", QUERY_BOUNDS["max_queries"], "queries"),
     _number("max_queries_follow_up", "queries", "queries", "max_queries_follow_up", QUERY_BOUNDS["max_queries_follow_up"],
             "queries"),
+    _number("max_queries_check", "queries", "queries", "max_queries_check", QUERY_BOUNDS["max_queries_check"], "queries",
+            active=lambda v, _: v > 0),
     _number("max_window_hours", "queries", "queries", "max_window_hours", QUERY_BOUNDS["max_window_hours"], "hours"),
     Guardrail("allowed_tables", "queries", TABLES, "queries", "allowed_tables", active=lambda v, _: bool(v)),
     Guardrail("query_approval", "queries", SWITCH, "approval", "queries", on="approval", off="within_limits"),

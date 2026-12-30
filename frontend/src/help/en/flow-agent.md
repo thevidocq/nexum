@@ -51,7 +51,7 @@ To answer the questions the agent has the following tools:
 
 The agent selects **the most probable explanation** and expresses the remaining uncertainty in the confidence. The outcome *Undetermined* is used only when the logs of the activity are missing or two explanations are equivalent.
 
-Before the verdict is presented, the checker model verifies it and asks what was not looked for. When a decisive search is missing, the agent resumes the screening once and chooses how to proceed.
+Before the verdict is presented, the checker model verifies it and asks what was not looked for. When a decisive search is missing, the agent resumes the screening once, with queries set aside for this (*Queries for the check*, 10 by default), and chooses how to proceed.
 
 ## Operations not permitted
 
