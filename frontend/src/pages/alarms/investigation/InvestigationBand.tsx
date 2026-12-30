@@ -10,7 +10,7 @@ import { isAsked, type InvestigationApi } from "../useInvestigation";
 import { isAnalysed } from "../../cases/analysed";
 import type { CaseDetail } from "../../cases/api";
 import { VerdictCard } from "../VerdictCard";
-import { waitsForAlarms } from "./CaseAnalyses";
+import { analysesDone, waitsForAlarms } from "./CaseAnalyses";
 import { caseGoing } from "./useStartAlarm";
 import { PlaybooksPanel } from "./PlaybooksPanel";
 import { isBusy, runsOf, standingRun } from "./steps";
@@ -18,8 +18,8 @@ import { failureText, verdictLabel } from "./StepTable";
 
 /** The AI band under the alarm's title, on every tab: the one place that shows where the investigation stands.
  *  Running: the phases of what the page is about, the case or the alarm (classification, screening, verdict), with the one
- *  spinner, the time and Stop. Those of a case are its own: while its alarms are analysed it is at the classification,
- *  which needs their outcomes; which alarms are being analysed, the timeline of the overview says. Done: the
+ *  spinner, the time and Stop. Those of a case are its own: while its alarms are analysed the first one says so, with
+ *  how many are done, because the classification needs their outcomes; which ones, the timeline of the overview says. Done: the
  *  verdict to decide on. Failed or stopped: why, and Start again; a follow-up that failed leaves the verdict it was
  *  to continue, with why and Try again. None yet: Start. */
 export function InvestigationBand(props: BandProps) {
@@ -80,7 +80,8 @@ function Band({ alarmId, runs, inv, source, canDecide, canStart, canRunPlaybooks
     // Asked once: the worker takes some seconds to stop it, and a second request would be a second entry in the timeline.
     const stopping = !inv.stop.isError && inv.stop.variables?.id === latest.id;
     // Literal keys, so the i18n check sees them.
-    const label: Record<Phase, string> = { classification: t("investigation.phase_classification"),
+    const label: Record<Phase, string> = {
+      classification: waiting ? t("investigation.phase_alarms", { ...analysesDone(latest) }) : t("investigation.phase_classification"),
       screening: t("investigation.phase_screening"), verdict: t("investigation.phase_verdict") };
     const phases = (
       <ol className="phases">

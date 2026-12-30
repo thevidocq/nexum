@@ -14,6 +14,12 @@ from app.services.context import Actor
 PLATFORM = "Nexum"
 
 
+def ai_failed(db: AsyncSession, run: Any, error_code: str | None, message: str = "") -> None:
+    """An analysis that ended without a result: refused, failed, stopped, or lost with its worker."""
+    record(db, run.tenant_id, run.alarm_id, "ai_analysis_failed", message, label="AI", run_id=str(run.id),
+           error_code=error_code)
+
+
 def record(db: AsyncSession, tenant_id: uuid.UUID, alarm_id: uuid.UUID, event: str, body: str = "", *,
            actor: Actor | None = None, label: str | None = None, **details: Any) -> None:
     """One entry. `body` is what was written (the reason, the request, the query's purpose), shown under the event;

@@ -12,9 +12,20 @@ export function waitsForAlarms(run: Investigation): boolean {
   return run.status === "queued" && (run.analyses ?? []).some((a) => a.status === "queued" || a.status === "running");
 }
 
-/** The alarms it waits for, by their number. */
-export function waitedFor(run: Investigation): string[] {
-  return (run.analyses ?? []).filter((a) => a.status === "queued" || a.status === "running").map((a) => a.ref ?? a.title);
+type T = (key: string, opts?: Record<string, unknown>) => string;
+
+/** The alarms it waits for, by their number, each with those its analysis stands for: "#1 (with #2), #3". */
+export function waitedFor(run: Investigation, t: T): string {
+  return (run.analyses ?? []).filter((a) => a.status === "queued" || a.status === "running").map((a) => {
+    const ref = a.ref ?? a.title;
+    return a.with?.length ? t("investigation.waits_with", { ref, refs: a.with.join(", ") }) : ref;
+  }).join(", ");
+}
+
+/** How many of the analyses made for this run are over; those kept from before are not counted. */
+export function analysesDone(run: Investigation): { done: number; total: number } {
+  const own = investigated(run.analyses ?? []).filter((a) => !a.kept);
+  return { done: own.filter((a) => a.status !== "queued" && a.status !== "running").length, total: own.length };
 }
 
 /** The investigation the analysis page of a case shows by itself: the one going on. */

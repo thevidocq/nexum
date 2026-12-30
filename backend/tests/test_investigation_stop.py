@@ -4,6 +4,7 @@ import asyncio
 import uuid
 
 import pytest
+from sqlalchemy import text
 
 from app.ai import engine, run_control
 from tests.conftest import owner_conn
@@ -62,7 +63,36 @@ async def test_a_run_lost_by_its_worker_ends_as_interrupted(client, simulated): 
         assert await run_control.recover_lost(db) == {"interrupted": 1}
     inv = (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[0]
     assert (inv["status"], inv["error_code"]) == ("failed", "interrupted")
+    journal = (await client.get(f"/api/v1/alarms/{w['alarm']}/journal")).json()
+    said = [e["details"] for e in (journal["items"] if isinstance(journal, dict) else journal)
+            if e["details"].get("event") == "ai_analysis_failed"]
+    assert said == [{"event": "ai_analysis_failed", "run_id": lost, "error_code": "interrupted"}]  # once
     await run_control.clear(held)
+
+
+async def test_a_lost_run_is_ended_after_the_alarm_is_free(client, simulated):  # noqa: F811
+    """The alarm before the run, as the worker that ends it: never the two of them each waiting for the other."""
+    from app.core.db import session_scope
+
+    w = await _setup(client)
+    lost = (await client.post(f"/api/v1/alarms/{w['alarm']}/investigations")).json()["id"]
+    with owner_conn() as c:
+        c.execute("UPDATE ai_runs SET status = 'running', started_at = now() - interval '10 minutes' WHERE id = %s", (lost,))
+
+    async def recover() -> dict:
+        async with session_scope("platform") as db:
+            return await run_control.recover_lost(db)
+
+    async with session_scope("platform") as worker:
+        await worker.execute(text("SELECT id FROM alarms WHERE id = :a FOR UPDATE"), {"a": w["alarm"]})
+        task = asyncio.create_task(recover())
+        await asyncio.sleep(0.5)
+        assert not task.done()
+        # The run is not held meanwhile: the worker ends it, and its result stands.
+        await worker.execute(text("SET LOCAL lock_timeout = '1s'"))
+        await worker.execute(text("UPDATE ai_runs SET status = 'succeeded', finished_at = now() WHERE id = :r"), {"r": lost})
+        await worker.commit()
+    assert await task == {"interrupted": 0}
 
 
 async def test_start_investigations_from_the_queue_selection(client, simulated):  # noqa: F811
