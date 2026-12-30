@@ -515,7 +515,7 @@ export interface VerdictCheck {
   judge: "ok" | "unavailable" | "off";
   issues: { level: 1 | 2; code: "unknown_value" | "main_alarm_absent" | "evidence_without_step" | "queries_waiting" | "not_main_alarm" | "unsupported" | "wording"; value?: string; text?: string; n?: number; ns?: number[] }[];
   /** Statements that could not change the decision (0.4); missing in earlier checks. */
-  minor?: { level: 2; code: "unsupported" | "wording"; text?: string }[];
+  minor?: { level: 2; code: "unsupported" | "wording" | "unexplored"; text?: string }[];
   checker: string | null;
   retried?: boolean;
 }

@@ -51,6 +51,8 @@ Per rispondere alle domande l'agente dispone dei seguenti strumenti:
 
 L'agente seleziona **la spiegazione più probabile** ed esprime l'incertezza residua nell'affidabilità. L'esito *Non determinato* è previsto soltanto in assenza dei log dell'attività o in presenza di due spiegazioni equivalenti.
 
+Prima della presentazione, il modello di verifica controlla il verdetto e chiede che cosa non è stato cercato. Se manca una ricerca decisiva, l'agente riprende lo screening una volta e sceglie come procedere.
+
 ## Operazioni non consentite
 
 - Chiusura di allarmi, approvazione di verdetti e invii alla sorgente.
