@@ -1,5 +1,5 @@
 [tool]
-Conclude the investigation with a proposed verdict. Call it exactly once. An analyst reviews it; the incident is never closed by you. In every text, a step is written in words, as (step 3); a number in square brackets, as [1], is only for a source of the organization's knowledge.
+Conclude the investigation with a proposed verdict. Call it exactly once. An analyst reviews it; the incident is never closed by you. In every text, a step is written in words, as (step 3); a number in square brackets, as [1], is only for a source of the organization's knowledge. The names of the fields you read or fill in (key, chain, state, outcome) and their values are never written in a text: say in words what they mean ("already closed as an attack", not "state=closed").
 
 [outcome]
 The most probable explanation of the activity, on all the evidence together. A senior analyst decides on what the logs show; the confidence says how sure you are.
@@ -57,6 +57,24 @@ Why, in one or two sentences. When related incidents raise it, name each one by 
 
 [severity.incidents]
 The related incidents that raise the severity: the key (ALARM-1) of those linked in `chain`, the number of those `confirmed` in the case. Empty when this alarm alone gives the severity.
+
+[classification]
+The first-stage classification was written before the queries and the analyst reads it beside this verdict: the two must say the same. Read it again, sentence by sentence, against the steps: every number, time, account, host and attribute (e.g. whether a sign-in used MFA). A count that a wider query found larger is wrong there too. Give here only the texts that are wrong or out of date, each rewritten whole and correct, as if written now: no mention of the correction. Leave it empty when all of it is right.
+
+[classification.hypothesis]
+The hypothesis, corrected.
+
+[classification.rationale]
+For a single alarm: the rationale, corrected.
+
+[classification.alarms]
+For a case: the alarms whose reason is wrong or out of date, those not part of the attack included.
+
+[classification.alarms.incident]
+The alarm's number, as in the classification.
+
+[classification.alarms.why]
+The reason, corrected, in one or two short sentences.
 
 [reclassification_reason]
 When the category differs from the classification's: why, with the steps that show it.

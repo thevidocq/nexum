@@ -12,6 +12,7 @@ import { AnalysisLink } from "../analysis/AnalysisLink";
 import type { CaseDetail } from "../../cases/api";
 import { activityText } from "../RunActivity";
 import type { InvestigationApi } from "../useInvestigation";
+import { BeforeCorrection } from "./BeforeCorrection";
 import { CaseAlarmLines } from "./CaseAlarmLines";
 import { waitedFor, waitsForAlarms } from "./CaseAnalyses";
 import { FollowUp } from "./FollowUp";
@@ -128,6 +129,7 @@ function Classification({ run, verdict, checking }: { run: Investigation; verdic
         {d.hypothesis && <div className="kv-row"><span className="k">{t("investigation.kv_hypothesis")}</span><span className="v md-inline"><Markdown text={d.hypothesis} /></span></div>}
         {d.alarms?.length > 0 ? <div className="kv-row"><span className="k">{t("investigation.kv_rationale")}</span><span className="v md-inline"><CaseAlarmLines alarms={d.alarms} /></span></div>
           : d.rationale && <div className="kv-row"><span className="k">{t("investigation.kv_rationale")}</span><span className="v md-inline"><Markdown text={d.rationale} /></span></div>}
+        {d.before && <BeforeCorrection alarms={d.alarms} before={d.before} />}
         {questions.length > 0 && (
           <div className="kv-row"><span className="k">{t("investigation.kv_questions")}</span>
             <span className="v"><ol className="inv-questions">{questions.map((q, i) => {

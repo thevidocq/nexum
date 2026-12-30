@@ -45,7 +45,7 @@ def _read(**more) -> str:
 
 def test_the_checker_is_given_what_it_needs_to_find_each_error():
     said = _read(triage=TRIAGE)
-    parts, rest = said.split("ACTIONS OF THE VERDICT:\n")[1].split("\n\nCLASSIFICATION (written before the queries):\n")
+    parts, rest = said.split("ACTIONS OF THE VERDICT:\n")[1].split("\n\nCLASSIFICATION (as the analyst reads it):\n")
     classified, steps = rest.split("\n\nEVIDENCE:\n")
     given = json.loads(parts)
     assert given["questions"][0] == {k: VERDICT["questions"][0][k] for k in ("question", "status", "answer", "steps")}
@@ -54,7 +54,7 @@ def test_the_checker_is_given_what_it_needs_to_find_each_error():
     rows = {s["step"]: s for s in json.loads(steps)}
     assert rows[20]["rows"][0][3] == "singleFactorAuthentication" and rows[18]["rows"][0][2] == 40
     assert 'DestinationIP has "files-share.xyz"' in rows[18]["query"] and "Azioni recommended" in said
-    assert "CLASSIFICATION (written" not in _read()  # none known
+    assert "CLASSIFICATION (as" not in _read()  # none known
 
 
 def test_long_parts_stay_valid_json_and_say_what_is_left_out():
@@ -110,4 +110,4 @@ async def test_an_investigation_gives_its_classification_and_answers_to_the_chec
     _, run_id = await _start(client, "warn")
     model = Reader()
     assert await engine.run_analysis(uuid.UUID(run_id), transport=model) == "succeeded"
-    assert model.read and all('"questions": [{"question"' in r and "CLASSIFICATION (written" in r for r in model.read)
+    assert model.read and all('"questions": [{"question"' in r and "CLASSIFICATION (as" in r for r in model.read)
