@@ -15,6 +15,7 @@ import re
 import threading
 import time
 import uuid
+from dataclasses import dataclass
 from typing import Any
 
 from sqlalchemy import select, update
@@ -31,10 +32,11 @@ from app.connectors.contract import (
     Record,
 )
 from app.core import crypto
-from app.core.logging import emit
+from app.core.logging import emit, emit_error
 from app.core.storable import storable
-from app.integrations import registry
+from app.integrations import health, registry
 from app.integrations.http import SafeHttp
+from app.integrations.public_values import NotPublic, only_public, shortened
 from app.models import Integration, PlatformSetting
 
 KEY = "integrations"          # platform setting: {"enabled": ["servicenow", ...], "allow_private": false}
@@ -53,12 +55,19 @@ SLOT_WAIT = 10  # seconds
 
 
 class IntegrationFailed(Exception):
-    """An operation failed. `public` is a plain message for the analyst; `detail` goes to the logs."""
+    """An operation failed. `public` is a plain message for the analyst; `detail` goes to the logs. `code`: what
+    failed (docs/LOGGING.md); `unknown_outcome` for an action that left without a readable answer, `busy` for a call that
+    never left."""
 
-    def __init__(self, public: str, detail: str):
+    def __init__(self, public: str, detail: str, code: str = "failed"):
         super().__init__(detail)
         self.public = public
         self.detail = detail
+        self.code = code
+
+
+class _Busy(ConnectorError):
+    """No free place: nothing was sent."""
 
 
 # --- Plugins enabled by the Super Admin -----------------------------------------------------
@@ -112,6 +121,22 @@ def secrets_of(inst: Integration) -> dict:
     except ValueError:
         data = {}
     return data if isinstance(data, dict) else {}
+
+
+def readable_secrets(inst: Integration) -> dict:
+    """The secrets, or none when the server's key no longer opens them: the form then asks for them again."""
+    try:
+        return secrets_of(inst)
+    except crypto.SecretUnreadable:
+        return {}
+
+
+def _secrets_for(inst: Integration, label: str) -> dict:
+    try:
+        return secrets_of(inst)
+    except crypto.SecretUnreadable:
+        raise IntegrationFailed(f"{label}: the stored credentials cannot be read, enter them again",
+                                "secret unreadable", "credentials_unreadable") from None
 
 
 def store_secrets(inst: Integration, secrets: dict) -> None:
@@ -210,13 +235,35 @@ def _clean(records: list[Record], limit: int = MAX_RECORDS) -> list[Record]:
     return out
 
 
-def _public(e: Exception, label: str, product: str = "") -> str:
+def _public(e: Exception, label: str, product: str = "", otherwise: str = "could not be read right now") -> str:
     if isinstance(e, ConnectorError) and e.public:
         text = str(e)
         if product and text.startswith(product) and not text.startswith(label):
             return label + text[len(product):]
         return text if text.startswith(label) else f"{label}: {text}"
-    return f"{label} could not be read right now"
+    return f"{label} {otherwise}"
+
+
+def _code(e: Exception, http: SafeHttp | None) -> str:
+    """What failed, from what the client saw: a plugin's words are its own."""
+    if isinstance(e, _Busy):
+        return "busy"
+    if http is not None and http.unsure and not getattr(e, "not_started", False):
+        return "unknown_outcome"
+    if http is None or not isinstance(e, ConnectorError):
+        return "failed"
+    if http.last_status in (401, 403):
+        return "permission_denied"
+    if http.last_status == 429:
+        return "rate_limited"
+    return "unreachable" if http.last_status is None and http.requests else "failed"
+
+
+@dataclass
+class _Call:
+    """The client of one call, kept to know afterwards what left and what came back."""
+
+    http: SafeHttp | None = None
 
 
 def record_dict(r: Record) -> dict[str, Any]:
@@ -224,16 +271,15 @@ def record_dict(r: Record) -> dict[str, Any]:
             "updated": r.updated, "links": r.links, "more": r.more}
 
 
-def _run_sync(inst: Integration, c: Connector, operation: str, clean: dict, secrets: dict, private: bool,
+def _run_sync(call: _Call, inst: Integration, c: Connector, operation: str, clean: dict, secrets: dict, private: bool,
               timeout: float) -> tuple[list[Record], int]:
     if not _slots.acquire(timeout=SLOT_WAIT):
-        raise ConnectorError(f"{c.manifest.label}: too many lookups running, try again in a moment", public=True)
-    http = None
+        raise _Busy(f"{c.manifest.label}: too many lookups running, try again in a moment", public=True)
     try:
-        ctx, http = _context(inst, c, secrets, timeout, private)  # an address the plugin cannot read raises too
+        ctx, call.http = _context(inst, c, secrets, timeout, private)  # an address the plugin cannot read raises too
         op = c.operation(operation)
         limit = MAX_PLAYBOOKS if op is not None and op.returns == PLAYBOOK else MAX_RECORDS
-        return _clean(c.run(ctx, operation, clean), limit), http.requests
+        return _clean(c.run(ctx, operation, clean), limit), call.http.requests
     finally:
         _slots.release()
 
@@ -248,52 +294,87 @@ async def run(db: AsyncSession, inst: Integration, c: Connector, operation: str,
     try:
         clean = check_args(op, args)
     except ValueError as e:
-        raise IntegrationFailed(f"{label}: {e}", f"invalid arguments: {e}") from None
-    secrets = secrets_of(inst)
+        raise IntegrationFailed(f"{label}: {e}", f"invalid arguments: {e}", "invalid_arguments") from None
+    if c.manifest.external:
+        try:
+            clean = only_public(clean)
+        except NotPublic:
+            raise IntegrationFailed(f"{label} is outside the organization: internal names and addresses are not sent to it",
+                                    "internal value", "internal_value") from None
+    secrets = _secrets_for(inst, label)
     private = await allow_private(db)
     t0 = time.perf_counter()
+    call = _Call()
     fields = {"integration_id": str(inst.id), "plugin": inst.plugin, "operation": operation, "purpose": purpose,
               "object": {k: v for k, v in clean.items() if op.params[k].identifier}}
     try:
-        records, requests = await asyncio.to_thread(_run_sync, inst, c, operation, clean, secrets, private, seconds)
+        records, requests = await asyncio.to_thread(_run_sync, call, inst, c, operation, clean, secrets, private, seconds)
     except Exception as e:  # noqa: BLE001 - a plugin error must never break the investigation
         cause = _redact(str(e), secrets)[:300]
-        emit("integration.called", outcome="failed", cause=cause, latency_ms=round((time.perf_counter() - t0) * 1000),
-             **fields)
-        raise IntegrationFailed(_public(e, label, c.manifest.label), cause) from None
+        code = _code(e, call.http)
+        emit("integration.called", outcome="failed", cause=cause, error_code=code,
+             latency_ms=round((time.perf_counter() - t0) * 1000), **fields)
+        _unexpected(e, "integration.called", fields)
+        await health.failed(inst, c, code)
+        raise IntegrationFailed(_public(e, label, c.manifest.label), cause, code) from None
     emit("integration.called", outcome="succeeded", records=len(records), requests=requests,
          latency_ms=round((time.perf_counter() - t0) * 1000), **fields)
+    await health.answered(inst)
     return records
 
 
-def _test_sync(inst: Integration, c: Connector, secrets: dict, private: bool, timeout: float) -> tuple[bool, str]:
+def notice(c: Connector, operation: str, args: dict) -> str:
+    """Said beside the answer, also an empty one, when what was asked is not what was sent."""
+    op = c.operation(operation)
+    if op is None or not c.manifest.external:
+        return ""
+    clean = check_args(op, args)
+    return shortened(clean, only_public(clean))
+
+
+def _unexpected(e: Exception, event: str, fields: dict) -> None:
+    """A fault of the plugin's code, with its trace; a failure of the product has its line already."""
+    if not isinstance(e, ConnectorError):
+        emit_error(event, e, **{k: v for k, v in fields.items() if k != "object"})
+
+
+def _test_sync(call: _Call, inst: Integration, c: Connector, secrets: dict, private: bool, timeout: float) -> str:
     if not _slots.acquire(timeout=SLOT_WAIT):
-        return False, f"{c.manifest.label}: too many lookups running, try again in a moment"
+        raise _Busy(f"{c.manifest.label}: too many lookups running, try again in a moment", public=True)
     try:
-        ctx, _ = _context(inst, c, secrets, timeout, private)
-        return True, str(c.test_connection(ctx))[:200]
-    except ConnectorError as e:
-        # Internal and private destinations are refused before any request, so the detail is safe to show.
-        return False, _redact(str(e), secrets)[:300]
-    except Exception:  # noqa: BLE001
-        return False, f"{c.manifest.label}: the plugin failed (see the API logs)"
+        ctx, call.http = _context(inst, c, secrets, timeout, private)
+        return str(c.test_connection(ctx))[:200]
     finally:
         _slots.release()
 
 
 async def test(db: AsyncSession, inst: Integration, c: Connector, seconds: float = 15) -> tuple[bool, str]:
     """(ok, detail) for the admin: a public message on failure, never secrets or reply bodies."""
-    return await asyncio.to_thread(_test_sync, inst, c, secrets_of(inst), await allow_private(db), seconds)
+    try:
+        secrets = _secrets_for(inst, c.manifest.label)
+    except IntegrationFailed as e:
+        return False, e.public
+    call = _Call()
+    try:
+        detail = await asyncio.to_thread(_test_sync, call, inst, c, secrets, await allow_private(db), seconds)
+    except Exception as e:  # noqa: BLE001 - said to the administrator
+        _unexpected(e, "integration.called", {"integration_id": str(inst.id), "plugin": inst.plugin, "purpose": "test"})
+        await health.failed(inst, c, _code(e, call.http))
+        # Internal and private destinations are refused before any request, so the detail is safe to show.
+        return False, (_redact(str(e), secrets)[:300] if isinstance(e, ConnectorError)
+                       else f"{c.manifest.label}: the plugin failed (see the API logs)")
+    await health.answered(inst)
+    return True, detail
 
 
 # --- Approved actions (Nexum: SOAR playbooks) ------------------------------------------------
 
-def _act_sync(inst: Integration, c: Connector, action: str, args: dict, secrets: dict, private: bool,
+def _act_sync(call: _Call, inst: Integration, c: Connector, action: str, args: dict, secrets: dict, private: bool,
               timeout: float) -> Record:
     if not _slots.acquire(timeout=SLOT_WAIT):
-        raise ConnectorError(f"{c.manifest.label}: too many calls running, try again in a moment", public=True)
+        raise _Busy(f"{c.manifest.label}: too many calls running, try again in a moment", public=True)
     try:
-        ctx, _ = _context(inst, c, secrets, timeout, private, writes=True)
+        ctx, call.http = _context(inst, c, secrets, timeout, private, writes=True)
         result = c.act(ctx, action, args)
         if not isinstance(result, Record):
             raise ConnectorError(f"{c.manifest.label}: the plugin returned no run", retryable=False)
@@ -306,8 +387,8 @@ def _act_sync(inst: Integration, c: Connector, action: str, args: dict, secrets:
 async def act(db: AsyncSession, inst: Integration, c: Connector, action: str, args: dict, context: dict,
               *, seconds: float = 30) -> Record:
     """Runs one approved action (the caller is the outbox: once, never retried on its own). `args` are the
-    action's declared parameters, `context` the alarm's (ACTION_CONTEXT). Raises IntegrationFailed with
-    `retryable` set only when the request surely did not reach the product."""
+    action's declared parameters, `context` the alarm's (ACTION_CONTEXT). Raises IntegrationFailed: code
+    `unknown_outcome` when the request left and no refusal came back, `busy` when nothing left."""
     spec = c.action(action)
     label = f"{c.manifest.label} ({inst.name})"
     if spec is None:
@@ -315,20 +396,23 @@ async def act(db: AsyncSession, inst: Integration, c: Connector, action: str, ar
     try:
         clean = check_args(spec, args)
     except ValueError as e:
-        raise IntegrationFailed(f"{label}: {e}", f"invalid arguments: {e}") from None
+        raise IntegrationFailed(f"{label}: {e}", f"invalid arguments: {e}", "invalid_arguments") from None
     clean.update({k: str(context.get(k) or "")[:2000] for k in ACTION_CONTEXT})
-    secrets = secrets_of(inst)
+    secrets = _secrets_for(inst, label)
     private = await allow_private(db)
     t0 = time.perf_counter()
+    call = _Call()
     fields = {"integration_id": str(inst.id), "plugin": inst.plugin, "action": action,
               "object": {k: v for k, v in clean.items() if k in spec.params and spec.params[k].identifier}}
     try:
-        result = await asyncio.to_thread(_act_sync, inst, c, action, clean, secrets, private, seconds)
+        result = await asyncio.to_thread(_act_sync, call, inst, c, action, clean, secrets, private, seconds)
     except Exception as e:  # noqa: BLE001 - reported to the analyst, never raised further
         cause = _redact(str(e), secrets)[:300]
-        emit("integration.action", outcome="failed", cause=cause, latency_ms=round((time.perf_counter() - t0) * 1000),
-             **fields)
-        raise IntegrationFailed(_public(e, label, c.manifest.label), cause) from None
+        code = _code(e, call.http)
+        emit("integration.action", outcome="failed", cause=cause, error_code=code,
+             latency_ms=round((time.perf_counter() - t0) * 1000), **fields)
+        _unexpected(e, "integration.action", fields)
+        raise IntegrationFailed(_public(e, label, c.manifest.label, "did not start the playbook"), cause, code) from None
     emit("integration.action", outcome="succeeded", run_id=result.id[:80],
          latency_ms=round((time.perf_counter() - t0) * 1000), **fields)
     return result

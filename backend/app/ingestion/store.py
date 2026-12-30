@@ -22,7 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.cases import duplicates
 from app.cases.locks import cases_of, lock_cases, lock_rows
 from app.cases.membership import refresh
-from app.connectors.base import NormalizedAlarm
+from app.connectors.base import Entity, NormalizedAlarm
 from app.core.logging import emit
 from app.guardrails import rules
 from app.guardrails.matching import Facts
@@ -54,7 +54,7 @@ class PageResult:
 
 
 def content_hash(a: NormalizedAlarm) -> str:
-    data = a.model_dump(mode="json")
+    data = a.model_dump(mode="json", exclude={"entities_read"})  # how it was read, not what it is
     return hashlib.sha256(json.dumps(data, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
@@ -105,6 +105,11 @@ async def quarantine(db: AsyncSession, connector: Connector, run_id: uuid.UUID, 
     return bool(new)
 
 
+async def _stored_entities(db: AsyncSession, alarm_id: uuid.UUID) -> list[Entity]:
+    rows = await db.scalars(select(AlarmEntity).where(AlarmEntity.alarm_id == alarm_id).order_by(AlarmEntity.id))
+    return [Entity(type=e.type, value=e.value, details=e.details) for e in rows]
+
+
 async def store_page(db: AsyncSession, connector: Connector, default_map: dict[str, str], alarms: list[NormalizedAlarm],
                      existing: dict[str, Existing], cursor: str | None, result: PageResult) -> None:
     """Upsert the page's alarms and advance the cursor. The caller commits."""
@@ -120,6 +125,8 @@ async def store_page(db: AsyncSession, connector: Connector, default_map: dict[s
     await lock_rows(db, [*stored, *repeated])
     changed_cases: set[uuid.UUID] = set()
     for a in alarms:
+        if not a.entities_read and a.external_id in existing:  # the source could not give them now: those stored stay
+            a = a.model_copy(update={"entities": await _stored_entities(db, existing[a.external_id].id)})
         mapped = map_severity(connector, a.source_severity, default_map)
         # Raised before the import filter: an alarm a rule makes severe is never left out for its severity.
         severity, raised_by = rules.raised(floors, Facts(mapped, a.rule_name or a.title,
@@ -147,7 +154,8 @@ async def store_page(db: AsyncSession, connector: Connector, default_map: dict[s
                          "raw")
         stmt = stmt.on_conflict_do_update(
             index_elements=[Alarm.connector_id, Alarm.external_id],
-            set_={**{f: getattr(ex, f) for f in source_fields}, "updated_at": now, "version": Alarm.version + 1},
+            set_={**{f: getattr(ex, f) for f in source_fields if f != "raw" or a.entities_read},
+                  "updated_at": now, "version": Alarm.version + 1},
             where=or_(Alarm.source_updated_at < ex.source_updated_at,
                       (Alarm.source_updated_at == ex.source_updated_at) & (Alarm.content_hash != ex.content_hash)),
         ).returning(Alarm.id, (literal_column("xmax") == 0).label("inserted"), Alarm.case_id)

@@ -66,6 +66,7 @@ CATALOG: tuple[Guardrail, ...] = (
 
     Guardrail("read_only", "queries"),
     Guardrail("tenant_data", "queries", counted=False),
+    Guardrail("public_values", "queries"),
     Guardrail("alarm_time", "queries"),
     _number("max_queries", "queries", "queries", "max_queries", QUERY_BOUNDS["max_queries"], "queries"),
     _number("max_queries_follow_up", "queries", "queries", "max_queries_follow_up", QUERY_BOUNDS["max_queries_follow_up"],

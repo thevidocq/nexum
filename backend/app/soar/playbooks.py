@@ -5,11 +5,12 @@
 - `request` writes the approved start in the outbox, in the analyst's transaction, with its audit record.
 - `deliver` (outbox worker) starts it once through the plugin's action `run_playbook`; the answer (run id, link)
   or the failure goes to the journal and the audit. A failed start is never repeated on its own: the analyst can
-  send it again (*Send again*), after checking in the SOAR that it did not start.
+  send it again (*Start again*). One that left without a readable answer has an unknown outcome, never "not started":
+  the analyst checks the SOAR first.
 """
 
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import func, select, update
@@ -18,7 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.ai import settings as ai_settings
 from app.connectors.contract import SOAR
 from app.core.config import get_settings
-from app.core.errors import Forbidden, Invalid, NotFound
+from app.core.errors import Conflict, Forbidden, Invalid, NotFound
 from app.core.logging import bind_context, emit, emit_error
 from app.integrations import instances
 from app.models import Alarm, AlarmEntity, Integration, JournalEntry, OutboxItem
@@ -28,6 +29,8 @@ from app.services.context import Actor, system_actor
 
 ACTION = "run_playbook"
 LIST_OPERATION = "playbooks"
+MAX_WAITS = 10  # times a start waits for a free place among the calls to the integrations
+WAIT = timedelta(seconds=20)
 
 
 def _label(alarm: Alarm) -> str:
@@ -88,6 +91,7 @@ async def request(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, integrati
         instances.check_args(c.action(ACTION), args)
     except ValueError as e:
         raise Invalid("invalid_playbook", f"Invalid playbook: {e}") from None
+    await refuse_second(db, alarm, inst.id, args)
     name = " ".join((playbook_name or playbook_id).split())[:200]
     item = OutboxItem(tenant_id=alarm.tenant_id, alarm_id=alarm.id, integration_id=inst.id, kind="playbook_run",
                       payload={"action": ACTION, "args": args, "playbook_name": name, "product": c.manifest.label,
@@ -101,6 +105,17 @@ async def request(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, integrati
                                 "playbook": name, "playbook_id": playbook_id},
                        log_fields={"outbox_id": str(item.id), "integration_id": str(inst.id)})
     return item
+
+
+async def refuse_second(db: AsyncSession, alarm: Alarm, integration_id: uuid.UUID | None, args: dict[str, Any]) -> None:
+    """The same playbook is already being started on the alarm (a second analyst, another tab). The alarm's row is held,
+    so that of two requests at once one sees the other."""
+    await db.execute(select(Alarm.id).where(Alarm.id == alarm.id).with_for_update(key_share=True))
+    if await db.scalar(select(OutboxItem.id).where(
+            OutboxItem.alarm_id == alarm.id, OutboxItem.kind == "playbook_run", OutboxItem.integration_id == integration_id,
+            OutboxItem.status.in_(("pending", "sending")),
+            OutboxItem.payload["args"]["playbook"].astext == str(args.get("playbook"))).limit(1)):
+        raise Conflict("playbook_already_starting", "This playbook is already being started on this alarm.")
 
 
 async def runs(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID) -> list[dict[str, Any]]:
@@ -128,7 +143,7 @@ async def deliver(db: AsyncSession, item: OutboxItem, alarm: Alarm | None) -> st
     inst = await db.get(Integration, item.integration_id)
     # Only a plugin type the Super Admin still allows (items queued before it was turned off are not sent).
     connector = await instances.usable_connector(db, inst.plugin) if inst is not None else None
-    result, error = None, None
+    result, error, code = None, None, "playbook_failed"
     if alarm is None or inst is None or connector is None or not inst.enabled:
         error = "The alarm, the SOAR integration or its type no longer exists or is turned off."
     elif not await enabled(db, alarm.tenant_id, alarm.organization_id):
@@ -139,7 +154,11 @@ async def deliver(db: AsyncSession, item: OutboxItem, alarm: Alarm | None) -> st
             result = await instances.act(db, inst, connector, p.get("action") or ACTION, dict(p.get("args") or {}),
                                          dict(p.get("context") or {}))
         except instances.IntegrationFailed as e:
+            if e.code == "busy" and item.attempts < MAX_WAITS:  # nothing left Nexum: tried again
+                return await _later(item)
             error = e.public
+            if e.code == "unknown_outcome":
+                code, error = e.code, f"{p.get('product') or 'The SOAR'} received the request and gave no readable answer."
         except Exception as exc:  # noqa: BLE001 - never left sending: a failure goes to the dead letter
             emit_error("playbook.run.failed", exc, outbox_id=str(item.id))
             error = "Internal error while starting the playbook."
@@ -164,7 +183,7 @@ async def deliver(db: AsyncSession, item: OutboxItem, alarm: Alarm | None) -> st
             await platform_events.resolve(tdb, f"integration:{item.integration_id}", "playbook.run.failed")
             status = "sent"
         else:
-            await fail(tdb, item, alarm, error or "", claimed_at=item.claimed_at)
+            await fail(tdb, item, alarm, error or "", claimed_at=item.claimed_at, code=code)
             status = "dead"
         await tdb.commit()
     return status
@@ -175,11 +194,21 @@ def _claimed(item: OutboxItem, claimed_at: datetime | None) -> list[Any]:
     return [OutboxItem.status == "sending", OutboxItem.claimed_at == claimed_at]
 
 
+async def _later(item: OutboxItem) -> str:
+    from app.core.db import session_scope
+    async with session_scope("tenant", item.tenant_id) as db:
+        await db.execute(update(OutboxItem).where(OutboxItem.id == item.id, *_claimed(item, item.claimed_at)).values(
+            status="pending", next_attempt_at=datetime.now(UTC) + WAIT, version=OutboxItem.version + 1))
+        await db.commit()
+    return "pending"
+
+
 async def fail(tdb: AsyncSession, item: OutboxItem, alarm: Alarm | None, error: str, *,
                claimed_at: datetime | None, code: str = "playbook_failed") -> None:
     """The playbook run goes to the dead letter, with its journal entry, audit record and platform event, in the
-    caller's transaction. `unknown_outcome`: the worker stopped while starting it (it may have started: the
-    analyst checks the SOAR before starting it again)."""
+    caller's transaction. `unknown_outcome`: it may have started (no readable answer, or the worker stopped
+    meanwhile), so the analyst checks the SOAR before starting it again."""
+    unknown = code == "unknown_outcome"
     name, product = (item.payload or {}).get("playbook_name") or "", (item.payload or {}).get("product") or ""
     res = await tdb.execute(update(OutboxItem).where(OutboxItem.id == item.id, *_claimed(item, claimed_at)).values(
         status="dead", last_error_code=code, last_error=(error or "")[:500], failed_at=func.now(),
@@ -188,17 +217,20 @@ async def fail(tdb: AsyncSession, item: OutboxItem, alarm: Alarm | None, error: 
         return  # another worker has the item since: its result stands
     if alarm is not None:
         tdb.add(JournalEntry(tenant_id=item.tenant_id, alarm_id=item.alarm_id, author_label="Nexum", type="sync",
-                             body=f"Playbook {name} not started on {product}: {error}",
-                             details={"event": "playbook_failed", "outbox_id": str(item.id), "playbook": name,
+                             body=(f"Playbook {name} on {product}: outcome unknown. {error}" if unknown
+                                   else f"Playbook {name} not started on {product}: {error}"),
+                             details={"event": "playbook_unknown" if unknown else "playbook_failed",
+                                      "outbox_id": str(item.id), "playbook": name,
                                       "product": product}))
         await audit.record(tdb, system_actor(), "playbook.run.failed", tenant_id=item.tenant_id,
                            target_type="alarm", target_id=item.alarm_id, target_label=_label(alarm),
                            outcome="failed", changes={"outbox_id": str(item.id), "playbook": name,
-                                                      "product": product, "error": (error or "")[:300]},
+                                                      "product": product, "error_code": code, "error": (error or "")[:300]},
                            log_fields={"outbox_id": str(item.id)})
         await platform_events.open_problem(
             tdb, f"integration:{item.integration_id}", "playbook.run.failed",
-            f"Playbooks on {product} are not being started", tenant_id=item.tenant_id,
+            f"Playbooks on {product}: starts without a known outcome" if unknown
+            else f"Playbooks on {product} are not being started", tenant_id=item.tenant_id,
             details={"integration_id": str(item.integration_id)})
     else:
         emit("playbook.run.failed", outbox_id=str(item.id))

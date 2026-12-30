@@ -301,9 +301,9 @@ async def test_a_report_that_cannot_be_read_is_no_passed_check(client, simulated
     assert await engine.run_analysis(uuid.UUID(run_id), transport=checker) == "succeeded"
     reasons = {code for event, code in said if event == "ai.verdict.check_unavailable"}
     if choice.get("finish_reason"):
-        # Cut at the model's own limit: asking again would only give as long a reply.
+        # Cut at the model's own limit: asked again once, with less reasoning; as long again, it is not read.
         assert checker.rooms[0] == 32_000 and reasons == {"reply_truncated"}
-        assert len(checker.rooms) == sum(event == "ai.verdict.checked" for event, _ in said)
+        assert len(checker.rooms) == 2 * sum(event == "ai.verdict.checked" for event, _ in said)
     else:
         assert len(checker.rooms) >= 2 and len(reasons) == 1 and None not in reasons
     check = (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[0]["result"]["verdict"]["check"]

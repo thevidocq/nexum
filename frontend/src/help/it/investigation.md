@@ -23,7 +23,7 @@ Riporta ipotesi, motivazione e **domande** da verificare, ciascuna con la relati
 | **Non concludente** | Ricerca eseguita, dati insufficienti |
 | **Non verificato** | Ricerca non eseguibile |
 
-La classificazione è redatta prima delle ricerche. Se i risultati ne smentiscono un'affermazione, ad esempio un numero di connessioni, il testo viene corretto insieme al verdetto. La riga **Correzione** segnala la modifica; *Mostra il testo iniziale* riporta la versione precedente.
+La classificazione è redatta prima delle ricerche. Se i risultati ne smentiscono un'affermazione, ad esempio un numero di connessioni, il testo viene corretto insieme al verdetto.
 
 L'indicazione *5 di 7 con risposta* considera soltanto le risposte *Confermato* ed *Escluso*.
 

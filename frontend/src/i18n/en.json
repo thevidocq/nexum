@@ -353,7 +353,7 @@
     "ai_limit_tokens": "Daily token limit reached.",
     "no_provider": "No language model is configured for this organization.",
     "no_result": "The model did not conclude within the iteration limit.",
-    "organization_excluded": "This organization is excluded from the language model and Mentis is not configured.",
+    "organization_excluded": "This organization is excluded from the language model: no investigation starts.",
     "mentis_not_configured": "Mentis is not configured.",
     "mentis_no_knowledge_base": "No Mentis customer is mapped to this organization.",
     "mentis_auth_failed": "Mentis refused the API key.",
@@ -469,7 +469,11 @@
     "case_alarms_organizations": "The alarms of a case are of one organization.",
     "case_alarm_taken": "Alarm {{ref}} is already in a case: remove it from the selection.",
     "case_alarm_duplicate": "Alarm {{ref}} is an occurrence of another one: choose that one.",
-    "case_alarm_closed": "Alarm {{ref}} was closed: remove it from the selection."
+    "case_alarm_closed": "Alarm {{ref}} was closed: remove it from the selection.",
+    "playbook_already_starting": "This playbook is already being started on this alarm.",
+    "credentials_unreadable": "The stored credentials cannot be read: enter them again.",
+    "unreachable": "The system does not answer.",
+    "failed": "The last request failed."
   },
   "severity": {
     "critical": "Critical",
@@ -732,6 +736,7 @@
     "ev_query_approved": "Query authorized (step {{step}})",
     "ev_query_dismissed": "Query dismissed (step {{step}})",
     "ev_update_resent": "Update to the source sent again",
+    "ev_closure_withdrawn": "Closure not sent yet withdrawn: the alarm was reopened",
     "ev_playbook_resent": "Playbook started again",
     "the_source": "the source",
     "ev_update_sent": "Update sent to {{connector}}",
@@ -743,7 +748,8 @@
     "ev_separated": "Separated from its series",
     "ev_owner_from_case": "Assigned to the owner of case {{case}}",
     "ev_stalled": "Back in the queue: no activity for {{hours}} hours",
-    "ev_rule_severity": "Severity raised from {{from}} to {{to}} by the rule {{rule}}"
+    "ev_rule_severity": "Severity raised from {{from}} to {{to}} by the rule {{rule}}",
+    "ev_playbook_unknown": "Playbook {{playbook}}: outcome unknown on {{product}}. Check there whether it started"
   },
   "connectors": {
     "title": "Connectors",
@@ -1105,8 +1111,6 @@
     "correlation_max_age_hint": "Beyond it, a new alarm opens a linked case",
     "correlation_ip_window": "Window for public IPs (hours)",
     "correlation_max_candidates": "Candidates per investigation (maximum)",
-    "correlation_case_analyses": "Alarm analyses per case (maximum)",
-    "correlation_case_analyses_hint": "Before the case's verdict, each of its alarms has a full investigation of its own; alike ones share one. Beyond the maximum, the least severe are only assessed in the verdict. 0: the main alarm only.",
     "correlation_closed_case": "Alarm for a closed case",
     "correlation_closed_linked": "Open a linked case",
     "correlation_closed_reopen": "Reopen the case",
@@ -1559,10 +1563,6 @@
     "mentis_answer_hide": "Hide Mentis's answer",
     "evidence_in_verdict": "Evidence in the verdict",
     "cls_checking": "Under check",
-    "kv_corrected": "Correction",
-    "cls_corrected": "Text corrected with the results of the investigation.",
-    "cls_before_show": "Show the first text",
-    "cls_before_hide": "Hide the first text",
     "cls_done": "Done",
     "col_in_verdict": "In the verdict",
     "check_queries_waiting": "None of this run's queries has run: they wait for an analyst. The verdict rests on what was already known.",
@@ -1583,7 +1583,8 @@
     "verdict_details": "Verdict details",
     "why_rules_one": "Left to an analyst by the rule",
     "why_rules_other": "Left to an analyst by the rules",
-    "none_case": "Case not analysed yet."
+    "none_case": "Case not analysed yet.",
+    "activity_limit": "Usage limit reached: waiting for room"
   },
   "schema": {
     "title": "Source schema",
@@ -1772,7 +1773,9 @@
     "state_failed": "Not started",
     "state_pending": "Starting",
     "open": "Open",
-    "send_again": "Start again"
+    "send_again": "Start again",
+    "state_unknown": "Outcome unknown",
+    "confirm_unknown": "{{playbook}} may have started already. Start it again only after checking {{product}}."
   },
   "cases": {
     "duplicates": "Duplicates",
@@ -2264,7 +2267,8 @@
       "case_merge": "Merging cases",
       "reply_limit": "Reply length",
       "analyses_per_hour": "Analyses per hour",
-      "tokens_per_day": "Tokens per day"
+      "tokens_per_day": "Tokens per day",
+      "public_values": "Public indicators only"
     },
     "hint": {
       "invented_values": "An IP, account, hash or domain the verdict names but the data does not contain",
@@ -2286,7 +2290,7 @@
       "query_approval": "Every query waits for an analyst, within the limits too",
       "max_rows": "The most rows read from the source",
       "raw_logs": "The model receives the most frequent values, not the log lines",
-      "exclude_llm": "The alarms of this organization are analyzed only by Mentis",
+      "exclude_llm": "The alarms of this organization are not investigated: no data leaves for the language model",
       "model_rows": "When raw logs are shared",
       "max_turns": "Beyond the limit the agent must close with a verdict",
       "related_days": "How far back the agent looks",
@@ -2310,8 +2314,9 @@
       "private_addresses": "A private address does not join alarms of different sources",
       "case_merge": "Two existing cases merge only when an analyst confirms",
       "reply_limit": "A reply that reaches the limit is stopped. The value is set in each model's form",
-      "analyses_per_hour": "Beyond the limit the investigation does not start",
-      "tokens_per_day": "Beyond the limit the investigation does not start"
+      "analyses_per_hour": "Beyond the limit an analyst's request is refused; automatic investigations wait in the queue, up to 24 hours. The organization and the whole tenant each count against their own value",
+      "tokens_per_day": "Beyond the limit an analyst's request is refused; automatic investigations wait in the queue, up to 24 hours. 0: no limit",
+      "public_values": "External threat intelligence never receives internal names or addresses"
     },
     "effect": {
       "invented_values": "Flagged in the verdict",
@@ -2326,7 +2331,7 @@
       "alarm_time": "Query refused",
       "query_approval": "Waits for an analyst",
       "raw_logs": "Logs not shared",
-      "exclude_llm": "Mentis only",
+      "exclude_llm": "No investigation",
       "auto_needs_data": "Needs an analyst",
       "auto_needs_check": "Needs an analyst",
       "automatic_scope": "Benign and false positives only",
@@ -2337,7 +2342,8 @@
       "case_left_out": "Leave the case",
       "private_addresses": "Does not group",
       "case_merge": "Proposal only",
-      "reply_limit": "Stops the reply"
+      "reply_limit": "Stops the reply",
+      "public_values": "Lookup refused"
     },
     "col_open": "Details",
     "rule": {

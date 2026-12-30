@@ -47,7 +47,7 @@ export function PlaybooksPanel({ alarmId, canRun }: { alarmId: string; canRun: b
                   </optgroup>
                 ))}
               </select>
-              <button className="btn" type="button" disabled={!picked} onClick={() => setConfirming(true)}>{t("playbooks.start")}</button>
+              <button className="btn" type="button" disabled={!picked} onClick={() => { pb.confirm(); setConfirming(true); }}>{t("playbooks.start")}</button>
             </div>
           ) : picked && (
             <div className="playbook-row confirm">
@@ -78,6 +78,8 @@ function RunRow({ run, canResend, resending, onResend }: {
   run: PlaybookRun; canResend: boolean; resending: boolean; onResend: () => void;
 }) {
   const { t } = useTranslation();
+  const [confirming, setConfirming] = useState(false);
+  const unknown = run.last_error_code === "unknown_outcome"; // it may have started: never one click away from a second start
   return (
     <tr>
       <td>{run.playbook}</td>
@@ -86,9 +88,17 @@ function RunRow({ run, canResend, resending, onResend }: {
         {run.status === "sent" ? (
           <>{t("playbooks.state_started")}{run.run_url && <>{" · "}<a href={run.run_url} target="_blank" rel="noreferrer">{run.run_id || t("playbooks.open")}</a></>}</>
         ) : run.status === "dead" ? (
-          <span className="danger-text" title={run.last_error ?? ""}>{t("playbooks.state_failed")}
-            {canResend && <>{" · "}<button type="button" className="link-btn" disabled={resending} onClick={onResend}>{t("playbooks.send_again")}</button></>}</span>
+          <span className="danger-text" title={run.last_error ?? ""}>{t(unknown ? "playbooks.state_unknown" : "playbooks.state_failed")}
+            {canResend && !confirming && <>{" · "}<button type="button" className="link-btn" disabled={resending}
+              onClick={unknown ? () => setConfirming(true) : onResend}>{t("playbooks.send_again")}</button></>}</span>
         ) : <span className="muted">{t("playbooks.state_pending")}</span>}
+        {run.status === "dead" && confirming && (
+          <div className="playbook-row confirm">
+            <span>{t("playbooks.confirm_unknown", { playbook: run.playbook, product: `${run.product} · ${run.integration}` })}</span>
+            <button className="btn" type="button" onClick={() => setConfirming(false)}>{t("common.cancel")}</button>
+            <button className="btn primary" type="button" disabled={resending} onClick={() => { setConfirming(false); onResend(); }}>{t("playbooks.send_again")}</button>
+          </div>
+        )}
         {run.status === "dead" && run.last_error && <div className="hint">{run.last_error}</div>}
       </td>
       <td className="muted">{run.requested_by}</td>

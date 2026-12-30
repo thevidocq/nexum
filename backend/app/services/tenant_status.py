@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai import providers, turns
 from app.ai import settings as ai_settings
-from app.ai.engine import NOT_COUNTED
+from app.ai.usage import NOT_COUNTED
 from app.core.config import get_settings
 from app.core.db import session_scope
 from app.integrations import registry as integration_registry
@@ -199,7 +199,8 @@ def _row(key: str, kind: str, uses: list[str], label: str, status: str, last_ok:
 
 async def _integrations(db: AsyncSession, tenant_id: uuid.UUID, scope: frozenset[uuid.UUID] | None,
                         now: datetime, since: datetime) -> list[dict[str, Any]]:
-    """Each enabled integration, by what Nexum sent through it (its playbook runs)."""
+    """Each enabled integration, by its latest answer: a read or a test (app/integrations/health.py), or a playbook run.
+    The counts are of the playbook runs, what Nexum changes through it."""
     rows = (await db.execute(select(Integration, Organization.name).join(Organization)
                              .where(Integration.tenant_id == tenant_id, Integration.enabled.is_(True),
                                     *_in(Integration.organization_id, scope))
@@ -219,11 +220,15 @@ async def _integrations(db: AsyncSession, tenant_id: uuid.UUID, scope: frozenset
             code = await db.scalar(select(OutboxItem.last_error_code).where(
                 OutboxItem.integration_id == inst.id, OutboxItem.status == "dead")
                 .order_by(OutboxItem.failed_at.desc().nulls_last()).limit(1))
-        state = _service_state(n_sent + n_dead, now, last_sent, last_dead)
+        if inst.last_error_at and (last_dead is None or inst.last_error_at > last_dead):
+            code = inst.last_error_code
+        last_ok = max([x for x in (last_sent, inst.last_ok_at) if x], default=None)
+        last_error = max([x for x in (last_dead, inst.last_error_at) if x], default=None)
+        state = _service_state(1 if last_ok or last_error else 0, now, last_ok, last_error)
         plugin = integration_registry.get(inst.plugin)
         out.append({"id": inst.id, "name": inst.name, "organization": {"id": inst.organization_id, "name": org_name},
                     "plugin_label": plugin.manifest.label if plugin else inst.plugin, "status": state,
-                    "last_action_at": max([x for x in (last_sent, last_dead) if x], default=None),
+                    "last_action_at": max([x for x in (last_ok, last_error) if x], default=None),
                     "sent_24h": n_sent, "failed_24h": n_dead, "last_error_code": code if state != "ok" else None})
     return out
 
@@ -254,8 +259,9 @@ async def _pipeline(db: AsyncSession, tenant_id: uuid.UUID, scope: frozenset[uui
                func.max(AiRun.finished_at).filter(AiRun.finished_at >= recent),
                # A case's investigation that waits for those of its alarms is not late, nor is what waits for its
                # organization to be turned on again.
-               func.min(AiRun.created_at).filter(
+               func.min(func.greatest(AiRun.created_at, AiRun.not_before)).filter(
                    AiRun.status == "queued", func.coalesce(AiRun.case_analyses, 0) == 0,
+                   or_(AiRun.not_before.is_(None), AiRun.not_before <= now),  # nor what waits for room in the limits
                    or_(~turns.on_its_own(), AiRun.organization_id.in_(
                        select(Organization.id).where(Organization.active.is_(True))))))
         .where(AiRun.tenant_id == tenant_id, *_in(AiRun.organization_id, scope),

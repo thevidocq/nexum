@@ -134,13 +134,22 @@ class SafeHttp:
         self.product = product
         self._origins = {_origin(o) for o in origins}
         # write_posts: only for an approved action of a SOAR plugin (Nexum); otherwise this client only reads.
-        self._posts = [p.rstrip("/") for p in [*read_posts, *(write_posts or [])]]
+        self._reads = [p.rstrip("/") for p in read_posts]
+        self._writes = [p.rstrip("/") for p in write_posts or []]
         self._timeout = timeout
         self._left = max_requests
         self._max_bytes = max_bytes
         self._until = time.monotonic() + deadline
         self._allow_private = allow_private
         self.requests = 0
+        self.last_status: int | None = None  # of the last answer; none when the last request had no answer
+        # The last write left and nothing says the product refused it: it may have done what was asked.
+        self.unsure = False
+
+    @staticmethod
+    def _under(url: str, prefixes: list[str]) -> bool:
+        path = url.split("?", 1)[0].rstrip("/")
+        return any(path == p or path.startswith(p + "/") for p in prefixes)
 
     def _fail(self, message: str) -> ConnectorError:
         return ConnectorError(f"{self.product}: {message}", retryable=False)
@@ -160,8 +169,7 @@ class SafeHttp:
                                  "private addresses)", retryable=False, public=True)
         if method == "GET":
             return
-        path = url.split("?", 1)[0].rstrip("/")
-        if method == "POST" and ".." not in path and any(path == p or path.startswith(p + "/") for p in self._posts):
+        if method == "POST" and ".." not in url.split("?", 1)[0] and self._under(url, self._reads + self._writes):
             return
         raise self._fail(f"only read requests are allowed ({method} refused)")
 
@@ -192,6 +200,10 @@ class SafeHttp:
     def request(self, method: str, url: str, *, params: dict | None = None, headers: dict | None = None,
                 json: Any = None, data: dict | None = None) -> Response:
         method = method.upper()
+        self.last_status = None
+        write = method == "POST" and self._under(url, self._writes)
+        if write:
+            self.unsure = False  # until it leaves
         self._check(method, url)
         if self._left <= 0:
             raise self._fail("too many requests for one question")
@@ -203,16 +215,27 @@ class SafeHttp:
         pinned, host_header, ext = self._pinned(url)
         hdrs = {**(headers or {}), **host_header, "Accept-Encoding": "gzip, deflate, identity"}
         timeout = httpx.Timeout(min(self._timeout, left))
+        self.unsure = self.unsure or write
         try:
             with httpx.Client(timeout=timeout, transport=_transport, follow_redirects=False, trust_env=False) as client:
                 with client.stream(method, pinned, params=params, headers=hdrs, json=json, data=data, extensions=ext) as r:
+                    self.last_status = r.status_code
+                    if write and 300 <= r.status_code < 500 and r.status_code != httpx.codes.REQUEST_TIMEOUT:
+                        self.unsure = False  # refused, or sent elsewhere: not done
                     body = self._read(r)
                     return Response(r.status_code, {k.lower(): v for k, v in r.headers.items()}, body)
+        except (httpx.ConnectTimeout, httpx.PoolTimeout):
+            self.unsure = self.unsure and not write
+            raise ConnectorError(f"{self.product} timed out", public=True) from None
+        except httpx.ConnectError as e:
+            self.unsure = self.unsure and not write
+            raise ConnectorError(f"{self.product} not reachable: {e.__class__.__name__}", public=True) from None
         except httpx.TimeoutException:
             raise ConnectorError(f"{self.product} timed out", public=True) from None
         except httpx.HTTPError as e:
             raise ConnectorError(f"{self.product} not reachable: {e.__class__.__name__}", public=True) from None
         except (httpx.InvalidURL, ValueError):
+            self.unsure = self.unsure and not write
             raise self._fail("invalid address") from None
         except (httpx.StreamError, OSError) as e:  # a broken transport is a failed call, never a 500
             raise ConnectorError(f"{self.product} not reachable: {e.__class__.__name__}", public=True) from None

@@ -80,14 +80,15 @@ async def test_the_configuration_stays_and_the_alarms_come_back(simulator):  # n
     assert abs(q("SELECT count(*) FROM alarms")[0][0] - n) <= 1  # one can be raised or closed meanwhile
 
 
-async def test_the_evaluations_and_real_sources_are_not_touched(simulator):  # noqa: F811
+@pytest.mark.parametrize("code", ["OMA-1225-1825", "COR-1225-1825"])  # of the alarms, of the cases
+async def test_the_evaluations_and_real_sources_are_not_touched(simulator, code):  # noqa: F811
     alarm = await _loaded(simulator)
     total = q("SELECT count(*) FROM alarms")[0][0]
     names = {n: q("SELECT count(*) FROM alarms a JOIN connectors c ON c.id = a.connector_id WHERE c.name = %s", n)[0][0]
              for n in ("BO-SENTINEL", "ENN-SENTINEL")}
     run_sql("UPDATE connectors SET simulated = false WHERE name = 'BO-SENTINEL'")
     run_sql("UPDATE organizations SET code = %s, description = %s WHERE id = (SELECT organization_id FROM connectors"
-            " WHERE name = 'ENN-SENTINEL')", "OMA-1225-1825", clearing.evaluation.MARK)
+            " WHERE name = 'ENN-SENTINEL')", code, clearing.evaluation.MARK)
     r = await clearing.clear()
     assert r.sources == 1 and r.alarms == total - sum(names.values())
     left = q("SELECT c.name, count(*) FROM alarms a JOIN connectors c ON c.id = a.connector_id GROUP BY 1 ORDER BY 1")

@@ -9,7 +9,7 @@ from sqlalchemy import exists, or_, select, tuple_, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.ai import run_control, standing, turns
+from app.ai import run_control, standing, turns, usage
 from app.ai import settings as ai_settings
 from app.ai.standing import ACTIVE
 from app.cases.locks import lock_cases, lock_series
@@ -86,6 +86,12 @@ async def stop_all(by: str) -> tuple[int, int]:
     return len(rows) - len(running), len(running)
 
 
+async def _waits_for_room(db: AsyncSession, run: AiRun) -> bool:
+    """Itself, or one of the investigations of its case's alarms."""
+    return run.not_before is not None or await db.scalar(select(AiRun.id).where(
+        AiRun.case_run_id == run.id, AiRun.status == "queued", AiRun.not_before.is_not(None)).limit(1)) is not None
+
+
 async def request(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, question: str | None = None,
                   case: Case | None = None) -> AiRun:
     """An investigation of the alarm by the agent, or (with `question`) an analyst's follow-up request on it. `case`: it is
@@ -94,9 +100,14 @@ async def request(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, question:
     alarm = await get_alarm(db, actor, alarm_id)
     case_id = case.id if case is not None else None
     busy = await db.scalar(select(AiRun).where(standing.of(alarm.id, case_id), AiRun.status.in_(("queued", "running"))).limit(1))
+    if busy and busy.status == "queued" and await _waits_for_room(db, busy) and (
+            over := await usage.exceeded(db, alarm.tenant_id, alarm.organization_id)):
+        raise Conflict(over.code, "The usage limit is reached: the investigation waits for room.")  # its place is kept
     if busy and not await _gives_way(db, actor, alarm, busy):
         raise Conflict("ai_analysis_running", "An AI analysis of this alarm is already running.")
     conf = await ai_settings.resolve(db, alarm.tenant_id, alarm.organization_id)
+    if conf.values["data"]["exclude_llm"]:
+        raise Conflict("organization_excluded", "This organization is excluded from the language model.")
     # A follow-up continues the current investigation; without a question, or with the reason of a rejection, a new
     # investigation begins.
     run_id = uuid.uuid4()
@@ -160,7 +171,8 @@ async def queue_automatic(db: AsyncSession) -> dict:
         conf = ai_settings.resolve_rows(platform, by_owner.get(("tenant", tenant_id, None)),
                                         by_owner.get(("organization", tenant_id, org_id)))
         auto = conf.values["automatic"]
-        if not auto["enabled"] or SEVERITIES.index(severity) > SEVERITIES.index(auto["min_severity"]):
+        if not auto["enabled"] or conf.values["data"]["exclude_llm"] \
+                or SEVERITIES.index(severity) > SEVERITIES.index(auto["min_severity"]):
             continue
         if await guardrail_rules.hold_automatic(db, holding.get(org_id, []), alarm_id, case_id):
             continue

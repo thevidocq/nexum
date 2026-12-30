@@ -312,6 +312,8 @@ async def reopen(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, note: str,
     await _guarded_update(db, alarm, version, {"state": state, "outcome": None, "closed_at": None,
                                                "duplicate_of": None, **owned})
     db.add(_entry(alarm, actor, "state_change", note.strip(), {"event": "reopened", "previous_outcome": outcome}))
+    from app.sync import outbox  # builds on the alarms
+    await outbox.withdraw_closure(db, actor, alarm)  # before the audit record, whose chain is the last lock
     await _record(db, actor, "alarm.reopened", alarm, {"state": ["closed", state], "outcome": [outcome, None]})
     await _update_case(db, actor, alarm, counted=outcome != "duplicate")
     return alarm

@@ -1,7 +1,7 @@
 """Detection tuning proposals (docs/DESIGN.md, *Detection tuning*).
 
-`scan` (scheduler, hourly): for each organization, the rules (or the alarm title when the source gives no rule
-name) whose alarms were closed as false positive at least
+`scan` (worker, asked for by the scheduler every hour): for each organization, the rules (or the alarm title when the
+source gives no rule name) whose alarms were closed as false positive at least
 `min_false_positives` times in `window_days` days (organization settings, section `tuning`) get one open proposal:
 what those alarms have in common (entity values present in most of them) and the exclusion to add to the rule's
 query, drafted by the organization's language model when one is configured, by rules otherwise. A rule is not
@@ -11,6 +11,7 @@ An analyst accepts it (and applies it in the SIEM: Nexum does not change detecti
 false positives also reach the investigation: `known_false_positives` gives the agent the recent ones of the rule.
 """
 
+import asyncio
 import json
 import re
 import uuid
@@ -18,16 +19,19 @@ from collections import Counter
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from redis.exceptions import RedisError
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.ai import llm
+from app.ai import llm, usage
 from app.ai import settings as ai_settings
 from app.ai.providers import access
 from app.connectors import registry
 from app.core.db import session_scope
 from app.core.errors import Conflict, Invalid, NotFound
 from app.core.logging import emit_error
+from app.core.redis import get_redis
+from app.ingestion import queue
 from app.models import AiRequest, Alarm, AlarmEntity, Connector, JournalEntry, Organization, TuningProposal
 from app.services import audit, working
 from app.services.context import Actor, system_actor
@@ -35,6 +39,8 @@ from app.services.context import Actor, system_actor
 # The detection of an alarm: its rule, or its title when the source gives no rule name.
 DETECTION = func.coalesce(Alarm.rule_name, Alarm.title)
 MAX_ALARMS = 50
+QUEUED_KEY, LOCK_KEY, QUEUED_TTL = "tuning:queued", "tuning:lock", 7200
+LOCK_TTL = 180
 COLUMNS = {  # field names suggested by type, per query language (the analyst adapts them to the rule's tables)
     "kql": {"account": "UserPrincipalName", "user": "UserPrincipalName", "host": "DeviceName", "device": "DeviceName",
             "ip": "IPAddress", "process": "ProcessCommandLine", "file": "FileName", "domain": "DomainName",
@@ -80,7 +86,7 @@ async def _model_draft(db: AsyncSession, tenant_id: uuid.UUID, org_id: uuid.UUID
     if conf.values["data"]["exclude_llm"] or not common:
         return None
     provider = await access(db, tenant_id, conf.values["provider"]["provider_id"])
-    if provider is None:
+    if provider is None or await usage.exceeded(db, tenant_id, org_id, analyses=False):
         return None
     prompt = (
         f"You tune a SIEM detection rule that produces false positives. Rule: {rule!r}. Query language: "
@@ -110,8 +116,40 @@ async def _model_draft(db: AsyncSession, tenant_id: uuid.UUID, org_id: uuid.UUID
     return (exclusion[:2000], rationale[:1000]) if exclusion else None
 
 
+async def queue_scan() -> dict[str, bool]:
+    """Scheduler: one scan at a time."""
+    r = get_redis()
+    if not await r.set(QUEUED_KEY, "1", nx=True, ex=QUEUED_TTL):
+        return {"queued": False}
+    await queue.enqueue_tuning(r)
+    return {"queued": True}
+
+
+async def run_job() -> None:
+    """Worker: a scan handed over twice is made once, and the next can be asked for when it ends."""
+    r, holder = get_redis(), uuid.uuid4().hex
+    if not await r.set(LOCK_KEY, holder, nx=True, ex=LOCK_TTL):
+        return
+
+    async def keep() -> None:  # short, so that a worker killed leaves no lock behind
+        while True:
+            await asyncio.sleep(LOCK_TTL / 3)
+            try:
+                if await r.get(LOCK_KEY) == holder:
+                    await r.expire(LOCK_KEY, LOCK_TTL)
+            except RedisError as exc:
+                emit_error("system.dependency.unavailable", exc, dependency="redis")
+    keeping = asyncio.create_task(keep())
+    try:
+        await scan()
+    finally:
+        keeping.cancel()
+        await queue.release(r, LOCK_KEY, holder)
+        await r.delete(QUEUED_KEY)
+
+
 async def scan() -> dict[str, int]:
-    """Create the due proposals of every tenant (scheduler job)."""
+    """Create the due proposals of every tenant (a job of the worker: the scheduler has no way out to a model)."""
     since = datetime.now(UTC) - timedelta(days=180)
     async with session_scope("platform") as pdb:
         groups = (await pdb.execute(
@@ -146,12 +184,13 @@ async def _propose(db: AsyncSession, tenant_id: uuid.UUID, org_id: uuid.UUID, co
         (TuningProposal.status == "open") | (TuningProposal.decided_at >= window)))
     if recent:
         return False
-    alarms = list((await db.scalars(select(Alarm).where(
-        Alarm.organization_id == org_id, Alarm.connector_id == connector_id, DETECTION == rule,
-        Alarm.outcome == "false_positive", Alarm.closed_at >= window).order_by(Alarm.closed_at.desc())
-        .limit(MAX_ALARMS))).all())
-    if len(alarms) < t["min_false_positives"]:
+    closed = (Alarm.organization_id == org_id, Alarm.connector_id == connector_id, DETECTION == rule,
+              Alarm.outcome == "false_positive", Alarm.closed_at >= window)
+    total = await db.scalar(select(func.count(Alarm.id)).where(*closed)) or 0
+    if total < t["min_false_positives"]:
         return False
+    # The newest ones say what they have in common.
+    alarms = list((await db.scalars(select(Alarm).where(*closed).order_by(Alarm.closed_at.desc()).limit(MAX_ALARMS))).all())
     connector = await db.get(Connector, connector_id)
     plugin = registry.get(connector.type) if connector else None
     language = plugin.capabilities.query_language if plugin else None
@@ -161,20 +200,20 @@ async def _propose(db: AsyncSession, tenant_id: uuid.UUID, org_id: uuid.UUID, co
         exclusion, rationale, by = *drafted, "model"
     else:
         exclusion = rules_draft(language, common) if common else ""
-        rationale = (f"{len(alarms)} alarms of this rule were closed as false positive in {t['window_days']} days. "
+        rationale = (f"{total} alarms of this rule were closed as false positive in {t['window_days']} days. "
                      + ("Most of them share the values excluded here; adapt the field names to the rule's tables."
                         if common else "They share no entity value: review the rule's logic or thresholds."))
         by = "rules"
     p = TuningProposal(tenant_id=tenant_id, organization_id=org_id, connector_id=connector_id, rule_name=rule[:300],
-                       status="open", false_positives=len(alarms), window_days=t["window_days"],
+                       status="open", false_positives=total, window_days=t["window_days"],
                        alarm_ids=[a.id for a in alarms], common=common, query_language=language,
                        exclusion=exclusion, rationale=rationale, drafted_by=by)
     db.add(p)
     await db.flush()
     await audit.record(db, system_actor(), "tuning.proposal.created", tenant_id=tenant_id, target_type="tuning",
                        target_id=p.id, target_label=rule[:200],
-                       changes={"false_positives": len(alarms), "window_days": t["window_days"], "drafted_by": by},
-                       log_fields={"proposal_id": str(p.id), "false_positives": len(alarms)})
+                       changes={"false_positives": total, "window_days": t["window_days"], "drafted_by": by},
+                       log_fields={"proposal_id": str(p.id), "false_positives": total})
     return True
 
 

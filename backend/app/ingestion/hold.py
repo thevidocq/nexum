@@ -32,4 +32,4 @@ async def imports_held(connector_ids: Sequence[uuid.UUID], wait_s: int) -> Async
         yield
     finally:
         for key in held:
-            await r.delete(key)
+            await queue.release(r, key, name)

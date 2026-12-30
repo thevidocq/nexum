@@ -316,6 +316,11 @@ async def _start(db: AsyncSession, run: AiRun, case: Case, order: list[Group]) -
                                                       AiRun.status.in_(ACTIVE)).limit(1))
         if busy:  # already going on (an analyst's, or one of a case's run that was stopped): the case waits for it
             await db.execute(update(AiRun).where(AiRun.id == busy).values(case_run_id=run.id))
+            # One that waits (for room, for its organization) is from now on as the case's run is: not kept waiting for
+            # hours when an analyst asked for that.
+            await db.execute(update(AiRun).where(AiRun.id == busy, AiRun.status == "queued", AiRun.trigger == "automatic")
+                             .values(trigger=TRIGGER, not_before=None,
+                                     created_at=run.created_at - timedelta(microseconds=len(order) - i)))
             continue
         new = uuid.uuid4()
         try:
@@ -447,6 +452,7 @@ def _line(run: AiRun, alarm: Alarm, same: list[Alarm], kept: bool) -> dict[str, 
     v = (run.result or {}).get("verdict") or {} if run.status == "succeeded" else {}
     return {"run_id": str(run.id), "alarm_id": str(alarm.id), "ref": alarm.external_ref, "title": alarm.title,
             "status": run.status, "kept": kept, "outcome": v.get("outcome"), "confidence": v.get("confidence"),
+            "waits_for_room": run.status == "queued" and run.not_before is not None,
             "error_code": run.error_code, "started_at": run.started_at, "finished_at": run.finished_at,
             "with": [a.external_ref or a.title[:300] for a in same]}
 

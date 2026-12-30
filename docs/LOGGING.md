@@ -110,7 +110,7 @@ Every authentication event, every change to tenants, organizations, users, roles
 | `request_id` | Correlation |
 | `prev_hash`, `hash` | SHA-256 chain per tenant |
 
-- **Append-only:** the application database role has `INSERT` and `SELECT` only on `audit_log`; no `UPDATE`, no `DELETE`. Retention purge runs as a separate role.
+- **Append-only:** the application database role has `INSERT` and `SELECT` only on `audit_log`; no `UPDATE`, no `DELETE`.
 - **Tamper evidence:** each record's `hash` covers its content and the previous record's hash. `python -m app.cli audit verify` checks the chain; the result is a platform event.
 - Written in the same database transaction as the change it records: a change without its audit record cannot exist.
 - UI: *Audit log* page with filters (time, actor, action, target, outcome) and CSV export; Tenant Admins see their tenant, Super Admin everything.
@@ -189,16 +189,16 @@ Labels never contain user-controlled free text. A Grafana dashboard definition s
 
 ## Retention
 
-| Record | Default | Setting |
-| --- | --- | --- |
-| Application log | Docker rotation (20 MB × 5 per container) | Environment |
-| Audit log | 365 days | Platform minimum, tenant may extend |
-| `connector_runs`, `connector_errors` | 30 days | Tenant setting |
-| `ingest_quarantine` | 30 days | Tenant setting |
-| Platform events | 90 days | Platform setting |
-| Client error reports | Application log rotation | — |
+| Record | Kept |
+| --- | --- |
+| Application log, client error reports | Docker rotation (20 MB × 5 per container) |
+| Audit log | Whole: it is a chain, a deleted record would break its verification |
+| `connector_runs` (ended), `connector_errors` | 30 days |
+| `ingest_quarantine` | 30 days from the last time the source gave the record |
+| Platform events | 90 days, once resolved; an open problem stays |
+| Guardrail interventions | 180 days |
 
-Purges run in the scheduler, in batches, and are themselves logged (`retention.purge.completed`).
+Purges run in the scheduler every hour, in batches (`backend/app/services/retention.py`), and are themselves logged (`retention.purge.completed`). The times are not settings.
 
 ## Event reference
 
@@ -276,6 +276,7 @@ The catalogue lives in `backend/app/core/events.py`; `backend/tests/test_event_c
 | `incident.alarm_added` | info | yes | Alarm added to an incident |
 | `ai.analysis.requested` | info | yes | AI analysis of an alarm requested |
 | `ai.analysis.completed` | info | no | AI analysis finished with a proposal |
+| `ai.analysis.postponed` | info | no | An automatic investigation waits for room within the usage limits |
 | `ai.analysis.failed` | warning | no | AI analysis ended without a proposal |
 | `ai.run.interrupted` | warning | no | AI run lost by its worker (stopped or restarted mid-run) |
 | `ai.run.failed` | error | no | An AI run ended on an unexpected internal error (stack logged) |
@@ -316,6 +317,7 @@ The catalogue lives in `backend/app/core/events.py`; `backend/tests/test_event_c
 | `integration.deleted` | info | yes | An integration of an organization was deleted |
 | `integration.tested` | info | yes | An integration's connection was tested |
 | `integration.called` | info | no | A read operation ran on an organization's integration |
+| `integration.failing` | error | no | An integration refuses its credentials |
 | `alarm.duplicate.detected` | info | yes | A new alarm repeats an open one (same detection, same entity, 24 hours) |
 | `alarm.duplicate.failed` | error | no | Detecting duplicates among new alarms failed; the alarms were imported |
 | `alarm.duplicate.closed` | info | yes | Duplicates were closed when the verdict of the alarm they repeat was approved |
@@ -343,7 +345,7 @@ The catalogue lives in `backend/app/core/events.py`; `backend/tests/test_event_c
 | `integration.action` | info | no | An approved action ran on an organization's integration (SOAR playbook) |
 | `playbook.run.requested` | info | yes | An analyst approved starting a SOAR playbook on an alarm |
 | `playbook.run.started` | info | yes | A SOAR playbook was started on an alarm |
-| `playbook.run.failed` | error | yes | A SOAR playbook could not be started (dead letter) |
+| `playbook.run.failed` | error | yes | A SOAR playbook did not start, or its start has no known outcome (dead letter) |
 | `playbook.run.resent` | info | yes | An analyst asked again to start a playbook that failed |
 | `platform.integrations.changed` | warning | yes | The Super Admin changed the enabled integration types |
 | `source.schema.refreshed` | info | no | The schema of a source was read |

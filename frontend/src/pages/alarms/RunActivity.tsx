@@ -27,7 +27,7 @@ export function RunActivity({ run, waiting, stopping, onStop }: { run: Investiga
 
 /** What the run is doing now. */
 export function activityText(run: Investigation, t: (key: string, opts?: Record<string, unknown>) => string): string {
-  return run.status === "queued" ? (run.queue ? t("investigation.activity_queued_at", { ...run.queue }) : t("investigation.activity_queued"))
+  return run.status === "queued" ? (run.not_before && !run.queue ? t("investigation.activity_limit") : run.queue ? t("investigation.activity_queued_at", { ...run.queue }) : t("investigation.activity_queued"))
     : run.activity ? t(`investigation.activity_${run.activity.kind}`, { detail: run.activity.detail ?? "" }) : t("investigation.running");
 }
 

@@ -1,7 +1,7 @@
 """The classification follows the verdict. It is written before the queries, from what the alarm (or, for a case, the
 investigations of its alarms) said; what the steps then show to be wrong in it is rewritten by the model, in the verdict's
 `classification`. The corrected text takes the place of the first one wherever the classification is read; the first one
-stays beside it (`before`), for the analyst."""
+stays in the step's record only (`before`)."""
 
 import uuid
 from typing import Any

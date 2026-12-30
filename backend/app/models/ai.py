@@ -186,6 +186,8 @@ class AiRun(Base):
     requested_label: Mapped[str] = mapped_column(String(254), nullable=False)
     created_at: Mapped[datetime] = created_at()
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # An automatic run over a usage limit: queued until then (app.ai.engine).
+    not_before: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Investigations only: the analyst's review of the proposed verdict. "awaiting" (a verdict to approve),
     # "needs_analyst" (low confidence, no outcome, or the agent failed), "approved", "rejected"; "in_case": made for the

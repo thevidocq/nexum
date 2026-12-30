@@ -33,6 +33,7 @@ On the organization's page, the column **Interventions, 30 days** shows the numb
 | --- | --- | --- |
 | **Read only** | Refuses write, delete or send queries | Fixed |
 | **Organization's own data** | Limits queries to the organization's source | Fixed |
+| **Public indicators only** | External threat intelligence never receives private addresses or internal names. The query of a URL is removed | Fixed |
 | **Period tied to the alarm** | Refuses periods relative to the current moment | Fixed |
 | **Queries per investigation** | Beyond the limit, the query awaits the analyst | 10 |
 | **Queries per follow-up** | Limit for each request with *Ask the agent* | 10 |
@@ -42,7 +43,7 @@ On the organization's page, the column **Interventions, 30 days** shows the numb
 | **Approval of every query** | Every query awaits the analyst | Off |
 | **Rows per query** | Maximum number of rows read | 5000 |
 | **Raw log protection** | Transmits the most frequent values to the model, not the lines | Active |
-| **Excluded from the language model** | Excludes the organization's alarms from AI analysis. Available only at organization level | Off |
+| **Excluded from the language model** | Excludes the organization's alarms from AI analysis: no investigation starts and no data leaves for the model. Available only at organization level | Off |
 | **Rows sent to the model** | Applied when raw logs are shared | 50 |
 | **Agent turns** | Beyond the limit the agent must produce the verdict | 40 |
 | **Search for related alarms** | Period considered | 30 days |
@@ -81,8 +82,8 @@ On the organization's page, the column **Interventions, 30 days** shows the numb
 | Guardrail | Function | Default |
 | --- | --- | --- |
 | **Reply length** | Stops a reply of the model that reaches the limit set in the model's form | Automatic, up to 32,000 tokens |
-| **Analyses per hour** | Beyond the limit the investigation is not started | 30 |
-| **Tokens per day** | Beyond the limit the investigation is not started | No limit |
+| **Analyses per hour** | Beyond the limit an analyst's request is refused; automatic investigations wait in the queue, up to 24 hours | 30 |
+| **Tokens per day** | Beyond the limit an analyst's request is refused; automatic investigations wait in the queue, up to 24 hours | No limit |
 
 ## Rules of the organization
 

@@ -33,6 +33,7 @@ Nella pagina dell'organizzazione, la colonna **Interventi, 30 giorni** riporta i
 | --- | --- | --- |
 | **Sola lettura** | Rifiuta le query di scrittura, cancellazione o invio | Fisso |
 | **Dati della sola organizzazione** | Limita le query alla sorgente dell'organizzazione | Fisso |
+| **Solo indicatori pubblici** | La threat intelligence esterna non riceve mai indirizzi privati o nomi interni. La query di un URL viene rimossa | Fisso |
 | **Periodo riferito all'allarme** | Rifiuta i periodi relativi al momento corrente | Fisso |
 | **Query per indagine** | Oltre il limite, la query attende l'analista | 10 |
 | **Query per approfondimento** | Limite per ogni richiesta con *Chiedi all'agente* | 10 |
@@ -42,7 +43,7 @@ Nella pagina dell'organizzazione, la colonna **Interventi, 30 giorni** riporta i
 | **Approvazione di ogni query** | Ogni query attende l'analista | Disattivato |
 | **Righe per query** | Numero massimo di righe lette | 5000 |
 | **Protezione dei log grezzi** | Trasmette al modello i valori più frequenti, non le righe | Attivo |
-| **Esclusione dal modello linguistico** | Esclude gli allarmi dell'organizzazione dall'analisi AI. Disponibile solo a livello di organizzazione | Disattivato |
+| **Esclusione dal modello linguistico** | Esclude gli allarmi dell'organizzazione dall'analisi AI: nessuna indagine viene avviata e nessun dato va al modello. Disponibile solo a livello di organizzazione | Disattivato |
 | **Righe inviate al modello** | Applicato quando i log grezzi sono condivisi | 50 |
 | **Turni dell'agente** | Oltre il limite l'agente deve formulare il verdetto | 40 |
 | **Ricerca di allarmi correlati** | Periodo considerato | 30 giorni |
@@ -81,8 +82,8 @@ Nella pagina dell'organizzazione, la colonna **Interventi, 30 giorni** riporta i
 | Guardrail | Funzione | Predefinito |
 | --- | --- | --- |
 | **Lunghezza della risposta** | Interrompe una risposta del modello che raggiunge il limite impostato nella scheda del modello | Automatica, fino a 32.000 token |
-| **Analisi all'ora** | Oltre il limite l'indagine non viene avviata | 30 |
-| **Token al giorno** | Oltre il limite l'indagine non viene avviata | Nessun limite |
+| **Analisi all'ora** | Oltre il limite la richiesta di un analista è rifiutata; le indagini automatiche attendono in coda, fino a 24 ore | 30 |
+| **Token al giorno** | Oltre il limite la richiesta di un analista è rifiutata; le indagini automatiche attendono in coda, fino a 24 ore | Nessun limite |
 
 ## Regole dell'organizzazione
 

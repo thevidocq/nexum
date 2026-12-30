@@ -233,7 +233,7 @@ export function LevelEditor({ view, endpoint, onSaved, onConflict, providers, te
         <Row label={t("ai.forbid_raw_logs")}>
           <Toggle label={t("common.enabled")} checked={value("enforced").no_raw_logs} onChange={(v) => set("enforced", { no_raw_logs: v })} />
         </Row>
-        <Row label={t("ai.max_analyses_per_hour")}>
+        <Row label={t("ai.max_analyses_per_hour")} hint={t("ai.zero_no_limit")}>
           <IntInput min={0} value={value("enforced").max_analyses_per_hour} onChange={(n) => set("enforced", { max_analyses_per_hour: n })} />
         </Row>
         <Row label={t("ai.max_tokens_per_day")} hint={t("ai.zero_no_limit")}>

@@ -37,11 +37,11 @@ Stored in the verdict as `check`: {"mode", "status": "ok" | "issues", "judge": "
 import ipaddress
 import json
 import re
-from pathlib import Path
 from typing import Any
 
 from app.ai.prompts import ORIGINAL, Prompts
 from app.cases.keys import short_key
+from app.domain.names import INTERNAL_ENDINGS, PUBLIC_ENDINGS
 from app.investigation import check_values, verdict_text
 from app.investigation.tools import UNDETERMINED
 
@@ -70,11 +70,9 @@ GIVEN = ("chain_candidates", "case", "known_false_positives")
 # reading, not a value of the data).
 CHECKED_KINDS = {"ip", "email", "hash", "url", "domain", "path", "mac"}
 
-# What a domain ends with: the top-level domains in use (tlds.txt, from the Public Suffix List) and the endings of internal
+# What a domain ends with: the top-level domains in use (app/domain/names.py) and the endings of internal
 # and reserved names. Anything else with a dot is not one: two sentences written without the space ("shown.The").
-TLDS = frozenset((Path(__file__).parent / "tlds.txt").read_text(encoding="ascii").split()) | {
-    "local", "localdomain", "lan", "corp", "internal", "intranet", "home", "private", "domain", "ad", "onion", "arpa",
-    "test", "example", "invalid", "localhost"}
+TLDS = PUBLIC_ENDINGS | INTERNAL_ENDINGS
 
 
 def _text(verdict: dict[str, Any]) -> str:

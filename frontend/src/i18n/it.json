@@ -353,7 +353,7 @@
     "ai_limit_tokens": "Raggiunto il limite giornaliero di token.",
     "no_provider": "Nessun modello linguistico configurato per questa organizzazione.",
     "no_result": "Il modello non ha concluso entro il limite di iterazioni.",
-    "organization_excluded": "L'organizzazione è esclusa dal modello linguistico e Mentis non è configurato.",
+    "organization_excluded": "L'organizzazione è esclusa dal modello linguistico: nessuna indagine viene avviata.",
     "mentis_not_configured": "Mentis non è configurato.",
     "mentis_no_knowledge_base": "Nessun cliente Mentis associato a questa organizzazione.",
     "mentis_auth_failed": "Mentis ha rifiutato la chiave API.",
@@ -469,7 +469,11 @@
     "case_alarms_organizations": "Gli allarmi di un caso sono di una sola organizzazione.",
     "case_alarm_taken": "L'allarme {{ref}} è già in un caso: toglilo dalla selezione.",
     "case_alarm_duplicate": "L'allarme {{ref}} è un'occorrenza di un altro: scegli quello.",
-    "case_alarm_closed": "L'allarme {{ref}} è stato chiuso: toglilo dalla selezione."
+    "case_alarm_closed": "L'allarme {{ref}} è stato chiuso: toglilo dalla selezione.",
+    "playbook_already_starting": "Questo playbook è già in avvio su questo allarme.",
+    "credentials_unreadable": "Le credenziali salvate non sono leggibili: inserirle di nuovo.",
+    "unreachable": "Il sistema non risponde.",
+    "failed": "L'ultima richiesta non è riuscita."
   },
   "severity": {
     "critical": "Critica",
@@ -732,6 +736,7 @@
     "ev_query_approved": "Query autorizzata (passo {{step}})",
     "ev_query_dismissed": "Query scartata (passo {{step}})",
     "ev_update_resent": "Invio alla sorgente ripetuto",
+    "ev_closure_withdrawn": "Chiusura non ancora inviata annullata: l'allarme è stato riaperto",
     "ev_playbook_resent": "Avvio del playbook ripetuto",
     "the_source": "la sorgente",
     "ev_update_sent": "Aggiornamento inviato a {{connector}}",
@@ -743,7 +748,8 @@
     "ev_separated": "Separato dalla serie",
     "ev_owner_from_case": "Assegnato al responsabile del caso {{case}}",
     "ev_stalled": "Tornato in coda: nessuna attività per {{hours}} ore",
-    "ev_rule_severity": "Severità alzata da {{from}} a {{to}} dalla regola {{rule}}"
+    "ev_rule_severity": "Severità alzata da {{from}} a {{to}} dalla regola {{rule}}",
+    "ev_playbook_unknown": "Playbook {{playbook}}: esito sconosciuto su {{product}}. Verificare lì se è partito"
   },
   "connectors": {
     "title": "Connettori",
@@ -1105,8 +1111,6 @@
     "correlation_max_age_hint": "Oltre, un nuovo allarme apre un caso collegato",
     "correlation_ip_window": "Finestra per gli IP pubblici (ore)",
     "correlation_max_candidates": "Candidati per l'indagine (massimo)",
-    "correlation_case_analyses": "Analisi degli allarmi per caso (massimo)",
-    "correlation_case_analyses_hint": "Prima del verdetto del caso, ogni suo allarme ha la sua indagine completa; quelli uguali ne fanno una sola. Oltre il massimo, i meno gravi si valutano solo nel verdetto. 0: solo l'allarme principale.",
     "correlation_closed_case": "Allarme su un caso chiuso",
     "correlation_closed_linked": "Crea un caso collegato",
     "correlation_closed_reopen": "Riapri il caso",
@@ -1559,10 +1563,6 @@
     "mentis_answer_hide": "Nascondi la risposta di Mentis",
     "evidence_in_verdict": "Evidenza nel verdetto",
     "cls_checking": "In verifica",
-    "kv_corrected": "Correzione",
-    "cls_corrected": "Testo corretto in base ai risultati dell'indagine.",
-    "cls_before_show": "Mostra il testo iniziale",
-    "cls_before_hide": "Nascondi il testo iniziale",
     "cls_done": "Conclusa",
     "col_in_verdict": "Nel verdetto",
     "check_queries_waiting": "Nessuna query di questo approfondimento è stata eseguita: attendono un analista. Il verdetto si basa su quanto già noto.",
@@ -1583,7 +1583,8 @@
     "verdict_details": "Dettagli del verdetto",
     "why_rules_one": "Decide l'analista per la regola",
     "why_rules_other": "Decide l'analista per le regole",
-    "none_case": "Caso non ancora analizzato."
+    "none_case": "Caso non ancora analizzato.",
+    "activity_limit": "Limite d'uso raggiunto: in attesa"
   },
   "schema": {
     "title": "Schema della sorgente",
@@ -1772,7 +1773,9 @@
     "state_failed": "Non avviato",
     "state_pending": "In avvio",
     "open": "Apri",
-    "send_again": "Avvia di nuovo"
+    "send_again": "Avvia di nuovo",
+    "state_unknown": "Esito sconosciuto",
+    "confirm_unknown": "{{playbook}} potrebbe essere già partito. Avviarlo di nuovo solo dopo la verifica su {{product}}."
   },
   "cases": {
     "duplicates": "Duplicati",
@@ -2264,7 +2267,8 @@
       "case_merge": "Unione di casi",
       "reply_limit": "Lunghezza della risposta",
       "analyses_per_hour": "Analisi all'ora",
-      "tokens_per_day": "Token al giorno"
+      "tokens_per_day": "Token al giorno",
+      "public_values": "Solo indicatori pubblici"
     },
     "hint": {
       "invented_values": "Un IP, un account, un hash o un dominio citato dal verdetto ma assente nei dati",
@@ -2286,7 +2290,7 @@
       "query_approval": "Ogni query attende l'analista, anche entro i limiti",
       "max_rows": "Le righe lette al massimo dalla sorgente",
       "raw_logs": "Il modello riceve i valori più frequenti, non le righe dei log",
-      "exclude_llm": "Gli allarmi di questa organizzazione sono analizzati solo da Mentis",
+      "exclude_llm": "Gli allarmi di questa organizzazione non vengono indagati: nessun dato va al modello linguistico",
       "model_rows": "Quando i log grezzi sono condivisi",
       "max_turns": "Oltre il limite l'agente deve concludere con un verdetto",
       "related_days": "Quanto indietro cerca l'agente",
@@ -2310,8 +2314,9 @@
       "private_addresses": "Un indirizzo privato non unisce allarmi di sorgenti diverse",
       "case_merge": "Due casi esistenti si uniscono solo su conferma dell'analista",
       "reply_limit": "Una risposta che raggiunge il limite viene interrotta. Il valore si imposta nella scheda di ogni modello",
-      "analyses_per_hour": "Oltre il limite l'indagine non parte",
-      "tokens_per_day": "Oltre il limite l'indagine non parte"
+      "analyses_per_hour": "Oltre il limite la richiesta di un analista è rifiutata; le indagini automatiche attendono in coda, fino a 24 ore. L'organizzazione e l'intero tenant contano ciascuno sul proprio valore",
+      "tokens_per_day": "Oltre il limite la richiesta di un analista è rifiutata; le indagini automatiche attendono in coda, fino a 24 ore. 0: nessun limite",
+      "public_values": "La threat intelligence esterna non riceve mai nomi o indirizzi interni"
     },
     "effect": {
       "invented_values": "Segnala nel verdetto",
@@ -2326,7 +2331,7 @@
       "alarm_time": "Rifiuta la query",
       "query_approval": "Attende l'analista",
       "raw_logs": "Log non condivisi",
-      "exclude_llm": "Solo Mentis",
+      "exclude_llm": "Nessuna indagine",
       "auto_needs_data": "Richiede l'analista",
       "auto_needs_check": "Richiede l'analista",
       "automatic_scope": "Solo benigni e falsi positivi",
@@ -2337,7 +2342,8 @@
       "case_left_out": "Rimozione dal caso",
       "private_addresses": "Non raggruppa",
       "case_merge": "Solo proposta",
-      "reply_limit": "Interrompe la risposta"
+      "reply_limit": "Interrompe la risposta",
+      "public_values": "Rifiuta la ricerca"
     },
     "col_open": "Dettaglio",
     "rule": {

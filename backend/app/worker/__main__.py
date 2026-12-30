@@ -22,10 +22,12 @@ from app.ingestion import queue
 from app.ingestion.runner import run_fetch
 from app.investigation import schema as source_schema
 from app.sync import outbox
+from app.tuning import service as tuning
 
 CONCURRENCY = int(os.environ.get("NEXUM_WORKER_CONCURRENCY", "4"))
 AI_CONCURRENCY = int(os.environ.get("NEXUM_WORKER_AI_CONCURRENCY", "8"))
 READ_BLOCK_MS = 5000
+DRAIN_S = 60  # what is running has this long to end; the container gives more (docker-compose.yml, stop_grace_period)
 
 
 class Worker:
@@ -39,10 +41,14 @@ class Worker:
         r = get_redis()
         connector_id = fields.get("connector_id", "")
         clear_context()
+        cut = False
         bind_context(job_id=message_id, connector_id=connector_id or None)
         try:
             if fields.get("kind") == "analysis":
-                await run_in_turn(uuid.UUID(fields["run_id"]))
+                await run_in_turn(uuid.UUID(fields["run_id"]), stopping=self.stopping)
+                return
+            if fields.get("kind") == "tuning":
+                await tuning.run_job()
                 return
             if fields.get("kind") == "schema":
                 try:
@@ -61,12 +67,16 @@ class Worker:
                 try:
                     await run_fetch(cid, job_id=message_id)
                 finally:
-                    await r.delete(queue.lock_key(cid))
+                    await queue.release(r, queue.lock_key(cid), self.name)
+        except asyncio.CancelledError:
+            cut = True  # the worker stops before the job ends: not acknowledged, another worker takes it
+            raise
         except Exception as exc:  # noqa: BLE001 - one failing job must not stop the worker
             emit_error("connector.run.failed", exc, msg="Job failed outside the connector run")
         finally:
             try:
-                await r.xack(stream, queue.GROUP, message_id)
+                if not cut:
+                    await r.xack(stream, queue.GROUP, message_id)
                 if connector_id:
                     await r.delete(queue.queued_key(connector_id))
             except RedisError as exc:
@@ -96,10 +106,25 @@ class Worker:
             await asyncio.gather(self.consume(queue.STREAM), self.consume(queue.AI_STREAM))
         finally:
             pulse.cancel()
-        # Finish what is running; unfinished jobs are redelivered to another worker.
+        # Finish what is running; unfinished jobs are given to another worker.
         if self.tasks:
-            await asyncio.wait(self.tasks, timeout=60)
+            _, left = await asyncio.wait(self.tasks, timeout=DRAIN_S)
+            for task in left:
+                task.cancel()
+            await asyncio.gather(*left, return_exceptions=True)
         emit("system.shutdown", instance=self.name)
+
+    async def _free(self, slots: asyncio.Semaphore) -> bool:
+        """A place for one more job; False when the worker is told to stop before there is one."""
+        got, stop = asyncio.create_task(slots.acquire()), asyncio.create_task(self.stopping.wait())
+        await asyncio.wait({got, stop}, return_when=asyncio.FIRST_COMPLETED)
+        stop.cancel()
+        if not self.stopping.is_set():
+            return True
+        if got.done():
+            slots.release()
+        got.cancel()
+        return False
 
     async def consume(self, stream: str) -> None:
         """One queue: a job per free slot, jobs abandoned by a dead worker first."""
@@ -107,8 +132,7 @@ class Worker:
         reader = blocking_redis(READ_BLOCK_MS)
         slots = self.slots[stream]
         try:
-            while not self.stopping.is_set():
-                await slots.acquire()
+            while await self._free(slots):
                 spawned = False
                 try:
                     await queue.ensure_group(r, stream)
