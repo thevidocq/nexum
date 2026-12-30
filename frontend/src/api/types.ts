@@ -360,7 +360,7 @@ export type AiValues = {
   automatic: { enabled: boolean; min_severity: Severity };
   data: { raw_logs: boolean; exclude_llm: boolean };
   limits: { analyses_per_hour: number; tokens_per_day: number };
-  queries: { allowed_tables: string[]; max_window_hours: number; max_rows: number; max_queries: number; max_queries_follow_up: number };
+  queries: { allowed_tables: string[]; max_window_hours: number; max_rows: number; max_queries: number; max_queries_follow_up: number; max_queries_check: number };
   investigation: { instructions: string };
   approval: { source_updates: "approval" | "automatic" | "never"; auto_min_confidence: number; queries: "within_limits" | "approval" };
   correlation: {
@@ -459,6 +459,8 @@ export interface AiProvider {
   endpoint: string | null;
   api_version: string | null;
   context_window: number;
+  /** The longest reply, its reasoning included; null: automatic, from the context window. */
+  max_reply_tokens: number | null;
   reasoning: Reasoning;
   key_set: boolean;
   key_hint?: string | null;
@@ -513,9 +515,9 @@ export interface VerdictCheck {
   mode: "warn" | "block" | "off";
   status: "ok" | "issues";
   judge: "ok" | "unavailable" | "off";
-  issues: { level: 1 | 2; code: "unknown_value" | "main_alarm_absent" | "evidence_without_step" | "queries_waiting" | "not_main_alarm" | "unsupported"; value?: string; text?: string; n?: number; ns?: number[] }[];
+  issues: { level: 1 | 2; code: "unknown_value" | "main_alarm_absent" | "evidence_without_step" | "queries_waiting" | "not_main_alarm" | "unsupported" | "wording"; value?: string; text?: string; n?: number; ns?: number[] }[];
   /** Statements that could not change the decision (0.4); missing in earlier checks. */
-  minor?: { level: 2; code: "unsupported"; text?: string }[];
+  minor?: { level: 2; code: "unsupported" | "wording" | "unexplored"; text?: string }[];
   checker: string | null;
   retried?: boolean;
 }

@@ -36,6 +36,7 @@ Nella pagina dell'organizzazione, la colonna **Interventi, 30 giorni** riporta i
 | **Periodo riferito all'allarme** | Rifiuta i periodi relativi al momento corrente | Fisso |
 | **Query per indagine** | Oltre il limite, la query attende l'analista | 10 |
 | **Query per approfondimento** | Limite per ogni richiesta con *Chiedi all'agente* | 10 |
+| **Query per la verifica** | Riservate alle ricerche mancanti segnalate dalla verifica del verdetto, in aggiunta al limite dell'indagine. Con 0 la ricerca mancante è solo segnalata | 10 |
 | **Intervallo di una query** | Periodo massimo interrogabile | 168 ore |
 | **Tabelle consentite** | Le query su altre tabelle attendono l'analista | Tutte |
 | **Approvazione di ogni query** | Ogni query attende l'analista | Disattivato |
@@ -79,6 +80,7 @@ Nella pagina dell'organizzazione, la colonna **Interventi, 30 giorni** riporta i
 
 | Guardrail | Funzione | Predefinito |
 | --- | --- | --- |
+| **Lunghezza della risposta** | Interrompe una risposta del modello che raggiunge il limite impostato nella scheda del modello | Automatica, fino a 32.000 token |
 | **Analisi all'ora** | Oltre il limite l'indagine non viene avviata | 30 |
 | **Token al giorno** | Oltre il limite l'indagine non viene avviata | Nessun limite |
 

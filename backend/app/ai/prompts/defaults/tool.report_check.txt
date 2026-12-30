@@ -18,3 +18,24 @@ What the reason comes to. contradicted: the data shows something else. not_shown
 
 [unsupported.importance]
 important: it could change the outcome, the severity or the actions. minor: anything else.
+
+[wording]
+The common words of the verdict left in another language or half translated; empty when there are none. Never the terms of the trade.
+
+[wording.words]
+The words as they are written, with the one or two around them.
+
+[wording.correction]
+The same words, written correctly in the report's language.
+
+[wording.where]
+comment: in the comment for the source, which the customer reads. other: anywhere else.
+
+[unexplored]
+What nobody looked for and could change the outcome, the severity or the reach. Empty when the investigation went far enough.
+
+[unexplored.question]
+The question left without a search, one sentence.
+
+[unexplored.why]
+What in the data raises it, one sentence, with its step or alarm.

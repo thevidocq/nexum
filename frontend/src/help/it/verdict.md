@@ -57,7 +57,9 @@ La motivazione deve riportare elementi verificabili:
 
 ## Verifica del verdetto
 
-Prima della presentazione all'analista, il verdetto è sottoposto a controlli su valori inesistenti, evidenze non documentate e affermazioni non supportate. Le criticità residue sono riportate come *Verifica del verdetto: 1 segnalazione*, con l'indicazione del passaggio interessato, e devono essere esaminate prima dell'approvazione.
+Prima della presentazione all'analista, il verdetto è sottoposto a controlli su valori inesistenti, evidenze non documentate e affermazioni non supportate. La verifica comprende tutto ciò che è mostrato all'analista: verdetto, commento, evidenze, raccomandazioni, risposte alle domande e classificazione. Segnala inoltre le domande rimaste aperte benché i dati contengano la risposta e le parole in un'altra lingua. Chiede inoltre che cosa non è stato cercato: se una traccia che potrebbe cambiare il verdetto è rimasta senza ricerca, l'indagine riprende una volta prima della presentazione del verdetto. Le tracce ancora aperte sono elencate tra le imprecisioni minori. Le criticità residue sono riportate come *Verifica del verdetto: 1 segnalazione*, con l'indicazione del passaggio interessato, e devono essere esaminate prima dell'approvazione.
+
+Se il modello di verifica non risponde, il verdetto riporta un **avviso giallo**: sono state applicate soltanto le regole fisse e il contenuto deve essere controllato dall'analista.
 
 ## Playbook SOAR
 

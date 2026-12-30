@@ -39,6 +39,7 @@ class ProviderIn(BaseModel):
     endpoint: str | None = Field(None, max_length=300)
     api_version: str | None = Field(None, max_length=40)
     context_window: int = Field(128000, ge=1000, le=10_000_000)
+    max_reply_tokens: int | None = Field(None, ge=1000, le=1_000_000)  # null: automatic
     reasoning: str = "default"
     api_key: str | None = Field(None, max_length=500)
     shared: bool = False
@@ -59,6 +60,7 @@ class ProviderOut(Out):
     endpoint: str | None
     api_version: str | None
     context_window: int
+    max_reply_tokens: int | None
     reasoning: str
     key_set: bool
     key_hint: str | None = None
@@ -122,7 +124,8 @@ class MentisTestIn(BaseModel):
 def _provider_out(p: LlmProvider, *, hide: bool = False) -> ProviderOut:
     return ProviderOut(id=p.id, scope="platform" if p.tenant_id is None else "tenant", name=p.name, kind=p.kind,
                        model=p.model, endpoint=None if hide else p.endpoint, api_version=p.api_version,
-                       context_window=p.context_window, reasoning=p.reasoning, key_set=bool(p.api_key_enc), shared=p.shared,
+                       context_window=p.context_window, max_reply_tokens=p.max_reply_tokens, reasoning=p.reasoning,
+                       key_set=bool(p.api_key_enc), shared=p.shared,
                        key_hint=None if hide or not p.api_key_enc else crypto.hint(crypto.decrypt(p.api_key_enc)),
                        enabled=p.enabled, version=p.version)
 
@@ -163,7 +166,7 @@ async def _test_provider(s: Signed, tenant_id: uuid.UUID | None, provider_id: uu
     except llm.LlmError:
         listed = []  # not every endpoint lists its models, nor all of them: the chat below decides
     try:
-        reply = await llm.chat(acc, [{"role": "user", "content": "Reply with the single word OK."}], [], max_tokens=10)
+        reply = await llm.chat(acc, [{"role": "user", "content": "Reply with the single word OK."}], [])
     except llm.LlmError as exc:
         if listed and acc.model not in {m.id for m in listed} and exc.code in ("llm_model_not_found", "llm_not_found"):
             return TestOut(ok=False, error_code="llm_model_not_found",

@@ -32,6 +32,7 @@ from app.core.db import session_scope
 from app.core.logging import emit, emit_error
 from app.domain.alarm_states import OPEN_STATES
 from app.guardrails import events as guardrail_events
+from app.investigation import alarm_steps
 from app.models import AiRun, Alarm, AlarmEntity, Case, GuardrailEvent, InvestigationStep
 from app.models.connectors import SEVERITIES
 from app.services import audit, history, working
@@ -417,14 +418,22 @@ async def results(db: AsyncSession, run: AiRun) -> list[dict[str, Any]]:
         if of is None:
             continue
         v = known[of.id].result["verdict"]
+        when = await alarm_steps.searched(db, known[of.id])
         out.append({
             "run_id": str(known[of.id].id), "alarm_id": str(of.id), "ref": of.external_ref, "title": of.title[:300],
             "severity": _severity(v),
             **({"main": True} if any(a.id == alarm.id for a in g.alarms) else {}), **{k: v.get(k) for k in FIELDS},
-            "evidence": [str(e.get("finding") or "") for e in v.get("evidence") or []][:8],
+            "evidence": [alarm_steps.with_period(e.get("finding"), e.get("steps"), when) for e in v.get("evidence") or []][:8],
             "events": [{k: e.get(k) for k in ("title", "at", "status", "entities")} for e in v.get("events") or []][:10],
             "open_questions": [q.get("question") for q in v.get("questions") or []
                                if q.get("status") in ("inconclusive", "unverified")][:5],
+            # What it verified, with the detail that a summary leaves out; and what its own check found unsupported.
+            "answers": [{**{k: q.get(k) for k in ("question", "status")},
+                         "answer": alarm_steps.with_period(q.get("answer"), q.get("steps"), when)}
+                        for q in v.get("questions") or []
+                        if q.get("status") in ("confirmed", "ruled_out") and q.get("answer")][:8],
+            "check_issues": [i["text"] for i in (v.get("check") or {}).get("issues") or []
+                             if i.get("code") == "unsupported" and i.get("text")][:4],
             # The group's other alarms, assessed with this one.
             "with": [{"ref": a.external_ref, "title": a.title[:300]} for a in g.others],
             # Those whose investigation found this one to be something else, and why.

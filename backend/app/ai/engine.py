@@ -212,17 +212,16 @@ class Runner:
         low, high = SCALE_LIMITS
         self._scale[provider.id] = min(high, max(low, read / sent))
 
-    async def _fit(self, provider: ProviderAccess, messages: list[dict[str, Any]], tools: list[dict[str, Any]],
-                   max_tokens: int) -> int:
+    async def _fit(self, provider: ProviderAccess, messages: list[dict[str, Any]], tools: list[dict[str, Any]]
+                   ) -> None:
         """Keeps the conversation within the model's context window: when it would not fit, the oldest tool results
         (not the instructions, not the latest results) are shortened to what they found, in place, and the steps
         recorded; when even that is not enough, the run fails with `context_exceeded` rather than the model reading
-        a conversation cut short by its server. Returns the reply's token limit."""
+        a conversation cut short by its server."""
         window = self.context_window = provider.context_window
-        reply = min(max_tokens, window // 4)
-        budget = int(window * CONTEXT_USE) - adapt.reply_limit(provider, reply)  # as sent, with room for the reasoning
+        budget = int(window * CONTEXT_USE) - adapt.reply_limit(provider)
         if self._tokens(provider, messages, tools) <= budget:
-            return reply
+            return
         results = [m for m in messages if m.get("role") == "tool" and not m.get("shortened")]
         shortened = []
         for m in results[:-KEEP_RECENT] if len(results) > KEEP_RECENT else []:
@@ -238,13 +237,12 @@ class Runner:
             emit("ai.context.exceeded", run_id=str(self.run.id), window=window)
             raise AnalysisFailed("context_exceeded", f"The conversation exceeds the model's context window ({window} "
                                  "tokens) even with the oldest results shortened.")
-        return reply
 
     async def _chat(self, provider: ProviderAccess, messages, tools, force: str | None = None,
-                    max_tokens: int = 2000, activity: str = "model", purpose: str | None = None) -> llm.Reply:
+                    activity: str = "model", purpose: str | None = None) -> llm.Reply:
         """One turn of a model. `purpose`: what the request is for, in the log (else the activity)."""
         purpose = purpose or activity
-        max_tokens = await self._fit(provider, messages, tools, max_tokens)
+        await self._fit(provider, messages, tools)
         await run_control.set_activity(self.run.id, activity, provider.name)
         # The verdict check and the classification are conversations of their own: their sizes are not compared.
         talk = purpose if purpose in OWN_CONVERSATION else "investigation"
@@ -252,8 +250,7 @@ class Runner:
         for attempt in range(RATE_ATTEMPTS):
             began = time.monotonic()
             try:
-                reply = await llm.chat(provider, messages, tools, force=force, max_tokens=max_tokens,
-                                       transport=self.transport)
+                reply = await llm.chat(provider, messages, tools, force=force, transport=self.transport)
                 break
             except llm.LlmError as exc:
                 await self.log("llm", purpose, provider=provider, ms=int((time.monotonic() - began) * 1000), outcome="failed",
@@ -285,6 +282,11 @@ class Runner:
         self.cached_tokens += reply.cached_tokens
         await self.log("llm", purpose, provider=provider, tokens=(reply.input_tokens, reply.output_tokens),
                        ms=reply.duration_ms)
+        if reply.truncated:
+            emit("ai.reply.truncated", run_id=str(self.run.id), purpose=purpose, provider=provider.name, model=provider.model,
+                 limit=adapt.reply_limit(provider), output_tokens=reply.output_tokens,
+                 reasoning_tokens=reply.reasoning_tokens, answer_chars=reply.answer_chars, filled_by=_filled_by(reply))
+            await self.intervened("reply_limit", provider.name)
         return reply
 
     def _check_server_window(self, provider: ProviderAccess, messages, tools, read: int,  # noqa: ANN001
@@ -320,6 +322,15 @@ class Runner:
             self.steps.append({"tool": "related_alarms", "summary": f"{value}: {len(found)}"})
             return found
         return {"error": "unknown_tool"}
+
+
+def _filled_by(reply: llm.Reply) -> str:
+    """What took most of a reply that was cut: its reasoning, or what it was writing (a model that repeats itself).
+    Unknown when the provider says neither (some count the reasoning in the reply without saying so)."""
+    half = reply.output_tokens / 2
+    if reply.reasoning_tokens and reply.reasoning_tokens >= half:
+        return "reasoning"
+    return "answer" if reply.answer_chars / llm.CHARS_PER_TOKEN >= half else "unknown"
 
 
 PARALLEL_LOCK = 7_310_001  # advisory lock serializing the start of AI runs (the parallel limit is counted under it)

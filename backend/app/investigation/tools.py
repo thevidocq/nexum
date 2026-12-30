@@ -49,7 +49,7 @@ TOOLS: dict[str, dict[str, Any]] = {name: {"name": name, "parameters": parameter
                               alarms=_list(_object(["incident", "why"], incident=TEXT, why=TEXT))),
     "propose_verdict": _object(
         ["outcome", "confidence", "summary", "analysis", "evidence", "questions", "category", "severity", "events",
-         "source_update"],
+         "source_update", "classification"],
         outcome=_one_of([*OUTCOMES, UNDETERMINED]), confidence={"type": "number", "minimum": 0, "maximum": 1}, summary=TEXT,
         source_update=_object(["comment"], comment=TEXT), analysis=TEXT,
         evidence=_list(_object(["finding"], finding=TEXT, steps=STEPS)),
@@ -57,6 +57,9 @@ TOOLS: dict[str, dict[str, Any]] = {name: {"name": name, "parameters": parameter
                                 status=_one_of(("confirmed", "ruled_out", "inconclusive")), answer=TEXT, steps=STEPS)),
         category=_one_of(CATEGORIES), severity=_object(["value", "reason"], value=_one_of(SEVERITIES),
                                                                reason=TEXT, incidents=_list(TEXT)),
+        # What the steps show to be wrong in the classification, rewritten (app.investigation.corrections)
+        classification=_object(hypothesis=TEXT, rationale=TEXT, alarms=_list(
+            _object(["incident", "why"], incident=TEXT, why=TEXT))),
         reclassification_reason=TEXT, recommendations=_list(TEXT),
         events=_list(_object(["title", "status", "steps"], title=TEXT, time=TEXT, entities=_list(TEXT),
                              tactic=_one_of(TACTICS), status=_one_of(EVENT_STATUSES), steps=STEPS)),
@@ -68,7 +71,10 @@ TOOLS: dict[str, dict[str, Any]] = {name: {"name": name, "parameters": parameter
                             unsupported=_list(_object(["statement", "reason", "finding", "importance"],
                                                  statement=TEXT, reason=TEXT,
                                                  finding=_one_of(("contradicted", "not_shown", "shown")),
-                                                 importance=_one_of(("important", "minor"))), maxItems=8)),
+                                                 importance=_one_of(("important", "minor"))), maxItems=8),
+                            unexplored=_list(_object(["question", "why"], question=TEXT, why=TEXT), maxItems=3),
+                            wording=_list(_object(["words", "correction", "where"], words=TEXT, correction=TEXT,
+                                                  where=_one_of(("comment", "other"))), maxItems=8)),
 }.items()}
 
 

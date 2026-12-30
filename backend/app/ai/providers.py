@@ -23,6 +23,14 @@ NEEDS_ENDPOINT = ("azure_openai", "openai_compatible")
 # "off", "low", "medium", "high" are sent as the API's reasoning setting (llm.py). Off makes a local reasoning model
 # (Qwen3.5 on Ollama) answer at once instead of writing thousands of tokens of thinking first.
 REASONING = ("default", "off", "low", "medium", "high")
+# The longest reply of a model, its reasoning included (`max_reply_tokens`): a brake for a model that never stops
+# writing, not a measure of what it should write (only the tokens written are billed). Empty: automatic.
+AUTOMATIC_REPLY_TOKENS = 32_000
+
+
+def automatic_reply_limit(context_window: int) -> int:
+    """A quarter of the context window, never more than AUTOMATIC_REPLY_TOKENS (the form shows the same)."""
+    return min(AUTOMATIC_REPLY_TOKENS, context_window // 4)
 
 
 @dataclass
@@ -38,6 +46,13 @@ class ProviderAccess:
     context_window: int
     api_key: str | None
     reasoning: str = "default"
+    max_reply_tokens: int | None = None  # None: automatic (app.ai.adapt.reply_limit)
+
+
+def _reply_fits(max_reply_tokens: int | None, context_window: int) -> None:
+    if max_reply_tokens is not None and max_reply_tokens > context_window // 2:
+        raise Invalid("reply_limit_too_high", "The maximum reply length is at most half of the context window.",
+                      field="max_reply_tokens")
 
 
 def _validate(kind: str, model: str, endpoint: str | None, api_key: str | None, creating: bool,
@@ -72,11 +87,14 @@ async def list_shared() -> list[LlmProvider]:
 
 async def create(db: AsyncSession, actor: Actor, tenant_id: uuid.UUID | None, *, name: str, kind: str, model: str,
                  endpoint: str | None, api_version: str | None, context_window: int, api_key: str | None,
-                 shared: bool = False, enabled: bool = True, reasoning: str = "default") -> LlmProvider:
+                 shared: bool = False, enabled: bool = True, reasoning: str = "default",
+                 max_reply_tokens: int | None = None) -> LlmProvider:
     endpoint = _validate(kind, model, endpoint, api_key, True, reasoning)
+    _reply_fits(max_reply_tokens, context_window)
     p = LlmProvider(tenant_id=tenant_id, name=name.strip(), kind=kind, model=model.strip(), endpoint=endpoint,
                     api_version=(api_version or "").strip() or None, context_window=context_window,
-                    reasoning=reasoning, api_key_enc=crypto.encrypt(api_key) if api_key else None,
+                    reasoning=reasoning, max_reply_tokens=max_reply_tokens,
+                    api_key_enc=crypto.encrypt(api_key) if api_key else None,
                     shared=bool(shared and tenant_id is None), enabled=enabled)
     db.add(p)
     try:
@@ -107,17 +125,20 @@ def stored_key_for(p: LlmProvider, kind: str, endpoint: str | None) -> str | Non
 async def update_one(db: AsyncSession, actor: Actor, tenant_id: uuid.UUID | None, provider_id: uuid.UUID, *,
                      version: int, name: str, model: str, endpoint: str | None, api_version: str | None,
                      context_window: int, api_key: str | None, shared: bool, enabled: bool,
-                     reasoning: str = "default") -> LlmProvider:
+                     reasoning: str = "default", max_reply_tokens: int | None = None) -> LlmProvider:
     p = await get_own(db, tenant_id, provider_id)
     endpoint = _validate(p.kind, model, endpoint, api_key, False, reasoning)
+    _reply_fits(max_reply_tokens, context_window)
     if endpoint != p.endpoint and p.api_key_enc and not api_key:
         # The stored key was given for the old address: it is never sent to a new one without being typed again.
         raise Invalid("provider_key_required", "Enter the API key again for the new endpoint.", field="api_key")
     before = {"name": p.name, "model": p.model, "endpoint": p.endpoint, "api_version": p.api_version,
-              "context_window": p.context_window, "reasoning": p.reasoning, "shared": p.shared, "enabled": p.enabled}
+              "context_window": p.context_window, "max_reply_tokens": p.max_reply_tokens, "reasoning": p.reasoning,
+              "shared": p.shared, "enabled": p.enabled}
     values = {"name": name.strip(), "model": model.strip(), "endpoint": endpoint,
               "api_version": (api_version or "").strip() or None, "context_window": context_window,
-              "reasoning": reasoning, "shared": bool(shared and tenant_id is None), "enabled": enabled}
+              "max_reply_tokens": max_reply_tokens, "reasoning": reasoning,
+              "shared": bool(shared and tenant_id is None), "enabled": enabled}
     if api_key:
         values["api_key_enc"] = crypto.encrypt(api_key)
     try:
@@ -158,4 +179,4 @@ async def access(db: AsyncSession, tenant_id: uuid.UUID | None, provider_id: str
     if p is None or (p.tenant_id is not None and p.tenant_id != tenant_id):
         return None
     return ProviderAccess(p.id, p.name, p.kind, p.model, p.endpoint, p.api_version, p.context_window,
-                          crypto.decrypt(p.api_key_enc) if p.api_key_enc else None, p.reasoning)
+                          crypto.decrypt(p.api_key_enc) if p.api_key_enc else None, p.reasoning, p.max_reply_tokens)

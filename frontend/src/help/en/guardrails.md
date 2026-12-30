@@ -36,6 +36,7 @@ On the organization's page, the column **Interventions, 30 days** shows the numb
 | **Period tied to the alarm** | Refuses periods relative to the current moment | Fixed |
 | **Queries per investigation** | Beyond the limit, the query awaits the analyst | 10 |
 | **Queries per follow-up** | Limit for each request with *Ask the agent* | 10 |
+| **Queries for the check** | Set aside for the missing searches the verdict check reports, on top of the investigation's limit. With 0 a missing search is only reported | 10 |
 | **Period of a query** | Maximum period that can be queried | 168 hours |
 | **Allowed tables** | Queries on other tables await the analyst | All |
 | **Approval of every query** | Every query awaits the analyst | Off |
@@ -79,6 +80,7 @@ On the organization's page, the column **Interventions, 30 days** shows the numb
 
 | Guardrail | Function | Default |
 | --- | --- | --- |
+| **Reply length** | Stops a reply of the model that reaches the limit set in the model's form | Automatic, up to 32,000 tokens |
 | **Analyses per hour** | Beyond the limit the investigation is not started | 30 |
 | **Tokens per day** | Beyond the limit the investigation is not started | No limit |
 

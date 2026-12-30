@@ -2,16 +2,16 @@
 dissolved (app.ai.standing, `give_back` and `release`). The function dates from before the verdicts of a case were its own
 (0046, 0051): it left alarms with a verdict nobody could decide, and could leave one with two investigations queued.
 
-Revision ID: 0052
-Revises: 0051
+Revision ID: 0053
+Revises: 0052
 Create Date: 2026-12-30 11:00:00
 """
 from collections.abc import Sequence
 
 from alembic import op
 
-revision: str = '0052'
-down_revision: str | None = '0051'
+revision: str = '0053'
+down_revision: str | None = '0052'
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

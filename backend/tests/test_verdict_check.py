@@ -301,20 +301,22 @@ async def test_a_report_that_cannot_be_read_is_no_passed_check(client, simulated
     assert await engine.run_analysis(uuid.UUID(run_id), transport=checker) == "succeeded"
     reasons = {code for event, code in said if event == "ai.verdict.check_unavailable"}
     if choice.get("finish_reason"):
-        assert checker.rooms[:2] == [4000, 8000] and reasons == {"reply_truncated"}  # asked for once more, with more room
+        # Cut at the model's own limit: asking again would only give as long a reply.
+        assert checker.rooms[0] == 32_000 and reasons == {"reply_truncated"}
+        assert len(checker.rooms) == sum(event == "ai.verdict.checked" for event, _ in said)
     else:
         assert len(checker.rooms) >= 2 and len(reasons) == 1 and None not in reasons
     check = (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[0]["result"]["verdict"]["check"]
     assert check["judge"] == "unavailable"
 
 
-async def test_a_report_cut_once_is_read_at_the_second_try(client, simulated):  # noqa: F811
+async def test_a_report_missing_once_is_read_at_the_second_try(client, simulated):  # noqa: F811
     w, run_id = await _start(client, "warn")
-    checker = OddChecker({"finish_reason": "length", "message": {"content": None}}, times=1)
+    checker = OddChecker({"finish_reason": "stop", "message": {"content": "All fine."}}, times=1)
     checker.reject = 0
     assert await engine.run_analysis(uuid.UUID(run_id), transport=checker) == "succeeded"
     check = (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[0]["result"]["verdict"]["check"]
-    assert check["judge"] == "ok" and checker.rooms[:2] == [4000, 8000]
+    assert check["judge"] == "ok" and len(checker.rooms) >= 2
 
 
 class DownAfterIncomplete(Fakes):

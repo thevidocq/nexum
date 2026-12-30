@@ -68,11 +68,11 @@ async def test_a_model_that_refuses_settings_is_asked_without_them_and_remembere
     server = Sonnet()
     messages = [{"role": "system", "content": "s"}, {"role": "user", "content": "check"}]
     for _ in range(2):
-        reply = await llm.chat(_p(), messages, [TOOL], force="report", max_tokens=1500, transport=httpx.MockTransport(server))
+        reply = await llm.chat(_p(), messages, [TOOL], force="report", transport=httpx.MockTransport(server))
         assert reply.tool_calls[0]["arguments"] == {"ok": True}
     assert len(server.sent) == 4  # two refusals the first time, none the second
     last = server.sent[-1]
-    assert "temperature" not in last and "tool_choice" not in last and last["max_tokens"] == 1500 + adapt.REASONING_TOKENS
+    assert "temperature" not in last and "tool_choice" not in last and last["max_tokens"] == 32_000
 
 
 async def test_a_tool_that_cannot_be_forced_is_asked_for_in_words():

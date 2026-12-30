@@ -23,6 +23,8 @@ Shows hypothesis, rationale and the **questions** to verify, each with its answe
 | **Inconclusive** | Search performed, insufficient data |
 | **Not verified** | Search not possible |
 
+The classification is written before the searches. If the results contradict one of its statements, for example a number of connections, the text is corrected together with the verdict. The row **Correction** reports the change; *Show the first text* gives the earlier version.
+
 The indication *5 of 7 answered* counts only the answers *Confirmed* and *Ruled out*.
 
 ### Screening

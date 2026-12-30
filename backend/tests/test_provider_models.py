@@ -135,7 +135,7 @@ async def test_a_reply_cut_at_the_length_limit_says_so():
                                          "usage": {"prompt_tokens": 1, "completion_tokens": 8000}})
     a = llm.ProviderAccess(None, "x", "anthropic", "claude", None, None, 200000, "k")  # type: ignore[arg-type]
     o = llm.ProviderAccess(None, "x", "openai", "gpt", None, None, 200000, "k")  # type: ignore[arg-type]
-    assert (await llm.chat(a, [{"role": "user", "content": "x"}], [], max_tokens=8000,
+    assert (await llm.chat(a, [{"role": "user", "content": "x"}], [],
                            transport=httpx.MockTransport(anthropic))).truncated
     assert (await llm.chat(o, [{"role": "user", "content": "x"}], [], transport=httpx.MockTransport(openai))).truncated
 

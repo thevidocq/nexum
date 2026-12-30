@@ -70,6 +70,8 @@ CATALOG: tuple[Guardrail, ...] = (
     _number("max_queries", "queries", "queries", "max_queries", QUERY_BOUNDS["max_queries"], "queries"),
     _number("max_queries_follow_up", "queries", "queries", "max_queries_follow_up", QUERY_BOUNDS["max_queries_follow_up"],
             "queries"),
+    _number("max_queries_check", "queries", "queries", "max_queries_check", QUERY_BOUNDS["max_queries_check"], "queries",
+            active=lambda v, _: v > 0),
     _number("max_window_hours", "queries", "queries", "max_window_hours", QUERY_BOUNDS["max_window_hours"], "hours"),
     Guardrail("allowed_tables", "queries", TABLES, "queries", "allowed_tables", active=lambda v, _: bool(v)),
     Guardrail("query_approval", "queries", SWITCH, "approval", "queries", on="approval", off="within_limits"),
@@ -106,6 +108,7 @@ CATALOG: tuple[Guardrail, ...] = (
     Guardrail("private_addresses", "cases", counted=False),
     Guardrail("case_merge", "cases", counted=False),
 
+    Guardrail("reply_limit", "usage"),  # set on each model (its form), not in a settings section
     _number("analyses_per_hour", "usage", "limits", "analyses_per_hour", (0, 100_000), "analyses"),
     _number("tokens_per_day", "usage", "limits", "tokens_per_day", (0, 2_000_000_000), "tokens", active=lambda v, _: v > 0),
 )
