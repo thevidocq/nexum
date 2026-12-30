@@ -23,6 +23,8 @@ Installation, upgrade and backup.
 ### Security
 - Worker and scheduler no longer hold the password of the owner of the database.
 - With the simulator off nobody signs in to a simulated tenant: its accounts have no second factor.
+### Changed
+- **Show analysis of a case:** the analysis shown under the list is marked in it from the start, across the whole panel; it was only in bold, and on a phone the mark stayed on the last line touched.
 
 Clarity of an investigation that is going on or was interrupted.
 
