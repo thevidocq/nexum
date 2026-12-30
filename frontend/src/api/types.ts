@@ -513,9 +513,9 @@ export interface VerdictCheck {
   mode: "warn" | "block" | "off";
   status: "ok" | "issues";
   judge: "ok" | "unavailable" | "off";
-  issues: { level: 1 | 2; code: "unknown_value" | "main_alarm_absent" | "evidence_without_step" | "queries_waiting" | "not_main_alarm" | "unsupported"; value?: string; text?: string; n?: number; ns?: number[] }[];
+  issues: { level: 1 | 2; code: "unknown_value" | "main_alarm_absent" | "evidence_without_step" | "queries_waiting" | "not_main_alarm" | "unsupported" | "wording"; value?: string; text?: string; n?: number; ns?: number[] }[];
   /** Statements that could not change the decision (0.4); missing in earlier checks. */
-  minor?: { level: 2; code: "unsupported"; text?: string }[];
+  minor?: { level: 2; code: "unsupported" | "wording"; text?: string }[];
   checker: string | null;
   retried?: boolean;
 }

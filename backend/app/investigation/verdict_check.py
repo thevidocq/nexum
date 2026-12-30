@@ -6,9 +6,11 @@ Level 1 always runs, without a model, and checks what rules check exactly:
   value). Values are read and compared by Mentis's value check (check_values, copied from Mentis): normalised, so
   "10[.]0[.]0[.]1" is 10.0.0.1 and an address with its port is the address;
 - `main_alarm_absent`: the verdict names none of the main alarm's entities (it may be about another alarm).
-Level 2: a model (the checker: the setting's model, or the investigation's) reads the verdict with the alarm and the
-investigation's steps and says whether the verdict assesses the main alarm and which statements the data does not
-support. Its failure never fails the investigation: the check says it could not run.
+Level 2: a model (the checker: the setting's model, or the investigation's) reads all that the analyst reads (the
+verdict, its findings, the answers to the questions, the actions, and the classification) with the alarm and the
+investigation's steps. It says whether the verdict assesses the main alarm, which statements the data does not support
+(a question left open that a step answers included) and which words are not in the report's language. Its failure never fails the
+investigation: the check says it could not run.
 
 Modes (AI settings, section `verdict_check`):
 - "warn" (default): the verdict goes back to the model once with its issues (setting `correct`, on by default) and is
@@ -18,11 +20,12 @@ Modes (AI settings, section `verdict_check`):
 - "off": level 2 does not run (level 1 still does).
 
 An issue is important unless the checker says it could not change the outcome, the severity or the actions: a minor one
-is kept apart (`minor`), and by itself neither flags a verdict nor sends it back.
+is kept apart (`minor`), and by itself neither flags a verdict nor sends it back. A word in another language is important
+in the comment, which leaves Nexum, and minor elsewhere.
 
 Stored in the verdict as `check`: {"mode", "status": "ok" | "issues", "judge": "ok" | "unavailable" | "off",
-"issues": [{"level": 1, "code", "value"?} | {"level": 2, "code": "not_main_alarm" | "unsupported", "text"}],
-"minor": [as an "unsupported" issue], "checker": "provider · model" | None, "retried": bool}.
+"issues": [{"level": 1, "code", "value"?} | {"level": 2, "code": "not_main_alarm" | "unsupported" | "wording", "text"}],
+"minor": [as an "unsupported" or "wording" issue], "checker": "provider · model" | None, "retried": bool}.
 """
 
 import json
@@ -42,6 +45,9 @@ EVIDENCE_CHARS = (24_000, 90_000)
 STEP_CHARS = 12_000
 STUBS_CHARS = 4_000
 CONTEXT_CHARS = 8_000
+PARTS_CHARS = 10_000  # the verdict's findings, answers and actions
+CLASSIFICATION_CHARS = 8_000
+MAX_WORDING = 4
 # What the investigation knew of other alarms before its first step: a verdict may state it without citing a step.
 GIVEN = ("chain_candidates", "case", "known_false_positives")
 
@@ -61,6 +67,12 @@ def _text(verdict: dict[str, Any]) -> str:
     parts = [verdict.get("summary"), verdict.get("analysis"), (verdict.get("source_update") or {}).get("comment"),
              (verdict.get("severity") or {}).get("reason")]
     parts += [e.get("title") for e in verdict.get("events") or []]
+    return "\n".join(str(p) for p in parts if p)
+
+
+def _answers_text(verdict: dict[str, Any]) -> str:
+    """The findings and the answers to the questions: read by the analyst, so their values must exist too."""
+    parts = [e.get("finding") for e in verdict.get("evidence") or []] + [q.get("answer") for q in verdict.get("questions") or []]
     return "\n".join(str(p) for p in parts if p)
 
 
@@ -112,7 +124,7 @@ def rules(verdict: dict[str, Any], alarm_context: dict[str, Any], steps: list[di
     corpus = "\n".join(passages).lower()
     issues: list[dict[str, Any]] = []
     seen: set[str] = set()
-    for value in _not_given(said, passages) if on["invented_values"] else []:
+    for value in _not_given(f"{said}\n{_answers_text(verdict)}", passages) if on["invented_values"] else []:
         if value.lower() in seen:
             continue
         # Written as in the data (an account's short form read as a domain, "e.russo"): not invented.
@@ -206,9 +218,40 @@ def _fitted(item: dict[str, Any]) -> str:
     return text[:STEP_CHARS]
 
 
+def _within(data: dict[str, Any], limit: int) -> str:
+    """As JSON within the limit: the last items of the longest list are left out, saying so, never a text cut in half."""
+    data, cut = {k: list(v) if isinstance(v, list) else v for k, v in data.items() if v}, 0
+    while len(text := json.dumps({**data, **({"left_out_for_length": cut} if cut else {})}, ensure_ascii=False,
+                                 default=str)) > limit:
+        lists = [v for v in data.values() if isinstance(v, list) and v]
+        if not lists:
+            break
+        max(lists, key=lambda v: len(json.dumps(v, ensure_ascii=False, default=str))).pop()
+        cut += 1
+    return text
+
+
+def parts(verdict: dict[str, Any]) -> str:
+    """What the verdict says besides its texts: the answers to the questions, the findings, the actions."""
+    return _within({
+        "questions": [{k: q.get(k) for k in ("question", "status", "answer", "steps") if q.get(k)}
+                      for q in verdict.get("questions") or []],
+        "findings": [{k: e.get(k) for k in ("finding", "steps") if e.get(k)} for e in verdict.get("evidence") or []],
+        "recommendations": verdict.get("recommendations") or []}, PARTS_CHARS)
+
+
+def classification(triage: dict[str, Any] | None) -> str:
+    """The classification as the analyst reads it: the hypothesis and why, or the reason for each alarm of the case."""
+    triage = triage or {}
+    shown = {"hypothesis": triage.get("hypothesis"), "rationale": triage.get("rationale"),
+             "alarms": [{k: a.get(k) for k in ("ref", "title", "outcome", "why") if a.get(k)}
+                        for a in triage.get("alarms") or []]}
+    return _within(shown, CLASSIFICATION_CHARS) if any(shown.values()) else ""
+
+
 def judge_messages(verdict: dict[str, Any], alarm_context: dict[str, Any], steps: list[dict[str, Any]],
                    language: str, raw_logs: bool, prompts: Prompts = ORIGINAL, window: int = 0,
-                   rows: int | None = None) -> list[dict[str, Any]]:
+                   rows: int | None = None, triage: dict[str, Any] | None = None) -> list[dict[str, Any]]:
     low, high = EVIDENCE_CHARS
     budget = min(high, max(low, window * 6 // 5))  # about 40% of the window, at 3 characters a token
     main = {k: alarm_context.get(k) for k in ("title", "description", "severity", "rule", "mitre_tactics",
@@ -221,9 +264,14 @@ def judge_messages(verdict: dict[str, Any], alarm_context: dict[str, Any], steps
     given = {k: alarm_context[k] for k in GIVEN if alarm_context.get(k)}
     others = ("\n\nOTHER ALARMS (known to the investigation from the start):\n"
               + json.dumps(given, ensure_ascii=False, default=str)[:CONTEXT_CHARS]) if given else ""
+    said, classified = parts(verdict), classification(triage)
+    # What the checker reads more of the verdict comes out of the steps' room, so that the request does not grow.
+    budget = max(low // 2, budget - len(said) - len(classified))
     return [{"role": "system", "content": prompts.render("verdict_check", {"language": language})},
             {"role": "user", "content": "MAIN ALARM:\n" + json.dumps(main, ensure_ascii=False, default=str)[:4000] + others
              + "\n\nVERDICT:\n" + json.dumps(shown, ensure_ascii=False, default=str)[:12000]
+             + "\n\nANSWERS, FINDINGS AND ACTIONS OF THE VERDICT:\n" + said
+             + (f"\n\nCLASSIFICATION (written before the queries):\n{classified}" if classified else "")
              + "\n\nEVIDENCE:\n" + evidence(steps, raw_logs, cited(verdict), budget, rows)}]
 
 
@@ -251,7 +299,24 @@ def judge_issues(args: dict[str, Any] | None) -> tuple[list[dict[str, Any]], lis
             continue  # a checker that reports the same statement more than once: shown once
         seen.add(key)
         (minor if u.get("importance") == "minor" else important).append({"level": 2, "code": "unsupported", "text": text})
-    return issues + important[:MAX_IMPORTANT], minor[:MAX_MINOR]
+    in_comment, elsewhere = _wording(args.get("wording"))
+    return issues + important[:MAX_IMPORTANT] + in_comment, minor[:MAX_MINOR] + elsewhere
+
+
+def _wording(given: Any) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """The words in another language: those of the comment, which is sent to the source, and the others."""
+    out: tuple[list[dict[str, Any]], list[dict[str, Any]]] = ([], [])
+    seen: set[str] = set()
+    for w in given if isinstance(given, list) else []:
+        if not isinstance(w, dict):
+            continue
+        words, right = (verdict_text.text(w.get(k), 200).strip(QUOTES) for k in ("words", "correction"))
+        if not words or not right or words.casefold() == right.casefold() or words.casefold() in seen:
+            continue
+        seen.add(words.casefold())
+        out[0 if w.get("where") == "comment" else 1].append(
+            {"level": 2, "code": "wording", "text": f"«{words}» → «{right}»"})
+    return out[0][:MAX_WORDING], out[1][:MAX_WORDING]
 
 
 def feedback(issues: list[dict[str, Any]]) -> str:
@@ -270,6 +335,8 @@ def feedback(issues: list[dict[str, Any]]) -> str:
                          "from them.")
         elif i["code"] == "not_main_alarm":
             lines.append(f"- The verdict does not assess the main alarm. {i.get('text', '')}".rstrip())
+        elif i["code"] == "wording":
+            lines.append(f"- Not in the report's language, write it so: {i.get('text', '')}")
         else:
             lines.append(f"- Not supported by the steps: {i.get('text', '')}")
     return "\n".join(lines)

@@ -18,3 +18,15 @@ What the reason comes to. contradicted: the data shows something else. not_shown
 
 [unsupported.importance]
 important: it could change the outcome, the severity or the actions. minor: anything else.
+
+[wording]
+The words of the verdict that are not in the report's language; empty when there are none.
+
+[wording.words]
+The words as they are written, with the one or two around them.
+
+[wording.correction]
+The same words, written correctly in the report's language.
+
+[wording.where]
+comment: in the comment for the source, which the customer reads. other: anywhere else.
