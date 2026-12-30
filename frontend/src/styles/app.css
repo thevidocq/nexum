@@ -1445,4 +1445,4 @@ textarea.input.prompts-text { field-sizing: content; min-height: 200px; max-heig
 .row-toggle { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .row-toggle.mono { font-family: var(--mono); font-size: .93em; }
 .row-toggle:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; border-radius: 4px; }
-.wrap-any { min-width: 0; overflow-wrap: anywhere; }
+.wrap-any { min-width: 0; white-space: normal; overflow-wrap: anywhere; }

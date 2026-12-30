@@ -7,6 +7,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ## [Unreleased]
 
 ### Fixed
+- *Try a lookup*: on a phone, a long message goes to a new line; it came out of the dialog.
+
 Consolidation of the interface, after the same study.
 
 - **Alarms and cases:**
