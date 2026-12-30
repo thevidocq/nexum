@@ -40,7 +40,7 @@ cat "$SRC/manifest.txt"
 
 # An older version cannot read newer data: said before anything is touched.
 revision="$(sed -n 's/^migration: //p' "$SRC/manifest.txt")"
-grep -rqE "^revision[^=]*= *[\"']$revision[\"']" backend/migrations/versions \
+grep -rqE "^revision[^=]*= *[\"']${revision}[\"']" backend/migrations/versions \
   || fail "This backup is of a newer version (migration $revision): check out that version, build, and restore."
 
 if [ "$WITH_ENV" -eq 0 ]; then

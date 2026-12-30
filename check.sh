@@ -3,7 +3,7 @@
 #   --wait  wait up to three minutes for the services to be ready
 # Exit code 0: everything works (warnings included). 1: something does not.
 set -uo pipefail
-cd "$(dirname "$0")"
+cd "$(dirname "$0")" || exit 1
 failed=0
 ok()   { printf '  OK    %s\n' "$1"; }
 bad()  { printf '  FAIL  %s\n' "$1"; failed=1; }
@@ -33,8 +33,10 @@ case "$answer" in *"version $expected"*) ;; *) bad "the running version is not $
 echo "Web"
 host="$(setting NEXUM_WEB_BIND)"; case "${host:-}" in ""|0.0.0.0) host=127.0.0.1 ;; *:*) host="[$host]" ;; esac
 port="$(setting NEXUM_WEB_PORT)"; url="http://$host:${port:-8080}"
-if curl -fsS --max-time 10 "$url/" 2>/dev/null | grep -q '<div id="root">'; then ok "the application is served at $url"; else bad "nothing is served at $url"; fi
-[ "$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "$url/api/v1/auth/me")" = 401 ] && ok "the API answers through it" || bad "the API does not answer through $url"
+page="$(curl -fsS --max-time 10 "$url/" 2>/dev/null)"
+if [[ "$page" == *'<div id="root">'* ]]; then ok "the application is served at $url"; else bad "nothing is served at $url"; fi
+code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "$url/api/v1/auth/me")"
+if [ "$code" = 401 ]; then ok "the API answers through it"; else bad "the API does not answer through $url (HTTP $code)"; fi
 
 echo "Safety of the data"
 if [ -f .env ]; then
