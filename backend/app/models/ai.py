@@ -75,6 +75,8 @@ class LlmProvider(Base):
     endpoint: Mapped[str | None] = mapped_column(String(300))
     api_version: Mapped[str | None] = mapped_column(String(40))
     context_window: Mapped[int] = mapped_column(Integer, nullable=False, default=128000)
+    # The longest reply, the reasoning included; NULL: automatic, from the context window (app.ai.adapt.reply_limit)
+    max_reply_tokens: Mapped[int | None] = mapped_column(Integer)
     # default | off | low | medium | high: how much the model reasons before answering (app.ai.providers.REASONING)
     reasoning: Mapped[str] = mapped_column(String(10), nullable=False, default="default", server_default="default")
     api_key_enc: Mapped[str | None] = mapped_column(Text)

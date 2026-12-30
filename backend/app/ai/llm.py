@@ -26,6 +26,7 @@ from app.ai.tool_args import as_schema
 from app.core import outbound
 from app.core.storable import storable
 
+CHARS_PER_TOKEN = 4  # of a reply, when the provider does not count its reasoning apart
 TIMEOUT = httpx.Timeout(connect=10, read=120, write=30, pool=10)
 # Not among httpx's own errors: an address that is not one, a key with characters a header cannot have.
 NOT_SENDABLE = (httpx.InvalidURL, UnicodeEncodeError)
@@ -67,7 +68,9 @@ class Reply:
     duration_ms: int = 0
     asked_before: int = 0  # of input_tokens, those of the turn's first request, when it was asked twice
     cached_tokens: int = 0  # input read from the provider's prompt cache (billed at a fraction)
-    truncated: bool = False  # the reply stopped at max_tokens: a tool call in it may be cut
+    truncated: bool = False  # the reply stopped at its length limit: a tool call in it may be cut
+    reasoning_tokens: int = 0  # of output_tokens, the reasoning: as the provider counts it, else from its text
+    answer_chars: int = 0  # length of the text and of the tool calls as they were written
     blocks: list[dict[str, Any]] | None = None  # the reply as given, when it holds the model's reasoning (Anthropic)
 
     def message(self) -> dict[str, Any]:
@@ -154,18 +157,18 @@ def _reading() -> Iterator[None]:
 
 
 async def chat(p: ProviderAccess, messages: list[dict[str, Any]], tools: list[dict[str, Any]],
-               *, force: str | None = None, max_tokens: int = 2000,
-               transport: httpx.AsyncBaseTransport | None = None) -> Reply:
-    """One turn of the model. `force`: the name of the tool the model must call (the turn that closes a run)."""
+               *, force: str | None = None, transport: httpx.AsyncBaseTransport | None = None) -> Reply:
+    """One turn of the model, as long as the model's setting allows (`adapt.reply_limit`). `force`: the name of the
+    tool the model must call (the turn that closes a run)."""
     start = time.perf_counter()
     try:
         async with httpx.AsyncClient(timeout=TIMEOUT, transport=outbound.transport(transport)) as client:
-            reply = await _adapted(client, p, messages, tools, max_tokens, force)
+            reply = await _adapted(client, p, messages, tools, force)
             if force and not reply.tool_calls and not reply.truncated and adapt.FORCED_TOOL in adapt.left_out(p):
                 # A tool that can only be asked for: asked once more in words, in this turn only.
                 first = reply
                 reply = await _adapted(client, p, [*messages, first.message(), {"role": "user", "content":
-                                       f"Call {force} now, with your answer in it."}], tools, max_tokens, force)
+                                       f"Call {force} now, with your answer in it."}], tools, force)
                 reply.input_tokens += first.input_tokens
                 reply.asked_before = first.input_tokens
                 reply.output_tokens += first.output_tokens
@@ -184,9 +187,9 @@ async def chat(p: ProviderAccess, messages: list[dict[str, Any]], tools: list[di
     return reply
 
 
-async def _adapted(client: httpx.AsyncClient, p: ProviderAccess, messages, tools, max_tokens: int,
-                   force: str | None) -> Reply:
-    """The request, sent again without a setting that the model says it does not accept (each at most once)."""
+async def _adapted(client: httpx.AsyncClient, p: ProviderAccess, messages, tools, force: str | None) -> Reply:
+    """The request, sent again without a setting that the model says it does not accept (each at most once), or with
+    the reply's limit that it says is its maximum (lower each time)."""
     ask = _anthropic if p.kind == "anthropic" else _openai
     while True:
         skip = adapt.left_out(p)
@@ -200,8 +203,10 @@ async def _adapted(client: httpx.AsyncClient, p: ProviderAccess, messages, tools
         if any(m.get("blocks") for m in messages):
             sent.add(adapt.STALE_THINKING)
         try:
-            return await ask(client, p, messages, tools, adapt.reply_limit(p, max_tokens), force, skip)
+            return await ask(client, p, messages, tools, adapt.reply_limit(p), force, skip)
         except LlmError as exc:
+            if exc.status in (400, 422) and exc.code != "context_exceeded" and adapt.shorter(p, exc.body or str(exc)):
+                continue
             what = adapt.refused(p, exc.body or str(exc), sent) if exc.status in (400, 422) else None
             if what is None:
                 raise
@@ -358,8 +363,10 @@ def _openai_reply(data: dict[str, Any]) -> Reply:
     choice = data["choices"][0]
     msg = choice["message"]
     calls = []
+    written = len(_plain(msg.get("content")) or "")
     for c in msg.get("tool_calls") or []:
         args = c["function"].get("arguments") or "{}"
+        written += len(args if isinstance(args, str) else json.dumps(args))
         if isinstance(args, str):  # some servers give the object itself (Mistral's API allows both)
             try:
                 args = json.loads(args)
@@ -368,8 +375,26 @@ def _openai_reply(data: dict[str, Any]) -> Reply:
         calls.append({"id": c.get("id") or c["function"]["name"], "name": c["function"]["name"], "arguments": args})
     usage = data.get("usage") or {}
     cached = (usage.get("prompt_tokens_details") or {}).get("cached_tokens", 0)  # automatic on OpenAI
+    reasoned = ((usage.get("completion_tokens_details") or {}).get("reasoning_tokens")
+                or _reasoning_chars(msg) // CHARS_PER_TOKEN)
     return Reply(_plain(msg.get("content")), calls, usage.get("prompt_tokens") or 0, usage.get("completion_tokens") or 0,
-                 cached_tokens=cached or 0, truncated=choice.get("finish_reason") in ("length", "model_length"))
+                 cached_tokens=cached or 0, truncated=choice.get("finish_reason") in ("length", "model_length"),
+                 reasoning_tokens=reasoned, answer_chars=written)
+
+
+def _reasoning_chars(msg: dict[str, Any]) -> int:
+    """The length of a reply's reasoning, when the server gives its text: a field of its own (vLLM, Ollama, a stream
+    already joined) or parts of the content (Mistral)."""
+    if isinstance(msg.get("reasoning_chars"), int):
+        return msg["reasoning_chars"]
+    own = msg.get("reasoning_content") or msg.get("reasoning")
+    found = len(own) if isinstance(own, str) else 0
+    for part in msg["content"] if isinstance(msg.get("content"), list) else []:
+        if isinstance(part, dict) and part.get("type") == "thinking":
+            said = part.get("thinking")
+            found += sum(len(str(x.get("text") or "")) for x in said if isinstance(x, dict)) if isinstance(said, list) \
+                else len(str(said or ""))
+    return found
 
 
 def _plain(content: Any) -> str | None:
@@ -385,12 +410,14 @@ def _openai_joined(events: list[dict[str, Any]]) -> dict[str, Any]:
     calls: list[dict[str, Any]] = []
     at: dict[int | None, dict[str, Any]] = {}  # the call each index is writing now
     finish = None
+    reasoned = 0
     usage: dict[str, Any] = {}
     for e in events:
         if e.get("usage"):
             usage = e["usage"]
         for ch in e.get("choices") or []:
             delta = ch.get("delta") or {}
+            reasoned += _reasoning_chars(delta)
             if delta.get("content"):
                 content.append(_plain(delta["content"]) or "")
             for c in delta.get("tool_calls") or []:
@@ -408,7 +435,7 @@ def _openai_joined(events: list[dict[str, Any]]) -> dict[str, Any]:
                 finish = ch["finish_reason"]
     if not events:
         return {}
-    msg: dict[str, Any] = {"content": "".join(content) or None}
+    msg: dict[str, Any] = {"content": "".join(content) or None, "reasoning_chars": reasoned}
     if calls:
         msg["tool_calls"] = calls
     return {"choices": [{"message": msg, "finish_reason": finish}], "usage": usage}
@@ -489,9 +516,12 @@ def _anthropic_reply(data: dict[str, Any]) -> Reply:
              for b in data.get("content", []) if b.get("type") == "tool_use"]
     usage = data.get("usage") or {}
     cached = usage.get("cache_read_input_tokens", 0) or 0
+    thought = sum(len(b.get("thinking") or "") for b in data.get("content", []) if b.get("type") == "thinking")
+    written = sum(map(len, text_parts)) + (data.get("call_chars") or sum(len(json.dumps(c["arguments"])) for c in calls))
     total_in = (usage.get("input_tokens", 0) or 0) + (usage.get("cache_creation_input_tokens", 0) or 0) + cached
     return Reply("\n".join(text_parts) or None, calls, total_in, usage.get("output_tokens") or 0, cached_tokens=cached,
                  truncated=data.get("stop_reason") in ("max_tokens", "model_context_window_exceeded"),
+                 reasoning_tokens=thought // CHARS_PER_TOKEN, answer_chars=written,
                  blocks=copy.deepcopy(data["content"]) if any(b.get("type") in ("thinking", "redacted_thinking")
                                                               for b in data.get("content", [])) else None)
 
@@ -529,5 +559,6 @@ def _anthropic_joined(events: list[dict[str, Any]]) -> dict[str, Any]:
             blocks[i]["input"] = json.loads("".join(parts) or "{}")
         except (ValueError, KeyError):
             blocks.setdefault(i, {})["input"] = {}
-    return {"content": [blocks[i] for i in sorted(blocks)], "usage": usage, "stop_reason": stop}
+    return {"content": [blocks[i] for i in sorted(blocks)], "usage": usage, "stop_reason": stop,
+            "call_chars": sum(len(x) for parts in partial.values() for x in parts)}
 

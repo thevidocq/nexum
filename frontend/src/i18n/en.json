@@ -418,6 +418,7 @@
     "mentis_unavailable": "Mentis is unavailable (server error).",
     "context_cut_by_server": "Investigation stopped: the model's server reads only part of the conversation, as it uses a smaller context than the one set in the provider, and cuts its start (instructions and tools). Set on the server the context given in the provider (for Ollama: OLLAMA_CONTEXT_LENGTH), or lower the value in the provider.",
     "mentis_key_required": "Enter the Mentis API key again: the stored key belongs to the previous address.",
+    "reply_limit_too_high": "The maximum reply length cannot exceed half of the context window.",
     "provider_key_required": "Enter the API key again: the stored key belongs to the previous endpoint.",
     "duplicate_other_organization": "The alarm it duplicates belongs to another organization.",
     "duplicate_of_occurrence": "That alarm repeats another one: choose the original of the series.",
@@ -1139,6 +1140,10 @@
     "check_model": "Checker model",
     "check_model_same": "Same model as the investigation",
     "check_model_hint": "A model other than the one writing the verdict makes the check more independent. On a local GPU the check adds about 1–2 minutes per investigation.",
+    "max_reply_tokens": "Maximum reply length",
+    "max_reply_automatic": "Automatic: {{n}} tokens, a quarter of the context window up to 32,000.",
+    "max_reply_manual": "Value entered manually; leave empty to have it calculated.",
+    "max_reply_hint": "Safety limit for each reply of the model, reasoning included. Only the tokens actually written are billed.",
     "reasoning": "Reasoning",
     "reasoning_default": "Model default",
     "reasoning_off": "Off",
@@ -2252,6 +2257,7 @@
       "common_share": "Recurring value in tuning",
       "private_addresses": "Private IP addresses",
       "case_merge": "Merging cases",
+      "reply_limit": "Reply length",
       "analyses_per_hour": "Analyses per hour",
       "tokens_per_day": "Tokens per day"
     },
@@ -2297,6 +2303,7 @@
       "common_share": "The share of false positives that must have the same value",
       "private_addresses": "A private address does not join alarms of different sources",
       "case_merge": "Two existing cases merge only when an analyst confirms",
+      "reply_limit": "A reply that reaches the limit is stopped. The value is set in each model's form",
       "analyses_per_hour": "Beyond the limit the investigation does not start",
       "tokens_per_day": "Beyond the limit the investigation does not start"
     },
@@ -2323,7 +2330,8 @@
       "duplicate_address": "Not a duplicate",
       "case_left_out": "Leave the case",
       "private_addresses": "Does not group",
-      "case_merge": "Proposal only"
+      "case_merge": "Proposal only",
+      "reply_limit": "Stops the reply"
     },
     "col_open": "Details",
     "rule": {

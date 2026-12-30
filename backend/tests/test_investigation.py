@@ -565,7 +565,7 @@ async def test_a_reply_cut_off_is_asked_again_shorter(client, simulated):
     run_id = (await client.post(f"/api/v1/alarms/{w['alarm']}/investigations")).json()["id"]
     fakes = CutOff()
     assert await engine.run_analysis(uuid.UUID(run_id), transport=fakes) == "succeeded"
-    assert fakes.sent[0]["max_tokens"] == 8000
+    assert fakes.sent[0]["max_tokens"] == 32_000  # the model's own limit, automatic for its window
     asked = fakes.sent[1]["messages"][-1]["content"]
     assert "cut off at the length limit" in asked
     inv = (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[0]

@@ -8,9 +8,11 @@ import { ErrorAlert, useToast } from "../../components/Feedback";
 import { Icon } from "../../components/Icon";
 import { Modal } from "../../components/Modal";
 import { SecretInput } from "../../components/SecretInput";
+import { formatNumber } from "../../i18n";
 import { IntInput } from "./IntInput";
 import { TestButton } from "./LevelEditor";
 import { ModelPicker, type ModelProbe } from "./ModelPicker";
+import { automaticReplyLimit, highestReplyLimit } from "./replyLimit";
 
 const KINDS: ProviderKind[] = ["anthropic", "openai", "mistral", "azure_openai", "openai_compatible"];
 
@@ -71,14 +73,15 @@ function ProviderForm({ base, provider, platform, queryKey, onClose }: {
   const [f, setF] = useState({
     name: provider?.name ?? "", kind: provider?.kind ?? "anthropic" as ProviderKind, model: provider?.model ?? "",
     endpoint: provider?.endpoint ?? "", api_version: provider?.api_version ?? "", context_window: provider?.context_window ?? 128000,
-    reasoning: provider?.reasoning ?? "default" as Reasoning,
+    max_reply_tokens: provider?.max_reply_tokens?.toString() ?? "", reasoning: provider?.reasoning ?? "default" as Reasoning,
     api_key: "", shared: provider?.shared ?? false, enabled: provider?.enabled ?? true,
   });
   const set = (patch: Partial<typeof f>) => setF((x) => ({ ...x, ...patch }));
   const done = () => { void qc.invalidateQueries({ queryKey }); toast.success(t("common.saved")); onClose(); };
   const save = useMutation({
     mutationFn: () => {
-      const body = { ...f, endpoint: f.endpoint || null, api_version: f.api_version || null, api_key: f.api_key || null };
+      const body = { ...f, endpoint: f.endpoint || null, api_version: f.api_version || null, api_key: f.api_key || null,
+        max_reply_tokens: f.max_reply_tokens ? Number(f.max_reply_tokens) : null };
       return provider ? api.patch(`${base}/${provider.id}`, { ...body, version: provider.version }) : api.post(base, body);
     },
     onSuccess: done,
@@ -168,6 +171,13 @@ function ProviderForm({ base, provider, platform, queryKey, onClose }: {
         {ctxSource === "ollama_max" && (
           <div className="ctx-warn inv-ctx" role="note"><Icon name="alert-triangle" size={14} /><div><p>{t("ai.context_ollama_max")}</p></div></div>
         )}
+        <label className="field"><span>{t("ai.max_reply_tokens")}</span>
+          <input className="input mono" type="number" step={1} min={1000} max={highestReplyLimit(f.context_window)} style={{ maxWidth: 220 }}
+            value={f.max_reply_tokens} placeholder={formatNumber(automaticReplyLimit(f.context_window))}
+            onChange={(e) => set({ max_reply_tokens: e.target.value })} />
+          <span className="hint">{f.max_reply_tokens ? t("ai.max_reply_manual")
+            : t("ai.max_reply_automatic", { n: formatNumber(automaticReplyLimit(f.context_window)) })} {t("ai.max_reply_hint")}</span>
+        </label>
         <label className="field"><span>{t("ai.reasoning")}</span>
           <select className="input" style={{ maxWidth: 260 }} value={f.reasoning}
             onChange={(e) => set({ reasoning: e.target.value as Reasoning })}>

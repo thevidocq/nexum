@@ -93,7 +93,7 @@ async def _model_draft(db: AsyncSession, tenant_id: uuid.UUID, org_id: uuid.UUID
         'Answer with JSON only: {"exclusion": "<clause>", "rationale": "<two sentences: what is excluded and the '
         'residual risk>"}')
     try:
-        reply = await llm.chat(provider, [{"role": "user", "content": prompt}], [], max_tokens=600)
+        reply = await llm.chat(provider, [{"role": "user", "content": prompt}], [])
     except llm.LlmError as exc:
         db.add(AiRequest(tenant_id=tenant_id, organization_id=org_id, service="llm", provider_id=provider.id,
                          model=provider.model, purpose="tuning", outcome="failed", error_code=exc.code))

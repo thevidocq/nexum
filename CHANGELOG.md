@@ -7,6 +7,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ## [Unreleased]
 
 ### Added
+- **Maximum reply length, a setting of each model:** how long a reply could be was fixed in the code (2,000, 4,000 or 8,000 tokens by kind of request). A model that reasons before answering spent them on its reasoning: the verdict check of a case was cut twice and lost. It is now in the model's form, reasoning included, for every request; left empty it is automatic, a quarter of the context window up to 32,000 tokens. Shown among the guardrails (*Reply length*). Migration 0052.
+- **What filled a reply that was cut** is in the log (`ai.reply.truncated`: reasoning or answer, with the tokens).
 - **The verdict check asks what nobody looked for, and the model investigates it:** the check judged only what the verdict said. In a case, an investigation that ran no query at all missed a third host reached by the attacker, and the check passed. The checker now asks about the leads left without a search, and the verdict goes back to the model with its tools: until now, once a verdict was proposed, it could not query any more. What to look for and how stays the model's decision; Nexum only passes the question on. Once per investigation, within its queries; it can add some minutes.
 - **The investigation of a case goes on from those of its alarms:** the model was told to rely on them, and could stop there. They are now given as where it starts.
 - **The verdict of a case is checked against the data of its alarms:** the case was given only the conclusions of each alarm's investigation, so neither it nor the checker could see that one said more than its rows (a sign-in with a single factor told as MFA; 15 connections, those of the first 15 minutes, told as all of them where there were 40). The checker now also reads the results that the verdicts of the alarms cite, and reports a count given without the period it is of. The case is given what each investigation verified, with its details and the period searched for each finding, which Nexum adds itself, and what its own check found unsupported, which was lost.
@@ -97,6 +99,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 - **The agent follows the threat it finds:** the guidance was chosen once, from the classification. When the logs or the related alarms show another kind of threat, the agent asks for its guidance (`threat_guidance`) and goes on with it; a verdict on a threat it was not guided for gets that guidance and goes back to the queries before it is accepted. Shown among the steps of the investigation.
 - **The guidance of each threat says what tells an attack from a normal activity,** and what the logs rarely hold: that a document is missing is a doubt, never a sign of an attack.
 - **Evaluation: six harder cases** (`simulator/evaluation_hard.py`), after an administrator's VPN was judged an attack because no document explained it: legitimate activities that look like an attack and attacks that look ordinary. The report counts them apart from the ten plain ones.
+
+### Fixed
+- **A verdict that the checker model did not read is no longer shown in green:** it is a warning, as only the fixed rules were applied.
 
 ## [0.9.0-alpha.1] – 2026-12-25
 
