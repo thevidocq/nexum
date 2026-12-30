@@ -12,14 +12,15 @@ from app.core.permissions import Perm
 from app.models import Alarm, Case, JournalEntry
 from app.services import alarms
 from app.services.context import Actor
+from app.sync import outbox
 
-ACTIONS = ("take", "assign", "release", "state", "close")
+ACTIONS = ("take", "assign", "release", "state", "close", "reopen")
 
 
 async def act(db: AsyncSession, actor: Actor, case_id: uuid.UUID, action: str, *, version: int | None = None,
               user_id: uuid.UUID | None = None, state: str | None = None, outcome: str | None = None,
               note: str = "") -> Case:
-    """Take, assign, release, move or close the case (the caller commits). Its owner and state are those of all its open
+    """Take, assign, release, move, close or reopen the case (the caller commits). Its owner and state are those of all its open
     alarms (app.cases.charge), so the first four are done on one of them and reach the others; closing closes each of them
     with one outcome. `version`: the case as the analyst saw it, so none is closed unseen
     (none: of a selection)."""
@@ -28,6 +29,8 @@ async def act(db: AsyncSession, actor: Actor, case_id: uuid.UUID, action: str, *
     await lock_series(db, await alarms_in(db, [case_id]))
     case = await service.get_case(db, actor, case_id)
     await db.refresh(case)
+    if action == "reopen":
+        return await _reopen(db, actor, case, version, note)
     found = await charge.open_alarms(db, case.id)
     if not found:
         raise Invalid("case_closed", "The case has no open alarms.")
@@ -49,6 +52,27 @@ async def act(db: AsyncSession, actor: Actor, case_id: uuid.UUID, action: str, *
             await alarms.act(db, actor, "close", alarm_id, outcome=outcome, note=note)
     else:
         raise Invalid("invalid_bulk_action", "Unknown action.")
+    await db.refresh(case)
+    return case
+
+
+async def _reopen(db: AsyncSession, actor: Actor, case: Case, version: int | None, note: str) -> Case:
+    """The closed case, open again with the alarms that were closed with its outcome. One closed as something else was
+    decided apart, and one that repeats another follows it: they stay closed (the caller holds the locks)."""
+    if case.state != "closed":
+        raise Invalid("case_not_closed", "The case is not closed.")
+    if version is not None and version != case.version:
+        raise Conflict("version_conflict", "This case was changed meanwhile. Reload and try again.")
+    found = list((await db.scalars(
+        select(Alarm).where(Alarm.case_id == case.id, Alarm.state == "closed", Alarm.duplicate_of.is_(None),
+                            Alarm.outcome.is_not_distinct_from(case.outcome))
+        .order_by(Alarm.id).execution_options(populate_existing=True))).all())
+    if not found:
+        raise Invalid("case_only_repeats", "The alarms of this case repeat others: reopen them one by one.")
+    for alarm in found:  # all before the first audit record, whose chain is the last lock
+        await outbox.withdraw_closure(db, actor, alarm)
+    for alarm_id, seen in [(a.id, a.version) for a in found]:
+        await alarms.reopen(db, actor, alarm_id, note, seen)
     await db.refresh(case)
     return case
 

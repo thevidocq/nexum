@@ -156,3 +156,35 @@ async def test_the_timeline_of_a_case_is_that_of_all_its_alarms(client):
     taken = {r["alarm_id"] for r in rows if (r["details"] or {}).get("event") == "taken"}
     assert taken == {str(w["one"]["lead"]), str(w["one"]["second"])} and all("alarm_ref" in r for r in rows)
     assert (await client.get(f"/api/v1/cases/{w['other']['id']}/journal")).status_code == 404
+
+
+async def test_a_closed_case_is_reopened_with_the_alarms_closed_with_its_outcome(client):
+    """The approval or the closing of a case closes all its alarms: reopening it opens all of them again."""
+    w = _world()
+    one = w["one"]
+    await sign_in(client, "ana@acme.test")
+    assert (await _act(client, one, action="reopen", note="x")).json()["error"]["code"] == "case_not_closed"
+    await _act(client, one, action="take")
+    await _act(client, one, action="close", outcome="true_positive_malicious", note="Attack")
+    assert (await _act(client, one, action="reopen", note="x")).status_code == 403  # as for an alarm: the lead only
+    async with browser() as lead:
+        await sign_in(lead, "lead@acme.test")
+        assert (await _act(lead, one, action="reopen", note=" ")).json()["error"]["code"] == "note_required"
+        assert _alarms(one)["lead"][0] == "closed"
+        done = await _act(lead, one, action="reopen", note="More to look at")
+        assert done.status_code == 200 and done.json()["state"] == "acknowledged" and done.json()["outcome"] is None, done.text
+    a = _alarms(one)
+    assert a["lead"] == a["second"] == ("acknowledged", w["ana"], None)
+    assert a["repeat"][0] == "closed"  # it follows the one it repeats
+
+
+async def test_an_alarm_closed_apart_stays_closed_when_its_case_is_reopened(client):
+    w = _world()
+    one = w["one"]
+    await sign_in(client, "lead@acme.test")
+    version = (await client.get(f"/api/v1/alarms/{one['second']}")).json()["version"]
+    await client.post(f"/api/v1/alarms/{one['second']}/close", json={"outcome": "benign", "note": "x", "version": version})
+    await _act(client, one, action="close", outcome="true_positive_malicious", note="Attack")
+    assert (await _act(client, one, action="reopen", note="Again")).status_code == 200
+    a = _alarms(one)
+    assert a["lead"][0] != "closed" and a["second"][0] == "closed" and a["second"][2] == "benign"

@@ -66,6 +66,7 @@ function Entry({ kase, alarm: a, canWrite, going }: { kase: CaseDetail; alarm: C
   const { own, withRef } = analysisGoing(a, going);
   const duplicates = kase.alarms.filter((d) => d.duplicate_of?.id === a.id);
   const main = a.id === kase.main_alarm_id && kase.investigation?.status === "succeeded";
+  const closed = a.state === "closed" && kase.state !== "closed"; // of a closed case all are
   const facts = [
     `${t("alarm.severity")}: ${t(`severity.${a.severity}`)}`,
     ...(a.mitre_tactics.length ? [`${t("alarm.tactics")}: ${a.mitre_tactics.map(tacticLabel).join(", ")}`] : []),
@@ -74,7 +75,7 @@ function Entry({ kase, alarm: a, canWrite, going }: { kase: CaseDetail; alarm: C
       : t(`cases.member_${a.case_status ?? "confirmed"}`)}`,
   ];
   return (
-    <Line at={a.first_event_at} severity={a.severity} name={`${a.ref ?? ""} ${a.title}`.trim()} result={own ? <AnalysisState a={own} /> : withRef && !isAnalysed(a) ? t("investigation.case_with", { ref: withRef }) : analysisText(a, t)}
+    <Line at={a.first_event_at} severity={a.severity} name={`${a.ref ?? ""} ${a.title}`.trim()} result={<>{own ? <AnalysisState a={own} /> : withRef && !isAnalysed(a) ? t("investigation.case_with", { ref: withRef }) : analysisText(a, t)}{closed && ` · ${t("state.closed")}`}</>}
       number={<Link className="mono" to={`/alarms/${a.id}`}>{a.ref ?? "—"}</Link>}
       title={<Link to={`/alarms/${a.id}`} title={a.title}>{a.title}</Link>}>
       {a.role && <p>{a.role}</p>}

@@ -14,8 +14,10 @@ interface Common {
   onClose: () => void;
 }
 
-export function NoteDialog({ title, required = false, pending, error, onSubmit, onClose }: Common & {
+export function NoteDialog({ title, hint, required = false, pending, error, onSubmit, onClose }: Common & {
   title: string;
+  /** What confirming does, when the title is not enough. */
+  hint?: string;
   required?: boolean;
   onSubmit: (note: string) => void;
 }) {
@@ -28,6 +30,7 @@ export function NoteDialog({ title, required = false, pending, error, onSubmit, 
     </>}>
       <form id="note-form" onSubmit={(e) => { e.preventDefault(); onSubmit(note.trim()); }} style={{ display: "contents" }}>
         <ErrorAlert error={error} />
+        {hint && <p className="muted" style={{ margin: 0 }}>{hint}</p>}
         <label className="field">
           <span>{required ? t("alarm.note_required") : t("alarm.note_optional")}</span>
           <textarea className="input" rows={4} maxLength={20000} value={note} onChange={(e) => setNote(e.target.value)} />

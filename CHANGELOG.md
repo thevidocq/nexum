@@ -6,6 +6,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+Reopening a case, and what its pages say of its alarms.
+
+### Changed
+- **Reopen on a closed case** opens again all the alarms closed with its outcome. It opened only the one its verdict was about: the others stayed closed, without saying so, and a new investigation of the case did not look at them. Those closed with another outcome stay closed and are named in the confirmation.
+- **Show analysis of a case** lists every alarm of the case, those with no analysis of their own too, with why.
+- **Alarms of an open case:** those closed are marked *Closed* on their line.
+- **Phases of a case:** the first one is *Classification* again while its alarms are analysed.
+
 Installation, upgrade and backup.
 
 ### Added

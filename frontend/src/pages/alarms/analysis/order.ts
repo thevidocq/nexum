@@ -1,3 +1,4 @@
+import type { CaseAnalysis } from "../../../api/types";
 import type { CaseAlarm } from "../../cases/api";
 
 /** The analyses with the alarm each is about, in the order of the alarms' events; those of alarms no longer in the case last. */
@@ -5,6 +6,14 @@ export function inTimeOrder<A extends { alarm_id: string }, B extends Pick<CaseA
   const of = new Map(alarms.map((a) => [a.id, a]));
   const at = (x: { alarm?: B }) => x.alarm ? Date.parse(x.alarm.first_event_at) : Infinity;
   return analyses.map((analysis) => ({ analysis, alarm: of.get(analysis.alarm_id) })).sort((a, b) => (at(a) === at(b) ? 0 : at(a) - at(b)));
+}
+
+/** The alarms of the case that no analysis of the run is about or stands for: they are listed too, with why. */
+export function notAnalysed(alarms: CaseAlarm[], analyses: Pick<CaseAnalysis, "run_id" | "alarm_id" | "with" | "with_ids">[]): CaseAlarm[] {
+  const made = analyses.filter((a) => a.run_id !== null);
+  const ids = new Set(made.flatMap((a) => [a.alarm_id, ...(a.with_ids ?? [])]));
+  const refs = new Set(made.flatMap((a) => a.with ?? []));
+  return alarms.filter((a) => !a.duplicate_of && !ids.has(a.id) && !refs.has(a.ref ?? a.title));
 }
 
 /** The same, with a place for the case (`null`) where it was created: after the alarms whose events came before. */

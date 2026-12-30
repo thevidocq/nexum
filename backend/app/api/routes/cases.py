@@ -34,7 +34,7 @@ class VersionIn(BaseModel):
 
 
 class ActionIn(VersionIn):
-    action: Literal["take", "assign", "release", "state", "close"]
+    action: Literal["take", "assign", "release", "state", "close", "reopen"]
     user_id: uuid.UUID | None = None
     state: str | None = Field(default=None, max_length=40)
     outcome: str | None = Field(default=None, max_length=40)
@@ -217,7 +217,8 @@ async def get_case(case_id: uuid.UUID, s: Signed = Depends(READ)) -> dict[str, A
 
 @router.post("/cases/{case_id}/actions")
 async def act(case_id: uuid.UUID, body: ActionIn, s: Signed = Depends(HANDLE)) -> dict[str, Any]:
-    """Take, assign, release, move or close the whole case: all its open alarms, or none."""
+    """Take, assign, release, move or close the whole case: all its open alarms, or none. Reopen it: with the alarms
+    closed with its outcome."""
     if body.action == "assign" and body.user_id is None:
         raise Invalid("invalid_assignee", "Choose who to assign it to.", field="user_id")
     case = await case_actions.act(s.db, s.actor, case_id, body.action, version=body.version, user_id=body.user_id,
