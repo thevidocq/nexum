@@ -92,6 +92,47 @@ async def test_a_setting_refused_with_422_is_left_out():
     assert (await llm.chat(p, [{"role": "user", "content": "x"}], [], transport=httpx.MockTransport(server))).text == "OK"
 
 
+def _flash(message_of_the_levels: str = "reasoning_effort: supported values are low, high, max"):
+    """Mistral 5 Flash: the temperature is refused naming the reasoning; it takes low, high and max, high when none is given."""
+    asked: list[dict] = []
+
+    def server(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        asked.append(body)
+        why = None
+        if body.get("temperature", 1.0) != 1.0:
+            why = "temperature is controlled by reasoning_effort for this model; omit it or use 1.0."
+        elif body.get("reasoning_effort", "high") not in ("low", "high", "max"):
+            why = message_of_the_levels
+        if why:
+            return httpx.Response(400, json={"object": "error", "message": why, "type": "invalid_request", "code": 3051})
+        return httpx.Response(200, json={"choices": [{"message": {"content": "OK"}}], "usage": {}})
+    return asked, httpx.MockTransport(server)
+
+
+@pytest.mark.parametrize(("chosen", "used"), [("low", "low"), ("high", "high"), ("medium", "low"), ("off", "low"),
+                                              ("default", None)])
+@pytest.mark.parametrize("said", ["reasoning_effort: supported values are low, high, max", "invalid reasoning_effort"])
+async def test_the_level_of_reasoning_stays_or_becomes_the_nearest(chosen, used, said):
+    asked, transport = _flash(said)
+    p = _p()
+    p.reasoning = chosen
+    for _ in range(2):
+        assert (await llm.chat(p, [{"role": "user", "content": "x"}], [], transport=transport)).text == "OK"
+        assert asked[-1].get("reasoning_effort") == used and "temperature" not in asked[-1]
+    refusals = 1 + (chosen in ("medium", "off"))
+    assert len(asked) == refusals + 2  # learned the first time
+
+
+async def test_two_levels_of_one_model_do_not_mix():
+    asked, transport = _flash()
+    low, medium = _p(), _p()
+    low.reasoning, medium.reasoning = "high", "medium"
+    for p, used in ((medium, "low"), (low, "high"), (medium, "low")):
+        await llm.chat(p, [{"role": "user", "content": "x"}], [], transport=transport)
+        assert asked[-1]["reasoning_effort"] == used
+
+
 class Mistral(Checker):
     async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
         if request.url.host == "llm.local" and (why := against_the_rules(json.loads(request.content))):

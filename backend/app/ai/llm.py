@@ -188,7 +188,8 @@ async def chat(p: ProviderAccess, messages: list[dict[str, Any]], tools: list[di
 
 
 async def _adapted(client: httpx.AsyncClient, p: ProviderAccess, messages, tools, force: str | None) -> Reply:
-    """The request, sent again without a setting that the model says it does not accept (each at most once), or with
+    """The request, sent again without a setting that the model says it does not accept (each at most once), with
+    another level of reasoning, or with
     the reply's limit that it says is its maximum (lower each time)."""
     ask = _anthropic if p.kind == "anthropic" else _openai
     while True:
@@ -198,8 +199,8 @@ async def _adapted(client: httpx.AsyncClient, p: ProviderAccess, messages, tools
             sent.discard(adapt.MAX_TOKENS)
         if force and tools:
             sent |= {adapt.FORCED_TOOL} - skip
-        if p.reasoning != "default":
-            sent |= {adapt.EFFORT} - skip
+        if adapt.effort(p):
+            sent.add(adapt.EFFORT)
         if any(m.get("blocks") for m in messages):
             sent.add(adapt.STALE_THINKING)
         try:
@@ -334,9 +335,8 @@ async def _openai(client: httpx.AsyncClient, p: ProviderAccess, messages, tools,
     body: dict[str, Any] = {"messages": mistral.conversation(turns) if p.kind == "mistral" else turns, limit: max_tokens}
     if adapt.TEMPERATURE not in skip:
         body["temperature"] = 0.1
-    if p.reasoning != "default" and adapt.EFFORT not in skip:
-        # The OpenAI field, also read by Ollama, llama.cpp and vLLM; "none" turns thinking off.
-        body["reasoning_effort"] = "none" if p.reasoning == "off" else p.reasoning
+    if effort := adapt.effort(p):  # the OpenAI field
+        body["reasoning_effort"] = effort
     if tools:
         body["tools"] = [{"type": "function", "function": {"name": t["name"], "description": t["description"],
                                                            "parameters": t["parameters"]}} for t in tools]
@@ -495,8 +495,8 @@ async def _anthropic(client: httpx.AsyncClient, p: ProviderAccess, messages, too
                             "messages": msgs}
     if adapt.TEMPERATURE not in skip:
         body["temperature"] = 0.1
-    if p.reasoning != "default" and adapt.EFFORT not in skip:
-        body["output_config"] = {"effort": "low" if p.reasoning == "off" else p.reasoning}
+    if effort := adapt.effort(p):
+        body["output_config"] = {"effort": effort}
     _cache_last(msgs)
     if tools:
         body["tools"] = [{"name": t["name"], "description": t["description"], "input_schema": t["parameters"]}
