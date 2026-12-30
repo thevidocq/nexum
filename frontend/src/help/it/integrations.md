@@ -12,7 +12,7 @@ Le integrazioni completano i log con informazioni su **utenti, dispositivi, auto
 | **Threat intelligence** | VirusTotal, OpenCTI | Reputazione di indirizzi, domini e hash |
 | **SOAR** | Playbook di Sentinel, Splunk SOAR, Cortex XSOAR, Google SecOps SOAR, webhook | Elenco dei playbook disponibili |
 
-Ad eccezione dei SOAR, tutte le integrazioni operano in **sola lettura**. L'avvio di un playbook richiede sempre la conferma dell'analista.
+Ad eccezione dei SOAR, tutte le integrazioni operano in **sola lettura**. L'avvio di un playbook richiede sempre la conferma dell'analista. Lo stato **Esito sconosciuto** indica che la richiesta è stata inviata al SOAR senza ricevere una risposta leggibile: verificare nel SOAR se il playbook è partito prima di avviarlo di nuovo.
 
 ## Configurazione
 
@@ -29,7 +29,7 @@ I tipi non presenti nell'elenco devono essere abilitati dal Super amministratore
 - **Threat intelligence**, se le domande sulla reputazione degli indirizzi restano frequentemente aperte.
 - **Ticketing**, se una parte rilevante degli allarmi riguarda attività autorizzate: consente di individuare il change corrispondente.
 
-Verso i servizi di threat intelligence sono trasmessi esclusivamente indicatori pubblici, mai nomi o indirizzi interni.
+Verso i servizi di threat intelligence esterni sono trasmessi esclusivamente indicatori pubblici: gli indirizzi privati e i nomi interni sono bloccati e la query di un URL viene rimossa. Il nome di un server sotto un dominio pubblico, per esempio `server01.azienda.it`, non viene riconosciuto come interno.
 
 ## Mentis
 

@@ -64,6 +64,7 @@ function SystemText({ e }: { e: JournalEntry }) {
     case "playbook_started": return <>{t("journal.ev_playbook_started", { playbook: d.playbook, product: d.product })}
       {typeof d.run_url === "string" && d.run_url.startsWith("https://") && <>{" · "}<a href={d.run_url} target="_blank" rel="noreferrer">{String(d.run_id || d.run_url)}</a></>}</>;
     case "playbook_failed": return <>{t("journal.ev_playbook_failed", { playbook: d.playbook, product: d.product })}</>;
+    case "playbook_unknown": return <>{t("journal.ev_playbook_unknown", { playbook: d.playbook, product: d.product })}</>;
     case "verdict_approved": return <>{t(d.automatic ? "journal.ev_verdict_approved_auto" : "journal.ev_verdict_approved",
       { outcome: d.outcome ? t(`outcome.${String(d.outcome)}`) : t("investigation.undetermined") })}
       {d.edited ? ` · ${t("journal.comment_edited")}` : ""}{d.sent_to_source === false ? ` · ${t("journal.not_sent")}` : ""}</>;
@@ -75,6 +76,7 @@ function SystemText({ e }: { e: JournalEntry }) {
     case "query_approved": return <>{t("journal.ev_query_approved", { step: d.step })}</>;
     case "query_dismissed": return <>{t("journal.ev_query_dismissed", { step: d.step })}</>;
     case "sync_resent": return <>{t(d.kind === "playbook_run" ? "journal.ev_playbook_resent" : "journal.ev_update_resent")}</>;
+    case "source_closure_withdrawn": return <>{t("journal.ev_closure_withdrawn")}</>;
     case "source_update_sent": return <>{t("journal.ev_update_sent", { connector: d.connector ?? t("journal.the_source") })}
       {Array.isArray(d.parts) && d.parts.length > 0 ? `: ${d.parts.map((p) => t(`journal.part_${p}`)).join(", ")}` : ""}</>;
     case "source_update_failed": return <>{t("journal.ev_update_failed", { connector: d.connector ?? t("journal.the_source"),
@@ -106,7 +108,7 @@ export function together(entries: JournalEntry[]): { entry: JournalEntry; refs: 
 /** Where an entry sits on the activity timeline: its dot says what kind of event it is. */
 function kindOf(e: JournalEntry): string {
   const ev = e.details?.event;
-  if (ev === "ai_analysis_failed" || ev === "source_update_failed") return "failed";
+  if (ev === "ai_analysis_failed" || ev === "source_update_failed" || ev === "playbook_failed" || ev === "playbook_unknown") return "failed";
   if (ev === "verdict_approved") return "closed";
   if (e.type === "mentis") return ev === "ai_investigation" || ev === "ai_analysis" ? "ai" : "change";
   if (e.type === "ingestion" || e.type === "sync" || e.type === "enrichment") return "source";

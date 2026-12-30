@@ -49,7 +49,8 @@ async def request_assessment(db: AsyncSession, case: Case, new: bool = False) ->
     if not conf.values["correlation"]["enabled"] or not conf.values["correlation"]["grouping"] or alarm.duplicate_of is not None:
         return None  # a run is given no alarms to assess (app.cases.chains.candidates)
     auto = conf.values["automatic"]
-    if not auto["enabled"] or SEVERITIES.index(case.severity) > SEVERITIES.index(auto["min_severity"]):
+    if not auto["enabled"] or conf.values["data"]["exclude_llm"] \
+            or SEVERITIES.index(case.severity) > SEVERITIES.index(auto["min_severity"]):
         return None
     latest = await standing.latest(db, case_id=case.id)
     if await db.scalar(select(AiRun.id).where(AiRun.case_id == case.id, AiRun.status.in_(("queued", "running"))).limit(1)):

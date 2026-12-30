@@ -34,7 +34,7 @@ URL = r"https?://[^\s]{1,2000}"
 
 
 class VirusTotal(Connector):
-    manifest = Manifest(name="virustotal", label=PRODUCT, version="1.0.0", type=THREAT_INTEL, vendor="Google",
+    manifest = Manifest(name="virustotal", label=PRODUCT, version="1.0.1", type=THREAT_INTEL, vendor="Google", external=True,
                         description="Reputation of IP addresses, domains, file hashes and URLs from the VirusTotal engines.")
     config_schema = {
         "type": "object",

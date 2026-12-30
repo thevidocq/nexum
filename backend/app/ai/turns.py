@@ -4,7 +4,7 @@ order they were asked for; those of a case in the order it gives them (app.cases
 import uuid
 from typing import Any
 
-from sqlalchemy import and_, exists, or_, select
+from sqlalchemy import and_, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 from sqlalchemy.sql.elements import ColumnElement
@@ -23,8 +23,9 @@ def on_its_own() -> ColumnElement[bool]:
 
 def may_start() -> ColumnElement[bool]:
     """Not one that starts on its own in an organization turned off (app.services.working). What an analyst asked for runs
-    all the same."""
-    return or_(~on_its_own(), AiRun.organization_id.in_(working.organizations()))
+    all the same. Nor one that waits for room within the usage limits (app.ai.engine)."""
+    return and_(or_(AiRun.not_before.is_(None), AiRun.not_before <= func.now()),
+                or_(~on_its_own(), AiRun.organization_id.in_(working.organizations())))
 
 
 async def starts(run_id: uuid.UUID) -> bool:

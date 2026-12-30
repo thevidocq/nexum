@@ -29,7 +29,7 @@ export function AnalysisState({ a }: { a: CaseAnalysis }) {
   const { t } = useTranslation();
   if (a.status === "running") return <span className="with-spinner accent-text"><span className="spinner" aria-hidden="true" />{t("investigation.out_running")}</span>;
   if (a.status === "queued") return (
-    <span className="muted">{a.queue ? t("investigation.out_queued_at", { ...a.queue }) : t("investigation.out_queued")}</span>);
+    <span className="muted">{a.waits_for_room && !a.queue ? t("investigation.activity_limit") : a.queue ? t("investigation.out_queued_at", { ...a.queue }) : t("investigation.out_queued")}</span>);
   if (a.status === "here") return <span className="muted">{t("investigation.case_here")}</span>;
   if (a.status === "succeeded") return <>{shortOutcome(a, t)}</>;
   return <span className="danger-text">{t(a.error_code === "stopped" ? "investigation.out_stopped" : "investigation.out_failed")}</span>;

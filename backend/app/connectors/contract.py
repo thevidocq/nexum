@@ -39,6 +39,8 @@ class Manifest:
     description: str
     vertical: str = "soc"
     core_api: str = CORE_API
+    # A service outside the organization (Nexum only): the core sends it public values, never internal names or addresses.
+    external: bool = False
 
 
 @dataclass(frozen=True)
@@ -108,12 +110,14 @@ def capped(records: list["Record"], limit: int) -> list["Record"]:
 
 
 class ConnectorError(Exception):
-    """A plugin failed. `public` messages are safe to show to Users (no address, no reply body)."""
+    """A plugin failed. `public` messages are safe to show to Users (no address, no reply body). `not_started` (Nexum
+    only): the action failed before what starts the playbook, whatever the earlier requests did."""
 
-    def __init__(self, message: str, *, retryable: bool = True, public: bool = False):
+    def __init__(self, message: str, *, retryable: bool = True, public: bool = False, not_started: bool = False):
         super().__init__(message)
         self.retryable = retryable
         self.public = public
+        self.not_started = not_started
 
 
 class HttpResponse(Protocol):

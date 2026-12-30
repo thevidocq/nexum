@@ -38,7 +38,7 @@ Open `NEXUM_PUBLIC_URL`, sign in with that e-mail and password, and scan the QR 
 | `web` | nginx: the React app and the reverse proxy to the API. Only `/api/` is proxied |
 | `api` | FastAPI behind Gunicorn (`NEXUM_API_WORKERS`, default 4). Applies database migrations at start |
 | `worker` | Runs connectors (reads the sources, stores alarms), source updates and the AI runs: `NEXUM_WORKER_CONCURRENCY` short jobs (default 4) and `NEXUM_WORKER_AI_CONCURRENCY` AI runs (default 8) at a time. Needs outbound HTTPS to the sources, the model and Mentis |
-| `scheduler` | Queues due connector runs (every 5 s), closes abandoned runs, purges expired sessions, links and idempotency keys (hourly), verifies the audit chains (daily) |
+| `scheduler` | Queues due connector runs (every 5 s), closes abandoned runs, purges expired sessions, links, idempotency keys and old records (hourly), verifies the audit chains (daily) |
 | `postgres` | PostgreSQL 16. Two roles: the owner (migrations) and `nexum_app` (the API; row-level security applies) |
 | `redis` | Rate limits, scheduler leadership; later queues and real-time events |
 | `simulator` | Only with `--profile sim`: emulates the SIEM/EDR APIs for trying Nexum without real sources ([docs/SIMULATOR.md](docs/SIMULATOR.md)). Never in production |
@@ -175,7 +175,7 @@ docker compose --profile sim build simulator
 docker compose --profile sim up -d simulator
 ```
 
-A restart of the worker interrupts the AI runs in progress: they end as *interrupted* within two minutes, and the analyst starts them again.
+A restart of the worker gives what is running 60 seconds to end (`docker compose up -d` waits for it) and interrupts the AI runs that need longer: they end as *interrupted* within two minutes, and the analyst starts them again.
 
 **Upgrading to 0.6 (two zones):** migration 0018 removes the cases formed at import by 0.5; new cases are built by the investigations. To mark the duplicates among the alarms already imported:
 

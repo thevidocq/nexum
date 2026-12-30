@@ -51,6 +51,7 @@ class InvestigationOut(Out):
     requested_label: str
     created_at: datetime
     started_at: datetime | None
+    not_before: datetime | None = None  # queued: it waits until then for room within the usage limits
     finished_at: datetime | None
     review_state: str | None
     reviewed_label: str | None

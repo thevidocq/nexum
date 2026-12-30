@@ -7,6 +7,35 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ## [Unreleased]
 
 ### Fixed
+Consolidation of the sources, the playbooks and the usage limits, after the same study. Each point has a test that failed before. Migration **0054**.
+
+- **Sources:**
+  - an incident deleted or merged in Sentinel no longer stops the import of all the others: it is imported without its entities;
+  - a source with no incident at its first run, or set to start from now, misses nothing that comes later: the starting point was computed again at each run;
+  - the last alarms of a *Purge* no longer come back at the next import, unless they change in the source;
+  - an alarm reopened is no longer closed in the source by a closure still waiting, or sent again; the comment that goes with it stays;
+  - the timeline says what was really written in the source, not what was asked.
+- **Playbooks:**
+  - a start without a readable answer (timeout, cut connection, server error) is *Outcome unknown*, no longer *Not started*, and starting it again asks for a confirmation;
+  - the same playbook is not started twice on an alarm by two analysts, two tabs or a request sent again;
+  - a start no longer waits behind the updates of a source that is down, for up to three hours;
+  - a start that finds every place taken waits; it ended as failed although nothing had been sent.
+- **Integrations:**
+  - external threat intelligence (VirusTotal) never receives private addresses or internal names: checked by the code, it was only an instruction to the agent. New fixed guardrail *Public indicators only*;
+  - an integration that refuses its credentials, or does not answer, is shown in *System status*; only failed playbooks were;
+  - credentials that can no longer be read can be entered again; the page failed.
+- **Usage limits:**
+  - an organization's limits are compared with its own use, and the tenant's with that of all its organizations; an organization could be stopped by the others' investigations;
+  - an automatic investigation over the limit waits in the queue, up to 24 hours, and says so; it failed, and its alarm was never investigated;
+  - 0 as the platform's maximum of analyses per hour is no maximum, as the page says of the tokens; it stopped every investigation.
+- **Settings:**
+  - an organization excluded from the language model starts no investigation; each automatic one ended as failed, and the page said that Mentis would do it;
+  - *Analyses per case* is changed on the Guardrails page only;
+  - detection tuning works with more than 50 false positives as its minimum, counts them all, and asks the model from the worker: the scheduler could not reach it.
+- **Verdict check:** a check cut by the length of the model's reasoning is asked for again with the lowest level.
+- **Investigation:** the classification shows the corrected text only; the row *Correction* with the earlier text is gone.
+- **Upgrades and operation:** the worker has the 60 seconds it needs to end what it is doing (10 before), begins nothing new meanwhile, and hands over what is left; a long job of the scheduler no longer costs it its place; `NEXUM_WORKER_AI_CONCURRENCY` reaches the worker; old records of imports (30 days), quarantine (30) and resolved platform events (90) are deleted, as the documentation said; `sim clear` keeps the evaluations of the cases.
+
 Consolidation of cases, approvals and the verdict check, after a study of the whole code. Each point has a test that failed before. Migration **0053**.
 
 - **The decision is the analyst's:**

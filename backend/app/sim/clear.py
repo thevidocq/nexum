@@ -38,14 +38,15 @@ async def _sources() -> list[Connector]:
             select(Connector).join(Tenant, Tenant.id == Connector.tenant_id)
             .join(Organization, Organization.id == Connector.organization_id)
             .where(Tenant.simulated.is_(True), Connector.simulated.is_(True),
-                   ~(Organization.code.startswith(evaluation.CODE)
-                     & (func.coalesce(Organization.description, "") == evaluation.MARK))))).all())
+                   # Of the alarms or of the cases: the mark says it, whatever the code.
+                   func.coalesce(Organization.description, "") != evaluation.MARK))).all())
 
 
 async def _running(ids: list[uuid.UUID]) -> int:
     async with session_scope("platform") as db:
         return await db.scalar(select(func.count(AiRun.id)).join(Alarm, Alarm.id == AiRun.alarm_id).where(
-            Alarm.connector_id.in_(ids), AiRun.status.in_(("queued", "running")))) or 0
+            Alarm.connector_id.in_(ids), AiRun.status.in_(("queued", "running")),
+            AiRun.not_before.is_(None) | (AiRun.not_before <= func.now()))) or 0
 
 
 async def _delete(sources: list[Connector]) -> tuple[int, int]:
@@ -58,7 +59,8 @@ async def _delete(sources: list[Connector]) -> tuple[int, int]:
             cases = await conn.execute(text(
                 "DELETE FROM cases WHERE organization_id = ANY(:o) "
                 "AND NOT EXISTS (SELECT 1 FROM alarms WHERE alarms.case_id = cases.id)"), {"o": params["o"]})
-            await conn.execute(text("UPDATE connector_state SET cursor = NULL WHERE connector_id = ANY(:c)"),
+            await conn.execute(text("UPDATE connector_state SET cursor = NULL, read_from = NULL, purged = NULL "
+                                    "WHERE connector_id = ANY(:c)"),
                                {"c": params["c"]})
             return alarms.rowcount, cases.rowcount
     finally:

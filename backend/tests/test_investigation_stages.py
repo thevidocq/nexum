@@ -434,7 +434,7 @@ async def test_a_failed_follow_up_takes_nothing_away_from_the_verdict(client, si
     state = before["review_state"]
     counted = (await client.get("/api/v1/alarms/counts")).json()
 
-    async def limit(self, limits):
+    async def limit(self):
         raise AnalysisFailed("ai_limit_hourly", "Hourly analysis limit reached.")
 
     ask = {"request": "Any failed sign-ins?"}

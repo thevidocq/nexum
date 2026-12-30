@@ -604,6 +604,8 @@ export interface Investigation {
   requested_label: string;
   created_at: string;
   started_at: string | null;
+  /** Queued: over a usage limit, it is looked at again then. */
+  not_before?: string | null;
   finished_at: string | null;
   review_state: ReviewState | null;
   reviewed_label: string | null;
@@ -648,6 +650,8 @@ export interface CaseAnalysis {
   title: string;
   /** `here`: the case's investigation itself assesses it. */
   status: Investigation["status"] | "here";
+  /** Queued: over a usage limit, it waits for room. */
+  waits_for_room?: boolean;
   /** Investigated before this run, and not again. */
   kept?: boolean;
   /** The alarms like it, which its investigation stands for. */

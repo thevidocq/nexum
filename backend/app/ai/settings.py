@@ -101,7 +101,8 @@ DEFAULTS: dict[str, dict[str, Any]] = {
                    "case_left_out": True, "duplicate_address": True, "case_main_threat": True,
                    "auto_needs_data": True, "auto_needs_check": True,
                    "model_rows": 50, "max_turns": 40, "related_days": 30, "known_fp_days": 90, "common_share": 60},
-    # Platform only. max_tokens_per_day 0: no maximum. max_parallel_runs: AI investigations running at the same time
+    # Platform only. max_analyses_per_hour, max_tokens_per_day 0: no maximum.
+    # max_parallel_runs: AI investigations running at the same time
     # on the whole platform (every worker); the others wait in the queue.
     "enforced": {"no_raw_logs": False, "max_analyses_per_hour": 120,
                  "max_tokens_per_day": 0, "max_parallel_runs": 2},
@@ -120,7 +121,12 @@ LEVEL_SECTIONS: dict[str, tuple[str, ...]] = {
 }
 # Fields set on the Guardrails page although the rest of their section is on the AI analysis page: saving or restoring the
 # section there leaves them as they are.
-ON_GUARDRAILS = {"correlation": ("hub_threshold", "max_alarms")}
+ON_GUARDRAILS = {"correlation": ("hub_threshold", "max_alarms", "case_analyses")}
+
+
+def analyses_limit(own: int, maximum: int) -> int:
+    """The analyses per hour in force: 0 is none at all for a level, no maximum for the platform's (as for the tokens)."""
+    return min(own, maximum) if maximum else own
 
 
 def token_limit(own: int, maximum: int) -> int:
@@ -131,6 +137,7 @@ def token_limit(own: int, maximum: int) -> int:
 
 
 PARALLEL_BOUNDS = (1, 100)
+WITHIN_IDLE = ("ip_window_hours", "host_window_hours")
 
 
 @dataclass
@@ -192,7 +199,7 @@ def _check(section: str, value: dict[str, Any]) -> dict[str, Any]:
             raise Invalid("invalid_ai_setting", "Value not valid.", section=section, field="closed_case")
         if out["grouping"] and not out["group_entities"]:
             raise Invalid("invalid_ai_setting", "Choose at least one entity.", section=section, field="group_entities")
-        for key in ("ip_window_hours", "host_window_hours"):
+        for key in WITHIN_IDLE:
             if out[key] > out["idle_hours"]:
                 raise Invalid("invalid_ai_setting", "At most the case idle time.", section=section, field=key)
     if section == "tuning":
@@ -242,7 +249,11 @@ def _check(section: str, value: dict[str, Any]) -> dict[str, Any]:
 def _stored(section: str, value: dict[str, Any], above: dict[str, Any] | None = None) -> dict[str, Any]:
     """A stored section as read today: known keys only; a key it does not have (one guardrail changed at this level, or a
     setting added after it was saved) follows the level above."""
-    return {key: value.get(key, inherited) for key, inherited in (above or DEFAULTS[section]).items()}
+    out = {key: value.get(key, inherited) for key, inherited in (above or DEFAULTS[section]).items()}
+    if section == "correlation":  # one of the two may be another level's: never longer than the case's idle time
+        for key in WITHIN_IDLE:
+            out[key] = min(out[key], out["idle_hours"])
+    return out
 
 
 async def _platform_row() -> AiSettings | None:
@@ -295,7 +306,7 @@ def enforce(values: dict[str, dict[str, Any]], enforced: dict[str, Any]) -> dict
     """The values within the platform's rules: what applies, whatever a level has stored."""
     data, limits = values["data"], values["limits"]
     return {**values, "data": {**data, "raw_logs": data["raw_logs"] and not enforced["no_raw_logs"]},
-            "limits": {"analyses_per_hour": min(limits["analyses_per_hour"], enforced["max_analyses_per_hour"]),
+            "limits": {"analyses_per_hour": analyses_limit(limits["analyses_per_hour"], enforced["max_analyses_per_hour"]),
                        "tokens_per_day": token_limit(limits["tokens_per_day"], enforced["max_tokens_per_day"])}}
 
 
@@ -442,7 +453,8 @@ async def _check_limits(data: dict[str, Any], given: set[str] | None = None) -> 
     limits = data.get("limits")
     over_tokens = bool(enforced["max_tokens_per_day"]) and (
         not limits["tokens_per_day"] or limits["tokens_per_day"] > enforced["max_tokens_per_day"]) if limits else False
-    over_analyses = bool(limits) and limits["analyses_per_hour"] > enforced["max_analyses_per_hour"]
+    over_analyses = bool(limits and enforced["max_analyses_per_hour"]) and (
+        limits["analyses_per_hour"] > enforced["max_analyses_per_hour"])
     if given is not None:
         over_tokens, over_analyses = over_tokens and "tokens_per_day" in given, over_analyses and "analyses_per_hour" in given
     if over_analyses or over_tokens:

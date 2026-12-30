@@ -29,7 +29,7 @@ SEVERITY = {"informational": "low", "low": "low", "medium": "medium", "high": "h
 
 
 class SplunkSoar(Connector):
-    manifest = Manifest(name="splunk_soar", label=PRODUCT, version="1.0.0", type=SOAR, vendor="Splunk",
+    manifest = Manifest(name="splunk_soar", label=PRODUCT, version="1.0.1", type=SOAR, vendor="Splunk",
                         description="Start Splunk SOAR playbooks on a container made for the alarm.")
     config_schema = {
         "type": "object",
@@ -77,7 +77,11 @@ class SplunkSoar(Connector):
     def act(self, ctx: Context, action: str, args: dict) -> Record:
         if action != "run_playbook":
             raise ConnectorError(f"Unknown action {action}", retryable=False)
-        container = self._container(ctx, args)
+        try:
+            container = self._container(ctx, args)
+        except ConnectorError as e:  # no playbook runs before the container is there
+            e.not_started = True
+            raise
         body = self._req(ctx, "POST", "/rest/playbook_run", json={"container_id": container, "playbook_id": int(args["playbook"]),
                                                                   "scope": "new", "run": True}, action=True)
         run_id = body.get("playbook_run_id")

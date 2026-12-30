@@ -12,7 +12,7 @@ Integrations complement the logs with information on **users, devices, authorisa
 | **Threat intelligence** | VirusTotal, OpenCTI | Reputation of addresses, domains and hashes |
 | **SOAR** | Sentinel playbooks, Splunk SOAR, Cortex XSOAR, Google SecOps SOAR, webhook | List of the available playbooks |
 
-Except for the SOARs, all integrations operate **read only**. Starting a playbook always requires the analyst's confirmation.
+Except for the SOARs, all integrations operate **read only**. Starting a playbook always requires the analyst's confirmation. The state **Outcome unknown** indicates that the SOAR may have received the request and gave no readable answer: verify in the SOAR whether the playbook started before starting it again.
 
 ## Configuration
 
@@ -29,7 +29,7 @@ Types not present in the list must be enabled by the Super admin.
 - **Threat intelligence**, if questions about the reputation of addresses frequently remain open.
 - **Ticketing**, if a significant share of the alarms concerns authorised activity: it allows the corresponding change to be identified.
 
-Only public indicators are transmitted to threat intelligence services, never internal names or addresses.
+Only public indicators are transmitted to external threat intelligence services: private addresses and internal names are blocked, and the query of a URL is removed. A server name under a public domain, for example `server01.company.com`, is not recognized as internal.
 
 ## Mentis
 

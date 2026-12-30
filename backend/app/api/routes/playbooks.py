@@ -3,11 +3,14 @@
 import uuid
 from typing import Any
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, Header, Request, Response
+from fastapi.encoders import jsonable_encoder
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from app.api.deps import Signed, require
 from app.core.permissions import Perm
+from app.services import idempotency
 from app.soar import playbooks
 from app.sync import outbox
 
@@ -37,12 +40,22 @@ async def list_runs(alarm_id: uuid.UUID, s: Signed = Depends(require(Perm.ALARM_
 
 
 @router.post("/alarms/{alarm_id}/playbook-runs", status_code=201)
-async def start_playbook(alarm_id: uuid.UUID, body: PlaybookRunIn, s: Signed = Depends(RUN)) -> dict[str, Any]:
-    """Start a playbook on the alarm: queued in the outbox, started by a worker within seconds."""
+async def start_playbook(alarm_id: uuid.UUID, body: PlaybookRunIn, request: Request,
+                         idempotency_key: str | None = Header(None, alias="Idempotency-Key"),
+                         s: Signed = Depends(RUN)) -> Response:
+    """Start a playbook on the alarm: queued in the outbox, started by a worker within seconds. With an
+    `Idempotency-Key`, a request sent again (its answer was lost) never starts it twice."""
+    key = idempotency.check_key(idempotency_key)
+    sig = idempotency.signature("POST", request.url.path, body)
+    if key and (stored := await idempotency.lookup(s.db, s.user.id, key, sig)):
+        return JSONResponse(stored[1], status_code=stored[0])
     item = await playbooks.request(s.db, s.actor, alarm_id, body.integration_id, body.playbook_id.strip(),
                                    body.playbook_name)
+    out = jsonable_encoder(playbooks.view(item))
+    if key:
+        await idempotency.store(s.db, s.user.id, s.actor.tenant_id, key, sig, 201, out)
     await s.db.commit()
-    return playbooks.view(item)
+    return JSONResponse(out, status_code=201)
 
 
 @router.post("/alarms/{alarm_id}/playbook-runs/{item_id}/resend", status_code=204)

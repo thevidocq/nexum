@@ -33,6 +33,7 @@ CIRCUIT_AFTER = 5
 CIRCUIT_OPEN_FOR = timedelta(minutes=5)
 # A run stops after this long (between pages); the next run continues from the saved cursor.
 MAX_RUN_SECONDS = 300
+ABOUT_THE_RECORD = {"not_found", "invalid_response"}  # not the source, nor its credentials
 HARD_FAILURES = {"auth_failed", "permission_denied", "not_found", "configuration", "simulator_disabled"}
 
 
@@ -55,6 +56,41 @@ async def ensure_state(connector: Connector) -> ConnectorState:
             db.add(state)
             await db.commit()
         return state
+
+
+def moment(cursor: str) -> datetime:
+    return datetime.fromisoformat(cursor.replace("Z", "+00:00"))
+
+
+def since_of(cursor: str | None, read_from: datetime | None) -> datetime:
+    """What a run reads from: the last change read, less the minutes read again, never before the starting point."""
+    if cursor is None:
+        return read_from or now()
+    since = min(moment(cursor), now()) - OVERLAP
+    return max(since, read_from) if read_from else since
+
+
+async def _starting_point(connector: Connector, state: ConnectorState) -> datetime | None:
+    """Fixed at the first run and kept: computed again at each, it would move past what came before the first record."""
+    if state.cursor is not None or state.read_from is not None:
+        return state.read_from
+    start = now() - timedelta(hours=connector.initial_lookback_hours)
+    async with session_scope("tenant", connector.tenant_id) as db:
+        await db.execute(update(ConnectorState).where(ConnectorState.connector_id == connector.id,
+                                                      ConnectorState.read_from.is_(None)).values(read_from=start))
+        await db.commit()
+    return start
+
+
+async def _enriched(source, rec: dict) -> tuple[dict, bool]:  # noqa: ANN001
+    """The record with what the source gives apart (its entities). One the source cannot give that for (deleted or merged
+    meanwhile) is imported without: it never stops the others. The error is in the log of the run. And whether it was read."""
+    try:
+        return await source.enrich(rec), True
+    except ConnectorError as exc:
+        if exc.code not in ABOUT_THE_RECORD:
+            raise
+        return rec, False
 
 
 async def run_fetch(connector_id: uuid.UUID, job_id: str | None = None,
@@ -98,8 +134,8 @@ async def run_fetch(connector_id: uuid.UUID, job_id: str | None = None,
     http = SourceHttp(client=client, on_error=on_error)
     try:
         plugin, source = build_connector(connector, http)
-        since = (min(datetime.fromisoformat(state.cursor.replace("Z", "+00:00")), now()) - OVERLAP if state.cursor
-                 else now() - timedelta(hours=connector.initial_lookback_hours))
+        since = since_of(state.cursor, await _starting_point(connector, state))
+        purged = {k: datetime.fromisoformat(v) for k, v in (state.purged or {}).items()}
         async for page in source.fetch(since):
             total_fetched += len(page.records)
             async with session_scope("tenant", connector.tenant_id) as db:
@@ -116,11 +152,13 @@ async def run_fetch(connector_id: uuid.UUID, job_id: str | None = None,
                 normalized = []
                 for rec, ext_id, updated_at in ids:
                     known = existing.get(ext_id)
-                    if known is not None and updated_at is not None and updated_at <= known.source_updated_at:
+                    seen = known.source_updated_at if known is not None else purged.get(ext_id)
+                    if seen is not None and updated_at is not None and updated_at <= seen:
                         result.unchanged += 1
                         continue
                     try:
-                        normalized.append(source.normalize(await source.enrich(rec)))
+                        whole, read = await _enriched(source, rec)
+                        normalized.append(source.normalize(whole).model_copy(update={"entities_read": read}))
                     except InvalidRecord as exc:
                         result.quarantined += await quarantine(db, connector, run_id, ext_id, str(exc), rec)
                     except ODD_CONTENT as exc:  # one odd record never stops the import of the others

@@ -32,7 +32,7 @@ def test_a_value_that_becomes_part_of_a_host_must_match_its_pattern():
 
 
 async def test_refused_runs_never_count_against_the_hourly_limit(client):
-    from app.ai.engine import NOT_COUNTED
+    from app.ai.usage import NOT_COUNTED
     w = world()
     with owner_conn() as c:
         for code in ("ai_limit_hourly",) * 5:

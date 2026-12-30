@@ -123,15 +123,10 @@ class SecOpsConnector(Connector):
         return SourceRecord(external_id=cases.case_id(record), updated_at=cases.ms(record.get("updateTime")))
 
     async def enrich(self, record: dict[str, Any]) -> dict[str, Any]:
-        """The entities of the case's alerts. A case whose entities cannot be read is imported without them."""
-        try:
-            body = await self.http.get_json(
-                f"{self._api}/cases/{quote(cases.case_id(record))}/caseAlerts/-/involvedEntities",
-                operation="list_entities", params={"pageSize": "200"}, headers=await self._auth())
-        except ConnectorError as exc:
-            if exc.code in ("not_found", "invalid_response"):
-                return {**record, "_entities": []}
-            raise
+        """The entities of the case's alerts."""
+        body = await self.http.get_json(
+            f"{self._api}/cases/{quote(cases.case_id(record))}/caseAlerts/-/involvedEntities",
+            operation="list_entities", params={"pageSize": "200"}, headers=await self._auth())
         items = body.get("involvedEntities") if isinstance(body, dict) else None
         return {**record, "_entities": items if isinstance(items, list) else []}
 

@@ -3,7 +3,8 @@
 Jobs: queue due connectors and due source updates (every 5 s), group new alarms into cases (15 s, before the
 automatic investigations), queue automatic AI analyses (30 s), queue
 source schema refreshes (5 min; each schema is read once a day), close runs abandoned by a dead
-worker (5 min), purge expired sessions, one-time links and idempotency keys (hourly), verify every audit chain (daily).
+worker (5 min), purge expired sessions, one-time links, idempotency keys and old records (hourly), verify every
+audit chain (daily).
 """
 
 import asyncio
@@ -30,7 +31,7 @@ from app.guardrails import events as guardrail_events
 from app.ingestion.schedule import check_stale, close_abandoned_runs, enqueue_due
 from app.investigation import schema as source_schema
 from app.models import IdempotencyKey, UserToken
-from app.services import auth
+from app.services import auth, retention
 from app.services.stalled import release_stalled
 from app.sync import outbox
 from app.tuning import service as tuning
@@ -56,8 +57,10 @@ async def purge_expired() -> dict:
             IdempotencyKey.created_at < datetime.now(UTC) - timedelta(hours=24)))).rowcount or 0
         await db.commit()
         interventions = await guardrail_events.purge(db)
-    emit("retention.purge.completed", sessions=sessions, links=links, idempotency_keys=keys, guardrail_events=interventions)
-    return {"sessions": sessions, "links": links, "idempotency_keys": keys, "guardrail_events": interventions}
+    done = {"sessions": sessions, "links": links, "idempotency_keys": keys, "guardrail_events": interventions,
+            **await retention.purge()}
+    emit("retention.purge.completed", **done)
+    return done
 
 
 async def verify_audit() -> dict:
@@ -96,7 +99,7 @@ JOBS = [
     Job("check_stale_connectors", 60, check_stale),
     Job("release_stalled_alarms", 300, release_stalled_alarms),
     Job("purge_expired", 3600, purge_expired),
-    Job("detection_tuning", 3600, tuning.scan),
+    Job("detection_tuning", 3600, tuning.queue_scan),
     Job("audit_verify", 86400, verify_audit),
 ]
 
@@ -127,24 +130,29 @@ class Scheduler:
             self.leader = False
         return self.leader
 
+    async def _keep(self) -> None:
+        """The place of leader and the heartbeat, apart from the jobs: a long one never costs them."""
+        last_beat = 0.0
+        while True:
+            try:
+                leader = await self._hold_lock()
+                if last_beat == 0.0 or time.monotonic() - last_beat >= HEARTBEAT_EVERY:
+                    last_beat = time.monotonic()
+                    await beat(get_redis(), "scheduler", self.instance, leader=leader)
+            except Exception as exc:  # noqa: BLE001 - without this task the place would be believed held for ever
+                self.leader = False
+                emit_error("system.dependency.unavailable", exc, dependency="redis")
+            await asyncio.sleep(TICK)
+
     async def run(self) -> None:
         emit("system.startup", instance=self.instance)
-        last_beat = 0.0
-        while not self.stopping.is_set():
-            leader = await self._hold_lock()
-            if time.monotonic() - last_beat >= HEARTBEAT_EVERY:
-                last_beat = time.monotonic()
-                await beat(get_redis(), "scheduler", self.instance, leader=leader)
-            if leader:
-                now = time.monotonic()
-                for job in JOBS:
-                    if now - job.last_run >= job.every_seconds or job.last_run == 0.0:
-                        job.last_run = now
-                        await self._run_job(job)
-            try:
-                await asyncio.wait_for(self.stopping.wait(), timeout=TICK)
-            except TimeoutError:
-                pass
+        await self._hold_lock()
+        keeping = asyncio.create_task(self._keep())
+        try:
+            await self._work()
+        finally:
+            keeping.cancel()
+            await asyncio.gather(keeping, return_exceptions=True)
         if self.leader:
             try:
                 await get_redis().eval("if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) "
@@ -152,6 +160,21 @@ class Scheduler:
             except RedisError:
                 pass
         emit("system.shutdown", instance=self.instance)
+
+    async def _work(self) -> None:
+        while not self.stopping.is_set():
+            if self.leader:
+                now = time.monotonic()
+                for job in JOBS:
+                    if self.stopping.is_set() or not self.leader:
+                        break  # another instance has the place, or this one ends
+                    if now - job.last_run >= job.every_seconds or job.last_run == 0.0:
+                        job.last_run = now
+                        await self._run_job(job)
+            try:
+                await asyncio.wait_for(self.stopping.wait(), timeout=TICK)
+            except TimeoutError:
+                pass
 
     async def _run_job(self, job: Job) -> None:
         job_id = uuid.uuid4().hex

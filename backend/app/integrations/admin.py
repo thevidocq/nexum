@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.connectors.contract import Connector
 from app.core.errors import Conflict, Invalid, NotFound
-from app.integrations import instances, registry, schema
+from app.integrations import health, instances, registry, schema
 from app.integrations.http import destination_problem
 from app.models import Integration, Organization
 from app.services import audit
@@ -32,7 +32,7 @@ def plugin_view(c: Connector, **extra: Any) -> dict[str, Any]:
 
 async def view(db: AsyncSession, inst: Integration) -> dict[str, Any]:
     c = registry.get(inst.plugin)
-    stored = instances.secrets_of(inst)
+    stored = instances.readable_secrets(inst)
     keys = schema.secret_keys(c) if c else set(stored)
     return {"id": inst.id, "plugin": inst.plugin, "product": c.manifest.label if c else inst.plugin,
             "type": c.manifest.type if c else None, "name": inst.name, "config": dict(inst.config or {}),
@@ -149,7 +149,7 @@ async def update(db: AsyncSession, actor: Actor, tenant_id: uuid.UUID, organizat
     changed: list[str] = []
     if config is not None:
         c = await _connector(db, inst.plugin)
-        stored = instances.secrets_of(inst)
+        stored = instances.readable_secrets(inst)
         values, secrets = await _checked(db, c, config, stored)
         # Stored secrets are bound to the address and to the fields that decide whose data they open (tenant id,
         # child CID, account, projects): changing either needs them again.
@@ -173,6 +173,8 @@ async def update(db: AsyncSession, actor: Actor, tenant_id: uuid.UUID, organizat
         await db.flush()
     except IntegrityError:
         raise Conflict("integration_name_taken", "This organization already has an integration with this name.") from None
+    if {"config", "disabled"} & set(changed):
+        await health.forgotten(db, inst)  # what failed was the earlier configuration; the next call says it again
     await audit.record(db, actor, "integration.updated", tenant_id=tenant_id, target_type="integration",
                        target_id=inst.id, target_label=_label(org, inst), changes={"changed": changed})
     return inst
@@ -183,6 +185,7 @@ async def delete(db: AsyncSession, actor: Actor, tenant_id: uuid.UUID, organizat
     org, inst = await get(db, tenant_id, organization_id, integration_id)
     await audit.record(db, actor, "integration.deleted", tenant_id=tenant_id, target_type="integration",
                        target_id=inst.id, target_label=_label(org, inst), changes={"plugin": inst.plugin})
+    await health.forgotten(db, inst)
     await db.delete(inst)
 
 
@@ -208,7 +211,9 @@ async def try_lookup(db: AsyncSession, tenant_id: uuid.UUID, organization_id: uu
         records = await instances.run(db, inst, c, operation, args, purpose="try")
     except instances.IntegrationFailed as e:
         return {"ok": False, "detail": e.public, "records": []}
-    return {"ok": True, "detail": f"{len(records)} found", "records": [instances.record_dict(r) for r in records]}
+    about = instances.notice(c, operation, args)
+    return {"ok": True, "detail": f"{len(records)} found" + (f". {about}" if about else ""),
+            "records": [instances.record_dict(r) for r in records]}
 
 
 # --- Super Admin: plugins ---------------------------------------------------------------------

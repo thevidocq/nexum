@@ -74,6 +74,9 @@ class ConnectorState(Base):
     tenant_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("tenants.id", ondelete="CASCADE"),
                                                  nullable=False, index=True)
     cursor: Mapped[str | None] = mapped_column(String(200))
+    read_from: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # where the first run started
+    # Records deleted by a purge that the next runs read again: their id, with the change they had (app/services/purge.py)
+    purged: Mapped[dict | None] = mapped_column(JSONB)
     health: Mapped[str] = mapped_column(String(16), nullable=False, default="unknown")
     last_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_success_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -91,6 +94,7 @@ class ConnectorRun(Base):
         CheckConstraint("kind IN ('fetch', 'sync', 'test')", name="kind"),
         CheckConstraint("status IN ('running', 'succeeded', 'partial', 'failed', 'skipped')", name="status"),
         Index("ix_connector_runs_connector_started", "connector_id", "started_at"),
+        Index("ix_connector_runs_started", "started_at"),
     )
 
     id: Mapped[uuid.UUID] = uuid_pk()
@@ -145,7 +149,8 @@ class IngestQuarantine(Base):
     """Source records that could not be normalised, kept for inspection instead of being dropped."""
 
     __tablename__ = "ingest_quarantine"
-    __table_args__ = (UniqueConstraint("connector_id", "record_key", name="uq_quarantine_record"),)
+    __table_args__ = (UniqueConstraint("connector_id", "record_key", name="uq_quarantine_record"),
+                      Index("ix_quarantine_run", "run_id"))
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     tenant_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("tenants.id", ondelete="CASCADE"),

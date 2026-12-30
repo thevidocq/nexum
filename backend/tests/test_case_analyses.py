@@ -67,6 +67,15 @@ async def _settings(client, **correlation):
     r = await client.patch("/api/v1/ai/settings", headers=H, json={"version": t["version"], "sections": {
         "provider": {"provider_id": pid}, "correlation": {**t["effective"]["correlation"], **correlation}}})
     assert r.status_code == 200, r.text
+    if "case_analyses" in correlation:
+        await _analyses(client, correlation["case_analyses"])
+
+
+async def _analyses(client, limit: int) -> None:
+    """On the Guardrails page, where it is changed."""
+    page = (await client.get("/api/v1/guardrails")).json()
+    r = await client.patch("/api/v1/guardrails/case_analyses", headers=H, json={"version": page["version"], "value": limit})
+    assert r.status_code == 200, r.text
 
 
 async def _mixed(client, **correlation):
@@ -247,9 +256,7 @@ async def test_the_limit_takes_the_most_severe_first_and_zero_turns_it_off(clien
     with owner_conn() as c:
         assert c.execute("SELECT count(*) FROM guardrail_events WHERE guardrail = 'case_analyses'").fetchone()[0] == 1
         c.execute("DELETE FROM ai_runs")
-    t = (await client.get("/api/v1/ai/settings")).json()
-    assert (await client.patch("/api/v1/ai/settings", headers=H, json={"version": t["version"], "sections": {
-        "correlation": {**t["effective"]["correlation"], "case_analyses": 0}}})).status_code == 200
+    await _analyses(client, 0)
     lead = await _start(client, a["Travel"])
     assert await engine.run_analysis(lead, transport=Agent()) == "succeeded" and len(_runs()) == 1
 

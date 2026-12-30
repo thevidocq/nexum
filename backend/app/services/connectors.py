@@ -187,6 +187,9 @@ async def update_connector(db: AsyncSession, actor: Actor, tenant_id: uuid.UUID,
     diff = audit.diff(before, _snapshot(c))
     if secrets_changed:
         diff["secrets"] = "[CHANGED]"
+    if "initial_lookback_hours" in diff:  # nothing read yet: the first run starts from the new value
+        await db.execute(update(ConnectorState).where(ConnectorState.connector_id == c.id, ConnectorState.cursor.is_(None))
+                         .values(read_from=None))
     if "enabled" in diff:
         await db.execute(update(ConnectorState).where(ConnectorState.connector_id == c.id).values(
             health="unknown" if c.enabled else "disabled", consecutive_failures=0, circuit_open_until=None))

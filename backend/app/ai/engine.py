@@ -14,9 +14,9 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import httpx
-from sqlalchemy import and_, exists, func, or_, select, update
+from sqlalchemy import and_, exists, func, select, update
 
-from app.ai import adapt, language, llm, mentis, run_control, standing
+from app.ai import adapt, language, llm, mentis, run_control, standing, usage
 from app.ai.providers import ProviderAccess
 from app.cases.keys import written_as
 from app.cases.locks import lock_with_case
@@ -30,14 +30,19 @@ OUTCOMES = ["true_positive_malicious", "true_positive_authorized", "benign", "fa
 RELATED_LIMIT = 10
 
 
-# Failures before any work: they never count against the hourly limit.
-NOT_COUNTED = ("ai_limit_hourly", "ai_limit_tokens", "retired", "organization_excluded")
+# How long an investigation nobody asked for waits for room within the usage limits, from its request; then it ends as
+# not done, for an analyst to look at.
+LIMIT_WAIT = timedelta(hours=24)
+LIMIT_RETRY = timedelta(minutes=15)  # at most, before it is looked at again: a limit can be raised meanwhile
 
 
 class AnalysisFailed(Exception):
-    def __init__(self, code: str, message: str):
+    """`until`: of a usage limit, when there is room again."""
+
+    def __init__(self, code: str, message: str, until: datetime | None = None):
         super().__init__(message)
         self.code = code
+        self.until = until
 
 
 def now() -> datetime:
@@ -147,24 +152,18 @@ class Runner:
                  "from_this_alarm": position(r[7] or r[6], alarm.first_event_at or alarm.created_at),
                  "created_at": r[6].isoformat(), "matched_as": r[8], "matched_value": r[9]} for r in rows]
 
-    async def check_limits(self, limits: dict[str, int]) -> None:
+    async def check_limits(self) -> None:
+        """The organization's limits and the tenant's (app.ai.usage). A case whose alarms were analysed for it is never
+        refused its verdict for the analyses of the hour."""
         async with session_scope("tenant", self.run.tenant_id) as db:
-            # Runs that used the service in the last hour: started, and not refused before any work (a refused
-            # run counting would keep the tenant locked out for as long as alarms arrive faster than the limit).
-            hour = await db.scalar(select(func.count()).select_from(AiRun).where(
-                AiRun.tenant_id == self.run.tenant_id, AiRun.id != self.run.id,
-                AiRun.started_at >= now() - timedelta(hours=1),
-                or_(AiRun.error_code.is_(None), AiRun.error_code.not_in(NOT_COUNTED))))
-            day_start = now().replace(hour=0, minute=0, second=0, microsecond=0)
-            tokens = await db.scalar(select(func.coalesce(func.sum(AiRequest.input_tokens + AiRequest.output_tokens), 0))
-                                     .where(AiRequest.tenant_id == self.run.tenant_id, AiRequest.created_at >= day_start))
-        # A case whose alarms were analysed for it is never refused its verdict.
-        if hour >= limits["analyses_per_hour"] and not self.run.case_analyses:
-            await self.intervened("analyses_per_hour", str(hour))
-            raise AnalysisFailed("ai_limit_hourly", "Hourly analysis limit reached.")
-        if limits["tokens_per_day"] and tokens >= limits["tokens_per_day"]:  # 0: no daily limit
-            await self.intervened("tokens_per_day", str(tokens))
-            raise AnalysisFailed("ai_limit_tokens", "Daily token limit reached.")
+            over = await usage.exceeded(db, self.run.tenant_id, self.run.organization_id, besides=self.run,
+                                        analyses=not self.run.case_analyses)
+        if over is None:
+            return
+        if self.run.not_before is None:  # one that waited for room is counted once
+            await self.intervened(over.guardrail, str(over.used))
+        raise AnalysisFailed(over.code, "Hourly analysis limit reached." if over.code == "ai_limit_hourly"
+                             else "Daily token limit reached.", over.until)
 
     async def language(self, tenant: Tenant | None) -> str:
         """The language the run writes in (and asks Mentis in), as in Mentis: what the analyst wrote decides (a
@@ -368,15 +367,18 @@ async def _take(run_id: uuid.UUID) -> AiRun | str:
         await asyncio.sleep(WAIT_FOR_SLOT_S)
 
 
-async def run_in_turn(run_id: uuid.UUID) -> str:
+async def run_in_turn(run_id: uuid.UUID, stopping: asyncio.Event | None = None) -> str:
     """A job of the worker: one free place, one investigation, the first of the queue (app.ai.turns). When that is not the
-    run of this job, this one goes back to the queue: no job is lost, and a run handed over twice is taken once."""
+    run of this job, this one goes back to the queue: no job is lost, and a run handed over twice is taken once. `stopping`: the
+    worker is ending, nothing begins; the run stays queued, and the scheduler hands it over again."""
     from app.ai import runs, turns
     from app.ai.settings import parallel_runs
     from app.cases import analyses
     if await analyses.waits(run_id):  # a case's analyses join the queue at once, not when a place is free
         return "waiting"
     while True:
+        if stopping is not None and stopping.is_set():
+            return "queued"
         async with session_scope("platform") as pdb:
             queue = await turns.waiting(pdb)
             running = await pdb.scalar(select(func.count()).select_from(AiRun).where(AiRun.status == "running"))
@@ -416,6 +418,8 @@ async def run_analysis(run_id: uuid.UUID, transport: httpx.AsyncBaseTransport | 
         emit("ai.analysis.completed", kind=run.kind, mode=result["mode"], outcome=outcome,
              input_tokens=runner.input_tokens, output_tokens=runner.output_tokens, cached_tokens=runner.cached_tokens)
     except AnalysisFailed as exc:
+        if exc.until is not None and await _wait_for_room(run, exc.until):
+            return "queued"
         values = {"status": "failed", "error_code": exc.code, "error_message": str(exc)[:500],
                   "result": {"steps": runner.steps} if runner.steps else None}
         emit("ai.analysis.failed", kind=run.kind, error_code=exc.code)
@@ -436,7 +440,8 @@ async def run_analysis(run_id: uuid.UUID, transport: httpx.AsyncBaseTransport | 
         gone = run.of_case and (alarm is None or alarm.case_id != run.case_id or run.case_id is None)  # it left the case
         for_case = gone or analyses.alone(run, alarm)
         if values["status"] == "failed":
-            values["review_state"] = None if for_case else await standing.state_when_failed(db, run, values.get("error_code"))
+            nobody = for_case or values["error_code"] == "alarm_closed"  # nothing for an analyst to look at
+            values["review_state"] = None if nobody else await standing.state_when_failed(db, run, values.get("error_code"))
         elif for_case:
             values["review_state"] = "superseded" if gone else "in_case"
         else:
@@ -487,6 +492,24 @@ async def run_analysis(run_id: uuid.UUID, transport: httpx.AsyncBaseTransport | 
     elif values["status"] == "succeeded" and not for_case:
         await _start_for_case(run)
     return values["status"]
+
+
+async def _wait_for_room(run: AiRun, until: datetime) -> bool:
+    """An investigation nobody asked for, over a usage limit, goes back to the queue until there is room: refused, its
+    alarm would never be investigated. What an analyst asks for is refused at once: the analyst reads why."""
+    from app.ai import turns
+    if now() - run.created_at > LIMIT_WAIT:
+        return False
+    until = min(max(until, now() + timedelta(seconds=30)), now() + LIMIT_RETRY)
+    async with session_scope("tenant", run.tenant_id) as db:
+        back = await db.execute(update(AiRun).where(AiRun.id == run.id, AiRun.status == "running", turns.on_its_own()).values(
+            status="queued", started_at=None, not_before=until))
+        await db.commit()
+    if back.rowcount != 1:
+        return False
+    await run_control.clear(run.id)
+    emit("ai.analysis.postponed", run_id=str(run.id), until=until.isoformat())
+    return True
 
 
 async def _chain(db, alarm_id: uuid.UUID, verdict: dict[str, Any]) -> None:

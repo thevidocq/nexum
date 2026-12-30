@@ -27,6 +27,12 @@ def lock_key(connector_id: uuid.UUID | str) -> str:
     return f"ingest:lock:{connector_id}"
 
 
+async def release(r: Redis, key: str, holder: str) -> None:
+    """Lets a lock go, only if `holder` still has it: one that expired may be another's by now."""
+    await r.eval("if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) else return 0 end",
+                 1, key, holder)
+
+
 async def ensure_group(r: Redis, stream: str = STREAM) -> None:
     try:
         await r.xgroup_create(stream, GROUP, id="0", mkstream=True)
@@ -56,3 +62,8 @@ async def enqueue_sync(r: Redis, outbox_id: uuid.UUID) -> None:
 async def enqueue_schema(r: Redis, connector_id: uuid.UUID) -> None:
     """Queue a refresh of a source's schema (app.investigation.schema)."""
     await r.xadd(STREAM, {"schema_connector_id": str(connector_id), "kind": "schema"}, maxlen=100_000, approximate=True)
+
+
+async def enqueue_tuning(r: Redis) -> None:
+    """Queue a scan of the detections with repeated false positives (app.tuning): it may ask a model, so with the AI runs."""
+    await r.xadd(AI_STREAM, {"kind": "tuning"}, maxlen=100_000, approximate=True)

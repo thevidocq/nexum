@@ -11,7 +11,7 @@ La sezione **Modelli** consente di aggiungere un modello e di renderlo disponibi
 | Regola | Effetto | Predefinito |
 | --- | --- | --- |
 | **Log grezzi mai inviati** | Impedisce a tutti i tenant la trasmissione delle righe dei log al modello | Disattivata |
-| **Massimo di analisi per ora** | Limite per ogni tenant | 120 |
+| **Massimo di analisi per ora** | Limite per ogni tenant. 0: nessun limite | 120 |
 | **Massimo di token giornalieri** | Limite per ogni tenant. 0: nessun limite | 0 |
 | **Indagini in parallelo** | Indagini simultanee sull'**intera** piattaforma | 2 |
 

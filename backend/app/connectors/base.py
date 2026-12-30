@@ -108,6 +108,7 @@ class NormalizedAlarm(BaseModel):
     source_severity: str = Field(min_length=1, max_length=40)
     source_status: str | None = Field(default=None, max_length=40)
     source_closed: bool = False
+    entities_read: bool = True  # False: the source could not give them; those already stored stay
     rule_name: str | None = Field(default=None, max_length=300)
     mitre_tactics: list[str] = Field(default_factory=list)
     mitre_techniques: list[str] = Field(default_factory=list)
