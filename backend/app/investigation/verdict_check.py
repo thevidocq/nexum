@@ -76,8 +76,11 @@ def _text(verdict: dict[str, Any]) -> str:
 
 
 def _answers_text(verdict: dict[str, Any]) -> str:
-    """The findings and the answers to the questions: read by the analyst, so their values must exist too."""
-    parts = [e.get("finding") for e in verdict.get("evidence") or []] + [q.get("answer") for q in verdict.get("questions") or []]
+    """The findings, the answers to the questions and what the verdict corrects of the classification: read by the
+    analyst, so their values must exist too."""
+    fixed = verdict.get("classification") or {}
+    parts = [fixed.get("hypothesis"), fixed.get("rationale"), *(fixed.get("alarms") or {}).values()]
+    parts += [e.get("finding") for e in verdict.get("evidence") or []] + [q.get("answer") for q in verdict.get("questions") or []]
     return "\n".join(str(p) for p in parts if p)
 
 
@@ -280,7 +283,7 @@ def judge_messages(verdict: dict[str, Any], alarm_context: dict[str, Any], steps
             {"role": "user", "content": "MAIN ALARM:\n" + json.dumps(main, ensure_ascii=False, default=str)[:4000] + others
              + "\n\nVERDICT:\n" + json.dumps(shown, ensure_ascii=False, default=str)[:12000]
              + "\n\nANSWERS, FINDINGS AND ACTIONS OF THE VERDICT:\n" + said
-             + (f"\n\nCLASSIFICATION (written before the queries):\n{classified}" if classified else "")
+             + (f"\n\nCLASSIFICATION (as the analyst reads it):\n{classified}" if classified else "")
              + "\n\nEVIDENCE:\n" + evidence(steps, raw_logs, cited(verdict), budget, rows)}]
 
 

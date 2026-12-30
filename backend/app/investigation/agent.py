@@ -20,6 +20,7 @@ import asyncio
 import json
 import re
 import time
+import uuid
 from collections import Counter
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
@@ -44,7 +45,16 @@ from app.core.db import session_scope
 from app.core.logging import emit
 from app.guardrails import rules as guardrail_rules
 from app.integrations import instances as integration_instances
-from app.investigation import alarm_steps, case_alarms, mentis_questions, own_names, questions, verdict_check, verdict_text
+from app.investigation import (
+    alarm_steps,
+    case_alarms,
+    corrections,
+    mentis_questions,
+    own_names,
+    questions,
+    verdict_check,
+    verdict_text,
+)
 from app.investigation import schema as source_schema
 from app.investigation.linked import LinkedAlarms, names_incident
 from app.investigation.review import result_data
@@ -173,6 +183,7 @@ class InvestigationRunner(Runner):
         self.prompts: Prompts = ORIGINAL  # the texts in force, read when the run starts
         self.verdict_tool: dict[str, Any] = {}
         self.triage: dict[str, Any] | None = None  # this run's classification, or (follow-up) the latest one
+        self.triage_step: uuid.UUID | None = None  # its step, which the verdict corrects
         self.analyst_questions: list[dict[str, Any]] = []  # the analysts' follow-up requests, oldest first
         self.enriched = False
         # Mentis follows the screening: what each query brings up for the first time is asked about while the model
@@ -651,6 +662,7 @@ class InvestigationRunner(Runner):
             await self.update_step(provisional, stored, "ok")
         triage = {"step": provisional or await self.add_step("triage", final), "data": final}
         self.triage = final
+        self.triage_step = await self._step_id(triage["step"])
         self.guided.add(_guide(final["category"]))
         knowledge = ", with the organization's knowledge from Mentis in it: `context`" if known else ""
         return {"role": "user", "content": f"First-stage classification (step {triage['step']}{knowledge}):\n"
@@ -739,7 +751,8 @@ class InvestigationRunner(Runner):
                     # another one: what the verdict had stays. On the last turn, what any earlier one had.
                     had = self.sent_back or (self.last_proposal or {} if final_turn else {})
                     answers_now = (call["arguments"] or {}).get("questions")
-                    call["arguments"] = _completed(had, call["arguments"] or {})
+                    fixed = corrections.merged(had.get("classification"), (call["arguments"] or {}).get("classification"))
+                    call["arguments"] = {**_completed(had, call["arguments"] or {}), "classification": fixed}
                     if had:
                         call["arguments"]["questions"] = questions.kept(self._questions(), had.get("questions"), answers_now)
                     call["arguments"] = self.linked.named(call["arguments"])
@@ -839,8 +852,8 @@ class InvestigationRunner(Runner):
                                              "issues": verdict_check.feedback([*check["issues"], *check["minor"]]),
                                              "note": "Call propose_verdict again with the verdict revised: assess the "
                                                      "main alarm and state only what the steps show. Correct the answers to "
-                                                     "the questions too; where the classification was wrong, say in "
-                                                     "the analysis what the steps show instead. The check can be "
+                                                     "the questions too, and in `classification` what is wrong in "
+                                                     "the classification. The check can be "
                                                      "wrong: where a step does show a statement, keep it and cite that "
                                                      "step."})})
                         continue
@@ -878,6 +891,9 @@ class InvestigationRunner(Runner):
         if self.downgraded:
             await self.intervened("unproven_events", next(iter(self.downgraded)), once=True)
         await self._organization_rules(verdict)
+        fixed = verdict.pop("classification", None)
+        if fixed and self.triage_step is not None:
+            await corrections.store(self.run.tenant_id, self.triage_step, fixed)
         await self.add_step("verdict", verdict)
         return {"verdict": verdict, "mode": "hybrid" if with_context else "llm", "notes": notes,
                 "queries": self.queries_ok, "held": self.queries_held, "context": self.context()}
@@ -1029,12 +1045,19 @@ class InvestigationRunner(Runner):
             "classified": bool(args),
         }
 
+    async def _step_id(self, seq: int) -> uuid.UUID | None:
+        async with session_scope("tenant", self.run.tenant_id) as db:
+            return await db.scalar(select(InvestigationStep.id).where(
+                InvestigationStep.run_id == self.run.id, InvestigationStep.seq == seq))
+
     async def _latest_triage(self) -> dict[str, Any] | None:
         runs = AiRun.investigation_id == self.rejected_investigation if self.rejected is not None else self._in_investigation()
         async with session_scope("tenant", self.run.tenant_id) as db:
             step = await db.scalar(select(InvestigationStep).join(AiRun, AiRun.id == InvestigationStep.run_id).where(
                 runs, InvestigationStep.kind == "triage")
                 .order_by(InvestigationStep.created_at.desc()).limit(1))
+        # A rejection starts from a new classification: the rejected one stays as it is.
+        self.triage_step = step.id if step and self.rejected is None else None
         return step.data if step else None
 
     async def _rejected_verdict(self, reason: str) -> dict[str, Any] | None:
@@ -1195,6 +1218,8 @@ class InvestigationRunner(Runner):
             or (self.rules["open_questions"] and _open_questions(questions) > 0),
             "chain": self.linked.explained(self.linked.chain(r.get("chain")), comment, self.case_analyses),
             "events": self._events(r.get("events")),
+            # Not part of the verdict: written on the classification when the verdict is final (_conclude).
+            "classification": corrections.of(self.triage, r.get("classification"), self.report_language),
         }
 
     def _wanted(self, *path: str) -> str:
@@ -1318,7 +1343,8 @@ class InvestigationRunner(Runner):
             try:
                 report = await self._report(verdict_check.judge_messages(
                     verdict, self.alarm_context, steps, self.check_language, self.raw_logs, self.prompts,
-                    self.checker.context_window, self.rules["model_rows"], self.triage))
+                    self.checker.context_window, self.rules["model_rows"],
+                    corrections.applied(self.triage or {}, verdict.get("classification") or {})))
                 if report is None:
                     judge = "unavailable"
                 else:
