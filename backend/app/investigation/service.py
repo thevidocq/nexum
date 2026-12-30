@@ -34,11 +34,11 @@ async def start_case(db: AsyncSession, actor: Actor, case_id: uuid.UUID, *, ques
     """The investigation of a case, which gives its verdict: from its main alarm while that is open, else from its earliest
     open one. `question`: a request on the verdict it has, about the alarm that is about. `whole`: from the beginning, its
     alarms investigated again too, those that have a verdict included. Returns its run and theirs, for the workers."""
-    case = await case_service.get_case(db, actor, case_id)
+    case = await case_service.get_case(db, actor, case_id, for_update=True)  # before its run (app/cases/locks.py)
     latest = await standing.latest(db, case_id=case.id) if question else None
-    if latest is not None:
+    if latest is not None and await db.scalar(select(Alarm.id).where(Alarm.id == latest.alarm_id, Alarm.case_id == case.id)):
         return await runs.request(db, actor, latest.alarm_id, question, case), []
-    alarm = await main_alarm(db, case)
+    alarm = await main_alarm(db, case)  # also when the one the verdict is about has left the case
     if alarm is None:
         raise Invalid("case_closed", "The case has no open alarms.")
     run = await runs.request(db, actor, alarm.id, question, case)

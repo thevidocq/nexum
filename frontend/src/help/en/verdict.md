@@ -39,6 +39,8 @@ The verdict is a **proposal** of the AI agent. It takes effect only with the ana
 
 The note below the commands lists **the incidents** that will be updated and closed.
 
+Any analyst may approve, also for an alarm in charge of another: the timeline and the audit log record who approved.
+
 > **If the outcome is not correct**, the verdict must be rejected or the alarm closed manually. Editing the comment alone does not change the outcome.
 
 ## Rejection of a verdict

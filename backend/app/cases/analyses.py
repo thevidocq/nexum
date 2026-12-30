@@ -25,6 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.ai import runs, standing
 from app.ai import settings as ai_settings
 from app.cases.keys import IDENTITY, MACHINE, addresses_of, keys, other_origin
+from app.cases.locks import lock_cases
 from app.cases.membership import alarm_label, case_label, members, set_main
 from app.cases.timing import event_at
 from app.core.db import session_scope
@@ -32,7 +33,7 @@ from app.core.logging import emit, emit_error
 from app.domain.alarm_states import OPEN_STATES
 from app.guardrails import events as guardrail_events
 from app.investigation import alarm_steps
-from app.models import AiRun, Alarm, AlarmEntity, Case, InvestigationStep
+from app.models import AiRun, Alarm, AlarmEntity, Case, GuardrailEvent, InvestigationStep
 from app.models.connectors import SEVERITIES
 from app.services import audit, history, working
 from app.services.context import system_actor
@@ -90,6 +91,11 @@ async def groups(db: AsyncSession, case: Case) -> list[Group]:
         else:
             out.append(Group(a))
     return sorted(out, key=lambda g: _in_time(g.first))
+
+
+def _begun_for(analysis: AiRun, run: AiRun) -> bool:
+    """The analysis was started for this run (`_start` puts it just before it), not found going on."""
+    return analysis.created_at >= run.created_at - timedelta(milliseconds=1)
 
 
 def _in_time(alarm: Alarm) -> tuple[Any, str]:
@@ -229,8 +235,8 @@ async def plan(db: AsyncSession, run: AiRun, again: bool = False) -> list[uuid.U
 
 async def _split(db: AsyncSession, run: AiRun) -> list[uuid.UUID]:
     """The analyses have ended: starts those of the alarms they found to be something else than the one they were put with,
-    which nobody has looked at. Each once for a run, within its limit; an alarm that only joined meanwhile waits for the
-    next one."""
+    which nobody has looked at, each once for a run and within its limit (an alarm that only joined meanwhile waits for the
+    next one); and again those that were ending, stopped with the case's run before this one, when this one began."""
     found = await _case_of(db, run)
     if found is None:
         return []
@@ -238,13 +244,17 @@ async def _split(db: AsyncSession, run: AiRun) -> list[uuid.UUID]:
     all_ = await groups(db, case)
     known = await _verdicts(db, [g.first for g in all_])
     apart = {i for r in known.values() for i in _not_the_same(r.result["verdict"])}
-    made = set((await db.scalars(select(AiRun.alarm_id).where(AiRun.case_run_id == run.id))).all())
+    of = list((await db.scalars(select(AiRun).where(AiRun.case_run_id == run.id))).all())
+    made = {r.alarm_id for r in of}
+    stopped = {r.alarm_id for r in of if r.error_code == "stopped" and r.trigger == TRIGGER and not _begun_for(r, run)} \
+        - {r.alarm_id for r in of if _begun_for(r, run)}
+    again = [g for g in all_ if g.first.id in stopped and g.first.id not in known]
     todo = [g for g in all_ if g.first.id not in known and g.first.id not in made and str(g.first.id) in apart]
     limit = await _limit(db, run)
-    if not todo or not limit:
+    if not (todo or again) or not limit:
         return []
     left = max(0, limit - len(made - {alarm.id}))
-    created = await _start(db, run, case, _within(db, run, case, todo, left))
+    created = await _start(db, run, case, [*again, *await _within(db, run, case, todo, left)])
     await _count(db, run, created)
     return created
 
@@ -262,10 +272,15 @@ async def _limit(db: AsyncSession, run: AiRun) -> int:
     return rules["case_analyses"] if rules["enabled"] and rules["grouping"] else 0
 
 
-def _within(db: AsyncSession, run: AiRun, case: Case, todo: list[Group], limit: int) -> list[Group]:
-    """Those the limit allows, the most severe first; the others are recorded as held back by it."""
+async def _within(db: AsyncSession, run: AiRun, case: Case, todo: list[Group], limit: int) -> list[Group]:
+    """Those the limit allows, the most severe first; the others are recorded as held back by it, once for the run."""
     todo = sorted(todo, key=lambda g: min(SEVERITIES.index(a.severity) for a in g.alarms))
+    said = set((await db.scalars(select(GuardrailEvent.alarm_id).where(
+        GuardrailEvent.guardrail == "case_analyses", GuardrailEvent.created_at >= run.created_at,
+        GuardrailEvent.alarm_id.in_([g.first.id for g in todo[limit:]])))).all())
     for g in todo[limit:]:
+        if g.first.id in said:
+            continue
         guardrail_events.record(db, "case_analyses", tenant_id=run.tenant_id, organization_id=run.organization_id,
                                 alarm_id=g.first.id, detail=case_label(case))
     return todo[:limit]
@@ -289,7 +304,7 @@ async def _create(db: AsyncSession, run: AiRun, again: bool) -> list[uuid.UUID]:
     todo = [g for g in all_ if g is not main and _found(g, known) is None]
     # That of the alarm it starts from, whatever the limit; not for a question, which goes on from the verdict there is.
     own = [main] if _found(main, known) is None and not run.question else []
-    return await _start(db, run, case, [*own, *_within(db, run, case, todo, limit)])
+    return await _start(db, run, case, [*own, *await _within(db, run, case, todo, limit)])
 
 
 async def _start(db: AsyncSession, run: AiRun, case: Case, order: list[Group]) -> list[uuid.UUID]:
@@ -339,10 +354,11 @@ async def waits(run_id: uuid.UUID) -> bool:
             return False
         if run.trigger == "automatic" and not await working.organization_works(run.organization_id):
             return False
-        tenant_id = run.tenant_id
+        tenant_id, case_id = run.tenant_id, run.case_id
     created: list[uuid.UUID] = []
     try:
         async with session_scope("tenant", tenant_id) as db:
+            await lock_cases(db, [case_id])  # its main alarm may change: before the run (app/cases/locks.py)
             run = await db.scalar(select(AiRun).where(AiRun.id == run_id).with_for_update())
             if run is None or run.status != "queued":
                 return False

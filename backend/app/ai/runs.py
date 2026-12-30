@@ -9,8 +9,10 @@ from sqlalchemy import exists, or_, select, tuple_, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.ai import run_control, standing
+from app.ai import run_control, standing, turns
 from app.ai import settings as ai_settings
+from app.ai.standing import ACTIVE
+from app.cases.locks import lock_cases, lock_series
 from app.core.db import session_scope
 from app.core.errors import Conflict
 from app.core.logging import emit_error
@@ -42,9 +44,9 @@ async def enqueue(run_id: uuid.UUID) -> None:
 
 
 async def _gives_way(db: AsyncSession, actor: Actor, alarm: Alarm, run: AiRun) -> bool:
-    """An automatic run that waits because its organization is turned off (app.services.working) ends here when an
+    """A run that starts on its own and waits because its organization is turned off (app.services.working) ends here when an
     analyst asks for an investigation, which runs all the same: it would hold the alarm's one place until then."""
-    if run.trigger != "automatic" or run.status != "queued" or await working.organization_works(alarm.organization_id):
+    if run.status != "queued" or await turns.starts(run.id):
         return False
     ended = await db.execute(update(AiRun).where(AiRun.id == run.id, AiRun.status == "queued").values(
         status="failed", error_code="stopped", error_message=(actor.name or actor.label or "user")[:500],
@@ -62,7 +64,10 @@ async def stop_all(by: str) -> tuple[int, int]:
     """Console: every investigation ends, of every tenant. Those queued end here, those running within seconds, by their
     worker. Returns how many were queued and running."""
     async with session_scope("platform") as db:
-        rows = (await db.scalars(select(AiRun).where(AiRun.status.in_(("queued", "running")))
+        going = (await db.execute(select(AiRun.alarm_id, AiRun.case_id).where(AiRun.status.in_(ACTIVE)))).all()
+        await lock_cases(db, [case_id for _, case_id in going])  # before their runs (app/cases/locks.py)
+        await lock_series(db, [alarm_id for alarm_id, _ in going])
+        rows = (await db.scalars(select(AiRun).where(AiRun.status.in_(ACTIVE), AiRun.alarm_id.in_([a for a, _ in going]))
                                  .order_by(AiRun.id).with_for_update())).all()
         alarms = {a.id: a for a in (await db.scalars(select(Alarm).where(Alarm.id.in_([r.alarm_id for r in rows])))).all()}
         running = [r.id for r in rows if r.status == "running"]
@@ -180,7 +185,7 @@ async def queue_automatic(db: AsyncSession) -> dict:
             break
     stale = list((await db.scalars(select(AiRun.id).where(
         AiRun.status == "queued", AiRun.created_at < now() - REQUEUE_AFTER,
-        or_(AiRun.trigger != "automatic", AiRun.organization_id.in_(working.organizations()))).limit(100))).all())
+        turns.may_start()).limit(100))).all())
     await db.commit()
     for rid in created + stale:
         await enqueue(rid)

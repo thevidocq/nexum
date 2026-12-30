@@ -38,6 +38,7 @@ async def investigate(db: AsyncSession, actor: Actor, case_ids: list[uuid.UUID])
     """Start the investigation of each case. Returns the runs and {case id: error code} for the skipped."""
     started: list[AiRun] = []
     skipped: dict[str, str] = {}
+    await lock_cases(db, case_ids)
     for case_id in dict.fromkeys(case_ids):
         try:
             async with db.begin_nested():

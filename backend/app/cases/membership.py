@@ -13,14 +13,17 @@ its audit record and journal entries, in the caller's transaction.
 """
 
 import uuid
+from collections.abc import Collection
 
 from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.sql.elements import ColumnElement
 
 from app.ai import standing
 from app.cases import charge
 from app.cases.keys import full_key, joinable, short_key
+from app.cases.locks import alarms_in
 from app.cases.timing import event_at, last_event_at
 from app.domain.alarm_states import OPEN_STATES
 from app.models import Alarm, AlarmEntity, Case, CaseExclusion, CaseMergeProposal, JournalEntry
@@ -62,6 +65,11 @@ async def members(db: AsyncSession, case_id: uuid.UUID) -> list[Alarm]:
     return sorted(rows, key=lambda a: (event_at(a), str(a.id)))
 
 
+async def size(db: AsyncSession, case_id: uuid.UUID) -> int:
+    """How many alarms the case has, duplicates excluded."""
+    return int(await db.scalar(select(func.count(Alarm.id)).where(Alarm.case_id == case_id, Alarm.duplicate_of.is_(None))) or 0)
+
+
 async def is_open(db: AsyncSession, case_id: uuid.UUID) -> bool:
     return bool(await db.scalar(select(func.count(Alarm.id)).where(Alarm.case_id == case_id,
                                                                     Alarm.state.in_(OPEN_STATES))))
@@ -71,9 +79,16 @@ async def excluded_cases(db: AsyncSession, alarm_id: uuid.UUID) -> set[uuid.UUID
     return set((await db.scalars(select(CaseExclusion.case_id).where(CaseExclusion.alarm_id == alarm_id))).all())
 
 
+async def followed(db: AsyncSession, alarms: list[Alarm]) -> Case | None:
+    """The case that a new one of these alarms continues: the one the first of them that was alone followed."""
+    case_id = next((a.follows_case_id for a in alarms if a.follows_case_id), None)
+    return await db.get(Case, case_id) if case_id else None
+
+
 async def new_case(db: AsyncSession, main: Alarm, *, reason: str, status: str = "to_verify",
                    continues: Case | None = None, name: str | None = None, actor: Actor | None = None) -> Case:
-    """An empty case that begins with `main`; its alarms join it next, `main` first."""
+    """An empty case that begins with `main`; its alarms join it next, `main` first. `continues`: the case it goes on
+    from (`followed`)."""
     case = Case(tenant_id=main.tenant_id, organization_id=main.organization_id, main_alarm_id=main.id,
                 name=name, title=name or "Correlated alarms", subjects=[], reason=reason, status=status,
                 severity=main.severity,
@@ -120,12 +135,27 @@ async def join(db: AsyncSession, case: Case, alarm: Alarm, *, status: str, reaso
                                 "duplicates": [str(d.id) for d in dups]},
                        log_fields={"case_id": str(case.id), "alarm_id": str(alarm.id), "reason": reason, "duplicates": len(dups)})
     await db.refresh(alarm)
+    joined = [alarm.id, *(d.id for d in dups)]
     if await standing.adopt(db, case.id, alarm.id):
         await set_main(db, case, alarm)
+        await not_given(db, case, set(await alarms_in(db, [case.id])) - set(joined))
     else:
         await standing.hold(db, [alarm.id])
+        await not_given(db, case, joined)
+    await db.refresh(alarm)
     await charge.align(db, case)
     return True
+
+
+async def not_given(db: AsyncSession, case: Case, alarm_ids: Collection[uuid.UUID]) -> None:
+    """Alarms of a case whose verdict, which waits for a decision or is being made, says nothing of them: they came after it,
+    or it came with another alarm. They are to verify, and its approval leaves them open."""
+    last = await standing.latest(db, case_id=case.id)
+    waits = last is not None and last.status == "succeeded" and last.review_state in ("awaiting", "needs_analyst")
+    if not waits and (last is None or last.status != "running"):  # none, or one that failed: there is no verdict
+        return
+    await db.execute(update(Alarm).where(Alarm.id.in_(alarm_ids), Alarm.case_id == case.id, Alarm.case_status == "confirmed")
+                     .values(case_status="to_verify", version=Alarm.version + 1))
 
 
 async def take_out(db: AsyncSession, case: Case, alarm: Alarm, *, by: str, actor: Actor | None = None,
@@ -174,15 +204,23 @@ async def set_main(db: AsyncSession, case: Case, alarm: Alarm | None) -> None:
         await db.refresh(case)
 
 
+def _pair(case: Case, other: Case) -> ColumnElement[bool]:
+    return (((CaseMergeProposal.case_id == case.id) & (CaseMergeProposal.other_case_id == other.id))
+            | ((CaseMergeProposal.case_id == other.id) & (CaseMergeProposal.other_case_id == case.id)))
+
+
 async def propose_merge(db: AsyncSession, case: Case, other: Case, alarm: Alarm | None) -> bool:
     """Propose merging `other` into `case` (once per pair while open). Never merges."""
     if case.id == other.id or case.organization_id != other.organization_id:
         return False
     exists = await db.scalar(select(CaseMergeProposal.id).where(
-        CaseMergeProposal.status == "open",
-        ((CaseMergeProposal.case_id == case.id) & (CaseMergeProposal.other_case_id == other.id))
-        | ((CaseMergeProposal.case_id == other.id) & (CaseMergeProposal.other_case_id == case.id))))
+        CaseMergeProposal.status == "open", _pair(case, other)))
     if exists:
+        return False
+    # Dismissed by an analyst: proposed again only for an alarm that they had not seen then.
+    dismissed = await db.scalar(select(func.max(CaseMergeProposal.updated_at)).where(
+        CaseMergeProposal.status == "dismissed", _pair(case, other)))
+    if dismissed is not None and (alarm is None or alarm.created_at <= dismissed):
         return False
     db.add(CaseMergeProposal(tenant_id=case.tenant_id, case_id=case.id, other_case_id=other.id,
                              alarm_id=alarm.id if alarm else None, status="open"))
@@ -238,5 +276,5 @@ def tactics(alarms: list[Alarm]) -> list[str]:
     return out
 
 
-__all__ = ["case_label", "alarm_label", "case_title", "members", "is_open", "excluded_cases", "new_case", "join",
-           "take_out", "main_alarm", "set_main", "propose_merge", "subjects_of", "refresh", "tactics"]
+__all__ = ["case_label", "alarm_label", "case_title", "members", "size", "is_open", "excluded_cases", "followed", "new_case",
+           "not_given", "join", "take_out", "main_alarm", "set_main", "propose_merge", "subjects_of", "refresh", "tactics"]

@@ -13,7 +13,7 @@ from typing import Any
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.ai import providers
+from app.ai import providers, turns
 from app.ai import settings as ai_settings
 from app.ai.engine import NOT_COUNTED
 from app.core.config import get_settings
@@ -252,8 +252,12 @@ async def _pipeline(db: AsyncSession, tenant_id: uuid.UUID, scope: frozenset[uui
                func.count().filter(AiRun.status == "failed", AiRun.finished_at >= since,
                                    or_(AiRun.error_code.is_(None), AiRun.error_code.not_in(NOT_COUNTED))),
                func.max(AiRun.finished_at).filter(AiRun.finished_at >= recent),
-               # A case's investigation that waits for those of its alarms is not late.
-               func.min(AiRun.created_at).filter(AiRun.status == "queued", func.coalesce(AiRun.case_analyses, 0) == 0))
+               # A case's investigation that waits for those of its alarms is not late, nor is what waits for its
+               # organization to be turned on again.
+               func.min(AiRun.created_at).filter(
+                   AiRun.status == "queued", func.coalesce(AiRun.case_analyses, 0) == 0,
+                   or_(~turns.on_its_own(), AiRun.organization_id.in_(
+                       select(Organization.id).where(Organization.active.is_(True))))))
         .where(AiRun.tenant_id == tenant_id, *_in(AiRun.organization_id, scope),
                or_(AiRun.status.in_(("queued", "running")), AiRun.finished_at >= recent)))).one()
     out.append(_activity("analyses", now, oldest, failed, moving=running > 0, waiting=queued, running=running, last_at=last))

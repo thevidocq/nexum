@@ -10,7 +10,6 @@ import pytest
 
 from app.cases import case_runs, chains
 from app.core.db import session_scope
-from app.models import AiRun
 from tests.conftest import case_as_lead, make_alarm, make_user, owner_conn, sign_in
 from tests.test_ai import world
 from tests.test_case_grouping import NOW, H, _alarm, _case, _group, _row, _set, _settings, _world
@@ -38,16 +37,15 @@ async def test_no_loop_of_follow_ups_without_an_assessment(client):
     case_id = _row(w["alarm"], "case_id")
     with owner_conn() as c:
         [(run_id,)] = c.execute("SELECT id FROM ai_runs").fetchall()
-    for verdict in ({}, {"chain": None}):  # no candidates were offered (grouping off since): no follow-up
-        _finish(run_id, verdict)
-        async with session_scope("tenant", w["tid"]) as db:
-            assert await case_runs.after_run(db, await db.get(AiRun, run_id)) is None
+    _finish(run_id, {"chain": None})  # no candidates were offered (grouping off then): they are, once
+    async with session_scope("tenant", w["tid"]) as db:
+        assert await case_runs.after_decision(db, case_id) is not None  # not committed
     pending = [str(a) for a in (w["alarm"],) if a != _case(case_id, "main_alarm_id")]
     # The model gave no chain, but the candidates were offered: seen, so no follow-up either.
     _finish(run_id, {"chain": {"role": None, "alarms": [], "assessed": [], "offered": pending
                                + [str(x) for x in _members(case_id)]}})
     async with session_scope("tenant", w["tid"]) as db:
-        assert await case_runs.after_run(db, await db.get(AiRun, run_id)) is None
+        assert await case_runs.after_decision(db, case_id) is None
 
 
 def _members(case_id):

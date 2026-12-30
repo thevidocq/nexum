@@ -35,7 +35,7 @@ The checkbox beside each alarm lets the analyst change its inclusion. Reference:
 - **Correlated:** the investigation identified alarms of the same attack in another case. Merging is generally recommended.
 - **Entities in common:** the cases share an account or a host. The analyst must assess the correlation.
 
-**Merge** moves the alarms into the open case and requires a new verdict. **Dismiss** removes the proposal. Merging is always decided by the analyst.
+**Merge** moves the alarms into the open case and requires a new verdict. **Dismiss** removes the proposal, which is presented again only for a new alarm in common. Merging is always decided by the analyst.
 
 ## Manual creation
 
@@ -44,7 +44,7 @@ The checkbox beside each alarm lets the analyst change its inclusion. Reference:
 3. Select at least **two** open alarms of the same organization.
 4. Verify the summary and select **Create case**. The investigation can be started at the same time.
 
-An alarm already associated with a case must first be removed with **Take out**.
+An alarm already associated with a case must first be removed with **Remove**.
 
 ## Owner, state and closure
 

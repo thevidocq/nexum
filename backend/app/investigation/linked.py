@@ -20,9 +20,39 @@ JOINING = re.compile(r"[\s,;]*(?:\b(?:and|e|ed)\b)?[\s,;]*$", re.IGNORECASE)
 KEYS = re.compile(rf"\b{KEY}(\d+)\b", re.IGNORECASE)
 
 
+# What a short number comes after when it is an incident's ("incident 12", "incidenti n. 11, 12 e 13", "case number 12"):
+# "12 failed logons", "at 12:30", "in this case 12 hosts" and "10.0.7.1" name none.
+_OPEN = r"[\s(\[*_:]{0,4}#?"
+_CLOSE = r"[)\]*_]{0,3}(?:\s?\([^()\n]{0,80}\))?"  # and its title in brackets
+_NUMBER = r"(?:n|no|nr|num|number|numero|id)\b[.°:]?"
+_JOIN = r"(?:,\s?(?:and|e|ed|or|o)\b|[,;/&–-]|\b(?:and|e|ed|or|o|to|al)\b)(?:\s?\b(?:il|the)\b)?"
+CALLED = (rf"(?:\b(?:(?:incident|alarm|allarm|alert|offense|notable|ticket)\w*(?:\s(?:from|dal))?{_OPEN}(?:{_NUMBER}{_OPEN})?|"
+          rf"(?:cases?|cas[oi])\s+{_NUMBER}{_OPEN})(?:\d{{1,12}}{_CLOSE}\s?{_JOIN}{_OPEN}){{0,30}})")
+LONG = 4  # digits: a number this long, alone, is the incident's
+_AFTER = r"(?![\w%-]|[.,:]\d|/\d{1,3}(?!\d))"
+_ALONE = r"(?<![\w.,#-])(?<!\d:)(?<!\b\d/)(?<!\b\d\d/)"  # not of a time, a date, a decimal
+
+
+def find_incident(text: str, name: str) -> re.Match | None:
+    """Where the text names an incident (group `at`): its number with # (or as the source writes it) or its key; without #, a
+    long number alone, or a short one said to be an incident's."""
+    number = name.lstrip("#")
+    if not number.isdigit():
+        return re.search(rf"(?<!\w)(?P<at>#?{re.escape(number)})(?!\w)", text, re.IGNORECASE)
+    if found := re.search(rf"(?<!\w)(?P<at>#{number})(?!\w)", text):
+        return found
+    if len(number) >= LONG and (found := re.search(rf"{_ALONE}(?P<at>{number}){_AFTER}", text)):
+        return found
+    return re.search(rf"{CALLED}(?P<at>{number}){_AFTER}", text, re.IGNORECASE)
+
+
 def names_incident(text: str, name: str) -> bool:
-    """Whether the text names an incident, by its number (with or without #) or its key."""
-    return bool(re.search(rf"(?<!\w){re.escape(name.lstrip('#'))}(?!\w)", text, re.IGNORECASE))
+    return find_incident(text, name) is not None
+
+
+def is_incident(item: str, name: str) -> bool:
+    """Whether an item of a list of incidents is this one: there its number needs nothing else ("12", "#12 (title)")."""
+    return bool(re.search(rf"(?<!\w){re.escape(name.lstrip('#'))}(?!\w)", item, re.IGNORECASE))
 
 
 class LinkedAlarms:
@@ -70,11 +100,11 @@ class LinkedAlarms:
                 continue
             seen.add(c["key"])
             alarms.append({"alarm_id": c["alarm_id"], "ref": c["ref"], "title": c["title"],
-                           "role": verdict_text.text(x.get("role"), 500), "reason": self._reason(x)})
+                           "role": verdict_text.text(self.named(x.get("role")), 500), "reason": self._reason(x)})
         # Every candidate offered was assessed: at approval, a case alarm to verify that is not linked is taken out.
         # One found meanwhile counts when it is linked.
         assessed = [*offered, *(a["alarm_id"] for a in alarms if a["alarm_id"] not in offered)]
-        return {"role": verdict_text.text(given.get("role"), 500) or None, "alarms": alarms, "assessed": assessed,
+        return {"role": verdict_text.text(self.named(given.get("role")), 500) or None, "alarms": alarms, "assessed": assessed,
                 "offered": assessed, "left_out": self._left_out(given, seen)}
 
     def _reason(self, x: dict[str, Any]) -> str | None:
@@ -111,11 +141,12 @@ class LinkedAlarms:
         """Of a sentence that goes through several alarms, the piece about this one; the whole of it when it says the same
         of all of them."""
         whole = sentence.strip(" -*\n")
-        others = [c["ref"] for c in self.offered if c["ref"] and c["ref"] != ref and c["ref"] in whole]
-        if ref not in whole or not others:
+        others = [c["ref"] for c in self.offered if c["ref"] and c["ref"] != ref and names_incident(whole, c["ref"])]
+        here = find_incident(whole, ref)
+        if here is None or not others:
             return whole
-        piece = whole[whole.index(ref):]
-        ends = [n for o in others if (n := piece.find(o)) > 0]
+        piece = whole[here.start("at"):]
+        ends = [m.start() for o in others if (m := find_incident(piece, o)) and m.start() > 0]
         piece = JOINING.sub("", piece[:min(ends, default=len(piece))])
         return piece if len(piece.split()) > 2 else whole
 
@@ -139,7 +170,7 @@ class LinkedAlarms:
         found, known = [], set()
         for alarm_id, a in related.items():
             names = [n for n in (keys.get(alarm_id), a["ref"] or a["title"]) if n]
-            hits = {x for x in said if any(names_incident(x, n) for n in names)}
+            hits = {x for x in said if any(is_incident(x, n) for n in names)}
             known |= hits
             if hits or any(names_incident(reason, n) for n in names):
                 found.append({"alarm_id": alarm_id, "ref": a["ref"], "title": a["title"]})

@@ -1,9 +1,12 @@
 """Which alarms of a case its investigation has already been given to assess: they are never asked about again on its own."""
 
+import uuid
+from datetime import datetime
+
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import AiRun, Case
+from app.models import AiRun, Alarm, Case, JournalEntry
 
 
 def in_chain(chain: dict | None) -> set[str]:
@@ -31,3 +34,10 @@ async def seen(db: AsyncSession, case: Case) -> set[str]:
             break
         out |= in_chain(chain)
     return out
+
+
+async def joined_since(db: AsyncSession, case: Case, when: datetime) -> set[uuid.UUID]:
+    """The alarms of the case that joined it after `when`, by their timeline."""
+    return set((await db.scalars(select(JournalEntry.alarm_id).join(Alarm, Alarm.id == JournalEntry.alarm_id).where(
+        Alarm.case_id == case.id, JournalEntry.created_at > when, JournalEntry.details["event"].astext == "case_joined",
+        JournalEntry.details["case_id"].astext == str(case.id)))).all())

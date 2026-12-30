@@ -1,4 +1,5 @@
-"""One lock order for the case model: case rows first, in id order, then alarm rows, in id order.
+"""One lock order for the case model: case rows first, in id order, then alarm rows, in id order, then the runs of their
+investigations (a decision on a verdict, its end, and what moves it between a case and an alarm).
 
 The audit chain comes last: it is one lock for the tenant, held from a transaction's first audit record to its end,
 so every alarm a writer changes is locked before that record.
@@ -39,6 +40,15 @@ async def cases_of(db: AsyncSession, alarm_ids: Iterable[uuid.UUID]) -> set[uuid
 async def alarms_in(db: AsyncSession, case_ids: Iterable[uuid.UUID]) -> list[uuid.UUID]:
     """The alarms of these cases, to lock them (`lock_series`) once the cases are."""
     return list((await db.scalars(select(Alarm.id).where(Alarm.case_id.in_(list(case_ids))))).all())
+
+
+async def lock_with_case(db: AsyncSession, alarm_id: uuid.UUID, case_id: uuid.UUID | None = None,
+                         others: Iterable[uuid.UUID] = ()) -> None:
+    """The alarm, `others` and their cases, with all the alarms of those (and `case_id`): before a run of theirs is
+    decided or ended. The caller reads what it had read before again."""
+    ids = [alarm_id, *others]
+    held = await lock_cases(db, [case_id, *await cases_of(db, ids)])
+    await lock_series(db, [*ids, *await alarms_in(db, held)])
 
 
 async def lock_rows(db: AsyncSession, ids: Iterable[uuid.UUID]) -> None:

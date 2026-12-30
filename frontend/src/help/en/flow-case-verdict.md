@@ -42,7 +42,7 @@ again > open : No
 **The new investigation is not automatic.** In the rejection dialog the analyst decides whether to start it, with the option *Start a new investigation considering this reason*:
 
 - **If selected**, the analysis of the case restarts from the classification, based on the reason given. Valid individual analyses are reused.
-- **If not selected**, the verdict remains rejected and the case remains open, handled manually.
+- **If not selected**, the verdict remains rejected and the case remains open, handled manually. With automatic analysis active, only an alarm added to the case later starts a new investigation.
 
 ## Composition of the case
 
@@ -57,7 +57,7 @@ The verdict assigns each alarm to one of the following groups:
 
 ## New alarms in the case
 
-With automatic analysis active, the verdict is updated when new alarms arrive. A verdict awaiting a decision is never replaced: the new alarms are assessed after the analyst's decision, or on request with **Assess now**.
+With automatic analysis active, the verdict is updated when new alarms arrive. A verdict awaiting a decision is never replaced: the new alarms are assessed after the analyst's decision, or on request with **Assess now**. The same applies to the alarms of a merged case: they remain *To assess*, and the approval of the earlier verdict does not close them.
 
 ## Repeating the analysis
 

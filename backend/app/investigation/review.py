@@ -20,6 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.ai import run_control, runs, standing
 from app.ai import settings as ai_settings
 from app.cases import analyses, chains, closing, duplicates
+from app.cases.locks import lock_with_case
 from app.connectors import registry
 from app.core.errors import Conflict, Invalid, NotFound
 from app.domain.alarm_states import OPEN_STATES
@@ -57,14 +58,21 @@ def _label(alarm: Alarm) -> str:
     return ((alarm.external_ref or "") + " " + alarm.title[:200]).strip()
 
 
-async def _latest(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, run_id: uuid.UUID) -> tuple[Alarm, AiRun]:
+async def _latest(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, run_id: uuid.UUID, *,
+                  to_decide: bool = False) -> tuple[Alarm, AiRun]:
     """The alarm and its investigation run; only the latest run of the alarm, or of the case when it is a case's, can be
     decided on (a follow-up that failed takes nothing away from the verdict before it)."""
     alarm = await get_alarm(db, actor, alarm_id)
-    run = await db.scalar(select(AiRun).where(AiRun.id == run_id, AiRun.alarm_id == alarm.id,
-                                              AiRun.kind == "investigation"))
+    found = select(AiRun).where(AiRun.id == run_id, AiRun.alarm_id == alarm.id, AiRun.kind == "investigation")
+    run = await db.scalar(found)
     if run is None:
         raise NotFound("investigation_not_found", "Investigation not found.")
+    if to_decide:  # the case and its alarms before the run (app/cases/locks.py), then the run and the alarm as they are now
+        await lock_with_case(db, alarm.id, run.case_id)
+        run = await db.scalar(found.execution_options(populate_existing=True))
+        await db.refresh(alarm)
+        if run is None:
+            raise NotFound("investigation_not_found", "Investigation not found.")
     latest = await db.scalar(select(AiRun.id).where(standing.of(alarm.id, run.case_id), AiRun.kind == "investigation",
                                                     not_(standing.failed_follow_up()))
                              .order_by(AiRun.created_at.desc()).limit(1))
@@ -93,7 +101,7 @@ async def approve(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, run_id: u
     """Approve the proposed verdict and source update, as proposed or as edited by the analyst. A verdict the check
     flagged in block mode needs the analyst to acknowledge the issues. Of a case, the approval confirms it:
     `case_alarms`, the analyst's choice among its alarms to verify (none: as the verdict links them)."""
-    alarm, run = await _latest(db, actor, alarm_id, run_id)
+    alarm, run = await _latest(db, actor, alarm_id, run_id, to_decide=True)
     verdict = (run.result or {}).get("verdict")
     if run.status != "succeeded" or not verdict:
         raise Invalid("investigation_no_verdict", "This investigation has no verdict to approve.")
@@ -217,14 +225,19 @@ async def _propagate_to_case(db: AsyncSession, alarm: Alarm, others: list[Alarm]
 
 async def _analyst_decides(db: AsyncSession, run_id: uuid.UUID, proposed: str) -> bool:
     """A verdict the policy never approves on its own: the answer to an analyst's request (a follow-up, a rejection),
-    and one that changes the outcome of the verdict the alarm had before, undetermined included."""
+    one that Nexum started after an analyst rejected the verdict, until an analyst approves one, and one that changes the
+    outcome of the verdict the alarm had before, undetermined included."""
     run = await db.get(AiRun, run_id)
     if run is None or (run.question and run.trigger == "manual"):
         return True
+    earlier = (standing.of(run.alarm_id, run.case_id), AiRun.id != run.id, AiRun.kind == "investigation",
+               AiRun.status == "succeeded", AiRun.created_at <= run.created_at)
+    decided = await db.scalar(select(AiRun.review_state).where(*earlier, AiRun.review_state.in_(standing.DECIDED))
+                              .order_by(AiRun.created_at.desc()).limit(1))
+    if decided == "rejected":
+        return True
     outcome = func.coalesce(AiRun.result["verdict"]["outcome"].astext, UNDETERMINED)
-    before = await db.scalar(select(outcome).where(
-        standing.of(run.alarm_id, run.case_id), AiRun.id != run.id, AiRun.kind == "investigation",
-        AiRun.status == "succeeded", AiRun.created_at <= run.created_at).order_by(AiRun.created_at.desc()).limit(1))
+    before = await db.scalar(select(outcome).where(*earlier).order_by(AiRun.created_at.desc()).limit(1))
     return before is not None and before != proposed
 
 
@@ -255,6 +268,8 @@ async def auto_approve(db: AsyncSession, run_id: uuid.UUID, alarm_id: uuid.UUID,
     alarm = await db.get(Alarm, alarm_id)
     if alarm is None or verdict.get("needs_analyst") or verdict.get("outcome") not in AUTO_OUTCOMES:
         return False
+    if alarm.state not in OPEN_STATES and alarm.outcome != verdict["outcome"]:
+        return False  # an analyst closed it as something else, while the investigation was going on: their outcome stands
     if (verdict.get("check") or {}).get("status") == "issues":
         return False  # a verdict the check flagged is an analyst's to approve
     if await _analyst_decides(db, run_id, verdict["outcome"]):
@@ -308,7 +323,7 @@ async def reject(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, run_id: uu
                  reason: str, investigate_again: bool = False) -> AiRun | None:
     """Reject the verdict with the reason; nothing goes to the source. With `investigate_again`, a new run continues
     the investigation with the reason, which the agent verifies (it is the run's request)."""
-    alarm, run = await _latest(db, actor, alarm_id, run_id)
+    alarm, run = await _latest(db, actor, alarm_id, run_id, to_decide=True)
     reason = reason.strip()[:2000]
     if not reason:
         raise Invalid("investigation_reason_required", "Give the reason for rejecting.")
@@ -394,14 +409,19 @@ async def dismiss_held(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, run_
 
 
 async def follow_up(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, request: str) -> AiRun:
-    """A new investigation run that continues the earlier ones with the analyst's request: those of the alarm, or of its
-    case when its latest verdict is the case's."""
+    """A new investigation run that continues the earlier ones with the analyst's request: those of the alarm, as its page
+    shows them; those of the case it is in when it has none of its own."""
     request = request.strip()[:4000]
     if not request:
         raise Invalid("investigation_request_required", "Write what the agent should look into.")
-    of_case = await db.scalar(select(AiRun.case_id).where(AiRun.alarm_id == alarm_id, AiRun.kind == "investigation",
-                                                          standing.counts()).order_by(AiRun.created_at.desc()).limit(1))
-    return await runs.request(db, actor, alarm_id, request, await db.get(Case, of_case) if of_case else None)
+    alarm = await get_alarm(db, actor, alarm_id)
+    case = await db.get(Case, alarm.case_id) if alarm.case_id is not None else None
+    if case is not None:
+        of_case = await db.scalar(select(AiRun.id).where(AiRun.alarm_id == alarm_id, AiRun.case_id == case.id,
+                                                         AiRun.kind == "investigation").limit(1))
+        if of_case is None or await standing.latest(db, alarm_id) is not None:
+            case = None
+    return await runs.request(db, actor, alarm_id, request, case)
 
 
 # --- Review queue -------------------------------------------------------------------------------------------

@@ -272,9 +272,10 @@ async def test_input_the_database_cannot_hold_is_refused(client):
     assert (await client.delete(f"{url}/{uuid.uuid4()}", params={"version": 10**30})).status_code == 422
 
 
-@pytest.mark.parametrize(("state", "again"), [("approved", False), ("rejected", True)])
-async def test_an_approved_verdict_is_not_asked_again_about_the_same_alarms(client, state, again):
-    """The alarms the verdict left out stay in the case (guardrail off): the approval starts no new investigation."""
+@pytest.mark.parametrize("state", ["approved", "rejected"])
+async def test_a_decided_verdict_is_not_asked_again_about_the_same_alarms(client, state):
+    """The alarms the verdict left out stay in the case (guardrail off): the approval starts no new investigation, nor does
+    a rejection without one."""
     w = world()
     other = make_alarm(w["tid"], w["bo"], w["k"], "Credential dumping")
     case = _case(w, other)
@@ -289,7 +290,7 @@ async def test_an_approved_verdict_is_not_asked_again_about_the_same_alarms(clie
                   (run, w["tid"], w["bo"], w["alarm"], run, state,
                    json.dumps({"verdict": {"chain": {"alarms": [], "assessed": [], "offered": [str(other)]}}}), case))
     async with session_scope("tenant", w["tid"]) as db:
-        assert (await case_runs.after_decision(db, case) is not None) is again
+        assert await case_runs.after_decision(db, case) is None
 
 
 async def _approved(w, case, offered: list) -> None:

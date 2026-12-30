@@ -17,7 +17,18 @@ from sqlalchemy.orm import defer
 from app.ai import standing
 from app.cases import charge
 from app.cases.locks import alarms_in, lock_alarms, lock_series
-from app.cases.membership import alarm_label, case_label, join, new_case, refresh, set_main, tactics, take_out
+from app.cases.membership import (
+    alarm_label,
+    case_label,
+    followed,
+    join,
+    new_case,
+    not_given,
+    refresh,
+    set_main,
+    tactics,
+    take_out,
+)
 from app.cases.timing import event_at
 from app.core.errors import Conflict, Forbidden, Invalid, NotFound
 from app.core.permissions import Perm
@@ -170,7 +181,7 @@ async def list_cases(db: AsyncSession, actor: Actor, *, view: str = "open", sort
 
 async def get_case(db: AsyncSession, actor: Actor, case_id: uuid.UUID, *, for_update: bool = False) -> Case:
     q = _scoped(actor, select(Case).where(Case.id == case_id))
-    case = await db.scalar(q.with_for_update() if for_update else q)
+    case = await db.scalar(q.with_for_update(key_share=True) if for_update else q)
     if case is None:
         raise NotFound("case_not_found", "Case not found.")
     return case
@@ -206,10 +217,12 @@ async def detach(db: AsyncSession, actor: Actor, case_id: uuid.UUID, alarm_id: u
     alarm = await db.scalar(select(Alarm).where(Alarm.id == alarm_id, Alarm.case_id == case.id))
     if alarm is None:
         raise NotFound("alarm_not_in_case", "This alarm is not in the case.")
+    if alarm.duplicate_of is not None:
+        raise Invalid("alarm_is_duplicate", "The alarm is an occurrence of another one: it leaves with that one.")
     await lock_series(db, await alarms_in(db, [case.id]))  # a case left with one alarm frees that one too
     lost = await take_out(db, case, alarm, by=actor.name or actor.label or "", actor=actor)
     rest = await case_alarms(db, case.id)
-    if sum(a.duplicate_of is None for a in rest) < (1 if case.status == "confirmed" else MIN_ALARMS):
+    if _too_small(case, rest):
         await dissolve(db, actor, case, rest)
         return None
     await _manual(db, case)
@@ -220,6 +233,21 @@ async def detach(db: AsyncSession, actor: Actor, case_id: uuid.UUID, alarm_id: u
         if run_id := await case_runs.request_verdict(db, case):
             db.info.setdefault(left_out.STARTED, []).append(run_id)
     return case
+
+
+def _too_small(case: Case, alarms_: list[Alarm]) -> bool:
+    return sum(a.duplicate_of is None for a in alarms_) < (1 if case.status == "confirmed" else MIN_ALARMS)
+
+
+async def shrunk(db: AsyncSession, actor: Actor, case: Case) -> bool:
+    """One of its alarms became the repetition of another: a case nobody decided is dissolved when fewer than two are left,
+    as when they are taken out. One with no alarm open is over instead, and closes. True when it was dissolved (the case and
+    its alarms are locked)."""
+    rest = await case_alarms(db, case.id)
+    if case.status == "confirmed" or not _too_small(case, rest) or not any(a.state in OPEN_STATES for a in rest):
+        return False
+    await dissolve(db, actor, case, rest)
+    return True
 
 
 async def dissolve(db: AsyncSession, actor: Actor, case: Case, rest: list[Alarm]) -> None:
@@ -252,7 +280,7 @@ async def merge(db: AsyncSession, actor: Actor, case_id: uuid.UUID, other_id: uu
         raise Invalid("case_other_organization", "Only cases of the same organization can be merged.")
     await _bump(db, case, version)
     await _bump(db, other, other_version)
-    moved = await case_alarms(db, other.id)
+    mine, moved = await alarms_in(db, [case.id]), await case_alarms(db, other.id)
     await db.execute(update(Alarm).where(Alarm.case_id == other.id).values(case_id=case.id))
     for a in moved:
         db.add(_entry(a, actor, f"Moved to case {case_label(case)} (merged with {case_label(other)}).",
@@ -265,6 +293,14 @@ async def merge(db: AsyncSession, actor: Actor, case_id: uuid.UUID, other_id: uu
             (CaseMergeProposal.case_id == other.id) & (CaseMergeProposal.other_case_id == case.id)))
         .values(status="merged", decided_label=actor.name or actor.label, updated_at=func.now()))
     await _carry_over(db, actor, case, other)
+    # What followed the merged case, or continued it, follows this one; and this one what that continued, if nothing itself.
+    await db.execute(update(Alarm).where(Alarm.follows_case_id == other.id).values(follows_case_id=case.id))
+    before = await _continued(db, case)  # one this case comes after cannot come after it
+    await db.execute(update(Case).where(Case.continues_case_id == other.id, Case.id != case.id).values(
+        continues_case_id=case_expression((Case.id.in_(before), None), else_=case.id)))
+    if case.continues_case_id in (None, other.id):
+        goes_on = other.continues_case_id if other.continues_case_id != case.id else None
+        await db.execute(update(Case).where(Case.id == case.id).values(continues_case_id=goes_on))
     # The verdict of the merged case is not this one's: only a case with no investigation of its own takes it. The others
     # are decided with this case.
     led = other.main_alarm_id
@@ -281,12 +317,24 @@ async def merge(db: AsyncSession, actor: Actor, case_id: uuid.UUID, other_id: uu
     await _manual(db, case)
     await refresh(db, case)
     await db.flush()
-    # The verdict there is knows nothing of the alarms that came: a new one, where the investigations start on their own;
-    # elsewhere the page says which alarms it does not assess, and the analyst asks for it.
+    # The verdict there is knows nothing of the alarms that came (nor, when it came with them, of those that were here): a new
+    # one, where the investigations start on their own; elsewhere they are to verify, and the analyst asks for it.
     from app.cases import case_runs, left_out
     if run_id := await case_runs.request_verdict(db, case):
         db.info.setdefault(left_out.STARTED, []).append(run_id)
+    else:
+        await not_given(db, case, mine if taken else [a.id for a in moved])
     return case
+
+
+async def _continued(db: AsyncSession, case: Case) -> set[uuid.UUID]:
+    """The cases this one goes on from, one after the other."""
+    found: set[uuid.UUID] = set()
+    at = case.continues_case_id
+    while at is not None and at not in found:
+        found.add(at)
+        at = await db.scalar(select(Case.continues_case_id).where(Case.id == at))
+    return found
 
 
 async def _carry_over(db: AsyncSession, actor: Actor, case: Case, other: Case) -> None:
@@ -352,7 +400,8 @@ async def create(db: AsyncSession, actor: Actor, alarm_ids: list[uuid.UUID], *, 
                 await alarms.take(db, actor, alarm.id)
     elif len({a.owner_id for a in chosen if a.owner_id}) > 1 and not actor.can(Perm.ALARM_ASSIGN_ANY):
         raise Conflict("ownership_conflict", "The alarms have different owners: a case has one.")
-    case = await new_case(db, chosen[0], reason="manual", name=name.strip() or None, actor=actor)
+    case = await new_case(db, chosen[0], reason="manual", name=name.strip() or None, actor=actor,
+                          continues=await followed(db, chosen))
     for alarm in chosen:
         if not await join(db, case, alarm, status="confirmed", reason="manual", by=actor.name or actor.label or "",
                           actor=actor):
@@ -364,8 +413,8 @@ async def create(db: AsyncSession, actor: Actor, alarm_ids: list[uuid.UUID], *, 
 
 
 async def add_alarm(db: AsyncSession, actor: Actor, case_id: uuid.UUID, alarm_id: uuid.UUID, version: int) -> Case:
-    """Put an alarm of the same organization, not in another case, into the case, confirmed (the analyst's choice:
-    an exclusion from this case is lifted)."""
+    """Put an open alarm of the same organization, not in another case, into the case, confirmed (the analyst's choice:
+    an exclusion from this case is lifted), or to verify where the case has a verdict that says nothing of it."""
     case = await get_case(db, actor, case_id, for_update=True)
     alarm = await db.get(Alarm, alarm_id)
     if alarm is None or alarm.organization_id != case.organization_id or alarm.tenant_id != case.tenant_id:
@@ -375,18 +424,13 @@ async def add_alarm(db: AsyncSession, actor: Actor, case_id: uuid.UUID, alarm_id
     if alarm.duplicate_of is not None:
         raise Invalid("alarm_is_duplicate", "A duplicate follows the alarm it repeats: add that one.")
     await _bump(db, case, version)
-    res = await db.execute(update(Alarm).where(Alarm.id == alarm.id, Alarm.case_id.is_(None))
-                           .values(case_id=case.id, case_status="confirmed", version=Alarm.version + 1))
-    if res.rowcount != 1:  # joined another case meanwhile (the grouping, an investigation)
-        raise Conflict("alarm_in_case", "This alarm is already in a case.")
-    await db.execute(update(Alarm).where(Alarm.duplicate_of == alarm.id, Alarm.case_id.is_(None),
-                                         Alarm.state.in_(OPEN_STATES)).values(case_id=case.id, case_status="confirmed"))
+    alarm = (await lock_alarms(db, [alarm.id, *await alarms_in(db, [case.id])]))[alarm.id]
+    if alarm.state not in OPEN_STATES:
+        ref = alarm_label(alarm)
+        raise Invalid("case_alarm_closed", f"The alarm {ref} is closed.", ref=ref)
     await db.execute(delete(CaseExclusion).where(CaseExclusion.case_id == case.id, CaseExclusion.alarm_id == alarm.id))
-    db.add(_entry(alarm, actor, f"Added to case {case_label(case)}.", {"event": "case_joined", "case": case_label(case),
-                                                                     "case_id": str(case.id), "reason": "manual"}))
-    await audit.record(db, actor, "case.alarm.added", tenant_id=case.tenant_id, target_type="case", target_id=case.id,
-                       target_label=case_label(case), changes={"alarm_id": str(alarm.id), "reason": "manual"})
-    await charge.align(db, case, actor=actor)
+    if not await join(db, case, alarm, status="confirmed", reason="manual", by=actor.name or actor.label or "", actor=actor):
+        raise Conflict("alarm_in_case", "This alarm is already in a case.")  # joined another case meanwhile
     await _manual(db, case)
     await refresh(db, case)
     return case
@@ -473,7 +517,6 @@ async def trend(db: AsyncSession, actor: Actor, organization_id: list[uuid.UUID]
     start = datetime.now(UTC).replace(minute=0, second=0, microsecond=0) - timedelta(hours=TREND_HOURS - 1)
     hour = func.date_trunc("hour", Case.created_at)
     open_case = Case.state != "closed"
-    # As the view *To verify*: also a confirmed case that alarms joined since.
     # To verify, as the view: also a confirmed case that alarms joined since.
     by_sev = dict((await db.execute(base(Case.severity, func.count(Case.id))
                                     .where(open_case).group_by(Case.severity))).all())
@@ -482,8 +525,8 @@ async def trend(db: AsyncSession, actor: Actor, organization_id: list[uuid.UUID]
     opened = {k.astimezone(UTC): int(v) for k, v in (await db.execute(
         base(hour, func.count(Case.id)).where(Case.created_at >= start).group_by(hour))).all()}
     by_hour = [opened.get(start + timedelta(hours=i), 0) for i in range(TREND_HOURS)]
-    confirmed = await db.scalar(base(func.count(Case.id))
-                                .where(Case.status == "confirmed", Case.updated_at >= start))
+    confirmed = await db.scalar(base(func.count(Case.id)).where(Case.status == "confirmed", select(AiRun.id).where(
+        AiRun.case_id == Case.id, AiRun.review_state == "approved", AiRun.reviewed_at >= start).exists()))
     return {"open_by_severity": {s: int(by_sev.get(s, 0)) for s in SEVERITIES},
             "to_verify": int(to_verify or 0), "opened_by_hour": by_hour,
             "opened_24h": sum(by_hour), "confirmed_24h": int(confirmed or 0)}

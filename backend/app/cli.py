@@ -67,7 +67,8 @@ async def audit_verify() -> int:
 
 
 async def find_duplicates(hours: int) -> int:
-    """Run the duplicate rule (app.cases.duplicates) on the open alarms of the last `hours`, oldest first."""
+    """Run the duplicate rule (app.cases.duplicates) on the new alarms of the last `hours` that are in no case, oldest first:
+    one in a case is decided with it."""
     from datetime import UTC, datetime, timedelta
 
     from app.cases import duplicates
@@ -81,10 +82,10 @@ async def find_duplicates(hours: int) -> int:
         async with session_scope("tenant", connector.tenant_id) as db:
             ids = list((await db.scalars(select(Alarm.id).where(
                 Alarm.connector_id == connector.id, Alarm.created_at >= since, Alarm.state == "new",
-                Alarm.duplicate_of.is_(None)).order_by(Alarm.created_at))).all())
+                Alarm.duplicate_of.is_(None), Alarm.case_id.is_(None)).order_by(Alarm.created_at))).all())
             found += await duplicates.detect(db, connector, ids)
             await db.commit()
-    sys.stdout.write(f"{found} duplicates found among the open alarms of the last {hours} hours.\n")
+    sys.stdout.write(f"{found} duplicates found among the new alarms in no case of the last {hours} hours.\n")
     return 0
 
 
