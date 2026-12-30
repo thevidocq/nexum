@@ -1282,12 +1282,13 @@ textarea.input.prompts-text { field-sizing: content; min-height: 200px; max-heig
 .tline-more:has(> .tline) { padding-right: 0; }
 .tline-all { margin: 4px 0 6px calc(var(--at, 78px) + 29px); font-size: 13px; }
 /* The timeline as a choice, on the page of an analysis: the whole line is the button. */
-.case-picker { padding: 0; }
-.case-picker .tline { margin: -1px 0; padding: 0; }
+.case-picker { padding: 0; overflow: hidden; }
+.case-picker .tline { padding: 0; }
 .case-picker .tline li::before { left: calc(var(--at) + 28px); }
-.case-picker .tline-row { grid-template-columns: var(--at) 9px minmax(0, 1fr) auto; width: calc(100% + 2px); margin: 0 -1px; padding: 8px 17px 8px 15px; border: 0; border-radius: 12px; background: none; color: inherit; font: inherit; text-align: left; }
-/* The one shown under the list is marked from the start; on a phone a tap leaves no second mark behind. */
-.case-picker .tline-row[aria-pressed="true"] { background: var(--hover); box-shadow: inset 0 0 0 1px var(--border-strong); }
+.case-picker .tline-row { grid-template-columns: var(--at) 9px minmax(0, 1fr) auto; width: 100%; padding: 8px 16px 8px 14px; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
+/* The one shown under the list is marked from the start, as wide as the panel, whose corners round the first and the last
+   line; on a phone a tap leaves no second mark behind. */
+.case-picker .tline-row[aria-pressed="true"] { background: var(--hover); }
 .case-picker .tline-row[aria-pressed="true"] .tline-mark { background: var(--hover); }
 .case-picker .tline-row[aria-pressed="true"] .tline-name { color: var(--text-strong); font-weight: 600; }
 .tline-mark { position: relative; display: grid; place-items: center; width: 21px; height: 18px; margin-left: -6px; color: var(--muted); background: var(--panel); }

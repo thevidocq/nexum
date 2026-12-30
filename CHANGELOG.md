@@ -7,7 +7,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ## [Unreleased]
 
 ### Changed
-- **Show analysis of a case:** the analysis shown under the list is marked in it from the start, with a rounded bar; it was only in bold, and on a phone the mark stayed on the last line touched.
+- **Show analysis of a case:** the analysis shown under the list is marked in it from the start, across the whole panel; it was only in bold, and on a phone the mark stayed on the last line touched.
 
 Clarity of an investigation that is going on or was interrupted.
 
