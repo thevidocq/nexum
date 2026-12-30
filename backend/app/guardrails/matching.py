@@ -13,9 +13,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.cases.keys import IDENTITY, MACHINE, full_key
 from app.core.errors import Invalid
+from app.domain.alarm_states import OUTCOMES
+from app.domain.severity import SEVERITIES
 from app.models import Alarm, AlarmEntity
-from app.models.alarms import OUTCOMES
-from app.models.connectors import SEVERITIES
 
 ONE_OF, STARTS, CONTAINS = "one_of", "starts_with", "contains"
 # The fields a condition may read, with their operators.

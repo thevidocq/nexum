@@ -52,6 +52,8 @@ export function LevelEditor({ view, endpoint, onSaved, onConflict, providers, te
   const base = useMemo<Draft>(() => (top ? { ...view.effective } : { ...view.own }), [view, top]);
   const [draft, setDraft] = useState<Draft>(base);
   const [key, setKey] = useState("");
+  const [keyless, setKeyless] = useState(false);  // the stored key is removed at the next save
+  const forgetKey = () => { setKey(""); setKeyless(false); };
   const from = useRef(base);  // what the draft started from
   useEffect(() => {
     const before = from.current;
@@ -65,13 +67,13 @@ export function LevelEditor({ view, endpoint, onSaved, onConflict, providers, te
       // not sent, so a value stored earlier that is no longer valid (a model since removed) never blocks a save.
       const sections: Record<string, unknown> = {};
       for (const s of changedSections) sections[s] = s in draft ? draft[s] : null;
-      return api.patch<AiLevelView>(endpoint, { version: view.version, sections, mentis_key: mentisKey || null });
+      return api.patch<AiLevelView>(endpoint, { version: view.version, sections, mentis_key: mentisKey || (keyless ? "" : null) });
     },
     onSuccess: (v) => {
       const saved: Draft = top ? { ...v.effective } : { ...v.own };
       from.current = saved;
       setDraft(saved);
-      setKey("");
+      forgetKey();
       onSaved(v);
       toast.success(t("common.saved"));
     },
@@ -79,7 +81,7 @@ export function LevelEditor({ view, endpoint, onSaved, onConflict, providers, te
   });
   const changedSections = view.sections.filter((s) => JSON.stringify(draft[s] ?? null) !== JSON.stringify(base[s] ?? null));
   const mentisKey = top || "mentis" in draft ? key : "";  // a key typed before Mentis was restored is not sent
-  const changed = changedSections.length + (mentisKey ? 1 : 0);
+  const changed = changedSections.length + (mentisKey || keyless ? 1 : 0);
 
   // Not customized here: the value inherited from the level above (also right after "Restore", before saving).
   const value = <K extends AiSection>(s: K): AiValues[K] =>
@@ -91,7 +93,7 @@ export function LevelEditor({ view, endpoint, onSaved, onConflict, providers, te
     custom(s)
       ? <><span>{t("ai.customized")}</span><button type="button" className="link-btn" onClick={() => {
           setDraft((d) => { const n = { ...d }; delete n[s]; return n; });
-          if (s === "mentis") setKey("");
+          if (s === "mentis") forgetKey();
         }}>{t(view.level === "organization" ? "ai.restore_tenant" : "ai.restore_platform")}</button></>
       : <><span>{t(`ai.inherited_${view.inherited_source[s] === "default" ? "default" : view.inherited_source[s]}`)}</span><button type="button" className="link-btn" onClick={() => setDraft((d) => ({ ...d, [s]: { ...value(s) } }))}>{t("ai.customize")}</button></>
   );
@@ -156,8 +158,10 @@ export function LevelEditor({ view, endpoint, onSaved, onConflict, providers, te
         </Row>
         {!ro("mentis") && (
           <Row label={t("ai.api_key")} hint={t("ai.mentis_key_hint")}>
-            <SecretInput value={key} hint={view.mentis_key_set ? view.mentis_key_hint ?? t("ai.key_kept") : null}
-              onChange={(e) => setKey(e.target.value)} />
+            <SecretInput value={key} hint={view.mentis_key_set && !keyless ? view.mentis_key_hint ?? t("ai.key_kept") : null}
+              onChange={(e) => { setKey(e.target.value); setKeyless(false); }} />
+            {view.mentis_key_set && !keyless && !key && <button type="button" className="link-btn" onClick={() => setKeyless(true)}>{t("ai.key_remove")}</button>}
+            {keyless && <span className="muted">{t("ai.key_removing")} <button type="button" className="link-btn" onClick={() => setKeyless(false)}>{t("ai.key_keep")}</button></span>}
           </Row>
         )}
         <Row label={t("ai.mentis_wait")} hint={t("ai.mentis_wait_hint")}>
@@ -253,7 +257,7 @@ export function LevelEditor({ view, endpoint, onSaved, onConflict, providers, te
   const current = groups.find((g) => g.id === params.get("group")) ?? groups[0];
   const pick = (id: string) => setParams((p) => { const n = new URLSearchParams(p); n.set("group", id); n.delete("prompt"); n.delete("versions"); return n; }, { replace: true });
   const dirty = (g: typeof groups[number]) => g.sections.some((s) => JSON.stringify(draft[s] ?? null) !== JSON.stringify(base[s] ?? null))
-    || (g.id === "knowledge" && !!mentisKey);
+    || (g.id === "knowledge" && (!!mentisKey || keyless));
 
   return (
     <form className="set-content" onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate(); }}>
@@ -280,7 +284,7 @@ export function LevelEditor({ view, endpoint, onSaved, onConflict, providers, te
         {current.sections.map((s) => <Fragment key={s}>{sections[s]()}</Fragment>)}
       </div>
       <SaveBar count={changed} saving={save.isPending}
-        onDiscard={() => { setDraft(base); setKey(""); save.reset(); }} />
+        onDiscard={() => { setDraft(base); forgetKey(); save.reset(); }} />
     </form>
   );
 }

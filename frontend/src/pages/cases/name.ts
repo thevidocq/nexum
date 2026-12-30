@@ -13,8 +13,14 @@ export function useCaseName(): (of: { name: string | null; subjects: string[] })
   };
 }
 
+/** The name in a title or a row: the one given, else the subjects alone, else the full one (a case of no account nor host). */
+export function useShortCaseName(): (of: { name: string | null; subjects: string[] }) => string {
+  const full = useCaseName();
+  return (of) => of.name ?? (shortName(of.subjects) || full(of));
+}
+
 /** The subjects alone, for a title or a row: "p.bianchi, e.russo, OSL-PACS01 +3" (an account without its domain). */
-export function shortName(subjects: string[]): string {
+function shortName(subjects: string[]): string {
   const shown = subjects.slice(0, 3).map((x) => x.split("@")[0]).join(", ");
   return subjects.length > 3 ? `${shown} +${subjects.length - 3}` : shown;
 }

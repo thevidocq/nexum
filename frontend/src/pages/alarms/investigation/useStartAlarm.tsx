@@ -4,13 +4,14 @@ import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { api } from "../../../api/client";
 import { ErrorAlert } from "../../../components/Feedback";
+import { readAgain } from "../../../components/readAgain";
 import { Modal } from "../../../components/Modal";
 import { isAnalysed } from "../../cases/analysed";
 import type { CaseDetail } from "../../cases/api";
 import type { InvestigationApi } from "../useInvestigation";
 
 /** Whether the case an alarm is in is to be proposed when the alarm's analysis is started: it is open and has others. */
-export function proposesCase(inCase: Pick<CaseDetail, "state" | "alarms"> | undefined): boolean {
+function proposesCase(inCase: Pick<CaseDetail, "state" | "alarms"> | undefined): boolean {
   return !!inCase && inCase.state !== "closed" && inCase.alarms.filter((a) => !a.duplicate_of).length > 1;
 }
 
@@ -29,11 +30,11 @@ export function useStartAlarm(inv: InvestigationApi, inCase?: CaseDetail): { sta
   const whole = useMutation({
     mutationFn: (id: string) => api.post(`/api/v1/cases/${id}/investigations`, {}),
     onSuccess: (_, id) => {
-      for (const key of ["investigations", "case", "cases", "case-counts", "alarms", "alarm-counts"]) void qc.invalidateQueries({ queryKey: [key] });
+      void readAgain(qc);
       navigate(`/cases/${id}`);
     },
     // Started by someone else meanwhile: the page then says so.
-    onError: () => void qc.invalidateQueries({ queryKey: ["case"] }),
+    onError: () => void readAgain(qc),
   });
   const start = () => {
     if (!proposesCase(inCase)) return inv.start.mutate(undefined);

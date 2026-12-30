@@ -6,6 +6,7 @@ import type { Outcome } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
 import { OUTCOMES } from "./AlarmBits";
 import { ErrorAlert } from "./Feedback";
+import { readAgain } from "./readAgain";
 import { Modal } from "./Modal";
 
 interface BulkResult { done: number; skipped: Record<string, string> }
@@ -13,7 +14,7 @@ interface Assignee { id: string; display_name: string }
 
 type Kind = "alarms" | "cases";
 
-/** The selection bar of the alarm queue and of the case list: run the investigation (a case's: its lead alarm's), assign,
+/** The selection bar of the alarm queue and of the case list: run the investigation (a case's), assign,
  *  or close everything selected at once (up to 100; a case's: its open alarms). Each action reports how many it changed
  *  and how many it skipped. `toVerify`: the alarms of the selected cases that nobody has confirmed yet. */
 export function BulkActions({ kind, selected, organizationId, toVerify = 0, onClear }: {
@@ -26,10 +27,9 @@ export function BulkActions({ kind, selected, organizationId, toVerify = 0, onCl
   const n = selected.length;
   const tooMany = n > 100;
 
-  const refresh = () => { for (const k of ["alarms", "alarm-counts", "alarm-severity-counts", "alarm-trend", "cases", "case-counts", "case-trend", "case"]) void qc.invalidateQueries({ queryKey: [k] }); };
   const act = useMutation({
     mutationFn: (body: Record<string, unknown>) => api.post<BulkResult>(`/api/v1/${kind}/bulk`, { [kind === "cases" ? "case_ids" : "alarm_ids"]: selected, ...body }),
-    onSuccess: () => { refresh(); setDialogState(null); onClear(); },
+    onSuccess: () => { void readAgain(qc); setDialogState(null); onClear(); },
   });
 
   // Opening or closing a dialog clears what the last action said: its error belongs to the dialog it was shown in.

@@ -8,7 +8,7 @@ La scheda documenta il percorso che ha condotto al verdetto. Ogni affermazione d
 - **Dalla coda:** selezione degli allarmi e comando *Avvia indagine*.
 - **Automatico:** se l'analisi automatica è attiva per l'organizzazione.
 
-La durata indicativa è compresa tra 3 e 7 minuti. L'indagine prosegue anche dopo l'uscita dalla pagina.
+La durata dipende dal modello, dalle query e da Mentis: in genere alcuni minuti, di più per un caso o con Mentis su un server senza GPU. L'indagine prosegue anche dopo l'uscita dalla pagina.
 
 ## Scheda Indagine
 
@@ -56,7 +56,7 @@ Pagina di dettaglio sull'esecuzione dell'indagine:
 - **Cronologia:** durata di ogni scambio, con evidenza di quelli non riusciti.
 - **Registro:** elenco completo, con durata e token.
 
-Per un caso, in alto è presente la cronologia dei suoi allarmi con lo stato di ciascuna analisi (*In corso*, *In coda* con la posizione, oppure l'esito) e, nel punto in cui è stato creato, il caso, riconoscibile dalla sua icona. Selezionando una riga viene mostrata la relativa analisi; la riga selezionata ha il titolo in grassetto.
+Per un caso, in alto è presente la cronologia dei suoi allarmi (icona campanella, severità e nome) con lo stato di ciascuna analisi (*In corso*, *In coda* con la posizione, oppure l'esito) e, nel punto in cui è stato creato, il caso, riconoscibile dalla sua icona. Selezionando una riga viene mostrata la relativa analisi; la riga selezionata ha il titolo in grassetto.
 
 Durante l'indagine la pagina si aggiorna in tempo reale.
 

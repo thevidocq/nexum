@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import { ApiError, api } from "../../api/client";
+import { readAgain } from "../../components/readAgain";
 import type { Investigation, InvestigationStep, SourceUpdate } from "../../api/types";
 
 const isRunning = (r: Investigation) => r.status === "queued" || r.status === "running";
@@ -28,20 +29,7 @@ export function useInvestigations(alarmId: string, enabled = true, onStarted?: (
   });
   /** After an action. The promise is the runs read again: an action stays pending until then, or a second click would
    *  send it once more on the version it has just changed. */
-  const done = () => {
-    const runs = qc.invalidateQueries({ queryKey: key });
-    // The queue (AI verdict column, Awaiting/Running views) and the sidebar counts.
-    void qc.invalidateQueries({ queryKey: ["alarms"] });
-    void qc.invalidateQueries({ queryKey: ["alarm-counts"] });
-    void qc.invalidateQueries({ queryKey: ["alarm-severity-counts"] });
-    void qc.invalidateQueries({ queryKey: ["journal", alarmId] });
-    // An approval or a run's end changes the case (alarms confirmed, taken out, linked) and the lists.
-    void qc.invalidateQueries({ queryKey: ["case"] });
-    void qc.invalidateQueries({ queryKey: ["cases"] });
-    void qc.invalidateQueries({ queryKey: ["case-counts"] });
-    void qc.invalidateQueries({ queryKey: ["alarm", alarmId] });
-    return runs;
-  };
+  const done = () => readAgain(qc, key);
   // A run, or an update of the source, that ends while the page is open: the case, the alarm and the timeline are read again.
   const running = list.data?.some(isRunning) ?? false;
   const sending = list.data?.some(isSending) ?? false;

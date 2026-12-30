@@ -4,10 +4,11 @@ import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { api } from "../../api/client";
 import { useToast } from "../../components/Feedback";
+import { readAgain } from "../../components/readAgain";
 import { Tree, TreeNode } from "../../components/Tree";
 import { usePhone } from "../../components/usePhone";
 import type { CaseDetail } from "./api";
-import { shortName } from "./name";
+import { useShortCaseName } from "./name";
 import { staleCase } from "./staleCase";
 
 /** The actions on another case: merging it into this one or dismissing the proposal. Nexum never merges on its own. */
@@ -17,13 +18,8 @@ function useOther(kase: CaseDetail) {
   const changing = ["case-change", kase.id];
   const busy = useIsMutating({ mutationKey: changing }) > 0;
   /** Pending until the case is read again, with its new version. */
-  const done = () => {
-    const read = qc.invalidateQueries({ queryKey: ["case", kase.id] });
-    void qc.invalidateQueries({ queryKey: ["cases"] });
-    void qc.invalidateQueries({ queryKey: ["case-counts"] });
-    return read;
-  };
-  const onError = (e: Error) => { toast.error(e); staleCase(qc, e, kase.id); };
+  const done = () => readAgain(qc, ["case", kase.id]);
+  const onError = (e: Error) => { toast.error(e); staleCase(qc, e); };
   const merge = useMutation({ mutationKey: changing, onSuccess: done, onError,
     mutationFn: (o: { case_id: string; version: number }) => api.post(`/api/v1/cases/${kase.id}/merge`, { version: kase.version,
       other_id: o.case_id, other_version: o.version }) });
@@ -38,6 +34,7 @@ function useOther(kase: CaseDetail) {
 export function LinkedCases({ kase, canWrite, panel = false, node = false }: { kase: CaseDetail; canWrite: boolean; panel?: boolean; node?: boolean }) {
   const { t } = useTranslation();
   const phone = usePhone();
+  const caseName = useShortCaseName();
   const { busy, merge, dismiss } = useOther(kase);
   const same = kase.same_attack ?? [];
   const common = kase.merge_proposals.filter((p) => !same.some((x) => x.case_id === p.case_id));
@@ -50,7 +47,7 @@ export function LinkedCases({ kase, canWrite, panel = false, node = false }: { k
   );
   const row = (o: { case_id: string; ref: string; name: string | null; subjects: string[] }, tie: ReactNode) => <>
     <Link className="mono tree-id" to={`/cases/${o.case_id}`}>{o.ref}</Link>
-    <span className="tree-name" title={o.name ?? o.subjects.join(", ")}>{o.name ?? shortName(o.subjects)}</span>
+    <span className="tree-name" title={o.name ?? o.subjects.join(", ")}>{caseName(o)}</span>
     <span className="tree-count">{tie}</span></>;
   const rows = <>
         {same.map((x) => (

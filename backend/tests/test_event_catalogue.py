@@ -46,3 +46,12 @@ def test_code_uses_only_catalogue_names():
     unknown = sorted(n for n in used if n not in EVENTS and not n.startswith("app."))
     assert unknown == []
     assert "auth.login.succeeded" in used  # the pattern does find names
+
+
+def test_every_event_is_written_somewhere():
+    text = "\n".join(p.read_text() for d in ("backend/app", "simulator") for p in (ROOT / d).rglob("*.py")
+                     if p != APP / "core" / "events.py")
+    # Names built from a decision or a state: `tuning.proposal.{decision}`.
+    built = {m.rstrip(".") for m in re.findall(r"""f["']([a-z_.]+\.)\{""", text)}
+    unused = [n for n in EVENTS if n not in text and n.rsplit(".", 1)[0] not in built]
+    assert unused == []

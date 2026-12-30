@@ -146,8 +146,8 @@ async def test_questions_answered_and_reclassification(client, simulated):  # no
     assert v["needs_analyst"] and inv["review_state"] == "needs_analyst"
     assert v["category"] == "phishing_email" and v["initial_category"] == "identity_access"
     assert v["reclassification_reason"].startswith("The sign-in came from a link")
-    item = (await client.get("/api/v1/review?view=needs_analyst")).json()[0]
-    assert item["triage"]["category"] == "identity_access"
+    assert next(x for x in inv["steps"] if x["kind"] == "triage")["data"]["category"] == "identity_access"
+    assert (await client.get("/api/v1/alarms?view=needs_analyst")).json()["items"][0]["id"] == str(w["alarm"])
 
 
 async def test_without_mentis_no_enrichment(client, simulated):  # noqa: F811

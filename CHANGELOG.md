@@ -6,7 +6,23 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+Consolidation of the code and of the documentation, after the same study.
+
+### Added
+- **Administrators:** a Super Admin disables, enables, sends a new password link to, and resets the second factor of, the other super admins and the administrators of the tenants (*Super admins* and the tenant's page: a row opens the account). One super admin always stays active.
+- *Remove the key* deletes the stored Mentis key.
+
+### Changed
+- In the timeline of a case and in its analysis page an alarm has the bell and its severity before its name, in place of a coloured dot.
+- Detection tuning is off by default: no page shows its proposals yet, and it used the organization's model every hour.
+- One implementation for what was written more than once: the order and the names of the severities, the reading again of a page after an action, the name of a case, the actions on an account.
+- **Documentation:** DESIGN, RELIABILITY, LOGGING, README and INSTALL describe what the application does; what is not built is in *Planned* (DESIGN). INSTALL says what an approval writes in the source.
+
+### Removed
+- What nothing used: 100 interface texts and 94 style rules, old components, `GET /api/v1/review`, `GET /api/v1/review/counts` and `POST /api/v1/investigations/bulk` (use `/alarms?view=`, `/alarms/counts`, `/alarms/bulk`), 14 events never written, generated files that were in the repository.
+
 ### Fixed
+- **Verdict check:** it no longer asks to link an alarm that cannot be linked (closed, or a repetition of another): it is told which can.
 - *Try a lookup*: on a phone, a long message goes to a new line; it came out of the dialog.
 
 Consolidation of the interface, after the same study.

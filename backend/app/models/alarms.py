@@ -26,9 +26,6 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base, created_at, updated_at, uuid_pk
 
-STATES = ("new", "in_series", "acknowledged", "waiting_organization", "escalated", "closed")
-OUTCOMES = ("true_positive_malicious", "true_positive_authorized", "benign", "false_positive", "duplicate")
-
 
 class Alarm(Base):
     __tablename__ = "alarms"

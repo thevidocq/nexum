@@ -2,6 +2,9 @@
 **/node_modules
 **/__pycache__
 **/*.egg-info
+plugins/*/build
+connectors/*/build
+**/*.tsbuildinfo
 **/.pytest_cache
 **/.ruff_cache
 frontend/dist

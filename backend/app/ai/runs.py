@@ -17,10 +17,10 @@ from app.core.db import session_scope
 from app.core.errors import Conflict
 from app.core.logging import emit_error
 from app.core.redis import get_redis
+from app.domain.severity import rank
 from app.guardrails import rules as guardrail_rules
 from app.ingestion import queue
 from app.models import AiRun, AiSettings, Alarm, Case
-from app.models.connectors import SEVERITIES
 from app.services import audit, history, working
 from app.services.alarm_queries import get_alarm
 from app.services.context import Actor, system_actor
@@ -172,7 +172,7 @@ async def queue_automatic(db: AsyncSession) -> dict:
                                         by_owner.get(("organization", tenant_id, org_id)))
         auto = conf.values["automatic"]
         if not auto["enabled"] or conf.values["data"]["exclude_llm"] \
-                or SEVERITIES.index(severity) > SEVERITIES.index(auto["min_severity"]):
+                or rank(severity) < rank(auto["min_severity"]):
             continue
         if await guardrail_rules.hold_automatic(db, holding.get(org_id, []), alarm_id, case_id):
             continue

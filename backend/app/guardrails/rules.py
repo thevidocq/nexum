@@ -18,10 +18,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import Conflict, Invalid, NotFound
 from app.domain.alarm_states import OPEN_STATES
+from app.domain.severity import SEVERITIES, rank
 from app.guardrails import events, matching
 from app.guardrails.matching import Facts
 from app.models import Alarm, GuardrailEvent, GuardrailRule, Organization
-from app.models.connectors import SEVERITIES
 from app.services import audit
 from app.services.context import Actor
 
@@ -71,7 +71,7 @@ def raised(rules: list[GuardrailRule], facts: Facts) -> tuple[str, GuardrailRule
     severity, by = facts.severity, None
     for rule in rules:
         floor = (_does(rule, MIN_SEVERITY) or {})["value"]
-        if SEVERITIES.index(floor) < SEVERITIES.index(severity) and applies(rule, facts):
+        if rank(floor) > rank(severity) and applies(rule, facts):
             severity, by = floor, rule
     return severity, by
 

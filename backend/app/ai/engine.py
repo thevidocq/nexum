@@ -26,7 +26,6 @@ from app.guardrails import events as guardrail_events
 from app.models import AiRequest, AiRun, Alarm, AlarmEntity, Case, JournalEntry, Tenant, User
 from app.services.timespan import position
 
-OUTCOMES = ["true_positive_malicious", "true_positive_authorized", "benign", "false_positive", "duplicate"]
 RELATED_LIMIT = 10
 
 

@@ -3,13 +3,12 @@
 
 from typing import Any
 
-from app.ai.engine import OUTCOMES
+from app.domain.alarm_states import OUTCOMES
+from app.domain.severity import SEVERITIES
 
 # First stage: the classification of the alarm, before any query.
 CATEGORIES = ("identity_access", "phishing_email", "malware_execution", "ransomware_impact", "lateral_movement",
               "exfiltration", "network_threat", "defense_evasion", "policy_violation", "other")
-# The alarm's severities, lowest first: the verdict confirms, raises or lowers the alarm's.
-SEVERITIES = ("low", "medium", "high", "critical")
 # MITRE ATT&CK tactics, as a label on the events of the attack graph.
 TACTICS = ("reconnaissance", "resource_development", "initial_access", "execution", "persistence",
            "privilege_escalation", "defense_evasion", "credential_access", "discovery", "lateral_movement",
@@ -55,7 +54,7 @@ TOOLS: dict[str, dict[str, Any]] = {name: {"name": name, "parameters": parameter
         evidence=_list(_object(["finding"], finding=TEXT, steps=STEPS)),
         questions=_list(_object(["question", "status", "answer"], question=TEXT,
                                 status=_one_of(("confirmed", "ruled_out", "inconclusive")), answer=TEXT, steps=STEPS)),
-        category=_one_of(CATEGORIES), severity=_object(["value", "reason"], value=_one_of(SEVERITIES),
+        category=_one_of(CATEGORIES), severity=_object(["value", "reason"], value=_one_of(tuple(reversed(SEVERITIES))),
                                                                reason=TEXT, incidents=_list(TEXT)),
         # What the steps show to be wrong in the classification, rewritten (app.investigation.corrections)
         classification=_object(hypothesis=TEXT, rationale=TEXT, alarms=_list(

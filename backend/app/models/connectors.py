@@ -22,7 +22,6 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base, created_at, updated_at, uuid_pk
 
-SEVERITIES = ("critical", "high", "medium", "low")
 HEALTH = ("unknown", "healthy", "degraded", "failing", "disabled")
 
 

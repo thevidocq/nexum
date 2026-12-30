@@ -1,6 +1,7 @@
 """Detection tuning: proposal after repeated false positives, decision, known false positives for the
 investigation."""
 
+import json
 import uuid
 
 from app.core.db import session_scope
@@ -22,6 +23,9 @@ def _rule(alarm, rule):
 
 async def test_tuning_proposal_after_false_positives(client):
     w = world()
+    with owner_conn() as c:
+        c.execute("INSERT INTO ai_settings (id, level, tenant_id, data, version) VALUES (%s, 'tenant', %s, %s, 1)",
+                  (uuid.uuid4(), w["tid"], json.dumps({"tuning": {"enabled": True}})))  # off by default
     ids = []
     for i in range(5):
         a = make_alarm(w["tid"], w["bo"], w["k"], f"Backup job login {i}", external_id=f"fp-{i}")

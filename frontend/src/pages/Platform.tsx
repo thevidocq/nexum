@@ -3,13 +3,14 @@ import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../api/client";
 import type { Language, Link, Tenant, User } from "../api/types";
+import { useAuth } from "../auth/AuthContext";
 import { readAgainOnConflict } from "../components/conflict";
 import { ErrorAlert, useToast } from "../components/Feedback";
 import { Icon } from "../components/Icon";
 import { LinkBox, Modal } from "../components/Modal";
 import { formatDateTime } from "../i18n";
 import { PageHead } from "../layouts/Shell";
-import { StatusTag } from "./Users";
+import { AdministratorDialog, StatusTag } from "./UserActions";
 import { LanguageOptions } from "../components/LanguageOptions";
 import { ConfirmButton } from "../components/ConfirmButton";
 
@@ -150,10 +151,7 @@ function TenantManage({ tenant, onClose }: { tenant: Tenant; onClose: () => void
       setLink(res.invitation);
     },
   });
-  const reinvite = useMutation({
-    mutationFn: (id: string) => api.post<Link>(`/api/v1/platform/users/${id}/invitation`),
-    onSuccess: setLink,
-  });
+  const [admin, setAdmin] = useState<User | null>(null);
 
   return (
     <Modal title={tenant.name} onClose={onClose} footer={
@@ -167,7 +165,7 @@ function TenantManage({ tenant, onClose }: { tenant: Tenant; onClose: () => void
         <button className="btn primary" type="button" onClick={() => update.mutate(undefined)} disabled={update.isPending}>{t("common.save")}</button>
       </>
     }>
-      <ErrorAlert error={update.error ?? addAdmin.error ?? reinvite.error} />
+      <ErrorAlert error={update.error ?? addAdmin.error} />
       {tenant.status === "active" && <span className="hint muted">{t("tenants.suspend_hint")}</span>}
       <div className="grid-2">
         <label className="field"><span>{t("tenants.name")}</span>
@@ -182,12 +180,9 @@ function TenantManage({ tenant, onClose }: { tenant: Tenant; onClose: () => void
         <div className="panel">
           <table className="tbl"><tbody>
             {admins.data?.map((u) => (
-              <tr key={u.id}>
-                <td>{u.display_name}<div className="mono muted" style={{ fontSize: 11 }}>{u.email}</div></td>
+              <tr key={u.id} className="clickable" onClick={() => setAdmin(u)}>
+                <td><button type="button" className="cell-link" onClick={(e) => { e.stopPropagation(); setAdmin(u); }}>{u.display_name}</button><div className="mono muted" style={{ fontSize: 11 }}>{u.email}</div></td>
                 <td><StatusTag user={u} /></td>
-                <td className="actions">{u.status === "invited" && (
-                  <button className="btn small" type="button" onClick={() => reinvite.mutate(u.id)}>{t("users.new_invite_link")}</button>
-                )}</td>
               </tr>
             ))}
           </tbody></table>
@@ -202,6 +197,7 @@ function TenantManage({ tenant, onClose }: { tenant: Tenant; onClose: () => void
           <button className="btn" type="submit" disabled={addAdmin.isPending}>{t("tenants.add_admin")}</button>
         </form>
       )}
+      {admin && <AdministratorDialog user={admin} listed={["tenant-admins", tenant.id]} onClose={() => setAdmin(null)} />}
     </Modal>
   );
 }
@@ -220,7 +216,8 @@ export function SuperAdmins() {
       setLink(res.invitation);
     },
   });
-  const reinvite = useMutation({ mutationFn: (id: string) => api.post<Link>(`/api/v1/platform/users/${id}/invitation`), onSuccess: (l) => { setLink(l); setInviting(true); } });
+  const { me } = useAuth();
+  const [admin, setAdmin] = useState<User | null>(null);
   const close = () => { invite.reset(); setInviting(false); setLink(null); setForm({ email: "", display_name: "" }); };
 
   return (
@@ -229,24 +226,25 @@ export function SuperAdmins() {
         <button className="btn primary" type="button" onClick={() => setInviting(true)}><Icon name="plus" /> {t("users.invite")}</button>
       </PageHead>
       <section className="panel">
-        <ErrorAlert error={q.error ?? reinvite.error} />
+        <ErrorAlert error={q.error} />
         <div className="table-wrap">
           <table className="tbl">
-            <thead><tr><th>{t("users.name")}</th><th>{t("users.email")}</th><th>{t("common.status")}</th><th>{t("users.last_login")}</th><th><span className="sr-only">{t("common.actions")}</span></th></tr></thead>
+            <thead><tr><th>{t("users.name")}</th><th>{t("users.email")}</th><th>{t("common.status")}</th><th>{t("users.last_login")}</th></tr></thead>
             <tbody>
               {q.data?.map((u) => (
-                <tr key={u.id}>
-                  <td style={{ fontWeight: 500 }}>{u.display_name}</td>
+                <tr key={u.id} className={u.id === me?.id ? "" : "clickable"} onClick={u.id === me?.id ? undefined : () => setAdmin(u)}>
+                  <td style={{ fontWeight: 500 }}>{u.id === me?.id ? <>{u.display_name}<span className="muted"> · {t("users.you")}</span></>
+                    : <button type="button" className="cell-link" onClick={(e) => { e.stopPropagation(); setAdmin(u); }}>{u.display_name}</button>}</td>
                   <td className="mono muted">{u.email}</td>
                   <td><StatusTag user={u} /></td>
                   <td className="mono muted">{formatDateTime(u.last_login_at)}</td>
-                  <td className="actions">{u.status === "invited" && <button className="btn small" type="button" onClick={() => reinvite.mutate(u.id)}>{t("users.new_invite_link")}</button>}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       </section>
+      {admin && <AdministratorDialog user={admin} listed={["super-admins"]} onClose={() => setAdmin(null)} />}
       {inviting && (
         <Modal title={link ? t("users.link_title") : t("users.invite")} onClose={close} footer={link
           ? <button className="btn primary" type="button" onClick={close}>{t("common.done")}</button>

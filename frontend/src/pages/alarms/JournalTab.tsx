@@ -120,7 +120,7 @@ function kindOf(e: JournalEntry): string {
 /** The alarm's timeline: what happened, newest first, in one list (import, source status, owner and state changes,
  *  AI investigations, the notes of the analysts), and a note to add. Entries written before as actions or
  *  communications to the organization show as notes. `caseId`: the timeline of that case, of all its alarms, each entry
- *  with their numbers; a note is written on its lead alarm, `alarmId`. */
+ *  with their numbers; a note is written on its main alarm, `alarmId`. */
 export function JournalTab({ alarmId, caseId, canWrite }: { alarmId: string; caseId?: string; canWrite: boolean }) {
   const { t } = useTranslation();
   const qc = useQueryClient();

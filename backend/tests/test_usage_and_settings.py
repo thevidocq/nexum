@@ -221,7 +221,7 @@ def test_the_fields_of_the_guardrails_page_are_left_to_it():
 @pytest.mark.parametrize("closed,created", [(59, 0), (60, 1)])
 async def test_tuning_counts_every_false_positive(client, closed, created):
     w = world()
-    _settings("tenant", w["tid"], None, {"tuning": {"min_false_positives": 60}})
+    _settings("tenant", w["tid"], None, {"tuning": {"enabled": True, "min_false_positives": 60}})
     for _ in range(closed):
         a = make_alarm(w["tid"], w["bo"], w["k"], "Noisy rule")
         with owner_conn() as c:

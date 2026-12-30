@@ -8,7 +8,7 @@ The tab documents the path that led to the verdict. Every statement of the agent
 - **From the queue:** selection of the alarms and command *Start investigation*.
 - **Automatic:** if automatic analysis is active for the organization.
 
-The indicative duration is 3 to 7 minutes. The investigation continues after leaving the page.
+The duration depends on the model, the queries and Mentis: usually a few minutes, more for a case or with Mentis on a server without a GPU. The investigation continues after leaving the page.
 
 ## Investigation tab
 
@@ -56,7 +56,7 @@ Detail page on the execution of the investigation:
 - **Timeline:** duration of each exchange, with the failed ones highlighted.
 - **Log:** complete list, with duration and tokens.
 
-For a case, the timeline of its alarms is at the top, with the state of each analysis (*In progress*, *In queue* with its place, or the outcome) and, where it was created, the case, marked by its icon. Selecting a line shows its analysis; the selected line has its title in bold.
+For a case, the timeline of its alarms (bell icon, severity and name) is at the top, with the state of each analysis (*In progress*, *In queue* with its place, or the outcome) and, where it was created, the case, marked by its icon. Selecting a line shows its analysis; the selected line has its title in bold.
 
 During the investigation the page is updated in real time.
 

@@ -7,6 +7,7 @@ import type { AlarmListItem, AlarmPage, Connector, Organization, Severity } from
 import { useAuth } from "../../auth/AuthContext";
 import { newKey, SEVERITIES, SeverityLabel, StateTag } from "../../components/AlarmBits";
 import { ErrorAlert, useErrorText, useToast } from "../../components/Feedback";
+import { readAgain } from "../../components/readAgain";
 import { MultiFilter, SelectFilter } from "../../components/FilterMenu";
 import { ListFooter } from "../../components/ListParts";
 import { TimeRangePicker } from "../../components/TimeRangePicker";
@@ -84,13 +85,12 @@ function useCreate() {
       return api.create<{ id: string; ref: string; investigation_refused: string | null }>("/api/v1/cases", body, sent.current.key);
     },
     onSuccess: (made) => {
-      void qc.invalidateQueries({ queryKey: ["cases"] });
       const refused = made.investigation_refused;
       if (refused) toast.failure(t("cases.wizard.created_no_investigation", { ref: made.ref, reason: errorText(new ApiError(422, refused, refused, null)) }));
       else toast.success(t("cases.wizard.created", { ref: made.ref }));
       navigate(`/cases/${made.id}`, { replace: true });
     },
-    onSettled: () => void qc.invalidateQueries({ queryKey: ["alarms"] }),  // refused too: an alarm may be in a case since
+    onSettled: () => void readAgain(qc),  // refused too: an alarm may be in a case since
   });
 }
 

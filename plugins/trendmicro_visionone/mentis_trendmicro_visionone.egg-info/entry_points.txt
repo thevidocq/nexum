@@ -1,2 +1,0 @@
-[mentis.connectors]
-trendmicro_visionone = mentis_trendmicro_visionone:connector

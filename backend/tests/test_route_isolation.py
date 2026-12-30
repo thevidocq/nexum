@@ -80,7 +80,7 @@ PERMISSIONS: dict[Perm | tuple[Perm, ...], str] = {
     Perm.ALARM_READ: f"""
         GET /api/v1/alarms | GET /api/v1/alarms/counts | GET /api/v1/alarms/trend | GET /api/v1/alarms/severity-counts
         GET {ALARM} | GET {ALARM}/related | GET {ALARM}/raw | GET {ALARM}/journal | GET {ALARM}/investigations
-        GET {RUN}/trace | GET /api/v1/review | GET /api/v1/review/counts | GET {ALARM}/playbook-runs
+        GET {RUN}/trace | GET {ALARM}/playbook-runs
         GET /api/v1/cases | GET /api/v1/cases/severity-counts | GET /api/v1/cases/counts | GET /api/v1/cases/trend
         GET {CASE} | GET {CASE}/journal | GET {CASE}/investigations | GET /api/v1/tuning""",
     Perm.ALARM_HANDLE: f"""
@@ -93,7 +93,7 @@ PERMISSIONS: dict[Perm | tuple[Perm, ...], str] = {
     Perm.ALARM_ASSIGN_ANY: f"GET /api/v1/alarms/assignable | POST {ALARM}/assign | GET {ALARM}/assignees",
     Perm.ALARM_CLOSE: f"POST {ALARM}/close",
     Perm.ALARM_REOPEN: f"POST {ALARM}/reopen",
-    Perm.AI_USE: f"POST {ALARM}/investigations | POST {CASE}/investigations | POST /api/v1/investigations/bulk | POST {RUN}/stop",
+    Perm.AI_USE: f"POST {ALARM}/investigations | POST {CASE}/investigations | POST {RUN}/stop",
     Perm.PLAYBOOK_RUN: f"""
         GET {ALARM}/playbooks | POST {ALARM}/playbook-runs | POST {ALARM}/playbook-runs/{{item_id}}/resend""",
 }
@@ -151,7 +151,6 @@ IN_BODY: dict[str, tuple[dict, set[str]]] = {
                                      {"invalid_assignee", "assignee_out_of_scope"}),
     f"POST {ALARM}/close duplicate_of": ({"version": 1, "outcome": "duplicate", "note": "n",
                                           "duplicate_of": "{alarm_id}"}, {"alarm_not_found"}),
-    "POST /api/v1/investigations/bulk alarm_ids": ({"alarm_ids": ["{alarm_id}"]}, {"none"}),
     # before the approval, which closes that case
     f"POST {CASE}/actions user_id": ({"version": 1, "action": "assign", "user_id": "{user_id}"},
                                      {"invalid_assignee", "assignee_out_of_scope", "forbidden"}),

@@ -33,6 +33,7 @@ from app.cases.timing import event_at
 from app.core.errors import Conflict, Forbidden, Invalid, NotFound
 from app.core.permissions import Perm
 from app.domain.alarm_states import OPEN_STATES
+from app.domain.severity import SEVERITIES, rank
 from app.models import AiRun, Alarm, AlarmEntity, Case, CaseExclusion, CaseMergeProposal, JournalEntry, Organization, User
 from app.services import alarms, audit, list_order
 from app.services.alarm_queries import by_reference, latest_run, like_pattern
@@ -40,7 +41,6 @@ from app.services.context import Actor
 from app.services.list_order import Key
 from app.services.timespan import position
 
-SEVERITIES = ("critical", "high", "medium", "low")
 PAGE_LISTED = 500  # cases in one answer of the list, unless it asks for more
 MAX_LISTED = 10_000
 MIN_ALARMS = 2  # a case not decided yet that is left with one alarm is dissolved
@@ -77,8 +77,7 @@ def _order(sort: str) -> list[Key]:
     """The keys of the list's order: the column, then the newest first."""
     column, desc = list_order.parse(sort, list_order.CASE_COLUMNS)
     if column == "severity":
-        rank = {s: len(SEVERITIES) - n for n, s in enumerate(SEVERITIES)}
-        keys = [Key(case_expression(rank, value=Case.severity, else_=0), desc)]
+        keys = [Key(case_expression({s: rank(s) for s in SEVERITIES}, value=Case.severity, else_=0), desc)]
     elif column == "id":
         keys = [Key(Case.number, desc)]
     elif column == "title":  # the name given, else the one built from the subjects
@@ -387,7 +386,7 @@ async def create(db: AsyncSession, actor: Actor, alarm_ids: list[uuid.UUID], *, 
         if alarm.state not in OPEN_STATES:
             raise Invalid("case_alarm_closed", f"The alarm {ref} is closed.", ref=ref)
     # It begins with the most severe, the earliest of them: its investigation finds which one it is about.
-    chosen.sort(key=lambda a: (SEVERITIES.index(a.severity), event_at(a), str(a.id)))
+    chosen.sort(key=lambda a: (-rank(a.severity), event_at(a), str(a.id)))
     if owner_id is not None:
         for alarm in chosen:
             if alarm.owner_id == owner_id:

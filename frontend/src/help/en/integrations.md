@@ -42,6 +42,8 @@ Mentis is the knowledge base with the customers' procedures, assets and document
 
 **Deactivation** for a single organization: set *Mentis customer* to *None*. Investigations continue with the model alone.
 
+**Removing the key:** *Remove the key*, beside the field, deletes the stored key on saving.
+
 | Setting | Description | Default value |
 | --- | --- | --- |
 | **Consultations during the screening** | Maximum number of consultations per investigation, in addition to the final one | 5 |

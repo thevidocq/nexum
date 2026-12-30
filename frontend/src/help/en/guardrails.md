@@ -45,7 +45,7 @@ On the organization's page, the column **Interventions, 30 days** shows the numb
 | **Raw log protection** | Transmits the most frequent values to the model, not the lines | Active |
 | **Excluded from the language model** | Excludes the organization's alarms from AI analysis: no investigation starts and no data leaves for the model. Available only at organization level | Off |
 | **Rows sent to the model** | Applied when raw logs are shared | 50 |
-| **Agent turns** | Beyond the limit the agent must produce the verdict | 40 |
+| **Agent turns** | Beyond the limit the agent must produce the verdict. The lower of this value and *Queries per investigation* plus 6 applies | 40 |
 | **Search for related alarms** | Period considered | 30 days |
 | **Known false positives** | Period considered for the same rule | 90 days |
 

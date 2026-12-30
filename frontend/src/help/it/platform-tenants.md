@@ -15,6 +15,12 @@ La gestione successiva del tenant è a cura del relativo amministratore.
 
 La funzione **Invita amministratore**, nella pagina del tenant, consente di aggiungere amministratori e di ripristinare l'accesso quando l'unico amministratore non è disponibile.
 
+La selezione di un amministratore nell'elenco apre la scheda con le azioni sull'account:
+
+- **Disattiva:** l'accesso è revocato immediatamente e le sessioni aperte vengono chiuse. *Riattiva* ripristina l'account.
+- **Link per reimpostare la password:** da trasmettere tramite un canale sicuro.
+- **Azzera secondo fattore:** al successivo accesso viene richiesta una nuova registrazione.
+
 ## Sospensione di un tenant
 
 - Gli utenti del tenant non possono accedere.
@@ -24,6 +30,8 @@ La funzione **Invita amministratore**, nella pagina del tenant, consente di aggi
 ## Super amministratori
 
 Il primo account viene creato sul server, i successivi da *Super amministratori › Invita utente*. Sono necessari **almeno due** Super amministratori, perché nessuno può azzerare il proprio secondo fattore.
+
+Le stesse azioni sono disponibili per i Super amministratori, tranne che sul proprio account. L'ultimo Super amministratore attivo non può essere disattivato.
 
 I Super amministratori non hanno visibilità sugli allarmi dei tenant. Per l'accesso alle funzioni operative è necessario un account appartenente al tenant.
 

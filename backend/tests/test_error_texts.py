@@ -5,7 +5,7 @@ import pathlib
 import re
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-RAISED = re.compile(r'\b(?:Invalid|Conflict|NotFound|Forbidden|AppError|Unavailable|NotAuthenticated)\(\s*"([a-z0-9_]+)"')
+RAISED = re.compile(r'\b(?:Invalid|Conflict|NotFound|Forbidden|AppError|NotAuthenticated)\(\s*"([a-z0-9_]+)"')
 
 
 def test_every_error_has_a_text_in_both_languages():

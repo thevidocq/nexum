@@ -49,7 +49,7 @@ export function StepDetail({ run, row, evidence = [], inv, source, canAct }: {
   );
 }
 
-export function QueryStep({ run, step, inv, source, canAct }: {
+function QueryStep({ run, step, inv, source, canAct }: {
   run: Investigation; step: InvestigationStep; inv: InvestigationApi; source: string; canAct: boolean;
 }) {
   const { t } = useTranslation();

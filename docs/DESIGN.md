@@ -68,7 +68,7 @@ alarm (source) ─▶ investigation agent ─▶ plan
 - Each step is stored as it happens: plan, query (text, source, row count, duration, a bounded summary of the result, link to open the same query in the source), context consulted, verdict. The analyst sees the trace live.
 - The verdict carries the outcome (one of the closing outcomes, or *undetermined*: stored without an outcome, always for an analyst), a confidence from 0 to 1, a short summary, numbered evidence (each linked to its step) and the proposed source update. **The outcome is the most probable explanation** of what the logs show, and the doubt is in the confidence (prompt `tool.propose_verdict`): several signs of an attack without a legitimate cause are enough for a true positive; authorized and benign need evidence of their own; *undetermined* only when the logs of the activity are missing or two outcomes weigh the same, never because a person's confirmation is not in the logs. **The questions** of the classification ask one thing each (at most 8), about data that the source's tables or the integrations hold.
 - **What the outcome is about** (prompt `tool.propose_verdict`): the activity of the alarm investigated. Other malicious incidents of the same account or host are named by number and never change it (a legitimate VPN sign-in was called malicious for another sign-in of the same account); the verdict of a case is of the whole case. The recommended actions follow from facts the investigation proved, the cause first, isolation and restore only with a proven compromise.
-- **First source:** Microsoft Sentinel (KQL through the Log Analytics query API, or Microsoft's Sentinel MCP server where available). Then Splunk ES (SPL), Google SecOps (UDM search), Defender XDR and CrowdStrike (advanced hunting).
+- **First source:** Microsoft Sentinel (KQL through the Log Analytics query API, or Microsoft's Sentinel MCP server where available). Then Splunk ES (SPL) and Google SecOps (UDM search). Other sources: *Planned*.
 - **Splunk Enterprise Security (0.7):** connector `connectors/splunk/` (REST API on the management port, authentication token): notables read with the `notable` macro through oneshot searches (changed since the cursor: the later of `_time` and the last review, last 30 days), each page asked from the last change of the one before; urgency as source severity; entities from the notable's fields (`user`, `src`, `dest`, `src_ip`, `dest_ip`, `file_hash`, `url`, `process`, `query`); closed when the status ends the review. Investigation queries in SPL (`query_language: spl`): a search of named indexes (no wildcards, no subsearches), with commands that write, send data out, run code or read configuration refused (`delete`, `collect`, `outputlookup`, `sendemail`, `script`, `rest`, `map`, `inputlookup`, …); text that is not SPL is refused as *not an SPL query*. Schema: the event indexes (`/services/data/indexes`), those with data in 30 days (`tstats`), their fields from a sample (`fieldsummary`). Approved updates through `/services/notable_update`: the comment (ending with its Nexum reference; the review history is read first, so a repeated delivery adds none) and, for a duplicate, status 5 (*Closed*); notables have no tags. The REST address must be HTTPS.
 - **Google Security Operations (0.7):** connector `connectors/secops/` (Chronicle API v1, service account JSON key: a JWT signed with the key is exchanged for an access token, RFC 7523, without Google's client libraries). Cases (SOAR on a customer-managed project): the API lists them newest created first and cannot filter by change time, so the cases created in the last 30 days are read, those changed since the cursor (`updateTime`) kept, oldest change first; priority as source severity; entities from the involved entities of all the case's alerts (`caseAlerts/-/involvedEntities`; a case whose entities cannot be read is imported without them); closed when its status is `CLOSED`. Investigation queries in UDM search (`query_language: udm`): a condition on UDM fields; its "tables" are the event types it names (`metadata.event_type = "…"`); text that is not a UDM search (SQL, KQL, SPL) is refused as *not a UDM search*. Results: the events flattened to dotted fields, the most frequent first (at most 40 columns). Schema: one search over the last day, the event types with data and their fields. Approved updates: a case comment (ending with its Nexum reference; the comments are read first, so a repeated delivery adds none) and, for a duplicate, `cases:executeBulkClose` with reason *Not malicious* and the reason as root cause; tags are not written. Simulated connectors get a throw-away service account key (`ConnectorType.simulator_placeholders`).
 - **Implementation (0.4):** `backend/app/investigation/agent.py`. An investigation is an AI run of kind `investigation` (same queue, limits, request log and requeue as the analyses), executed by the language model with function calling; it needs a model even in *Mentis* mode, and Mentis is consulted when the organization has a knowledge base. Steps in `investigation_steps` (`plan`, `query`, `context`, `related`, `verdict`; status `ok`, `held`, `refused`, `failed`), each committed as it happens. A query step keeps the text, purpose, window, tables, row count, the first 50 rows, as many as the agent is given (cells cut at 300 characters; where raw logs stay out of the model, also the most frequent values it was given) and the link to the source. The verdict: outcome, confidence, summary, numbered evidence citing step numbers (unknown steps dropped, and steps that showed nothing: refused, failed or held, 0.8; evidence left with no step is flagged by the verdict check, `evidence_without_step`), recommendations (a list of actions since 0.5; earlier verdicts hold one text), proposed source update (comment, tags); confidence below 0.5 or no outcome marks it *needs an analyst*. The verdict is also written to the journal. API: `POST/GET /api/v1/alarms/{id}/investigations`.
@@ -154,7 +154,7 @@ The **guardrails** are the deterministic controls on what the agent and Nexum do
 
 | Rule | Options | Default |
 | --- | --- | --- |
-| Source update (comment, state, owner) | Always after an analyst's approval · Automatic for *benign* verdicts with confidence ≥ a threshold · Never (the analyst updates the source manually) | Always after approval |
+| Source update (comment) | Always after an analyst's approval · Automatic for *benign* verdicts with confidence ≥ a threshold · Never (the analyst updates the source manually) | Always after approval |
 | Incident closure | With the approval of the verdict, by an analyst or, for *benign* and *false positive*, by the approval policy | *Close on approval*: in the source too (default), in Nexum only, off |
 | Queries | Automatic within the limits, beyond them on approval · Every query on approval | Automatic within the limits |
 
@@ -164,14 +164,13 @@ The **guardrails** are the deterministic controls on what the agent and Nexum do
 
 ### Review (user interface)
 
-*0.6: the Review page became the* To decide *views of Alarms and Cases (see* Analyst flow: two zones*); the decisions below are unchanged.*
+The verdicts to decide are the *To decide* views of Alarms and Cases (see *Analyst flow: two zones*).
 
-- **Review** queue (replaces the alarm queue as the start page): *Awaiting approval*, *Needs an analyst* (low confidence, insufficient data, agent failure), *Investigation in progress*, *Sent to the source today*, *All*. Columns: severity, alarm, AI verdict with confidence and evidence count, proposed update, review state, age.
 - **Investigation page:** header (title, organization, source reference, age; *More* for state changes, assignment, manual closure), properties bar (state, AI verdict, confidence, reviewer, queries run, severity), the AI band, tabs *Overview*, *Investigation*, *Timeline* (0.6; see *Alarm detail*).
   - *Proposed verdict* block, awaiting approval: verdict, confidence, summary, numbered evidence; the proposed comment and changes for the source incident, and what is excluded (closure); actions *Reject*, *Edit*, *Approve and send to <source>* — once, here only.
   - *Investigation trace*: one section per phase (classification, screening as a table of steps that open under their row with the query text, row count and *Open in <source>*, Mentis context, verdict) and an *Ask the agent* panel (header like the phases; 0.8, was *Request a follow-up*).
 - **Organization › Investigation agent:** approval policy and query limits, with the minimum permissions required on the source.
-- **Implementation (0.4):** *Review* (`/review`; the start page with AI use until 0.7, now the alarm queue as below; `GET /api/v1/review?view=…`, `/review/counts`) shows one row per alarm, its latest investigation; views *Awaiting approval*, *Needs an analyst*, *Investigation in progress*, *Approved today*, *All*. The alarm page has, with AI use, the **AI band** under the header on every tab (0.6): while a run goes on, its phases (*Classification › Screening › Verdict*, one spinner on the current one; a passed phase grey with its check, never green, the next ones faded, 0.8), the time and *Stop*; after a failure or a stop, why and *Start again*; *Start investigation* when there is none; with a verdict, the verdict (outcome, confidence, questions answered, summary) with *Reject*, *Edit*, *Approve*, the update for the source, who decided and the SOAR playbooks, all visible with no *Details* (0.8): the answers sit under the questions in the classification, each piece of evidence on its screening step (the table's *In the verdict* column gives, on one line, the questions a step answers and its evidence: *Q1, Q4 · E2*; the finding at the top of the step's detail); the detailed analysis, the recommended actions (already in the comment) and the verdict's sources (already in the classification and the Mentis steps) are not repeated; *Edit* opens the comment in the band. Neutral frame; colour only on the outcome. *Start again* sits in the header once a verdict exists. The *Investigation* tab's header gives the investigation's date and, once done, its duration (each run from start to end, follow-ups added; 0.7). The *Investigation* tab shows one investigation at a time as one (the latest by default; earlier investigations, begun by starting again, from a selector; a follow-up is never a version of its own): the classification of its first run; the screening as one table of all its runs, each analyst's request a row like the others (*Request* or *Rejection*, the analyst as source, the text as objective), marked by the accent bar and tint, opening on the text and the verdict at that point, followed by the steps that answer it (0.7). The AI band shows the latest verdict and, when a follow-up changed it, *Updated after <name>'s request · before: <outcome · confidence>*. Before 0.7, a follow-up numbered its steps from 1: the tab renumbers them after the earlier ones. The sections, in the order of the work: *Classification*, *Screening* (the steps), each section a panel of its own with a header bar (its name after a thin accent bar, 13 px; the date or the step count on the right; 0.7), under a plain line naming the investigation, the screening table running from edge to edge of its panel; after the name, the icons of Mentis's chat: a green check when the phase is done, a warning triangle with *Provisional* while the classification is the first reading (0.7); the classification shows a clock with *Under check* while the screening runs (again during a follow-up) and a green check with *Done* once the verdict has answered its questions (0.8) (0.7; before, numbered 1 ·, 2 ·); the classification as named sections, each name above its text (*Hypothesis*, *Rationale*, *Questions*, *Sources*; category and severity are in the verdict, 0.7), hypothesis and rationale formatted (Markdown); then the follow-up box (the alarms of a case are in the *Overview* and in the verdict); the verdict is never repeated there. Links with older tab names (`?tab=verdict`, `screening`, `journal`, `activity`, `raw`) open the matching tab. Decisions (`backend/app/investigation/review.py`), each a conditional update on `version` with its audit record: *Approve* (as proposed or edited: the comment) → `investigation.verdict.approved`; *Reject* opens a dialog (as *Close with outcome*) with the reason (required) and *Start a new investigation considering this reason* (on by default) → `investigation.verdict.rejected` (with `investigate_again`); with it, a new run continues the investigation with the reason as its request: the agent treats it as a claim to verify in the logs and with Mentis, not as established, and proposes the verdict again, saying where it follows the analyst; the trace shows *Verdict rejected by <name>* (0.7); a held query *Run* (as proposed or edited, by the analyst, audited as `source.query.run` with `approved`) or *Dismiss* → `investigation.query.dismissed`; *Ask the agent* → a new run that starts with the request and the investigation so far. Only the latest run of an alarm can be decided on. Approval queues the update in the outbox in the same transaction (0.5); the verdict card shows *Sending*, *Sent to <source>* or *Not sent: <reason>* with *Send again*. *Edit* opens the update for the source (comment) in the band; *Reject* opens its dialog. On a case page the band is the lead alarm's verdict, labelled with the case and its alarm count.
+- **Implementation:** The alarm page has, with AI use, the **AI band** under the header on every tab (0.6): while a run goes on, its phases (*Classification › Screening › Verdict*, one spinner on the current one; a passed phase grey with its check, never green, the next ones faded, 0.8), the time and *Stop*; after a failure or a stop, why and *Start again*; *Start investigation* when there is none; with a verdict, the verdict (outcome, confidence, questions answered, summary) with *Reject*, *Edit*, *Approve*, the update for the source, who decided and the SOAR playbooks, all visible with no *Details* (0.8): the answers sit under the questions in the classification, each piece of evidence on its screening step (the table's *In the verdict* column gives, on one line, the questions a step answers and its evidence: *Q1, Q4 · E2*; the finding at the top of the step's detail); the detailed analysis, the recommended actions (already in the comment) and the verdict's sources (already in the classification and the Mentis steps) are not repeated; *Edit* opens the comment in the band. Neutral frame; colour only on the outcome. *Start again* sits in the header once a verdict exists. The *Investigation* tab's header gives the investigation's date and, once done, its duration (each run from start to end, follow-ups added; 0.7). The *Investigation* tab shows one investigation at a time as one (the latest by default; earlier investigations, begun by starting again, from a selector; a follow-up is never a version of its own): the classification of its first run; the screening as one table of all its runs, each analyst's request a row like the others (*Request* or *Rejection*, the analyst as source, the text as objective), marked by the accent bar and tint, opening on the text and the verdict at that point, followed by the steps that answer it (0.7). The AI band shows the latest verdict and, when a follow-up changed it, *Updated after <name>'s request · before: <outcome · confidence>*. Before 0.7, a follow-up numbered its steps from 1: the tab renumbers them after the earlier ones. The sections, in the order of the work: *Classification*, *Screening* (the steps), each section a panel of its own with a header bar (its name after a thin accent bar, 13 px; the date or the step count on the right; 0.7), under a plain line naming the investigation, the screening table running from edge to edge of its panel; after the name, the icons of Mentis's chat: a green check when the phase is done, a warning triangle with *Provisional* while the classification is the first reading (0.7); the classification shows a clock with *Under check* while the screening runs (again during a follow-up) and a green check with *Done* once the verdict has answered its questions (0.8) (0.7; before, numbered 1 ·, 2 ·); the classification as named sections, each name above its text (*Hypothesis*, *Rationale*, *Questions*, *Sources*; category and severity are in the verdict, 0.7), hypothesis and rationale formatted (Markdown); then the follow-up box (the alarms of a case are in the *Overview* and in the verdict); the verdict is never repeated there. Links with older tab names (`?tab=verdict`, `screening`, `journal`, `activity`, `raw`) open the matching tab. Decisions (`backend/app/investigation/review.py`), each a conditional update on `version` with its audit record: *Approve* (as proposed or edited: the comment) → `investigation.verdict.approved`; *Reject* opens a dialog (as *Close with outcome*) with the reason (required) and *Start a new investigation considering this reason* (on by default) → `investigation.verdict.rejected` (with `investigate_again`); with it, a new run continues the investigation with the reason as its request: the agent treats it as a claim to verify in the logs and with Mentis, not as established, and proposes the verdict again, saying where it follows the analyst; the trace shows *Verdict rejected by <name>* (0.7); a held query *Run* (as proposed or edited, by the analyst, audited as `source.query.run` with `approved`) or *Dismiss* → `investigation.query.dismissed`; *Ask the agent* → a new run that starts with the request and the investigation so far. Only the latest run of an alarm can be decided on. Approval queues the update in the outbox in the same transaction (0.5); the verdict card shows *Sending*, *Sent to <source>* or *Not sent: <reason>* with *Send again*. *Edit* opens the update for the source (comment) in the band; *Reject* opens its dialog. On a case page the band is the lead alarm's verdict, labelled with the case and its alarm count.
 
 ### Security
 
@@ -234,7 +233,7 @@ Superseded by *Cases: grouped at arrival, confirmed by the analyst*: the chain a
 - **Candidates** (`backend/app/cases/chains.py`, `candidates`): the open alarms of the same organization within `window_hours` before or after the alarm, not duplicates, sharing an account, user, mailbox, host, device or public IP with it (hub values excluded as for duplicates; any form of an account or host, see *Matching keys*), at most 15: those sharing more values first, then the closest in time to the alarm; given in time order. They are given to the agent as `chain_candidates` (key ALARM-1, ALARM-2, …, reference, title, rule, severity, time, MITRE tactics, the shared values, the case they are in) and the verdict tool gets the required field `chain`: the role of this alarm and the candidates that belong to the same threat (steps of one attack chain: same actor, consistent order in time and tactics), each with its role. Unknown keys are dropped. No candidates: no `chain` field.
 - **Case** (`apply`, when the investigation ends, in a savepoint: a failure is logged as `case.chain.failed`, the verdict is stored anyway): when the chain links at least one alarm, the case of the investigated alarm, or else the case one of the linked alarms is in, or a new case led by the investigated alarm. Alarms in another case are not moved (an analyst merges cases). The investigated alarm and the linked ones are locked and read again: an alarm closed, made a duplicate or joined to another case since the candidates were prepared is left out, and two investigations ending together never form two cases for the same alarms (0.8). Each alarm joins with its role (`alarms.case_role`) and its open duplicates; journal entries and audit `case.created`, `case.alarm.added`.
 - **Case** (table `cases`, RLS): number shown as **CASE-n**; its own state, owner, outcome and verdict (*A case of its own*); `main_alarm_id`, the alarm the verdict is about; `subjects`, the accounts then hosts of its alarms (seen in more alarms first; hosts without the domain), and the name built from them in the user's language: *Alarms correlated on a.ferri@… and BO-WS-0114* (two names, then *and N more*; `title` keeps the English form for logs and audit); highest severity; alarm count (duplicates excluded); `version`. Migration 0018 removed the cases formed at import by 0.5.
-- **Analyst** (*Cases* in the sidebar; `GET /api/v1/cases?view=awaiting|needs_analyst|failed|running|open|mine|all`, `/cases/counts`, `GET /api/v1/cases/{id}`, `POST …/alarms/{alarm}/detach`, `POST …/alarms`, `POST …/merge`, permission `alarm.handle` to change, conditional on `version`): the list shows severity, *CASE-n*, the name with organization, alarms and duplicates and the tactics in time order, its AI verdict, state and owner. The **case page** has the tabs and the actions of an alarm's, with the case's header (name, *Cases / CASE-n*), *Alarms* and *Window* in the properties bar, and an overview with the summary (the verdict's), tactics, window and products, what the approval does, then the **alarms** as a light timeline (`CaseTimeline.tsx`, `chain.ts`: one line each in time order, with day and time, the severity as a dot, number and title as the link to the alarm, and the result of its analysis; three or more in a row with the same title are one line that opens on each; beyond ten lines the others on request; under a line, opened by its arrow: the role in the chain, severity, tactics, state, membership, the duplicates, *Remove*) and the **entities** as a tree with dashed branches (`Tree.tsx`, `CaseEntityTree.tsx`: type › entity › its alarms). On a phone the number, the day and the result are under the title. A case left with one alarm is dissolved; a case changed by an analyst becomes *manual*.
+- **Analyst** (*Cases* in the sidebar; `GET /api/v1/cases?view=awaiting|needs_analyst|failed|running|open|mine|all`, `/cases/counts`, `GET /api/v1/cases/{id}`, `POST …/alarms/{alarm}/detach`, `POST …/alarms`, `POST …/merge`, permission `alarm.handle` to change, conditional on `version`): the list shows severity, *CASE-n*, the name with organization, alarms and duplicates and the tactics in time order, its AI verdict, state and owner. The **case page** has the tabs and the actions of an alarm's, with the case's header (name, *Cases / CASE-n*), *Alarms* and *Window* in the properties bar, and an overview with the summary (the verdict's), tactics, window and products, what the approval does, then the **alarms** as a light timeline (`CaseTimeline.tsx`, `chain.ts`: one line each in time order, with day and time, the bell of an alarm, its number, severity and title (number and title are links to it), and the result of its analysis; three or more in a row with the same title are one line that opens on each; beyond ten lines the others on request; under a line, opened by its arrow: the role in the chain, severity, tactics, state, membership, the duplicates, *Remove*) and the **entities** as a tree with dashed branches (`Tree.tsx`, `CaseEntityTree.tsx`: type › entity › its alarms). On a phone the number, the day and the result are under the title. A case left with one alarm is dissolved; a case changed by an analyst becomes *manual*.
 - **Comment of a case:** one text for all its incidents, so it is written for whoever opens any of them: the whole attack, every incident by its number and title, the investigated one included (the agent is told its number, `incident`). When the approval sends it to more than one, Nexum puts a first line above it with the case and the incidents that receive it (`case_head` in `investigation/review.py`, no words, so right in every language); the page shows it before the approval and it follows the alarms chosen. Kept in `approved_update.head`. An approval that updates one incident adds nothing.
 - **Reasons:** `chain.alarms[].reason` for an alarm linked, `chain.left_out[]` (`alarm_id`, `reason`) for one that is not. An alarm of the case that the verdict neither links nor explains is asked for once, with the other parts missing; without an answer the verdict stands. Shown beside each alarm to verify.
 - **Purge** (*Settings › Data*, `GET /api/v1/settings/data`, `POST …/purge`, `settings.manage`; `app/services/purge.py`): deletes all the alarms, open ones included, of the whole tenant or of the organizations chosen, with their journal, investigations, verdicts, updates not sent yet and cases; or the cases only, whose alarms stay in no case, each with its own verdict to decide, as when a case is dissolved. Confirmed by writing the tenant's name. Settings, usage and audit records stay, and nothing changes in the source. The connectors keep their cursor, and the last alarms deleted, which the next run reads again, are remembered (`connector_state.purged`): a deleted alarm comes back, as a new one, only if it changes in the source. Refused while an investigation of those organizations runs, or if their imports do not pause within 15 seconds; queued investigations go with their alarms. The application role cannot delete journal entries: the deletion is a function of the owner (`purge_organizations`, migrations 0045 and 0053) that works only on the tenant of the transaction. All or nothing. Precedents are lost: known false positives and tuning count on closed alarms. Audit `data.purged`, with who, what and how many.
@@ -270,7 +269,7 @@ Replaces the case formation of 0.6 (*Cases: attack chains*), which forms a case 
   - *A decided case stays:* a case left with one alarm is dissolved only while nobody decided it (`MIN_ALARMS`); once its verdict is approved it is the record of that decision and stays, whatever the approval took out, until it has no alarms. Where alarms arrived after the verdict the approval does not close the case: the page says so before (`undecidedOf`, `JoinedDialog`) and proposes a new analysis.
   - *Decision:* the verdict of an analysis is `in_case`: shown on the alarm's page and in the queue, not to approve there, and it proposes no case and approves nothing on its own. When the alarm leaves the case (left out at the approval, taken out, case dissolved) it becomes *awaiting* or *requires an analyst* and is decided as any other.
   - *Started from an alarm:* starting the analysis on the page of an alarm of an open case with others asks first, the alarm alone or the whole case (`useStartAlarm`); while the case's run goes on, the page says so in place of *Start*. The server accepts both: it is a choice, not a limit.
-  - *Screens:* while the case's run goes on, the AI band shows the phases of the case, *Classification › Screening › Verdict*, as the page of an alarm shows the alarm's: at the classification while alarms are analysed (it needs their outcomes), so they are gone through once. No title, count or phase of the alarms there. The timeline of the overview says, on the line of **every** alarm, where its analysis is (`analyses.listed`, `AnalysisState`), *In progress* (its phases are on the alarm's own page) or its place in the queue; the alarms were listed in the band too, right above the same ones, and no longer are: analysed for this run, with its state or outcome; its outcome when it is not investigated again; *Assessed in this investigation* when it has no analysis of its own; an alarm like another says which one (*Assessed with #n*; *Also covers* in *Show analysis*). A run that has nothing left to analyse shows them too: an empty list looked like alarms that nobody had looked at. Alarms that join while it runs are not in it. Once the run ended, the list is what it was given (its `analysis` steps). While it waits, and the *Investigation* tab says in the classification, with a spinner, which alarms it waits for (then what the run is doing until the first reading is there). *Show analysis* is the page of any investigation with the list of the case's alarms on top as the timeline of the overview (`CaseAnalysisPicker`), the case itself where it was created (`withCase`), with the icon of the cases in place of the severity: it shows the one going on, or the one chosen. No rows of the screening for them: the screening is the agent's own searches.
+  - *Screens:* while the case's run goes on, the AI band shows the phases of the case, *Classification › Screening › Verdict*, as the page of an alarm shows the alarm's: at the classification while alarms are analysed (it needs their outcomes), so they are gone through once. No title, count or phase of the alarms there. The timeline of the overview says, on the line of **every** alarm, where its analysis is (`analyses.listed`, `AnalysisState`), *In progress* (its phases are on the alarm's own page) or its place in the queue; the alarms were listed in the band too, right above the same ones, and no longer are: analysed for this run, with its state or outcome; its outcome when it is not investigated again; *Assessed in this investigation* when it has no analysis of its own; an alarm like another says which one (*Assessed with #n*; *Also covers* in *Show analysis*). A run that has nothing left to analyse shows them too: an empty list looked like alarms that nobody had looked at. Alarms that join while it runs are not in it. Once the run ended, the list is what it was given (its `analysis` steps). While it waits, and the *Investigation* tab says in the classification, with a spinner, which alarms it waits for (then what the run is doing until the first reading is there). *Show analysis* is the page of any investigation with the list of the case's alarms on top as the timeline of the overview (`CaseAnalysisPicker`), the case itself where it was created (`withCase`), with the icon of the cases (an alarm has the bell, and its severity before its name): it shows the one going on, or the one chosen. No rows of the screening for them: the screening is the agent's own searches.
 - **Investigation:** it is the case's (`ai_runs.case_id`), about one of its alarms, with all the case's alarms as context; the alarms to verify are given first among the chain candidates (`in_this_case`). A new alarm in the case starts it where investigations start on their own (setting `automatic`; otherwise the analyst starts it): a follow-up of its investigation naming the alarms to assess, or a new investigation when it has none. While one runs, and while its verdict waits for a decision, the alarms that arrive wait and are then assessed together in one follow-up (no timer, never two runs on one case). When the alarm the run is about leaves the case meanwhile, its verdict is `superseded` and a new one starts at its end. The verdict's `chain` records the alarms it assessed (`assessed`). The investigation confirms or takes out each alarm, with its role in the chain (initial access, persistence, lateral movement, ...) and whether the evidence supports it. Recently closed alarms of the same entities are given as context only, never put back in the case.
 - **Verdict:** one per case, assessing each alarm. On the page of an alarm in a case, the verdict names the case (link and number of alarms), and the note under it lists the incidents an approval updates; the alarms are chosen on the case page. On its approval (by the analyst, with an optional choice of the alarms to confirm, `case_alarms` in the approve request; or by the approval policy) the case is **confirmed**: each alarm to verify that the verdict links is confirmed, each one it assessed and left out is taken out (with an exclusion), alarms that joined after the run stay to verify (audit `case.confirmed`). The update goes to the source for the alarms this approval confirmed and for those an analyst had put in the case (confirmed from the start) that never had one (setting `apply_verdict_to_case`); the duplicates of confirmed alarms are closed. Rejected: the grouping stays *to verify*; a new investigation starts when the analyst asks for one with the rejection, as for an alarm. Without it the case is handled by the analyst: only an alarm that joins later starts an investigation on its own, a new one. A new alarm in a confirmed case is assessed alone and approved alone; the rest of the case is unchanged.
 - **Settings** (section `correlation`, platform → tenant → organization): duplicates `enabled`, `duplicate_window_hours` (1–168, default 24); grouping `grouping` (on/off, default on), `group_entities` (account, host, ip, mailbox; default the first three), `idle_hours` (1–168, 24), `max_age_days` (1–30, 7), `ip_window_hours` (1–168, 6), `host_window_hours` (1–168, 6), `max_alarms` (2–200, 30), `hub_threshold` (2–100, 15), `max_candidates` (1–50, 15), `closed_case` (`linked` | `reopen`); verdict `apply_verdict_to_case` (confirmed alarms only). `chains` and `window_hours` are retired (a stored value is ignored).
@@ -328,7 +327,7 @@ Each thing is on the page once, and a text that would be the same on every row i
 - **Proposals** (`backend/app/tuning/service.py`; the scheduler asks for a scan every hour, a worker makes it, because the scheduler has no way out to a model; table `tuning_proposals`, RLS): the detections (rule, or title without a rule) of an organization with at least `min_false_positives` alarms closed as false positive in `window_days` days get one open proposal: the count, the entity values present in at least 60 % of them, and the exclusion to append to the rule's query (KQL or SPL), drafted by the organization's language model when one is configured (usage recorded, purpose `tuning`), otherwise from the common values. Not proposed again while one is open or within the window after a decision. Audit `tuning.proposal.created`.
 - **Analyst** (`GET /api/v1/tuning?status=`, `POST /api/v1/tuning/{id}/decision`, permission `alarm.handle`, conditional on `version`): edit the exclusion, add a note, *Accept* or *Dismiss* (audit `tuning.proposal.accepted|dismissed`). Nexum does not change detection rules: the analyst applies the exclusion in the SIEM. **0.6:** the page is out of the menu; the proposals will be shown in a *Reports* section (roadmap 0.8).
 - **Investigation:** the agent gets the last 5 alarms of the same detection closed as false positive in 90 days (entities, closing note), and is told to say so when the alarm matches one and to check what differs.
-- **Settings** (section `tuning`): `enabled`, `min_false_positives` (2–100, default 5), `window_days` (1–180, default 30).
+- **Settings** (section `tuning`): `enabled` (default off: no page shows the proposals yet), `min_false_positives` (2–100, default 5), `window_days` (1–180, default 30).
 
 ### What stays, what changes
 
@@ -340,14 +339,13 @@ Each thing is on the page once, and a text that would be the same on every row i
 
 | Role | Scope | Can do |
 | --- | --- | --- |
-| Super Admin | Platform | Create, suspend and delete tenants; platform settings (email, AI defaults and enforced rules, retention limits); full system status; platform audit log. **Does not handle alarms** |
-| Tenant Admin | Tenant | Organizations and their sources, users and role assignments, SLA policies, tenant settings (AI analysis, default language), tenant audit log. Can handle alarms |
-| SOC Lead | Tenant | Assign and reassign to anyone, promote to incident, reopen closed alarms, correct outcomes, SLA and workload reports. Handles alarms |
+| Super Admin | Platform | Create and suspend tenants; their administrators and the other super admins (invite, disable, new password link, second factor reset; one super admin always stays active); platform settings (AI defaults and enforced rules); full system status; platform audit log. **Does not handle alarms** |
+| Tenant Admin | Tenant | Organizations and their sources, users and role assignments, tenant settings (AI analysis, default language), tenant audit log. Can handle alarms |
+| SOC Lead | Tenant | Assign and reassign to anyone, reopen closed alarms, correct outcomes. Handles alarms |
 | Analyst | Assigned organizations | Take ownership, analyse, write the journal, use AI analysis, change state, close with outcome; system status (read only) |
-| Viewer | Assigned organizations | Read only: alarms, journal entries marked *organization-visible*, reports. For organization contacts and auditors |
-| Service account | Tenant | Non-human API token with explicit permissions (e.g. Mentis writing a journal entry, a SOAR). Audited like a user |
+| Viewer | Assigned organizations | Read only: alarms, and the timeline entries marked *organization-visible* (none by default). For organization contacts and auditors |
 
-- **Permissions, not roles, are checked in code.** Endpoints and services check permissions (`alarm.read`, `alarm.assign`, `alarm.assign_any`, `alarm.close`, `alarm.reopen`, `incident.manage`, `connector.manage`, `organization.manage`, `user.manage`, `settings.manage`, `audit.read`, `platform.manage`). Roles are named permission sets defined in one module (`backend/app/core/permissions.py`). Adding a role or moving a permission never touches an endpoint.
+- **Permissions, not roles, are checked in code.** Endpoints and services check permissions (`alarm.read`, `alarm.handle`, `alarm.assign_any`, `alarm.close`, `alarm.reopen`, `connector.manage`, `organization.manage`, `user.manage`, `settings.manage`, `audit.read`, `platform.manage`). Roles are named permission sets defined in one module (`backend/app/core/permissions.py`). Adding a role or moving a permission never touches an endpoint.
 - **Organization scope:** Analysts and Viewers have assigned organizations, or `all_organizations` (every organization, future ones included). Tenant Admins and SOC Leads see every organization of their tenant.
 - A user cannot change its own role or scope. Changing a user's role or organizations revokes its sessions.
 - The first Super Admin is created on the server (`python -m app.cli create-admin`); there is no browser setup page.
@@ -384,7 +382,7 @@ What is turned off does not work on its own (`backend/app/services/working.py`):
 | `new` | Imported, nobody owns it | Ingestion |
 | `in_series` | An occurrence of a series (0.8): not worked on its own, it follows the series' first alarm and is closed with it (`duplicate`); separated, it goes back to `new` (`acknowledged` with an owner) | Ingestion (duplicate detection) |
 | `acknowledged` | *In charge*: an analyst owns it and works on it | Analyst (self), SOC Lead (anyone) |
-| `waiting_organization` | Waiting for the organization; SLA resolution clock paused (tenant setting) | Owner |
+| `waiting_organization` | Waiting for the organization | Owner |
 | `escalated` | Escalated to the organization / containment under way | Owner, SOC Lead |
 | `closed` | Closed with an outcome | Owner, SOC Lead |
 
@@ -394,22 +392,13 @@ Allowed transitions live in one state machine (`backend/app/domain/alarm_states.
 
 `true_positive_malicious`, `true_positive_authorized` (real activity, approved), `benign` (expected behaviour), `false_positive` (detection logic error), `duplicate` (with link to the original). A closing note is mandatory.
 
-### SLA
-
-- Per-tenant **SLA policies** by severity (and optionally per organization): time to acknowledge (TTA) and time to resolve (TTR).
-- Deadlines are stored on the alarm when it is created and recomputed only on severity change or policy change; breaches are events in the journal and in reports.
-- Dashboard metrics: MTTA, MTTR, compliance % per organization and per severity.
-
 ### Journal
 
-Append-only. Entry types: `note`, `action` (something done: isolation, password reset), `organization_communication`, `state_change`, `assignment`, `enrichment`, `mentis`, `ingestion`, `sync`. Flags per entry:
-
-- **Sync to SIEM** – posted as a comment on the source incident (when the connector supports it).
-- **Organization-visible** – shown to Viewers and included in organization reports.
+Append-only. Entry types: `note`, `action` (something done: isolation, password reset), `organization_communication`, `state_change`, `assignment`, `enrichment`, `mentis`, `ingestion`, `sync`. An entry can be **organization-visible**: the only ones a Viewer is given (`organization_visible`, set through the API; the page writes notes without it).
 
 Everything done about an investigation is an entry too (`app/services/history.py`, with its audit record in the same transaction): requested by an analyst or automatically, stopped, verdict approved or rejected (with the reason), held query authorized or dismissed, update sent again. Decisions made before are written by migration **0039**, from the audit log. An event the page does not know is shown as written, never as an empty row.
 
-Entries are never edited or deleted; a correction is a new entry referencing the previous one. Analysts write only **notes** (0.6, the *Timeline* tab): `action` and `organization_communication` entries written before read as notes, and new notes are not organization-visible (what organizations see is decided with the organization reports, 0.8). The API keeps the types and the flag.
+Entries are never edited or deleted; a correction is a new entry. Analysts write only **notes** (0.6, the *Timeline* tab): `action` and `organization_communication` entries written before read as notes.
 
 ### Analysis
 
@@ -419,17 +408,11 @@ The analyst's assessment is the **review of the AI verdict** (approve, edit, rej
 
 Alarms of the **same organization**, created in the last **30 days**, that share at least one entity value with the alarm (case-insensitive). Ordered open first, then by severity, then newest. `GET /api/v1/alarms/{id}/related?limit=` returns the total, the window and the first items with the shared entity types; the queue accepts `related_to=<alarm id>` to list all of them. Proxy or shared infrastructure addresses are not treated specially.
 
-### Incidents
-
-- An incident groups one or more alarms (same organization only). It has its own owner, state, severity (max of its alarms unless overridden), journal and analysis.
-- Alarms in an incident keep their own journal; closing the incident closes its open alarms with the incident outcome.
-
 ### Concurrency rules (several analysts on the same queue)
 
 - **Atomic take-ownership:** `UPDATE alarms SET owner_id = :me … WHERE id = :id AND owner_id IS NULL`. If no row changes, the API answers 409 with the current owner. No double ownership.
-- **Optimistic locking:** every alarm and incident has `version`; writes send the version they read, a mismatch returns 409 and the UI reloads the record.
-- **Presence:** the detail page shows who else has the alarm open (Redis key with TTL, refreshed by the WebSocket).
-- **Real time:** every change publishes an event on Redis pub/sub; the API pushes it over WebSocket to the users who can see that organization. The queue, counters and dashboard update without polling.
+- **Optimistic locking:** every alarm and case has `version`; writes send the version they read, a mismatch returns 409 and the UI reloads the record.
+- **Updates:** the pages ask again at an interval, short while something is going on (see [`RELIABILITY.md`](RELIABILITY.md)).
 
 ## Connectors
 
@@ -442,12 +425,10 @@ Connectors are plugins in `connectors/<name>/`, implementing one interface (`bac
 | Method | Purpose |
 | --- | --- |
 | `test()` | Check credentials and minimum permissions |
-| `fetch(since, cursor)` | Return new or updated alarms since the cursor, normalized |
-| `get_raw(external_id)` | Original event/incident for the *Original event* tab |
-| `origin_refs(record)` | Vendor references of the original detection, used to link the same detection arriving from two sources |
-| `push_state(alarm)` | Sync state, owner and outcome to the SIEM (optional capability) |
-| `push_comment(alarm, entry)` | Post a journal entry as a comment (optional capability) |
-| `capabilities()` | Declares which optional methods are supported |
+| `fetch(since)` | The records changed since the cursor, a page at a time, in the order they changed |
+| `identify(record)`, `enrich(record)`, `normalize(record)` | The record's own id; what only another call gives (its entities); the Nexum alarm |
+| `schema()`, `query_tables(text)`, `query(text, …)` | For the investigation: the tables and columns, those a query names, and its read-only run |
+| `update_incident(…)` | The approved comment and the closure, on the source incident (sources that accept it) |
 
 ### Normalized alarm (excerpt)
 
@@ -456,29 +437,20 @@ Connectors are plugins in `connectors/<name>/`, implementing one interface (`bac
 ### Behaviour
 
 - **Idempotent upsert** on `(connector_id, external_id)`: a re-delivered alarm updates, never duplicates.
-- **Same detection from two sources** (an EDR alert also forwarded to the SIEM) is **linked**, not duplicated: the later alarm is collapsed under the first and closed with it. Details in [`RELIABILITY.md`](RELIABILITY.md#cross-source-duplicates).
 - **Severity mapping** per connector (source value → Nexum severity: critical, high, medium, low).
 - **Minimum severity** filter and polling interval per connector (default 60 s, min 15 s).
-- **Sync back** (state, owner, comments, closure) switchable per connector; failures are retried with backoff and shown in the journal (`sync` entry) and in System status.
+- **Updates of the source:** the comment and the closure of an approved verdict, as the approval policy says; retried with backoff and shown in the timeline and in System status.
 - **Health:** last successful fetch, ingestion latency, error counts, last error; a connector with repeated errors is marked degraded/failed and raises a platform event.
 - **Credentials** are encrypted at rest (envelope encryption, key from environment) and never returned by the API (write-only fields).
 - Documentation lists only the **minimum permissions** required for each SIEM; credential creation guides stay in the vendor documentation.
 
-### Sources and order of implementation
+### Sources
 
-| # | Source | Type | Object read | Write-back (sync) |
-| --- | --- | --- | --- | --- |
-| 1 | Microsoft Sentinel | SIEM | Incidents + alerts (Azure REST API) | Status, owner, classification, comments |
-| 2 | Google SecOps (Chronicle) | SIEM | Alerts / cases | Comments, case status |
-| 3 | Splunk Enterprise Security | SIEM | Notable events | Status, owner, comments |
-| 4 | CrowdStrike Falcon | EDR/XDR | Alerts (v2) and incidents | Status, assignee, comments |
-| 5 | Microsoft Defender XDR | EDR/XDR | Alerts and incidents (Microsoft Graph security API) | Status, assignee, classification, comments |
-| 6 | Trend Vision One | EDR/XDR | Workbench alerts | Status, notes |
-| 7 | SentinelOne | EDR/XDR | Threats and alerts | Incident status, analyst verdict, notes |
-| 8 | IBM QRadar | SIEM | Offenses | Close, notes |
-| 9 | Elastic Security | SIEM | Detection alerts | Workflow status |
-| 10 | Palo Alto Cortex XDR | EDR/XDR | Incidents and alerts | Status, assignee, comments |
-| 11 | Generic webhook | Any | Inbound JSON with a mapping template | — |
+| Source | Object read | Written back |
+| --- | --- | --- |
+| Microsoft Sentinel | Incidents and their entities | Comment, label *Duplicate*, status and classification |
+| Splunk Enterprise Security | Notable events | Comment, status |
+| Google SecOps | Cases and their alerts | Comment, closure of the case |
 
 - **Minimum permissions** per source are written in the connector's documentation when it is built, verified against the vendor's current documentation (read-only scopes for reading; write scopes only when sync is enabled). Credential creation guides stay in vendor documentation. Known so far: Sentinel – *Microsoft Sentinel Reader* (read), *Microsoft Sentinel Responder* (sync); Defender XDR – Graph `SecurityAlert.Read.All`, `SecurityIncident.Read.All` (read), `.ReadWrite.All` (sync); CrowdStrike – API client scopes *Alerts: Read*, *Incidents: Read* (read), *Write* on the same for sync.
 - **Response actions** (contain host, disable user) are **out of scope**: Nexum reads detections and syncs handling, it does not act on endpoints. See *Open points*.
@@ -492,8 +464,7 @@ scheduler ──(due connectors)──▶ Redis Stream "ingest.jobs"
                                       ▼
                          worker: connector.fetch() ──▶ upsert alarms (PostgreSQL)
                                       │
-                                      ├──▶ Redis pub/sub "events.<tenant>" ──▶ API ──▶ WebSocket
-                                      └──▶ Redis Stream "sync.jobs" (outbound sync to SIEM)
+                                      └──▶ outbox (PostgreSQL) ──▶ worker ──▶ source (approved updates)
 ```
 
 - **Redis Streams with consumer groups:** every job is acknowledged after the database commit; a job held by a dead worker is reclaimed (`XAUTOCLAIM`). Delivery is at-least-once, made safe by the idempotent upsert.
@@ -522,31 +493,6 @@ deterministic (seed, source, day).
   person set up stays. It holds the workers' import locks meanwhile. Audited (`simulator.cleared`).
 - Uses: daily use and demos (`mssp-demo`), load tests before a release (`load`), contract tests in CI.
 - Guide: [`SIMULATOR.md`](SIMULATOR.md).
-
-## Extracted fields, observables and source events (0.3)
-
-### Extracted fields
-
-- Each connector has **extraction rules**: field key (`src_user`), label, path in the raw record (dot syntax, `[*]` for every list element, e.g. `alerts[*].customDetails.Location`), optional regex (first capture group), type (user, ip, host, domain, url, hash, process, text, number), role (source, destination, actor, target), *indexed* (searchable and filterable in the queue), *queue column*.
-- The plugin ships **default rules** for its source (Sentinel: entities, alert custom details and extended properties); the Tenant Admin adds custom ones. Rules are data, versioned and audited; a connector without rules still gets its defaults.
-- Applied at ingestion, in `normalize`, after the plugin's own mapping. A rule that fails on a record leaves that field empty and is counted on the run; it never quarantines the alarm.
-- **Preview before saving:** the rule runs on the last 20 raw records of the connector and shows what it extracts and how many alarms will be recomputed.
-- **Recompute:** changing rules queues a job that recomputes the fields of the connector's alarms from the stored raw record (`alarms.raw`).
-- Values are stored in `alarm_fields` (tenant, alarm, key, value, normalised value, type, role), indexed on `(tenant_id, key, value_norm)`: the queue filters on any indexed field (`src_ip = 10.20.4.17`), and correlation queries ("other alarms with this value") use the same index.
-
-### Observables
-
-- The alarm detail shows the **observables** first: entities from the source and extracted fields, merged and grouped by role (user, source IP, destination, host, process, hash, URL).
-- Each value links to the other alarms with the same value in the last 7 days, across the organizations the reader may see.
-
-### Source events
-
-- Tab **Events**: the alerts that make up the incident and, for each, the raw log rows behind it, with each row expandable to all its fields and a link that opens the same query in the source.
-- Read **on demand** when the tab opens, cached for the alarm, with a row limit and a time window; Nexum does not bulk-import logs.
-- A plugin capability (`Capabilities.source_query`): the plugin declares its query dialect (KQL, UDM search, SPL, Falcon event search) and a description of what can be queried (tables and fields). Connectors without it do not show the tab.
-- The same executor serves Mentis (below): read-only, scoped to the alarm's organization, with time window, row limit and timeout enforced by Nexum.
-- Sentinel: alerts from the incident API, rows from Log Analytics through the alerts' queries. Queries need *Log Analytics Reader* on the workspace (INSTALL.md).
-- The simulator emulates the **sources only**. The alarms of a simulated tenant are analysed by the real AI analysis configured (the simulated tenant inherits *Platform › AI analysis*, or gets its own settings like any tenant).
 
 ## AI analysis
 
@@ -629,10 +575,10 @@ Nexum uses Mentis's public API with a Mentis **API key** (Mentis *Tenant Admin �
 
 | Area | Pages |
 | --- | --- |
-| Operations | Dashboard, Alarm queue, Alarm detail, Incidents, Incident detail |
-| Administration | Organizations (list, organization page), Users and roles, SLA policies, Settings (General, AI analysis, Guardrails) |
+| Operations | Alarms, alarm, *Show analysis*, Cases, case, new case |
+| Administration | Organizations (list, organization page), Users and roles, Settings (General, AI analysis, Guardrails, Data) |
 | Control | System status, Audit log |
-| Platform | Tenants, platform settings (including AI defaults and enforced rules) |
+| Platform | Tenants, Super admins, AI analysis, Integrations, System status |
 | Account | One column of setting rows (name and description on the left, the control on the right): *Profile* (e-mail, role, tenant, display name with *Save* when changed), *Interface* (language, theme), *Security* (second factor; *Change password* opens a short form in the row with the rules checked as typed), *Active sessions* |
 
 **Organization pools.** In the organization filter an analyst can save a **pool**: a personal, named set of organizations (e.g. "Banks") to view at once. Pools are per-user (not shared), stored server-side so they follow the analyst across devices (`organization_pools`, RLS by tenant, filtered by user; migration 0036). CRUD under `GET/POST /api/v1/account/pools`, `PATCH`/`DELETE /pools/{id}`; a pool's organizations must be in the user's scope. Selecting a pool sends its organization ids to the queue (both alarms and cases accept several `organization_id`); the choice is kept in the URL and, for alarms, in the saved queue state (`pool`), so sign-in reopens on it. The queue loads only once the pool is known (never unfiltered under a pool's name), and a pool that no longer exists is dropped from the filter. The bands above the queues and the counts of the *View* menu follow the organization filter (organization or pool); the side menu badges stay the total. No ad-hoc multi-select: the filter is all, one organization, or a saved pool.
@@ -667,7 +613,7 @@ Mockup: Claude Design canvas *Nexum — Mockup* (dashboard, queue, detail, conne
 - **Wording:** formal, precise titles and descriptions (e.g. *Analysis mode*, *Data protection*, *Inclusion of raw logs*), never conversational. Choices among a few options are a select with a short description of the selected option, not tiles.
 - **No buttons in list rows:** a row opens its item; actions live in the item. One primary action per page; the others in a *More* menu.
 - Type: Inter for UI, IBM Plex Mono for IDs, timestamps and numbers (tabular figures).
-- Tables: server-side sort, filter and pagination; saved views (Unassigned, Mine, SLA at risk, Waiting organization, Closed today); bulk actions (assign, change state, merge into incident, close).
+- Tables: server-side sort, filter and pagination; views (*To decide*, *Unassigned*, *Mine*, …); bulk actions (investigate, assign, close).
 
 ### The guide (in-app help)
 
@@ -703,7 +649,7 @@ Same model as Mentis.
 - Lockout after repeated failures (configurable), rate limits on auth endpoints.
 - Invitations: single use, 72 h. Password reset: single use, 60 min, TOTP still required.
 - Password policy: ≥ 12 characters, upper and lower case, a digit, ≤ 256.
-- **Audit log** (append-only table): every authentication event, every change to users, roles, organizations, connectors, settings, and every alarm/incident action. Syslog forwarding (tenant setting).
+- **Audit log** (append-only table): every authentication event, every change to users, roles, organizations, connectors, settings, and every alarm and case action.
 - CSRF protection on cookie-authenticated writes: every `POST`/`PATCH`/`PUT`/`DELETE` under `/api/` must carry the `X-Nexum-Client` header (a cross-site form cannot set it; a cross-site script cannot send it without a CORS preflight, which the API never grants), plus `SameSite=Strict` cookies. Strict CSP from nginx; fonts are bundled, the browser loads nothing from third parties; no secrets in logs.
 - Until e-mail delivery exists, invitation and reset links are shown once to the admin who creates them; there is no self-service password reset. Links carry the token in the URL fragment, and the pages send it in the body of their requests, never in the address, so it never reaches server logs.
 
@@ -721,20 +667,20 @@ Same model as Mentis.
 - **Source changes never touch handling:** state, owner, outcome stay as analysts set them; a status change in the source adds a journal entry.
 - **System journal entries** carry `details.event` (`imported`, `source_status`, `taken`, `released`, `assigned`, `state_changed`, `closed`, `reopened`) so the UI shows them in the reader's language.
 - **Queue order:** priority = severity, then newest import; keyset pagination on `(severity_rank, created_at, id)`. The age column shows the age in the source.
-- **Queue columns (0.5):** selection (with AI use), severity, **ID** (the alarm's id in its source, e.g. `#1085`), alarm (title, organization · source), **AI verdict** (with AI use: the latest investigation, as in the list of the cases: the outcome in short with the confidence, then where it stands (*Awaiting approval*, *Needs an analyst*, *Approved*, *In the case*); only *In progress*, *Stopped*, *Failed*, *Rejected* or *Superseded* where there is no verdict to read, — when never investigated; text only, the full terms and the open questions in the tooltip; `investigation` on each list item), state, owner, age. **Bulk investigation:** the selected alarms (up to 100; the header box selects the rows shown) start the agent's investigation at once (`POST /api/v1/investigations/bulk`, permission `ai.use`); each alarm starts on its own, audited `ai.analysis.requested` like a single start, and one that cannot start (an AI run already going on, an alarm not visible) is skipped with its code; the bar reports started, already running and skipped.
+- **Queue columns (0.5):** selection (with AI use), severity, **ID** (the alarm's id in its source, e.g. `#1085`), alarm (title, organization · source), **AI verdict** (with AI use: the latest investigation, as in the list of the cases: the outcome in short with the confidence, then where it stands (*Awaiting approval*, *Needs an analyst*, *Approved*, *In the case*); only *In progress*, *Stopped*, *Failed*, *Rejected* or *Superseded* where there is no verdict to read, — when never investigated; text only, the full terms and the open questions in the tooltip; `investigation` on each list item), state, owner, age. **Bulk investigation:** the selected alarms (up to 100; the header box selects the rows shown) start the agent's investigation at once (`POST /api/v1/alarms/bulk`, permission `ai.use`); each alarm starts on its own, audited `ai.analysis.requested` like a single start, and one that cannot start (an AI run already going on, an alarm not visible) is skipped with its code; the bar reports started, already running and skipped.
 - **Who may act:** take — anyone with `alarm.handle` in scope; state changes and release — the owner or `alarm.assign_any`; close — `alarm.close`, by the owner, on an unowned alarm (which becomes theirs) or with `alarm.assign_any`; reopen — `alarm.reopen`. Viewers read the journal entries marked organization-visible only.
 - **Organization deletion** is refused while connectors or alarms reference the organization (foreign keys `ON DELETE RESTRICT`).
 - **Rate limits** (sign-in, second factor, links) are counted in Redis, shared by all API workers. Without Redis they are skipped and the degradation is logged; the per-account lockout in PostgreSQL still applies.
 
 ## Logging and observability
 
-Four separate records, each with one purpose: **application log** (structured JSON, technical), **audit log** (who did what, append-only, hash-chained), **integration log** (every connector run and error), **platform events** (health, drives System status and notifications). Every record carries `request_id` / `job_id` / `run_id` for end-to-end correlation; the UI shows the `request_id` in every error. Event names come from one catalogue checked by tests. Prometheus metrics and health endpoints on the internal network.
+Four separate records, each with one purpose: **application log** (structured JSON, technical), **audit log** (who did what, append-only, hash-chained), **integration log** (every connector run and error), **platform events** (health, drives System status). Every record carries `request_id` / `job_id` / `run_id` for end-to-end correlation; the UI shows the `request_id` in every error. Event names come from one catalogue checked by tests. Prometheus metrics (HTTP requests) and health endpoints on the internal network.
 
 Full specification and event reference: [`LOGGING.md`](LOGGING.md).
 
 ## Reliability
 
-Guarantees: no alarm lost, none duplicated, no change lost on the way back to a source, no silent failure, no stale UI without a warning. Mechanisms: idempotent upsert, cursor committed with data, overlap window, pages read by change time and never by position, quarantine for malformed records, transactional outbox, retries with backoff, circuit breakers, dead letter with retry, connector staleness detection, idempotency keys and resync after reconnect in the UI, fault-injection tests before every release.
+Guarantees: no alarm lost, none duplicated, no change lost on the way back to a source, no silent failure, no stale UI without a warning. Mechanisms: idempotent upsert, cursor committed with data, overlap window, pages read by change time and never by position, quarantine for malformed records, transactional outbox, retries with backoff, circuit breakers, dead letter with retry, connector staleness detection, idempotency keys.
 
 Full specification: [`RELIABILITY.md`](RELIABILITY.md).
 
@@ -744,15 +690,14 @@ Full specification: [`RELIABILITY.md`](RELIABILITY.md).
 | --- | --- |
 | Concurrent analysts per installation | 15 (designed for 50) |
 | API p95, queue and detail pages | < 300 ms |
-| Real-time propagation of a change | < 2 s |
 | Ingestion latency (SIEM → queue), healthy connector | < poll interval + 10 s |
 | Alarms retained online | ≥ 1 million without query degradation |
 
-- Indexes on the queue's filter and sort columns: `(tenant_id, state, severity, sla_due_at)`, `(tenant_id, organization_id, created_at)`, `(tenant_id, owner_id, state)`.
-- Keyset pagination for long lists; counters from aggregated queries, cached briefly in Redis and invalidated by events.
+- Indexes on the queue's filter and sort columns: `(tenant_id, state, severity)`, `(tenant_id, organization_id, created_at)`, `(tenant_id, owner_id, state)`.
+- Keyset pagination for long lists; counters from aggregated queries.
 - API: Gunicorn with Uvicorn workers; async SQLAlchemy with a sized connection pool.
 - The lists read the page first, then the names and the whole rows of that page only; the counts of all the views are one query. The application's connections run without PostgreSQL's JIT (`app/core/db.py`): compiling these queries took longer than running them.
-- **Load test before every release** (Locust, 20 simulated analysts: queue browsing, filtering, take-ownership races, journal writes, WebSocket fan-out).
+- **Load test before every release** (20 simulated analysts: queue browsing, filtering, take-ownership races, notes).
 - Minimum production host: 4 vCPU, 8 GB RAM, SSD.
 
 ## Architecture and stack
@@ -761,10 +706,9 @@ Full specification: [`RELIABILITY.md`](RELIABILITY.md).
 | --- | --- |
 | API | Python 3.12, FastAPI, Pydantic v2 |
 | Database | PostgreSQL 16, SQLAlchemy 2 (async), Alembic migrations |
-| Queue / events / cache | Redis 7 (Streams, pub/sub, locks, presence) |
+| Queues, locks | Redis 7 (Streams, locks, rate limits) |
 | Workers, scheduler, connectors | Python asyncio, `httpx`; vendor SDKs where they add value |
 | Frontend | React, TypeScript, Vite, react-i18next, TanStack Query |
-| Real time | WebSocket from the API, fed by Redis pub/sub |
 | Deployment | Docker Compose |
 
 ### Services
@@ -772,18 +716,18 @@ Full specification: [`RELIABILITY.md`](RELIABILITY.md).
 | Service | Role |
 | --- | --- |
 | `web` | nginx serving the React build, reverse proxy to `api` (only published port) |
-| `api` | REST + WebSocket |
-| `worker` | Ingestion and outbound sync (scalable) |
-| `scheduler` | Enqueues due connector jobs, SLA checks, retention purges |
+| `api` | REST |
+| `worker` | Ingestion, updates of the sources, investigations (scalable) |
+| `scheduler` | Queues the due readings and investigations, grouping into cases, staleness checks, retention purges |
 | `postgres` | Data |
-| `redis` | Streams, pub/sub, locks, cache |
+| `redis` | Streams, locks, rate limits |
 
 - Networks as in Mentis: data services on an internal network with no outbound access; only `web` is published; containers run non-root, read-only root filesystem, dropped capabilities, `no-new-privileges`, rotated logs.
-- Backup and restore scripts (`backup.sh`, `restore.sh`): PostgreSQL dump + configuration.
+- Backup: a PostgreSQL dump and `.env` ([`INSTALL.md`](../INSTALL.md)).
 
-## Data model (main tables)
+## Data model (tables)
 
-`tenants`, `organizations`, `users`, `user_organizations`, `roles` (seeded), `sessions`, `invitations`, `service_accounts`, `idempotency_keys`, `connectors`, `connector_state` (cursor, health, circuit), `connector_runs`, `connector_errors`, `ingest_quarantine`, `alarms`, `alarm_entities`, `extraction_rules`, `alarm_fields`, `source_query_cache`, `alarm_origin_refs`, `alarm_links`, `incidents`, `incident_alarms`, `journal_entries`, `analyses` (append-only), `outbox` (its dead letter is the status `dead`), `sla_policies`, `tenant_settings`, `mentis_mappings`, `ai_settings` (platform, tenant and organization levels), `llm_providers`, `ai_requests`, `audit_log`, `platform_events`.
+`ai_requests`, `ai_runs`, `ai_settings`, `alarm_entities`, `alarms`, `audit_log`, `case_exclusions`, `case_merge_proposals`, `cases`, `connector_errors`, `connector_runs`, `connector_state`, `connectors`, `guardrail_events`, `guardrail_rules`, `idempotency_keys`, `ingest_quarantine`, `integrations`, `investigation_steps`, `journal_entries`, `llm_providers`, `organization_pools`, `organizations`, `outbox`, `platform_events`, `platform_settings`, `prompt_versions`, `sessions`, `source_schemas`, `tenants`, `tuning_proposals`, `user_organizations`, `user_tokens`, `users`.
 
 `guardrail_events`: when each guardrail intervened; `guardrail_rules`: the rules of each organization.
 
@@ -795,7 +739,9 @@ Every tenant-owned table has `tenant_id NOT NULL` and is covered by row-level se
 
 ```
 backend/      FastAPI API, domain, services, workers, scheduler
-connectors/   Connector plugins (sentinel/, secops/, splunk/, crowdstrike/, defender/, …)
+connectors/   Connector plugins (sentinel/, secops/, splunk/)
+plugins/      Integration plugins shared with Mentis (ticketing, EDR, identity)
+simulator/    Source simulator
 frontend/     React app
 assets/       Logo and brand assets
 docs/         DESIGN.md, LOGGING.md, RELIABILITY.md, release notes, manuals
@@ -806,21 +752,19 @@ docs/         DESIGN.md, LOGGING.md, RELIABILITY.md, release notes, manuals
 - Every commit updates `CHANGELOG.md` under `[Unreleased]`.
 - Each release note includes the full upgrade command block for the server and a post-upgrade check.
 
-## Roadmap
+## Planned
 
-| Version | Scope |
-| --- | --- |
-| 0.1 | Foundations: Compose stack, logging, auth (password + TOTP), tenants, organizations, users, roles, i18n, app shell |
-| 0.2 | Alarm core: normalized model, queue, detail, state machine, journal, ownership, optimistic locking; ingestion pipeline; Sentinel connector; source simulator |
-| 0.3 | AI analysis (configuration levels, models, data protection, engine, Mentis, automatic analysis), AI assistant, alarm page redesign, related alarms, append-only analyses |
-| 0.4 | **Investigation agent on Microsoft Sentinel:** `query_source` (KQL, read only) with query limits, investigation trace, proposed verdict with evidence, approval policy, *Review* queue and investigation page, simulator query emulation |
-| 0.5 | **Source updates:** transactional outbox, approved comment/tags to Sentinel (tags removed in 0.7), retries and dead letter, approval policy; source schema per connector; investigation stages (classification by the model with Mentis's context, screening by the model on the schema with Mentis's enrichment, verdict); stop and lost-run recovery; AI runs on their own queue; automatic investigations. Still open: state/owner sync |
-| 0.6 | **Two zones (Alarms, Cases):** review queues as views, duplicates by rule closed with the approval (also on the source), cases as attack chains reconstructed by the investigation. Splunk ES (SPL) and Google SecOps (UDM search) as query sources and connectors; per-organization query cost limits |
-| 0.7 | Defender XDR and CrowdStrike Falcon (advanced hunting); cross-source investigations |
-| 0.7 | Ticketing connectors (ServiceNow, Jira Service Management): read the organization's tickets for the investigation, approved ticket updates through the outbox |
-| 0.8 | Measures and reports (approval rate, time to verdict, rejections by reason), notifications, organization reports |
-| 0.9 | **Cases grouped at arrival and confirmed by the analyst** (see *Cases: grouped at arrival*): grouping by entity and event time with caps, investigation on the case, one verdict per case applied to confirmed alarms, merge proposals |
-| 1.0 | Hardening, load and fault-injection tests, backup/restore verified, manuals complete |
+Not built: nothing in the application does this today.
+
+- **Sources:** Defender XDR and CrowdStrike Falcon (advanced hunting), then other EDR and SIEM products; the same detection from two sources recognized as one.
+- **Service levels:** times to acknowledge and to resolve per severity and organization, with their breaches.
+- **Reports and notifications:** approval rate, time to verdict, rejections by reason; organization reports; e-mail, Teams or webhook; the page of the detection tuning proposals.
+- **Extracted fields:** fields of the original record chosen per source, searchable in the queue; the source's events in a tab of their own.
+- **Ticketing:** approved updates of tickets (today they are read only).
+- **API tokens** for other systems; forwarding of the audit log (syslog, CEF).
+- **Reconciliation** of the source's count with Nexum's.
+
+What each version brought is in [`CHANGELOG.md`](../CHANGELOG.md).
 
 ## Open points
 

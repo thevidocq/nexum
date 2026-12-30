@@ -69,11 +69,11 @@ async def test_start_investigations_from_the_queue_selection(client, simulated):
     w = await _setup(client)
     other = str(uuid.uuid4())  # not an alarm this analyst can see
     alarm = str(w["alarm"])
-    r = await client.post("/api/v1/investigations/bulk", json={"alarm_ids": [alarm, alarm, other]})
+    r = await client.post("/api/v1/alarms/bulk", json={"action": "investigate", "alarm_ids": [alarm, alarm, other]})
     assert r.status_code == 200, r.text
-    assert r.json()["started"] == 1 and r.json()["skipped"] == {other: "alarm_not_found"}
-    again = (await client.post("/api/v1/investigations/bulk", json={"alarm_ids": [alarm]})).json()
-    assert again == {"started": 0, "skipped": {alarm: "ai_analysis_running"}}
+    assert r.json()["done"] == 1 and r.json()["skipped"] == {other: "alarm_not_found"}
+    again = (await client.post("/api/v1/alarms/bulk", json={"action": "investigate", "alarm_ids": [alarm]})).json()
+    assert again == {"done": 0, "skipped": {alarm: "ai_analysis_running"}}
     with owner_conn() as c:
         assert c.execute("SELECT count(*) FROM ai_runs WHERE kind = 'investigation'").fetchone()[0] == 1
 
@@ -83,6 +83,6 @@ async def test_the_queue_shows_each_alarms_latest_investigation(client, simulate
     alarm = str(w["alarm"])
     before = (await client.get("/api/v1/alarms?view=all")).json()["items"]
     assert next(a for a in before if a["id"] == alarm)["investigation"] is None
-    await client.post("/api/v1/investigations/bulk", json={"alarm_ids": [alarm]})
+    await client.post("/api/v1/alarms/bulk", json={"action": "investigate", "alarm_ids": [alarm]})
     after = next(a for a in (await client.get("/api/v1/alarms?view=all")).json()["items"] if a["id"] == alarm)
     assert after["investigation"]["status"] == "queued" and after["investigation"]["open_questions"] == 0

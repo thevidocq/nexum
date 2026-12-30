@@ -21,9 +21,9 @@ from app.ai import settings as ai_settings
 from app.ai import standing
 from app.cases import assessed
 from app.cases.membership import alarm_label, main_alarm, members, set_main
+from app.domain.severity import rank
 from app.guardrails import rules as guardrail_rules
 from app.models import AiRun, Case
-from app.models.connectors import SEVERITIES
 from app.services import audit, history, working
 from app.services.context import system_actor
 
@@ -50,7 +50,7 @@ async def request_assessment(db: AsyncSession, case: Case, new: bool = False) ->
         return None  # a run is given no alarms to assess (app.cases.chains.candidates)
     auto = conf.values["automatic"]
     if not auto["enabled"] or conf.values["data"]["exclude_llm"] \
-            or SEVERITIES.index(case.severity) > SEVERITIES.index(auto["min_severity"]):
+            or rank(case.severity) < rank(auto["min_severity"]):
         return None
     latest = await standing.latest(db, case_id=case.id)
     if await db.scalar(select(AiRun.id).where(AiRun.case_id == case.id, AiRun.status.in_(("queued", "running"))).limit(1)):

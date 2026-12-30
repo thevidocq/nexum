@@ -4,7 +4,7 @@ The main operational page, with all the alarms of the organizations assigned to 
 
 ## Indicators
 
-The top band shows the open alarms by severity, those unassigned, and those received and closed in the last 24 hours. The values follow the filters set.
+The top band shows the open alarms by severity, those unassigned, and those received and closed in the last 24 hours. The values follow the *Organization* filter; the other filters act on the list only.
 
 ## Views
 

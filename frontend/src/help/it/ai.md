@@ -62,4 +62,4 @@ Parametri per il riconoscimento dei duplicati e il raggruppamento in casi. Rifer
 
 ## Tuning
 
-Per le regole del SIEM che generano numerosi falsi positivi (5 in 30 giorni) Nexum elabora una proposta di esclusione. Le proposte saranno consultabili nella futura sezione *Report*. La modifica della regola nel SIEM è sempre a cura del personale autorizzato.
+Per le regole del SIEM che generano numerosi falsi positivi (5 in 30 giorni) Nexum può elaborare una proposta di esclusione. La funzione è disattivata per impostazione predefinita. Le proposte saranno consultabili nella futura sezione *Report*. La modifica della regola nel SIEM è sempre a cura del personale autorizzato.

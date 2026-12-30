@@ -17,7 +17,7 @@
 | No new alarms are ingested | *System status › Sources*. The most frequent cause is an expired client secret |
 | An incident present in the SIEM does not appear in Nexum | The incident is below the minimum severity, already closed in the SIEM, or an **occurrence**: search for its number |
 | An alarm cannot be closed | It is an occurrence and follows the first alarm of the series, or it is owned by another analyst |
-| *Changed by someone else* | Another user modified the element: reload the page and repeat the operation |
+| *Someone else changed this in the meantime* | Another user modified the element: reload the page and repeat the operation |
 
 ## Investigations
 

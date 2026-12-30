@@ -2,13 +2,14 @@
 
 import uuid
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Response
 from sqlalchemy import func, select
 
 from app.api.deps import Signed, require
 from app.api.routes.admin import user_out
 from app.api.schemas import (
     AdminInviteIn,
+    AdminStatusIn,
     LinkOut,
     PlatformStatusOut,
     TenantCreatedOut,
@@ -18,7 +19,6 @@ from app.api.schemas import (
     UserInvitedOut,
     UserOut,
 )
-from app.core.errors import NotFound
 from app.core.permissions import Perm, Role
 from app.models import User
 from app.services import system_status, tenancy, users
@@ -91,10 +91,30 @@ async def invite_super_admin(body: AdminInviteIn, s: Signed = Depends(require(Pe
 @router.post("/users/{user_id}/invitation", response_model=LinkOut)
 async def reissue_invitation(user_id: uuid.UUID, s: Signed = Depends(require(Perm.PLATFORM_MANAGE))) -> LinkOut:
     """New invitation link for a tenant admin or super admin who has not accepted yet."""
-    user = await s.db.get(User, user_id)
-    if user is None or user.role not in (Role.TENANT_ADMIN.value, Role.SUPER_ADMIN.value):
-        raise NotFound("user_not_found", "User not found.")
-    url, expires = await users.reinvite(s.db, s.actor, user)
+    url, expires = await users.reinvite(s.db, s.actor, await users.get_administrator(s.db, user_id))
+    await s.db.commit()
+    return LinkOut(url=url, expires_at=expires)
+
+
+@router.patch("/users/{user_id}", response_model=UserOut)
+async def set_administrator_status(user_id: uuid.UUID, body: AdminStatusIn,
+                                   s: Signed = Depends(require(Perm.PLATFORM_MANAGE))) -> UserOut:
+    """Disable a tenant admin or a super admin (their sessions end), or enable them again."""
+    user = await users.set_administrator_status(s.db, s.actor, user_id, version=body.version, status=body.status)
+    await s.db.commit()
+    return user_out(user, [])
+
+
+@router.post("/users/{user_id}/reset-mfa", status_code=204)
+async def reset_administrator_mfa(user_id: uuid.UUID, s: Signed = Depends(require(Perm.PLATFORM_MANAGE))) -> Response:
+    await users.reset_mfa(s.db, s.actor, await users.get_administrator(s.db, user_id))
+    await s.db.commit()
+    return Response(status_code=204)
+
+
+@router.post("/users/{user_id}/reset-link", response_model=LinkOut)
+async def administrator_reset_link(user_id: uuid.UUID, s: Signed = Depends(require(Perm.PLATFORM_MANAGE))) -> LinkOut:
+    url, expires = await users.reset_link(s.db, s.actor, await users.get_administrator(s.db, user_id))
     await s.db.commit()
     return LinkOut(url=url, expires_at=expires)
 

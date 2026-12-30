@@ -43,6 +43,10 @@ def _read(**more) -> str:
     return verdict_check.judge_messages(VERDICT, ALARM, STEPS, "Italian", True, **more)[1]["content"]
 
 
+def _said() -> str:
+    return verdict_check.judge_messages(VERDICT, ALARM, STEPS, "Italian", True)[0]["content"]
+
+
 def test_the_checker_is_given_what_it_needs_to_find_each_error():
     said = _read(triage=TRIAGE)
     parts, rest = said.split("ACTIONS OF THE VERDICT:\n")[1].split("\n\nCLASSIFICATION (as the analyst reads it):\n")
@@ -61,10 +65,14 @@ def test_the_checker_sees_where_each_related_alarm_stands():
     """A verdict that said "#12, closed as malicious" was reported as not shown by the data."""
     step = {"seq": 21, "kind": "related", "status": "ok", "data": {"value": "g.donati", "count": 1, "items": [
         {"id": "x", "reference": "#12", "title": "T", "severity": "high", "state": "closed", "outcome": "true_positive_malicious",
-         "matched_as": "account", "matched_value": "g.donati@cantieriortona.it", "first_event_at": "2026-12-26T01:04:00Z"}]}}
+         "matched_as": "account", "matched_value": "g.donati@cantieriortona.it", "first_event_at": "2026-12-26T01:04:00Z",
+         "linkable": False}]}}
     alarm = json.loads(verdict_check.evidence([step], True))[0]["alarms"][0]
     assert (alarm["severity"], alarm["state"], alarm["outcome"]) == ("high", "closed", "true_positive_malicious")
     assert alarm["matched_value"] == "g.donati@cantieriortona.it"
+    assert alarm["can_be_linked"] is False and "`can_be_linked` false" in _said()
+    del step["data"]["items"][0]["linkable"]  # a step from before
+    assert "can_be_linked" not in json.loads(verdict_check.evidence([step], True))[0]["alarms"][0]
 
 
 def test_long_parts_stay_valid_json_and_say_what_is_left_out():

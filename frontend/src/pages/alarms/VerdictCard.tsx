@@ -270,7 +270,7 @@ function SendState({ run, source }: { run: Investigation; source: string }) {
 }
 
 /** Questions of the classification the investigation answered (confirmed or ruled out). */
-export function answered(v: { questions?: { status: string }[] }): number {
+function answered(v: { questions?: { status: string }[] }): number {
   return (v.questions ?? []).filter((q) => q.status === "confirmed" || q.status === "ruled_out").length;
 }
 

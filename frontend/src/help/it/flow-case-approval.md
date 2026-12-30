@@ -28,7 +28,7 @@ stay > redo
 ## Verifiche prima dell'approvazione
 
 1. **Esito e sintesi:** devono essere coerenti con *tutti* gli allarmi del gruppo *Correlati*.
-2. **Composizione del caso:** accanto a ogni gruppo è indicato l'effetto dell'approvazione: *Si chiudono con il verdetto*, *Escono dal caso*, *Restano nel caso*.
+2. **Composizione del caso:** accanto a ogni gruppo è indicato l'effetto dell'approvazione: *Chiusura con il verdetto*, *Rimozione dal caso*, *Restano nel caso*.
 3. **Inclusione degli allarmi:** la casella accanto a ciascun allarme ne determina l'inclusione nel verdetto.
 4. **Incidenti interessati:** la nota sotto i comandi elenca gli incidenti che riceveranno il commento.
 5. **Conferma:** selezionare **Approva e chiudi**. Se nel caso sono presenti allarmi *Da valutare*, il comando è **Approva** e una finestra li elenca: *Rianalizza il caso* li include in un nuovo verdetto, *Approva* applica quello attuale e lascia aperto il caso.
