@@ -87,6 +87,8 @@ export function AlarmPage({ id, kase, caseError }: { id: string; kase?: CaseDeta
   const inCase = caseQuery.data;
   const starting = useStartAlarm(inv, !kase && a?.case ? inCase : undefined);
 
+  const openStep = (seq: number) => { setFocus({ seq, at: Date.now() }); setTab("investigation"); };
+
   const refresh = (updated?: Alarm) => {
     if (updated) qc.setQueryData(["alarm", id], updated);
     void readAgain(qc);
@@ -192,7 +194,7 @@ export function AlarmPage({ id, kase, caseError }: { id: string; kase?: CaseDeta
       {withAi && !occurrence && (
         <InvestigationBand alarmId={a.id} runs={runs} inv={inv} source={source} canDecide={can("alarm.handle") && open}
           canStart={can("alarm.handle") && open} canRunPlaybooks={can("playbook.run") && open}
-          scope={kase?.ref}
+          scope={kase?.ref} onStep={openStep}
           newOccurrences={a.series} kase={kase} inCase={!kase && a.case ? inCase : undefined} onStart={!kase && a.case && !inCase ? undefined : starting.start} />
       )}
 
@@ -215,7 +217,7 @@ export function AlarmPage({ id, kase, caseError }: { id: string; kase?: CaseDeta
           <InvestigationTab alarmId={a.id} runs={runs} inv={inv} source={source} canAct={can("alarm.handle") && open} focus={focus} kase={kase} />
         )}
         {tab === "attack_graph" && !occurrence && (
-          <AttackGraphTab runs={runs} onStep={(seq) => { setFocus({ seq, at: Date.now() }); setTab("investigation"); }} />
+          <AttackGraphTab runs={runs} onStep={openStep} />
         )}
         {tab === "timeline" && (
           <section className="panel">

@@ -63,7 +63,8 @@ TOOLS: dict[str, dict[str, Any]] = {name: {"name": name, "parameters": parameter
         events=_list(_object(["title", "status", "steps"], title=TEXT, time=TEXT, entities=_list(TEXT),
                              tactic=_one_of(TACTICS), status=_one_of(EVENT_STATUSES), steps=STEPS)),
         # Only where alarms can be linked (with_chain)
-        chain=_object(["alarms"], role=TEXT, alarms=_list(_object(["key", "role"], key=TEXT, role=TEXT, reason=TEXT)),
+        chain=_object(["alarms"], role=TEXT, alarms=_list(_object(
+                          ["key", "role", "steps"], key=TEXT, role=TEXT, reason=TEXT, steps=STEPS)),
                       left_out=_list(_object(["key", "reason"], key=TEXT, reason=TEXT)))),
     "report_check": _object(["about_main_alarm", "unsupported"], about_main_alarm={"type": "boolean"},
                             main_alarm_note=TEXT,
@@ -71,6 +72,7 @@ TOOLS: dict[str, dict[str, Any]] = {name: {"name": name, "parameters": parameter
                                                  statement=TEXT, reason=TEXT,
                                                  finding=_one_of(("contradicted", "not_shown", "shown")),
                                                  importance=_one_of(("important", "minor"))), maxItems=8),
+                            links=_list(_object(["incident", "reason"], incident=TEXT, reason=TEXT), maxItems=20),
                             unexplored=_list(_object(["question", "why"], question=TEXT, why=TEXT), maxItems=3),
                             wording=_list(_object(["words", "correction", "where"], words=TEXT, correction=TEXT,
                                                   where=_one_of(("comment", "other"))), maxItems=8)),

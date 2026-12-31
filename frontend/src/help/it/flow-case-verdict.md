@@ -52,7 +52,7 @@ Il verdetto assegna ogni allarme a uno dei seguenti gruppi:
 | --- | --- |
 | **Correlati** | Allarmi riconducibili alla minaccia o all'attività del verdetto |
 | **Non correlati** | Allarmi valutati e riferiti ad altro, con verdetto proprio |
-| **Da valutare** | Allarmi successivi all'analisi o non ancora considerati |
+| **Da valutare** | Allarmi successivi all'analisi, non ancora considerati o con legame non provato |
 | **Casi collegati** | Altri casi correlati o con entità in comune |
 
 ## Nuovi allarmi nel caso
@@ -65,5 +65,7 @@ Il menu *Altro* offre due opzioni:
 
 - **Rianalizza il caso:** esegue una nuova indagine del caso, con nuove query, e riutilizza le analisi dei singoli allarmi.
 - **Rianalizza il caso e tutti gli allarmi:** ripete anche le analisi dei singoli allarmi, con tempi e consumi maggiori.
+
+Il nuovo verdetto riporta la sezione **Rispetto all'analisi precedente**: allarmi aggiunti e tolti con il motivo, minaccia principale, esito e severità modificati.
 
 Gli effetti dell'approvazione sono descritti in [Approvazione di un caso](?topic=flow-case-approval).

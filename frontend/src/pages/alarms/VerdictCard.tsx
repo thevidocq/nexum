@@ -1,7 +1,7 @@
 import { Fragment, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
-import type { Investigation, SourceUpdate } from "../../api/types";
+import type { Investigation, InvestigationStep, SourceUpdate } from "../../api/types";
 import { ErrorAlert } from "../../components/Feedback";
 import { ModelLine } from "./investigation/ModelLine";
 import { CheckAckDialog, CheckNotice } from "./investigation/VerdictCheck";
@@ -13,6 +13,7 @@ import { formatDateTime, formatDuration } from "../../i18n";
 import type { InvestigationApi } from "./useInvestigation";
 import { ApproveCaseDialog } from "../cases/ApproveCaseDialog";
 import { alreadyConfirmed, caseHead, confirmedOpen, CaseComposition, pendingOf, undecidedOf, unsettledOf } from "../cases/CaseComposition";
+import { CaseChanges } from "../cases/CaseChanges";
 import { LinkedCases } from "../cases/LinkedCases";
 import type { CaseDetail } from "../cases/api";
 import { groupBy } from "../cases/chain";
@@ -25,7 +26,7 @@ import { useAuth } from "../../auth/AuthContext";
  *  Closing the incident stays a separate action of the analyst. `scope`: the case's name and alarm count on
  *  a case page. `extra`: shown at the bottom of the band (the playbooks). `kase`: on a case page, the case, whose
  *  alarms to verify the approval confirms or takes out. */
-export function VerdictCard({ run, inv, source, canDecide, scope, notice, failure, extra, changed, kase, inCase }: {
+export function VerdictCard({ run, inv, source, canDecide, scope, notice, failure, extra, changed, kase, inCase, steps, onStep, before }: {
   run: Investigation;
   inv: InvestigationApi;
   source: string;
@@ -41,6 +42,10 @@ export function VerdictCard({ run, inv, source, canDecide, scope, notice, failur
   kase?: CaseDetail;
   /** On the page of an alarm: the case it is in, named with a link; its alarms are chosen on its page. */
   inCase?: CaseDetail;
+  /** The steps of the investigation, and where one is read. */
+  steps: InvestigationStep[]; onStep: (seq: number) => void;
+  /** Of a case analysed again: the analysis before, to compare. */
+  before?: Investigation;
 }) {
   // A failed source update can be sent again after the alarm is closed (approve, close, then the source refuses).
   const canResend = useAuth().can("alarm.handle");
@@ -95,7 +100,7 @@ export function VerdictCard({ run, inv, source, canDecide, scope, notice, failur
   const closing = t(`investigation.approve_closes_${closes}`, { count: decides?.applies_verdict ? 1 + chosen.size + confirmedOpen(decides).length : 1 });
   const undecided = decides ? undecidedOf(decides, pending, overrides) : [];
   // Those the verdict knows nothing of: a new analysis assesses them, so the approval asks first.
-  const later = undecided.filter((p) => !p.assessed);
+  const later = undecided.filter((p) => !p.assessed && !p.unproven);
   // Those it would close although nobody analysed them, or that their analysis found to be something else: it asks first too.
   const { unseen, different } = decides && willClose && v.outcome && decides.applies_verdict
     ? unsettledOf(decides, chosen, v.outcome) : { unseen: [], different: [] };
@@ -162,10 +167,11 @@ export function VerdictCard({ run, inv, source, canDecide, scope, notice, failur
           )}
           <p className="vband-summary"><CitedText text={v.summary} /></p>
           {changed && <div className="vband-changed">{changed}</div>}
+          {kase && open && before && <CaseChanges kase={kase} before={before} now={run} />}
           {notice && <div className="vband-notice">{notice}</div>}
           {failure}
           {!!v.rules?.length && <div className="vband-why"><div><span className="k">{t("investigation.why_rules", { count: v.rules.length })}</span> {v.rules.join(", ")}</div></div>}
-          {kase && open && <CaseComposition kase={kase} verdict={v} pending={pending} chosen={chosen} readOnly={!canDecide} closes={willClose}
+          {kase && open && <CaseComposition kase={kase} verdict={v} pending={pending} chosen={chosen} readOnly={!canDecide} closes={willClose} steps={steps} onStep={onStep}
             onRedo={() => inv.start.mutate(undefined)} redoing={inv.start.isPending}
             onToggle={(id, on) => setOverrides((m) => {
               const next = new Map(m);

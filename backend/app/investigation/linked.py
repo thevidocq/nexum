@@ -63,6 +63,9 @@ class LinkedAlarms:
         self.own = own  # the number and title of the alarm investigated
         self.allowed = allowed  # grouping into cases is on for the organization
         self.found: list[dict[str, Any]] = []
+        self.needs_proof = False  # guardrail `proven_links`: a link cites a step that holds data, or it is not one
+        self.data: set[int] = set()  # the steps of the investigation that hold data
+        self.cited: dict[str, list[int]] = {}  # by alarm: the steps last cited, for a verdict given again without them
 
     @property
     def by_key(self) -> dict[str, dict[str, Any]]:
@@ -92,20 +95,48 @@ class LinkedAlarms:
         offered = [c["alarm_id"] for c in self.offered]
         if not isinstance(given, dict):  # no assessment: nothing is taken out, but the candidates were seen
             return {"role": None, "alarms": [], "assessed": [], "offered": offered} if offered else None
-        alarms, seen = [], set()
+        alarms, unproven, seen = [], [], set()
         listed = given.get("alarms")
         for x in listed if isinstance(listed, list) else []:  # the schema is not enforced by every provider
             c = by_key.get(str(x.get("key", "")).strip().upper()) if isinstance(x, dict) else None
             if c is None or c["key"] in seen:
                 continue
             seen.add(c["key"])
-            alarms.append({"alarm_id": c["alarm_id"], "ref": c["ref"], "title": c["title"],
-                           "role": verdict_text.text(self.named(x.get("role")), 500), "reason": self._reason(x)})
+            steps = self._steps(c["alarm_id"], x.get("steps"))
+            (alarms if steps or not self.needs_proof else unproven).append({
+                "alarm_id": c["alarm_id"], "ref": c["ref"], "title": c["title"],
+                "role": verdict_text.text(self.named(x.get("role")), 500), "reason": self._reason(x), "steps": steps})
         # Every candidate offered was assessed: at approval, a case alarm to verify that is not linked is taken out.
-        # One found meanwhile counts when it is linked.
-        assessed = [*offered, *(a["alarm_id"] for a in alarms if a["alarm_id"] not in offered)]
+        # One found meanwhile counts when it is linked. One whose link has no proof was given, and is not decided.
+        given_ids = [*offered, *(a["alarm_id"] for a in [*alarms, *unproven] if a["alarm_id"] not in offered)]
+        open_ids = {a["alarm_id"] for a in unproven}
+        assessed = [x for x in given_ids if x not in open_ids]
         return {"role": verdict_text.text(self.named(given.get("role")), 500) or None, "alarms": alarms, "assessed": assessed,
-                "offered": assessed, "left_out": self._left_out(given, seen)}
+                "offered": given_ids, "left_out": self._left_out(given, seen), "unproven": unproven}
+
+    def _steps(self, alarm_id: str, given: Any) -> list[int]:
+        """The steps cited for a link that hold data: a step refused, failed or empty ties nothing."""
+        steps = sorted({s for s in given if isinstance(s, int) and s in self.data}) if isinstance(given, list) else []
+        if steps:
+            self.cited[alarm_id] = steps
+        return steps or self.cited.get(alarm_id, [])
+
+    def untraced(self, given: Any) -> list[str]:
+        """The alarms linked with no step that ties them, by key."""
+        chain = self.chain(given) if isinstance(given, dict) else None
+        keys = {c["alarm_id"]: k for k, c in self.by_key.items()}
+        return [f"{keys[a['alarm_id']]} ({a['ref'] or a['title']})" for a in (chain or {}).get("unproven", [])]
+
+    def not_shown(self, chain: dict[str, Any] | None, reported: Any) -> list[dict[str, Any]]:
+        """The links the checker says their steps do not show, each with why."""
+        out: dict[str, dict[str, Any]] = {}
+        for x in reported if isinstance(reported, list) else []:  # the schema is not enforced by every provider
+            said = str(x.get("incident") or "").strip() if isinstance(x, dict) else ""
+            for a in (chain or {}).get("alarms", []) if said else []:
+                if is_incident(said, a["ref"] or a["title"]):
+                    out.setdefault(a["alarm_id"], {"alarm_id": a["alarm_id"], "ref": a["ref"] or a["title"],
+                                                   "text": verdict_text.text(x.get("reason"), REASON_CHARS)})
+        return list(out.values())
 
     def _reason(self, x: dict[str, Any]) -> str | None:
         return verdict_text.text(self.named(str(x.get("reason") or "")), REASON_CHARS) or None
@@ -126,7 +157,7 @@ class LinkedAlarms:
             return chain
         before = {a["ref"]: a["unlike"][0]["reason"] for a in analyses if a.get("ref") and a.get("unlike")}
         linked = [a["ref"] for a in chain["alarms"] if a["ref"]]
-        told = {a["alarm_id"] for a in [*chain["alarms"], *chain["left_out"]]}
+        told = {a["alarm_id"] for a in [*chain["alarms"], *chain["left_out"], *chain["unproven"]]}
         more = []
         for c in self.offered:
             if c["alarm_id"] in told or not c.get("in_this_case") or not c["ref"]:
@@ -155,7 +186,7 @@ class LinkedAlarms:
         chain = self.chain(given) if isinstance(given, dict) else None
         if chain is None:
             return []
-        told = {a["alarm_id"] for a in [*chain["alarms"], *chain["left_out"]]}
+        told = {a["alarm_id"] for a in [*chain["alarms"], *chain["left_out"], *chain["unproven"]]}
         return [f"{c['key']} ({c['ref'] or c['title']})" for c in self.offered
                 if c.get("in_this_case") and c["alarm_id"] not in told]
 
@@ -199,3 +230,18 @@ class LinkedAlarms:
         linked = (self.chain(given) or {}).get("alarms", [])
         own = [self.own] if linked and self.own and not names_incident(comment, self.own.split(" ", 1)[0]) else []
         return own + [f"{a['ref']} ({a['title']})" for a in linked if a["ref"] and not names_incident(comment, a["ref"])]
+
+
+def without(verdict: dict[str, Any], untied: list[dict[str, Any]]) -> None:
+    """The verdict where the links the checker found not shown are no longer links: an analyst decides on those alarms, and
+    they do not raise the severity."""
+    why = {x["alarm_id"]: x["text"] for x in untied}
+    chain = verdict.get("chain")
+    if not chain or not why:
+        return
+    moved = [{**a, "why": why[a["alarm_id"]]} for a in chain["alarms"] if a["alarm_id"] in why]
+    verdict["chain"] = {**chain, "alarms": [a for a in chain["alarms"] if a["alarm_id"] not in why],
+                        "assessed": [x for x in chain["assessed"] if x not in why],
+                        "unproven": [*chain.get("unproven", []), *moved]}
+    if severity := verdict.get("severity"):
+        verdict["severity"] = {**severity, "incidents": [x for x in severity["incidents"] if x["alarm_id"] not in why]}

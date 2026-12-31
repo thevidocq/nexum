@@ -7,6 +7,8 @@ Level 1 always runs, without a model, and checks what rules check exactly:
   "10[.]0[.]0[.]1" is 10.0.0.1 and an address with its port is the address;
 - `main_alarm_absent`: the verdict names none of the main alarm's entities (it may be about another alarm);
 - `evidence_without_step`: an evidence cites no step that showed data;
+- `link_not_shown` (added by the agent from the checker's `links`): the steps cited for an alarm linked do not tie it. What
+  remains of it at the end is no issue: the alarm is no longer linked and an analyst decides (guardrail `proven_links`);
 - `queries_waiting` (added by the agent): none of the queries of an analyst's request has run, they wait for an approval.
 Level 2: a model (the checker: the setting's model, or the investigation's) reads all that the analyst reads (the
 verdict, its findings, the answers to the questions, the actions, and the classification) with the alarm and the
@@ -259,7 +261,8 @@ def rules(verdict: dict[str, Any], alarm_context: dict[str, Any], steps: list[di
 
 def cited(verdict: dict[str, Any]) -> set[int]:
     """The steps the verdict rests on."""
-    parts = [*(verdict.get("evidence") or []), *(verdict.get("events") or []), *(verdict.get("questions") or [])]
+    parts = [*(verdict.get("evidence") or []), *(verdict.get("events") or []), *(verdict.get("questions") or []),
+             *((verdict.get("chain") or {}).get("alarms") or [])]
     return {n for p in parts if isinstance(p, dict) for n in p.get("steps") or [] if isinstance(n, int)}
 
 
@@ -372,6 +375,8 @@ def parts(verdict: dict[str, Any]) -> str:
         "questions": [{k: q.get(k) for k in ("question", "status", "answer", "steps") if q.get(k)}
                       for q in verdict.get("questions") or []],
         "findings": [{k: e.get(k) for k in ("finding", "steps") if e.get(k)} for e in verdict.get("evidence") or []],
+        "links": [{"incident": a.get("ref") or a.get("title"), "why": a.get("reason") or a.get("role"), "steps": a["steps"]}
+                  for a in (verdict.get("chain") or {}).get("alarms") or [] if a.get("steps")],
         "recommendations": verdict.get("recommendations") or []}, PARTS_CHARS)
 
 
@@ -453,6 +458,13 @@ def leads(args: dict[str, Any] | None) -> list[dict[str, Any]]:
     return out[:MAX_LEADS]
 
 
+def without_links(check: dict[str, Any]) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    """The check without the links not shown, and these: they are taken out of the verdict, so they flag it no more."""
+    untied = [i for i in check["issues"] if i["code"] == "link_not_shown"]
+    issues = [i for i in check["issues"] if i["code"] != "link_not_shown"]
+    return {**check, "issues": issues, "status": "issues" if issues else "ok"}, untied
+
+
 def settled(check: dict[str, Any]) -> dict[str, Any]:
     """The check as stored: the leads that nobody follows any more are minor, for the analyst to read."""
     check = dict(check)
@@ -487,6 +499,9 @@ def feedback(issues: list[dict[str, Any]]) -> str:
         elif i["code"] == "evidence_without_step":
             lines.append(f"- Evidence {', '.join(str(n) for n in i['ns'])}: no step that showed data is cited. Cite one, "
                          "or remove the evidence.")
+        elif i["code"] == "link_not_shown":
+            lines.append(f"- The link with {i['ref']} is not shown by the steps it cites: {i.get('text', '')} Cite in `chain` "
+                         "the step that ties it, or put it in `left_out` and take it out of the texts.")
         elif i["code"] == "queries_waiting":
             lines.append("- None of this run's queries has run (they wait for an analyst): say so, and conclude nothing "
                          "from them.")

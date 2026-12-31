@@ -496,7 +496,7 @@ export interface VerdictCheck {
   mode: "warn" | "block" | "off";
   status: "ok" | "issues";
   judge: "ok" | "unavailable" | "off";
-  issues: { level: 1 | 2; code: "unknown_value" | "main_alarm_absent" | "evidence_without_step" | "queries_waiting" | "not_main_alarm" | "unsupported" | "wording"; value?: string; text?: string; n?: number; ns?: number[] }[];
+  issues: { level: 1 | 2; code: "unknown_value" | "main_alarm_absent" | "evidence_without_step" | "link_not_shown" | "queries_waiting" | "not_main_alarm" | "unsupported" | "wording"; value?: string; text?: string; n?: number; ns?: number[] }[];
   /** Statements that could not change the decision (0.4); missing in earlier checks. */
   minor?: { level: 2; code: "unsupported" | "wording" | "unexplored"; text?: string }[];
   checker: string | null;
@@ -531,7 +531,11 @@ export interface Verdict {
   /** The attack graph (0.7): what happened, as events citing their steps; absent on earlier verdicts. */
   events?: AttackEvent[];
   /** The alarms the investigation linked to this one (0.6) and, since 0.9, the ones it assessed. */
-  chain?: { role: string | null; alarms: { alarm_id: string; ref: string | null; title: string; role: string; reason?: string | null }[];
+  chain?: { role: string | null; alarms: { alarm_id: string; ref: string | null; title: string; role: string; reason?: string | null;
+      /** The steps that show the tie (0.9.1); none on earlier verdicts. */
+      steps?: number[] }[];
+    /** Linked by the agent, with no step that shows the tie: an analyst decides (0.9.1). `why`: what the check found. */
+    unproven?: { alarm_id: string; ref: string | null; title: string; role: string; reason?: string | null; steps?: number[]; why?: string }[];
     assessed?: string[];
     /** Why each alarm assessed and not linked is not part of the attack. */
     left_out?: { alarm_id: string; reason: string }[] } | null;

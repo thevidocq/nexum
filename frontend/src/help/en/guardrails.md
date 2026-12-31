@@ -71,6 +71,7 @@ On the organization's page, the column **Interventions, 30 days** shows the numb
 | **Values too common** | Excludes from grouping the values present in a higher number of alarms | 15 |
 | **Alarms per case** | Beyond the limit a linked case is created | 30 |
 | **Analyses per case** | Individual investigations before the verdict | 8 |
+| **Proven links** | An alarm is correlated only when a successful step of the investigation shows the tie; otherwise it stays *To assess* | Active |
 | **Main threat of the case** | Refers the verdict to the most serious threat | Active |
 | **Alarms the verdict left out** | Removal from the case at the approval | Active |
 | **Duplicates from another address** | A different public IP generates a distinct alarm | Active |

@@ -58,7 +58,7 @@ from app.investigation import (
     verdict_text,
 )
 from app.investigation import schema as source_schema
-from app.investigation.linked import LinkedAlarms, names_incident
+from app.investigation.linked import LinkedAlarms, names_incident, without
 from app.investigation.review import result_data
 from app.investigation.source_query import QueryOutcome, run_query
 from app.investigation.tools import (
@@ -204,6 +204,7 @@ class InvestigationRunner(Runner):
         self.guided: set[str] = set()  # the kinds of threat whose guidance the model was given
         self.answers_asked = False  # the verdict was sent back once for the questions it does not answer
         self.raising_asked = False  # the severity was sent back once for incidents it is raised by and does not link
+        self.ties_asked = False  # the verdict was sent back once for the links that cite no step
         self.names_asked = False  # the comment was sent back once for the linked incidents it does not name
         self.case_analyses: list[dict[str, Any]] = []  # what the case's other alarms turned out to be
         self.case_alarms: list[dict[str, Any]] = []  # every alarm of the case, as the classification lists them
@@ -507,6 +508,7 @@ class InvestigationRunner(Runner):
         self.linked = LinkedAlarms(self.candidates, bool(correlation["enabled"] and correlation["grouping"]
                                                          and alarm.duplicate_of is None), confirmed,
                                    f"{alarm.external_ref} ({alarm.title[:300]})" if alarm.external_ref else None)
+        self.linked.needs_proof = self.rules["proven_links"]
         self.verdict_tool = with_chain(self.prompts.tool(TOOLS["propose_verdict"]), bool(self.candidates),
                                        optional=self.linked.allowed)
         tools = [*([self.prompts.tool(TOOLS["query_source"], source_values)] if query_language else []),
@@ -810,6 +812,8 @@ class InvestigationRunner(Runner):
                                                  "call propose_verdict again."},
                                          ensure_ascii=False, default=str)[:16000]})
                     continue
+                if call["name"] == "propose_verdict":
+                    await self._read_data()
                 missing = self._missing(call["arguments"]) if call["name"] == "propose_verdict" else {}
                 if missing and not final_turn:
                     self.sent_back = dict(call["arguments"] or {})
@@ -823,7 +827,6 @@ class InvestigationRunner(Runner):
                     continue
                 if call["name"] == "propose_verdict":
                     self.stage = "verdict"
-                    self.proven = await self._proven_steps()
                     verdict = self._verdict(call["arguments"] or {})
                     check = await self._check_verdict(verdict)
                     if check["leads"] and self.check_corrects and self.check_queries and not self.leads_given:
@@ -883,7 +886,7 @@ class InvestigationRunner(Runner):
     async def _conclude_last(self, with_context: bool, notes: list[str], needs_analyst: bool = False) -> dict[str, Any]:
         """The run's result from the last verdict proposed, as it is."""
         self.stage = "verdict"
-        self.proven = await self._proven_steps()
+        await self._read_data()
         verdict = self._verdict(self.last_proposal or {})
         verdict["needs_analyst"] = verdict["needs_analyst"] or needs_analyst
         verdict["check"] = {**verdict_check.settled(await self._check_verdict(verdict)),
@@ -897,6 +900,10 @@ class InvestigationRunner(Runner):
             await self.intervened("min_confidence", f"{percent}%", once=True)
         if self.rules["open_questions"] and (left := _open_questions(verdict["questions"])):
             await self.intervened("open_questions", str(left), once=True)
+        verdict["check"], untied = verdict_check.without_links(verdict["check"])
+        without(verdict, untied)
+        for a in (verdict.get("chain") or {}).get("unproven") or []:
+            await self.intervened("proven_links", a["ref"] or a["title"], once=True)
         if self.downgraded:
             await self.intervened("unproven_events", next(iter(self.downgraded)), once=True)
         await self._organization_rules(verdict)
@@ -1266,9 +1273,14 @@ class InvestigationRunner(Runner):
         elif not self.reasons_asked and (left := self.linked.unexplained(args.get("chain"))):
             self.reasons_asked = True
             out["chain.left_out"] = [self._wanted("chain", "left_out"), "The same `chain`, with the reason for:", *left]
+        untraced = [] if self.ties_asked else self.linked.untraced(args.get("chain"))
+        if untraced:
+            self.ties_asked = True
+            out["chain.alarms.steps"] = [self._wanted("chain", "alarms", "steps"), "The same `chain`, with the steps that tie "
+                                         "each of these to the attack; one that no step ties goes in `left_out`:", *untraced]
         if not (isinstance(args.get("severity"), dict) and args["severity"].get("value") in SEVERITIES):
             out["severity"] = f"{self._wanted('severity')} One of: {', '.join(reversed(SEVERITIES))}."
-        elif not self.raising_asked and self._raised(args["severity"]["value"]) \
+        elif not untraced and not self.raising_asked and self._raised(args["severity"]["value"]) \
                 and (other := self.linked.raising(args["severity"], args.get("chain"))[1]):
             self.raising_asked = True
             out["severity"] = (f"Raised by incidents that are not related: {', '.join(other)[:300]}. Link them in `chain` "
@@ -1354,6 +1366,7 @@ class InvestigationRunner(Runner):
             issues.insert(0, {"level": 1, "code": "queries_waiting"})
         minor: list[dict[str, Any]] = []
         found_leads: list[dict[str, Any]] = []
+        untied: list[dict[str, Any]] = []
         judge, checker, why = "off", None, None
         if self.check_mode != "off":
             try:
@@ -1366,16 +1379,20 @@ class InvestigationRunner(Runner):
                 else:
                     found, minor = verdict_check.judge_issues(report)
                     issues += found
+                    if self.linked.needs_proof:
+                        untied = [{"level": 2, "code": "link_not_shown", **x}
+                                  for x in self.linked.not_shown(verdict.get("chain"), report.get("links"))]
                     found_leads = verdict_check.leads(report)
                     judge = "ok"
             except AnalysisFailed as exc:
                 judge, why = "unavailable", exc.code
                 emit("ai.verdict.check_unavailable", run_id=str(self.run.id), error_code=exc.code)
             checker = f"{self.checker.name} · {self.checker.model}"
+        issues = [*issues[:verdict_check.MAX_ISSUES], *untied]
         status = "issues" if issues else "ok"
         emit("ai.verdict.checked", run_id=str(self.run.id), mode=self.check_mode, status=status, judge=judge,
              issues=len(issues), minor=len(minor))
-        return {"mode": self.check_mode, "status": status, "judge": judge, "issues": issues[:verdict_check.MAX_ISSUES],
+        return {"mode": self.check_mode, "status": status, "judge": judge, "issues": issues,
                 "minor": minor, "leads": found_leads, "checker": checker, **({"reason": why} if why else {})}
 
     async def _report(self, messages: list[dict[str, Any]]) -> tuple[dict[str, Any] | None, str | None]:
@@ -1402,18 +1419,24 @@ class InvestigationRunner(Runner):
         in other words. (Queries held for an analyst are not a failure: the verdict says what waits.)"""
         return bool(self.run.question and self.queries_tried and not self.queries_ok and not self.queries_held)
 
-    async def _proven_steps(self) -> set[int]:
-        """The steps of this investigation that hold data: queries that returned rows, records of an integration, answers of
-        Mentis, findings of the investigations of the case's other alarms."""
+    async def _read_data(self) -> None:
+        """What the steps so far can prove: an event only what holds data; a link, also a search that found the alarm."""
+        self.proven, related = await self._proven_steps()
+        self.linked.data = self.proven | related
+
+    async def _proven_steps(self) -> tuple[set[int], set[int]]:
+        """The steps of this investigation that hold data (queries that returned rows, records of an integration, answers of
+        Mentis, findings of the investigations of the case's other alarms), and its searches that found alarms."""
         async with session_scope("tenant", self.run.tenant_id) as db:
             steps = (await db.execute(select(InvestigationStep.seq, InvestigationStep.kind, InvestigationStep.data)
                                       .join(AiRun, AiRun.id == InvestigationStep.run_id).where(
                 self._in_investigation(), InvestigationStep.status == "ok",
-                InvestigationStep.kind.in_(("query", "lookup", "context", "analysis"))))).all()
+                InvestigationStep.kind.in_(("query", "lookup", "context", "analysis", "related"))))).all()
         return {seq for seq, kind, d in steps if (kind == "query" and (d or {}).get("row_count"))
                 or (kind == "lookup" and (d or {}).get("records"))
                 or (kind == "analysis" and (d or {}).get("evidence"))  # findings that rest on that investigation's own steps
-                or (kind == "context" and (d or {}).get("answer"))}
+                or (kind == "context" and (d or {}).get("answer"))}, \
+            {seq for seq, kind, d in steps if kind == "related" and (d or {}).get("count")}
 
     def _answers(self, given: Any) -> list[dict[str, Any]]:
         """The classification's questions and the analysts' requests with the model's answers, in their order. A question

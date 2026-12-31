@@ -1057,6 +1057,12 @@ select.input.run-select { width: auto; height: 28px; padding: 2px 8px; font-size
 .linked .tree > li > .tree-row > .tree-id { width: 72px; }
 .linked-act { flex: none; display: grid; grid-template-columns: 48px 52px; gap: 8px; margin-left: 8px; font-size: 13px; }
 .tree-note .linked-act { margin: 0; }
+.case-changes { margin-top: 18px; font-size: 13px; }
+.case-changes dl, .case-changes p { margin: 6px 0 0; }
+.case-changes dl > div { display: grid; grid-template-columns: 150px 1fr; gap: 8px; padding: 2px 0; }
+.case-changes dt { color: var(--muted); }
+.case-changes dd { margin: 0; }
+@media (max-width: 760px) { .case-changes dl > div { grid-template-columns: 1fr; gap: 0; } }
 .composition { margin-top: 18px; }
 .composition .top > .tree-row { min-height: 38px; border-radius: 0; }
 .composition .tree > .top + .top { border-top: 1px solid var(--row-border); }
