@@ -55,6 +55,8 @@ export interface CaseAlarm {
   case_status: "to_verify" | "confirmed" | null;
   /** Its source incident had an update already: the approval of the case sends it no other. */
   source_updated: boolean;
+  /** The investigation of the case linked it, and no investigation has been about it. */
+  not_looked_at: boolean;
 }
 
 /** An alarm matched this case and another one: merging them is proposed, never done automatically. */

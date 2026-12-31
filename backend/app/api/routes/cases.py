@@ -14,8 +14,8 @@ from app.ai import settings as ai_settings
 from app.api.deps import Signed, require
 from app.api.schemas import BulkAction, BulkActOut, CaseJournalOut
 from app.cases import actions as case_actions
+from app.cases import analyses, elsewhere, left_out, service
 from app.cases import bulk as case_bulk
-from app.cases import elsewhere, left_out, service
 from app.core.errors import Forbidden, Invalid
 from app.core.permissions import Perm
 from app.investigation.service import case_summaries, summaries
@@ -64,12 +64,14 @@ class BulkCasesIn(BulkAction):
     case_ids: list[uuid.UUID] = Field(min_length=1, max_length=MAX_BULK)
 
 
-def _alarm(a: Alarm, inv: dict | None, refs: dict[uuid.UUID, str | None], updated: bool) -> dict[str, Any]:
+def _alarm(a: Alarm, inv: dict | None, refs: dict[uuid.UUID, str | None], updated: bool,
+           not_looked_at: bool) -> dict[str, Any]:
     return {"id": str(a.id), "ref": a.external_ref, "title": a.title, "severity": a.severity, "state": a.state,
             "outcome": a.outcome, "rule_name": a.rule_name, "role": a.case_role, "mitre_tactics": a.mitre_tactics,
             "products": a.products, "first_event_at": a.first_event_at or a.created_at,
             "created_at": a.created_at, "investigation": inv, "case_status": a.case_status,
             "source_updated": updated,  # had its update: the approval of the case sends it no other
+            "not_looked_at": not_looked_at,  # linked by the investigation of the case, with no analysis of its own
             "duplicate_of": {"id": str(a.duplicate_of), "ref": refs.get(a.duplicate_of)} if a.duplicate_of else None}
 
 
@@ -183,6 +185,7 @@ async def _detail(s: Signed, case: Case) -> dict[str, Any]:
     found = await summaries(s.db, [a.id for a in alarms]) if s.actor.can(Perm.AI_USE) else {}
     refs = {a.id: a.external_ref for a in alarms}
     updated = await outbox.updated(s.db, [a.id for a in alarms])
+    unseen = await analyses.not_looked_at(s.db, case) if s.actor.can(Perm.AI_USE) else set()
     ents: dict[tuple[str, str], dict[str, Any]] = {}
     for e in (await s.db.scalars(select(AlarmEntity).where(AlarmEntity.alarm_id.in_([a.id for a in alarms]))
                                  .order_by(AlarmEntity.type, AlarmEntity.value))).all():
@@ -206,7 +209,7 @@ async def _detail(s: Signed, case: Case) -> dict[str, Any]:
             "applies_verdict": conf.values["correlation"]["apply_verdict_to_case"],
             "drops_left_out": conf.values["guardrails"]["case_left_out"],
             "one_source": len({a.connector_id for a in alarms}) <= 1,
-            "alarms": [_alarm(a, found.get(a.id), refs, a.id in updated) for a in sorted(
+            "alarms": [_alarm(a, found.get(a.id), refs, a.id in updated, a.id in unseen) for a in sorted(
                 alarms, key=lambda x: x.first_event_at or x.created_at)]}
 
 

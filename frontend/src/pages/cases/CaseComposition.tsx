@@ -32,6 +32,12 @@ export function undecidedOf(kase: Pick<CaseDetail, "drops_left_out">, pending: P
   return pending.filter((p) => overrides.has(p.id) ? false : !p.linked && !(p.assessed && kase.drops_left_out));
 }
 
+/** Those the approval decides with the verdict although no investigation has been about them: the agent linked them to the
+ *  case at its end. `chosen`: the alarms the approval confirms. */
+export function notLookedAt(kase: CaseDetail, chosen: ReadonlySet<string>): CaseAlarm[] {
+  return kase.alarms.filter((a) => a.not_looked_at && (a.case_status !== "to_verify" || chosen.has(a.id)));
+}
+
 const ATTACK: Outcome = "true_positive_malicious";
 
 /** The first line Nexum puts on a comment sent to several incidents of a case (backend: `case_head`), as it will be with
