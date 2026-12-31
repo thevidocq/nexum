@@ -24,10 +24,11 @@ export function analysisText(a: Pick<CaseAlarm, "investigation">, t: T): string 
   return t(inv.status === "running" ? "investigation.out_running" : "investigation.out_queued");
 }
 
-/** The analysis of an alarm in the investigation of its case that is going on: its own, or that of the alarm it is assessed with. */
-export function analysisGoing(a: Pick<CaseAlarm, "id" | "ref">, going: CaseAnalysis[]): { own?: CaseAnalysis; withRef?: string } {
-  const own = going.find((x) => x.alarm_id === a.id);
-  if (own) return { own };
-  const other = going.find((x) => x.with_ids?.includes(a.id));
+/** The analysis of an alarm in an investigation of its case: its own while that goes on (`busy`; then the alarm has its verdict),
+ *  or the alarm it is assessed with, also once it is over. */
+export function analysisIn(a: Pick<CaseAlarm, "id" | "ref">, analyses: CaseAnalysis[], busy = true): { own?: CaseAnalysis; withRef?: string } {
+  const own = analyses.find((x) => x.alarm_id === a.id);
+  if (own) return busy ? { own } : {};
+  const other = analyses.find((x) => x.with_ids?.includes(a.id) || (!!a.ref && x.with?.includes(a.ref)));
   return { withRef: other?.ref ?? undefined };
 }

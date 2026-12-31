@@ -6,22 +6,25 @@ import type { CaseAnalysis } from "../../api/types";
 import { Icon } from "../../components/Icon";
 import { AnalysisState } from "../alarms/investigation/CaseAnalyses";
 import { TimelineMark } from "./TimelineMark";
-import { analysisGoing, analysisText, isAnalysed } from "./analysed";
+import { analysisIn, analysisText, isAnalysed } from "./analysed";
 import { type CaseAlarm, type CaseDetail, tacticLabel } from "./api";
 import { timeline } from "./chain";
 import { formatDay, formatTime } from "../../i18n";
 import { useDetach } from "./useDetach";
+
+/** The analyses of the latest investigation of the case, and whether it goes on. */
+export interface Going { analyses: CaseAnalysis[]; busy: boolean }
 
 /** Up to this many lines are shown at first; the others on request. */
 const SHOWN = 10;
 
 /** The case's alarms in time order, one light line each: when, severity, number and title (the way to the alarm), what
  *  its analysis found or, while the case is investigated (`going`), where it is, with its place in the queue. The rest of what the case knows of it opens under the line. */
-export function CaseTimeline({ kase, canWrite, going }: { kase: CaseDetail; canWrite: boolean; going: CaseAnalysis[] }) {
+export function CaseTimeline({ kase, canWrite, going }: { kase: CaseDetail; canWrite: boolean; going: Going }) {
   const { t } = useTranslation();
   const [all, setAll] = useState(false);
   const entries = timeline(kase);
-  const shown = all ? entries : entries.filter((e, i) => i < SHOWN || e.some((a) => analysisGoing(a, going).own?.status === "running"));
+  const shown = all ? entries : entries.filter((e, i) => i < SHOWN || e.some((a) => analysisIn(a, going.analyses, going.busy).own?.status === "running"));
   return (
     <div className="pgroup">
       <h3 className="pgroup-h">{t("cases.alarms_title")}
@@ -60,10 +63,10 @@ function Line({ at, severity, name, title, number, result, children }: {
   );
 }
 
-function Entry({ kase, alarm: a, canWrite, going }: { kase: CaseDetail; alarm: CaseAlarm; canWrite: boolean; going: CaseAnalysis[] }) {
+function Entry({ kase, alarm: a, canWrite, going }: { kase: CaseDetail; alarm: CaseAlarm; canWrite: boolean; going: Going }) {
   const { t } = useTranslation();
   const { busy, detach } = useDetach(kase);
-  const { own, withRef } = analysisGoing(a, going);
+  const { own, withRef } = analysisIn(a, going.analyses, going.busy);
   const duplicates = kase.alarms.filter((d) => d.duplicate_of?.id === a.id);
   const main = a.id === kase.main_alarm_id && kase.investigation?.status === "succeeded";
   const closed = a.state === "closed" && kase.state !== "closed"; // of a closed case all are
@@ -91,10 +94,10 @@ function Entry({ kase, alarm: a, canWrite, going }: { kase: CaseDetail; alarm: C
 }
 
 /** Alarms with the same title, one after the other: one line, that opens on each of them. */
-function Together({ kase, alarms, canWrite, going }: { kase: CaseDetail; alarms: CaseAlarm[]; canWrite: boolean; going: CaseAnalysis[] }) {
+function Together({ kase, alarms, canWrite, going }: { kase: CaseDetail; alarms: CaseAlarm[]; canWrite: boolean; going: Going }) {
   const { t } = useTranslation();
   const { title, first_event_at } = alarms[0];
-  const now = alarms.map((a) => analysisGoing(a, going).own).filter((x) => x?.status === "running" || x?.status === "queued");
+  const now = alarms.map((a) => analysisIn(a, going.analyses, going.busy).own).filter((x) => x?.status === "running" || x?.status === "queued");
   const at = now.find((x) => x!.status === "running") ?? now[0];
   const count = t("cases.alarms_n", { count: alarms.length });
   return (

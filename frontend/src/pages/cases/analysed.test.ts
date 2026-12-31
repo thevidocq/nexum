@@ -1,7 +1,7 @@
 import type { CaseAnalysis } from "../../api/types";
 import { describe, expect, it } from "vitest";
 import type { InvestigationSummary } from "../../api/types";
-import { analysisGoing, analysisText, isAnalysed } from "./analysed";
+import { analysisIn, analysisText, isAnalysed } from "./analysed";
 
 const t = (key: string) => key;
 const of = (over: Partial<InvestigationSummary>) => ({ investigation: { status: "succeeded", review_state: null, error_code: null, outcome: "benign",
@@ -24,7 +24,17 @@ describe("the analysis of an alarm of a case", () => {
 
 it("finds the analysis of an alarm while its case is investigated: its own, or the one it is assessed with", () => {
   const going = [{ alarm_id: "1", ref: "#1", status: "queued", with: ["#3"], with_ids: ["3"] }, { alarm_id: "2", ref: "#2", status: "running" }] as unknown as CaseAnalysis[];
-  expect(analysisGoing({ id: "2", ref: "#2" }, going).own?.status).toBe("running");
-  expect(analysisGoing({ id: "3", ref: "#3" }, going)).toEqual({ withRef: "#1" });
-  expect(analysisGoing({ id: "4", ref: null }, going)).toEqual({ withRef: undefined });
+  expect(analysisIn({ id: "2", ref: "#2" }, going).own?.status).toBe("running");
+  expect(analysisIn({ id: "3", ref: "#3" }, going)).toEqual({ withRef: "#1" });
+  expect(analysisIn({ id: "4", ref: null }, going)).toEqual({ withRef: undefined });
+});
+
+describe("analysisIn", () => {
+  const analyses = [{ alarm_id: "1", ref: "#1", with: ["#2"], with_ids: undefined }] as unknown as CaseAnalysis[];
+  it("says with which alarm one was assessed, also once the investigation is over", () => {
+    expect(analysisIn({ id: "2", ref: "#2" }, analyses, false)).toEqual({ withRef: "#1" });
+    expect(analysisIn({ id: "1", ref: "#1" }, analyses, false)).toEqual({});
+    expect(analysisIn({ id: "1", ref: "#1" }, analyses).own?.alarm_id).toBe("1");
+    expect(analysisIn({ id: "3", ref: "#3" }, analyses, false)).toEqual({ withRef: undefined });
+  });
 });

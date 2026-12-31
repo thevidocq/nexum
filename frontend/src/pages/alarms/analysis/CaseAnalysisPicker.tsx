@@ -6,7 +6,7 @@ import { formatDay, formatTime } from "../../../i18n";
 import { useShortCaseName } from "../../cases/name";
 import { TimelineMark } from "../../cases/TimelineMark";
 import { AnalysisState, investigated } from "../investigation/CaseAnalyses";
-import { analysisGoing, analysisText } from "../../cases/analysed";
+import { analysisIn, analysisText } from "../../cases/analysed";
 import { notAnalysed, withCase } from "./order";
 
 /** The analyses of a case on the analysis page, as the timeline of its overview: its alarms by the time of their events
@@ -28,7 +28,7 @@ export function CaseAnalysisPicker({ kase, analyses, own, chosen, onChoose }: {
           const alarm = line?.alarm;
           const at = line ? alarm?.first_event_at : kase.created_at;
           if ("without" in a) {
-            const here = analysisGoing(a.without, analyses).own;
+            const here = analysisIn(a.without, analyses).own;
             return (
               <li key={a.alarm_id}>
                 <div className="tline-row">

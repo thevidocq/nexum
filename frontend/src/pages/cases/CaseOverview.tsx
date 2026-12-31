@@ -15,7 +15,7 @@ export function CaseOverview({ kase, canWrite, runs }: {
   const { t } = useTranslation();
   const latest = runs && standingRun(runs);
   const deciding = !!latest?.result?.verdict && ["awaiting", "needs_analyst"].includes(latest.review_state ?? "");
-  const going = latest && isBusy(latest) ? latest.analyses ?? [] : [];
+  const going = { analyses: latest?.analyses ?? [], busy: !!latest && isBusy(latest) };
   const span = formatSpan(kase.first_event_at, kase.last_event_at);
   return (
     <section className="panel overview-card">
