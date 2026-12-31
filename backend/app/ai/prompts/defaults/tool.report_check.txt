@@ -31,6 +31,15 @@ The same words, written correctly in the report's language.
 [wording.where]
 comment: in the comment for the source, which the customer reads. other: anywhere else.
 
+[links]
+The alarms the verdict links (`links`) whose cited steps do not show the tie. Empty when they all do.
+
+[links.incident]
+The alarm's number, or its title when it has none, as in `links`.
+
+[links.reason]
+What is missing, one sentence.
+
 [unexplored]
 What nobody looked for and could change the outcome, the severity or the reach. Empty when the investigation went far enough.
 

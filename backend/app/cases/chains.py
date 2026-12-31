@@ -97,12 +97,14 @@ async def candidates(db: AsyncSession, alarm: Alarm, only: set[str] | None = Non
 
 async def propose(db: AsyncSession, alarm_id: uuid.UUID, verdict: dict[str, Any]) -> Case | None:
     """The verdict's chain as a proposal (in the caller's transaction): the linked alarms join the case to verify.
-    None when the chain links no alarm."""
+    One whose link has no proof joins a case there is, for the analyst to decide: it never makes one, nor proposes a
+    merge. None when the chain links no alarm."""
     chain = verdict.get("chain") or {}
     links = [x for x in chain.get("alarms") or [] if x.get("alarm_id")]
-    if not links:
+    unproven = {uuid.UUID(x["alarm_id"]) for x in chain.get("unproven") or []}
+    ids = [*(uuid.UUID(x["alarm_id"]) for x in links), *unproven]
+    if not ids:
         return None
-    ids = [uuid.UUID(x["alarm_id"]) for x in links]
     # Cases first, then the alarms (app/cases/locks.py); an alarm that moved to an unlocked case meanwhile waits.
     held = await lock_cases(db, await cases_of(db, [alarm_id, *ids]))
     locked = {i: a for i, a in (await lock_alarms(db, [alarm_id, *ids, *await alarms_in(db, held)])).items()
@@ -120,7 +122,7 @@ async def propose(db: AsyncSession, alarm_id: uuid.UUID, verdict: dict[str, Any]
     case = await db.get(Case, alarm.case_id) if alarm.case_id else None
     if case is None:
         # A new case only when at least one linked alarm can join it: never a case of one alarm.
-        joinable = [a for a in linked.values() if a.case_id is None]
+        joinable = [a for a in linked.values() if a.case_id is None and a.id not in unproven]
         if not joinable:
             return None  # all in other cases: nothing to form here (merging is the analyst's)
         case = await new_case(db, alarm, reason="chain", continues=await followed(db, [alarm, *joinable]))
@@ -136,7 +138,7 @@ async def propose(db: AsyncSession, alarm_id: uuid.UUID, verdict: dict[str, Any]
             continue
         if a.case_id is not None:
             other = await db.get(Case, a.case_id)
-            if other is not None:
+            if other is not None and a.id not in unproven:
                 await propose_merge(db, case, other, a)
             continue  # in another case: merging is the analyst's
         if a.id in excluded:

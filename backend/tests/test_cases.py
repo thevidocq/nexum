@@ -121,6 +121,14 @@ class Agent(Fakes):
         assert "chain" in verdict["function"]["parameters"]["required"]
         context = json.loads(body["messages"][1]["content"].split("\n", 1)[1])
         self.offered = context["chain_candidates"]["alarms"]
+        looked = [json.loads(m["content"]) for m in body["messages"] if m["role"] == "tool"]
+        if not looked:  # what ties them: a link without its step is not accepted
+            calls = [{"id": f"r{n}", "type": "function", "function": {"name": "related_alarms", "arguments": json.dumps(
+                {"value": e["value"]})}} for n, e in enumerate(context["entities"])]
+            said = {"role": "assistant", "content": None, "tool_calls": calls}
+            return httpx.Response(200, json={"choices": [{"message": said}],
+                                             "usage": {"prompt_tokens": 1, "completion_tokens": 1}})
+        ties = [r["step"] for r in looked if r.get("alarms")]
         args = {"outcome": "true_positive_malicious", "confidence": 0.85, "summary": "Account takeover.",
                 "analysis": "In order.", "evidence": [], "category": "identity_access",
                 "severity": {"value": "high", "reason": "r"},
@@ -128,7 +136,8 @@ class Agent(Fakes):
                 "questions": [{"question": "Did the sign-in succeed?", "status": "confirmed", "answer": "Yes."}],
                 "source_update": {"comment": "Nexum: true positive.", "tags": ["nexum"]},
                 "chain": {"role": "Initial access to the account.",
-                          "alarms": [{"key": "ALARM-1", "role": "Persistence on the user's workstation."},
+                          "alarms": [{"key": "ALARM-1", "role": "Persistence on the user's workstation.",
+                                      "steps": ties},
                                      {"key": "ALARM-9", "role": "Unknown key: dropped."}]}}
         msg = {"role": "assistant", "content": None, "tool_calls": [{"id": "v", "type": "function", "function": {
             "name": "propose_verdict", "arguments": json.dumps(args)}}]}

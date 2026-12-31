@@ -432,7 +432,8 @@ async def run_analysis(run_id: uuid.UUID, transport: httpx.AsyncBaseTransport | 
     async with session_scope("tenant", run.tenant_id) as db:
         # Its case and the alarms the verdict links first (app/cases/locks.py), then the run, as they are now: the alarm may
         # have joined or left a case meanwhile, and the run become the case's.
-        chained = [uuid.UUID(x["alarm_id"]) for x in ((verdict or {}).get("chain") or {}).get("alarms") or []
+        chain = (verdict or {}).get("chain") or {}
+        chained = [uuid.UUID(x["alarm_id"]) for x in [*(chain.get("alarms") or []), *(chain.get("unproven") or [])]
                    if x.get("alarm_id")]
         await lock_with_case(db, run.alarm_id, await db.scalar(select(AiRun.case_id).where(AiRun.id == run.id)), chained)
         run = await db.get(AiRun, run.id, populate_existing=True) or run
@@ -514,7 +515,8 @@ async def _wait_for_room(run: AiRun, until: datetime) -> bool:
 async def _chain(db, alarm_id: uuid.UUID, verdict: dict[str, Any]) -> None:
     """The verdict's chain as a proposal (the linked alarms join the case to verify), in a savepoint: a failure is
     logged and never loses the verdict."""
-    if not (verdict.get("chain") or {}).get("alarms"):
+    chain = verdict.get("chain") or {}
+    if not chain.get("alarms") and not chain.get("unproven"):
         return
     from app.cases import chains  # cases build on the investigation's results
     try:

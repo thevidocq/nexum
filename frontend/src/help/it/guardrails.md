@@ -71,6 +71,7 @@ Nella pagina dell'organizzazione, la colonna **Interventi, 30 giorni** riporta i
 | **Valori troppo comuni** | Esclude dal raggruppamento i valori presenti in un numero superiore di allarmi | 15 |
 | **Allarmi per caso** | Oltre il limite viene creato un caso collegato | 30 |
 | **Analisi per caso** | Indagini individuali prima del verdetto | 8 |
+| **Collegamenti provati** | Un allarme è correlato solo se un passo riuscito dell'indagine ne dimostra il legame; altrimenti resta *Da valutare* | Attivo |
 | **Minaccia principale del caso** | Riferisce il verdetto alla minaccia più grave | Attivo |
 | **Allarmi esclusi dal verdetto** | Uscita dal caso all'approvazione | Attivo |
 | **Duplicati da un altro indirizzo** | Un IP pubblico diverso genera un allarme distinto | Attivo |

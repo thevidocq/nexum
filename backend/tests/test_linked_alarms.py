@@ -6,7 +6,8 @@ import uuid
 import httpx
 
 from app.ai import engine
-from app.investigation.linked import LinkedAlarms
+from app.investigation import verdict_check
+from app.investigation.linked import LinkedAlarms, without
 from tests.conftest import make_alarm, owner_conn, sign_in
 from tests.test_ai import _provider, world
 from tests.test_investigation import Fakes, _triage, simulated  # noqa: F401  (fixture)
@@ -55,8 +56,9 @@ class Finder(Fakes):
     """A model that meets a second host, looks for its alarms and links the one it finds; its first comment leaves the
     incident out."""
 
-    def __init__(self):
+    def __init__(self, proves: bool = True):
         super().__init__()
+        self.proves = proves  # cites the step that ties the alarm
         self.found: list[dict] = []
         self.sent_back: list[str] = []
 
@@ -73,6 +75,7 @@ class Finder(Fakes):
             self.found = results[0]["alarms"]
             self.sent_back = [json.dumps(r) for r in results[1:]]
             keys = [a["key"] for a in self.found if "key" in a]
+            ties = {"steps": [results[0]["step"]]} if self.proves else {}
             comment = "Ransomware on two hosts" + (f", see {keys[0]}." if len(self.sent_back) > 1 else ".")
             name, args = "propose_verdict", {
                 "outcome": "true_positive_malicious", "confidence": 0.9, "summary": f"Same attack as {keys[0]}.",
@@ -81,13 +84,13 @@ class Finder(Fakes):
                              "incidents": [keys[0] if len(self.sent_back) > 1 else "#9999"]}, "questions": [],
                 "events": [{"title": "Rename", "status": "confirmed", "steps": [1, 2, 3]}],
                 "source_update": {"comment": comment},
-                "chain": {"role": "Impact", "alarms": [{"key": keys[0], "role": "Impact"}]}}
+                "chain": {"role": "Impact", "alarms": [{"key": keys[0], "role": "Impact", **ties}]}}
         msg = {"role": "assistant", "content": None, "tool_calls": [{"id": f"t{len(results)}", "type": "function", "function": {
             "name": name, "arguments": json.dumps(args)}}]}
         return httpx.Response(200, json={"choices": [{"message": msg}], "usage": {"prompt_tokens": 9, "completion_tokens": 5}})
 
 
-async def test_an_alarm_found_while_investigating_joins_the_case_to_verify(client, simulated):  # noqa: F811
+async def _found(client, model: Finder) -> tuple[dict, uuid.UUID, uuid.UUID]:
     w = world()
     with owner_conn() as c:
         c.execute("UPDATE connectors SET simulated = true, config = config || '{\"workspace_name\": \"bo-sentinel\"}' "
@@ -106,8 +109,13 @@ async def test_an_alarm_found_while_investigating_joins_the_case_to_verify(clien
     await client.patch("/api/v1/ai/settings", json={"version": t["version"], "sections": {
         "provider": {"provider_id": pid}, "verdict_check": {"mode": "off"}}})
     run_id = (await client.post(f"/api/v1/alarms/{w['alarm']}/investigations")).json()["id"]
-    model = Finder()
     assert await engine.run_analysis(uuid.UUID(run_id), transport=model) == "succeeded"
+    return w, other, closed
+
+
+async def test_an_alarm_found_while_investigating_joins_the_case_to_verify(client, simulated):  # noqa: F811
+    model = Finder()
+    w, other, closed = await _found(client, model)
     assert {a["reference"]: "key" in a for a in model.found} == {"#1198": True, "#1001": False}
     with owner_conn() as c:  # the check of the verdict knows it too
         items = c.execute("SELECT data->'items' FROM investigation_steps WHERE kind = 'related'").fetchone()[0]
@@ -126,6 +134,64 @@ async def test_an_alarm_found_while_investigating_joins_the_case_to_verify(clien
         queued = c.execute("SELECT count(*) FROM ai_runs WHERE status = 'queued'").fetchone()[0]
     assert rows[w["alarm"]] == rows[other] and "to_verify" in rows[other] and rows[closed] == "(,)"
     assert queued == 0  # the linked alarm was assessed: no automatic follow-up
+
+
+async def test_a_link_with_no_step_that_ties_it_is_not_one(client, simulated):  # noqa: F811
+    model = Finder(proves=False)
+    w, other, _ = await _found(client, model)
+    assert any("chain.alarms.steps" in x and "#1198" in x for x in model.sent_back)  # asked for once
+    assert sum("chain.alarms.steps" in x for x in model.sent_back) == 1
+    verdict = (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[0]["result"]["verdict"]
+    chain = verdict["chain"]
+    assert chain["alarms"] == [] and [a["ref"] for a in chain["unproven"]] == ["#1198"]
+    # Given to the verdict, so that no run is started for it again; not decided, and it raises nothing.
+    assert str(other) in chain["offered"] and str(other) not in chain["assessed"]
+    assert verdict["severity"]["incidents"] == []
+    with owner_conn() as c:
+        assert c.execute("SELECT count(*) FROM cases").fetchone()[0] == 0  # a link without proof makes no case
+        assert c.execute("SELECT count(*) FROM guardrail_events WHERE guardrail = 'proven_links'").fetchone()[0] == 1
+
+
+def _tied(needs_proof: bool = True) -> LinkedAlarms:
+    linked = _linked("#11", "#12", None)
+    linked.needs_proof, linked.data = needs_proof, {3, 5}
+    return linked
+
+
+def test_a_link_cites_a_step_that_holds_data():
+    linked = _tied()
+    given = {"alarms": [{"key": "ALARM-1", "role": "R", "steps": [3, 9]}, {"key": "ALARM-2", "role": "R", "steps": [9]},
+                        {"key": "ALARM-3", "role": "R"}]}
+    chain = linked.chain(given)
+    assert [(a["ref"], a["steps"]) for a in chain["alarms"]] == [("#11", [3])]
+    assert [a["title"] for a in chain["unproven"]] == ["Title 2", "Title 3"]
+    assert linked.untraced(given) == ["ALARM-2 (#12)", "ALARM-3 (Title 3)"]
+    assert chain["assessed"] == [chain["alarms"][0]["alarm_id"]] and len(chain["offered"]) == 3
+    # Given again without its steps, a link keeps those it had.
+    assert linked.chain({"alarms": [{"key": "ALARM-1", "role": "R"}]})["alarms"][0]["steps"] == [3]
+    # The guardrail off: every link counts, as given.
+    off = _tied(False).chain(given)
+    assert len(off["alarms"]) == 3 and off["unproven"] == []
+
+
+def test_a_link_the_checker_finds_not_shown_is_for_an_analyst():
+    linked = _tied()
+    chain = linked.chain({"alarms": [{"key": "ALARM-1", "role": "R", "steps": [3]},
+                                     {"key": "ALARM-2", "role": "R", "steps": [5]}]})
+    first, second = (a["alarm_id"] for a in chain["alarms"])
+    untied = linked.not_shown(chain, [{"incident": "#12 (Title 2)", "reason": "Only the same technique."},
+                                      {"incident": "#99", "reason": "Unknown."}, "x"])
+    assert untied == [{"alarm_id": second, "ref": "#12", "text": "Only the same technique."}]
+    assert linked.not_shown(None, untied) == [] == linked.not_shown(chain, "x")
+    issue = {"level": 2, "code": "link_not_shown", **untied[0]}
+    assert "#12" in verdict_check.feedback([issue])
+    check, taken = verdict_check.without_links({"issues": [issue], "status": "issues"})
+    assert check == {"issues": [], "status": "ok"} and taken == [issue]
+    verdict = {"chain": chain, "severity": {"to": "high", "incidents": [{"alarm_id": first}, {"alarm_id": second}]}}
+    without(verdict, taken)
+    assert [a["alarm_id"] for a in verdict["chain"]["alarms"]] == [first] and second not in verdict["chain"]["assessed"]
+    assert verdict["chain"]["unproven"][0]["why"] == "Only the same technique."
+    assert verdict["severity"]["incidents"] == [{"alarm_id": first}]
 
 
 def test_an_alarm_taken_out_without_a_reason_gets_the_one_already_known():

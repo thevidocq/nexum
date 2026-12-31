@@ -49,6 +49,14 @@ class Model(Fakes):
         if triage := _triage(body):
             return triage
         context = json.loads(body["messages"][1]["content"].split("\n", 1)[1])
+        looked = [json.loads(m["content"]) for m in body["messages"] if m["role"] == "tool"]
+        if not looked:  # what ties them: a link without its step is not accepted
+            calls = [{"id": f"r{n}", "type": "function", "function": {"name": "related_alarms", "arguments": json.dumps(
+                {"value": e["value"]})}} for n, e in enumerate(context["entities"])]
+            said = {"role": "assistant", "content": None, "tool_calls": calls}
+            return httpx.Response(200, json={"choices": [{"message": said}],
+                                             "usage": {"prompt_tokens": 1, "completion_tokens": 1}})
+        ties = [r["step"] for r in looked if r.get("alarms")]
         mine = self.truth[context["incident"]]
         attack = not self.right or mine["expected"] == "malicious"
         candidates = (context.get("chain_candidates") or {}).get("alarms", [])
@@ -58,8 +66,10 @@ class Model(Fakes):
                 "analysis": "A.",
                 "category": "other", "severity": {"value": "medium" if self.right and mine["apart"] else "high", "reason": "r"},
                 "evidence": [], "questions": [],
-                "events": [{"title": "E", "status": "suspected", "steps": [1]}], "source_update": {"comment": "C.", "tags": []},
-                "chain": {"role": "R", "alarms": [{"key": c["key"], "role": "R", "reason": "Same."} for c in linked],
+                "events": [{"title": "E", "status": "suspected", "steps": [2]}],
+                "source_update": {"comment": "C.", "tags": []},
+                "chain": {"role": "R",
+                          "alarms": [{"key": c["key"], "role": "R", "reason": "Same.", "steps": ties} for c in linked],
                           "left_out": [{"key": c["key"], "reason": "Other."} for c in candidates if c not in linked]}}
         msg = {"role": "assistant", "content": None, "tool_calls": [{"id": "v", "type": "function", "function": {
             "name": "propose_verdict", "arguments": json.dumps(args)}}]}

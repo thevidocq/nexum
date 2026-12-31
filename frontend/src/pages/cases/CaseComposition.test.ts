@@ -43,3 +43,13 @@ it("of what the approval closes, those nobody analysed and those found to be som
   expect(unseen.map((a) => a.id)).toEqual(["e", "a"]);
   expect(different.map((a) => a.id)).toEqual(["c"]);
 });
+
+it("a link without proof stays to assess, with why, and the approval leaves it in the case", () => {
+  const verdict = { chain: { role: null, alarms: [{ alarm_id: "a", ref: "#1333", title: "", role: "C2", steps: [7] }], assessed: ["a", "b"],
+    unproven: [{ alarm_id: "c", ref: null, title: "", role: "C2", reason: "Same technique.", why: "Another host." }] } } as unknown as Verdict;
+  const pending = pendingOf(kase, verdict);
+  expect(pending.map((p) => [p.id, p.linked, p.proof, p.unproven])).toEqual([["a", true, [7], null], ["b", false, [], null], ["c", false, [], { why: "Another host." }]]);
+  expect(pending[2].reason).toBe("Same technique.");
+  expect(partsOf(kase, pending).at(-1)).toEqual(["later", [kase.alarms[3]]]);
+  expect(undecidedOf({ drops_left_out: true }, pending, new Map()).map((p) => p.id)).toEqual(["c"]);
+});

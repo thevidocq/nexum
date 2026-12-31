@@ -52,7 +52,7 @@ The verdict assigns each alarm to one of the following groups:
 | --- | --- |
 | **Correlated** | Alarms attributable to the threat or the activity of the verdict |
 | **Not correlated** | Alarms assessed and concerning something else, with their own verdict |
-| **To assess** | Alarms that arrived after the analysis or are not yet considered |
+| **To assess** | Alarms that arrived after the analysis, are not yet considered or whose tie is not proved |
 | **Linked cases** | Other correlated cases or with entities in common |
 
 ## New alarms in the case
@@ -65,5 +65,7 @@ The *More* menu offers two options:
 
 - **Analyse the case again:** runs a new investigation of the case, with new queries, and reuses the analyses of the individual alarms.
 - **Analyse the case and every alarm again:** repeats the analyses of the individual alarms as well, with longer times and higher consumption.
+
+The new verdict has the section **Compared with the previous analysis**: alarms added and removed with the reason, and any change of main threat, outcome and severity.
 
 The effects of the approval are described in [Approval of a case](?topic=flow-case-approval).

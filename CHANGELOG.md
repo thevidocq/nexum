@@ -6,6 +6,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Added
+- **Proven links:** an alarm is correlated with the attack only when a step of the investigation shows the tie, as already for the evidence. The code checks that the step exists and holds data, the checker model whether it shows the tie; the agent can correct it once. Without proof the alarm stays *To assess*, open, for the analyst (new guardrail *Proven links*, on by default). The page shows the steps beside each correlated alarm. Prompts changed: *propose_verdict*, *report_check*, *verdict_check*.
+- **Compared with the previous analysis:** a case analysed again shows the alarms added and removed, with the reason, and any change of main threat, outcome and severity.
+
 ## [0.9.0] – 2026-12-31
 
 Release note: `docs/releases/v0.9.0.md`.

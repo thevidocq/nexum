@@ -9,6 +9,7 @@ import { RunActivity } from "../RunActivity";
 import { isAsked, type InvestigationApi } from "../useInvestigation";
 import { isAnalysed } from "../../cases/analysed";
 import type { CaseDetail } from "../../cases/api";
+import { previousOf } from "../../cases/changes";
 import { VerdictCard } from "../VerdictCard";
 import { waitsForAlarms } from "./CaseAnalyses";
 import { caseGoing } from "./useStartAlarm";
@@ -37,10 +38,12 @@ interface BandProps {
   /** A new analysis: of an alarm in a case it asks first whether to analyse the case. None while
    *  that case is being read. */
   onStart?: () => void;
+  /** Opens a step of the investigation where it is read. */
+  onStep: (seq: number) => void;
 }
 
 function Band({ alarmId, runs, inv, source, canDecide, canStart, canRunPlaybooks, scope,
-  newOccurrences = [], kase, inCase, onStart }: BandProps) {
+  newOccurrences = [], kase, inCase, onStart, onStep }: BandProps) {
   const { t } = useTranslation();
   const latest = standingRun(runs);
   if (inv.list.isLoading) return null;
@@ -148,7 +151,8 @@ function Band({ alarmId, runs, inv, source, canDecide, canStart, canRunPlaybooks
     <CitationsProvider citations={citationsOf(runsOf(runs, latest.investigation_id))}>
       <VerdictCard key={`${latest.id}:${latest.version}`} run={latest} inv={inv} source={source} canDecide={canDecide}
         scope={scope} changed={changed} notice={after ? t("investigation.new_occurrences", { count: after }) : undefined}
-        kase={kase} inCase={inCase}
+        kase={kase} inCase={inCase} steps={runsOf(runs, latest.investigation_id).flatMap((r) => r.steps)} onStep={onStep}
+        before={kase && previousOf(runs, latest)}
         failure={lost && (
           <div className="vband-lost" role="note">
             <div><b>{t(lost.error_code === "stopped" ? "investigation.follow_up_stopped" : "investigation.follow_up_failed")}</b>

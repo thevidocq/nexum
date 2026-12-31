@@ -103,6 +103,7 @@ CATALOG: tuple[Guardrail, ...] = (
     _number("max_alarms", "cases", "correlation", "max_alarms", (2, 200), "alarms"),
     _number("case_analyses", "cases", "correlation", "case_analyses", CORRELATION_BOUNDS["case_analyses"], "analyses",
             active=lambda v, _: v > 0),
+    Guardrail("proven_links", "cases", SWITCH, "guardrails", "proven_links"),
     Guardrail("case_main_threat", "cases", SWITCH, "guardrails", "case_main_threat", counted=False),
     Guardrail("case_left_out", "cases", SWITCH, "guardrails", "case_left_out"),
     Guardrail("duplicate_address", "cases", SWITCH, "guardrails", "duplicate_address", counted=False),

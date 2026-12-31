@@ -25,6 +25,11 @@ base, related alarms). For a case, a step with `of_alarm` is a result the analys
    never say which query to run. At most 3, the most decisive first; none is a good answer. Not what a step already
    looked for, even if it found nothing or waits for approval; not what only a person can confirm, nor the reputation of
    an indicator when no service can be asked.
+6. Which alarms the verdict links to the attack (`links`, each with why and the steps cited) are not tied to it by those
+   steps. Read them: do they show what the two have in common, or how one leads to the other (the same account, host,
+   address, file, session or destination)? What the alarms themselves say counts, as data. The same technique, or a
+   plausible order in time, on another host and by another account is a likeness, not a tie. Report in `links` each one
+   the steps do not tie, with what is missing; not also in `unsupported`. When a cited step shows the tie, never report it.
 
 When a text (the classification, the analysis of another alarm) and the rows of a query disagree, the rows are right:
 report the text as "contradicted". Compare one by one the numbers, the times and the attributes of each sign-in or process
