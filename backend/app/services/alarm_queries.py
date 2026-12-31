@@ -7,7 +7,7 @@ from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 
-from sqlalchemy import Select, and_, case, exists, func, or_, select, true
+from sqlalchemy import Select, and_, case, func, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
@@ -89,9 +89,11 @@ def like_pattern(value: str) -> str:
     return "%" + value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
 
 
-def by_reference(term: str, alarm=Alarm):
-    """Alarms with this reference of the source, with or without the `#` it is written with ("1441" finds "#1441")."""
-    return alarm.external_ref.in_((term, f"#{term.lstrip('#')}"))
+def matching(actor: Actor, term: str, *, titles: bool) -> Select:
+    """The ids of the tenant's alarms that a search finds (`search_alarms`, migration 0055): by reference of the source, with
+    or without the `#` it is written with ("1441" finds "#1441"), of theirs or of one of their occurrences; by a part of an
+    entity value; `titles`: of the title too."""
+    return select(func.search_alarms(actor.tenant_id, term, like_pattern(term), titles).column_valued("found"))
 
 
 def latest_run(column, alarm=Alarm):
@@ -152,16 +154,7 @@ def apply_filters(q: Select, f: Filters, actor: Actor, stalled_cutoff: datetime 
     if f.until:
         q = q.where(detected_at() < f.until)
     if f.q:
-        term = f.q.strip()
-        q = q.where(or_(
-            Alarm.title.ilike(like_pattern(term), escape="\\"),
-            by_reference(term),
-            Alarm.external_id == term,
-            # A reference of one of its occurrences finds the series.
-            exists().where(and_(Occurrence.duplicate_of == Alarm.id,
-                                or_(by_reference(term, Occurrence), Occurrence.external_id == term))),
-            exists().where(and_(AlarmEntity.alarm_id == Alarm.id, AlarmEntity.value.ilike(like_pattern(term), escape="\\"))),
-        ))
+        q = q.where(Alarm.id.in_(matching(actor, f.q.strip(), titles=True)))
     if f.related_to:
         q = q.where(related_condition(f.related_to))
     return q
@@ -170,17 +163,21 @@ def apply_filters(q: Select, f: Filters, actor: Actor, stalled_cutoff: datetime 
 RELATED_DAYS = 30
 
 
-def related_condition(alarm_id: uuid.UUID):
-    """Alarms related to an alarm: same organization, created in the last RELATED_DAYS days, and at least one
-    entity with the same value (letter case ignored). Pure SQL, so the queue filter and the alarm page agree."""
-    source = aliased(Alarm)
+def _keys_of(alarm_id: uuid.UUID) -> Select:
     mine = aliased(AlarmEntity)
-    values = select(func.lower(mine.value)).where(mine.alarm_id == alarm_id)
+    return select(mine.key_full).where(mine.alarm_id == alarm_id)
+
+
+def related_condition(alarm_id: uuid.UUID):
+    """Alarms related to an alarm: same organization, created in the last RELATED_DAYS days, and at least one entity
+    with the same value (`key_full`: letter case and the domain before an account ignored; indexed). Pure SQL, so the
+    queue filter and the alarm page agree."""
+    source = aliased(Alarm)
     return and_(
         Alarm.id != alarm_id,
         Alarm.organization_id == select(source.organization_id).where(source.id == alarm_id).scalar_subquery(),
         Alarm.created_at >= datetime.now(UTC) - timedelta(days=RELATED_DAYS),
-        exists().where(and_(AlarmEntity.alarm_id == Alarm.id, func.lower(AlarmEntity.value).in_(values))),
+        Alarm.id.in_(select(AlarmEntity.alarm_id).where(AlarmEntity.key_full.in_(_keys_of(alarm_id)))),
     )
 
 
@@ -196,10 +193,9 @@ async def related(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, limit: in
                                   .limit(limit))).all())
     shared: dict[uuid.UUID, list[str]] = {r.id: [] for r in rows}
     if rows:
-        values = select(func.lower(AlarmEntity.value)).where(AlarmEntity.alarm_id == alarm.id)
         pairs = (await db.execute(select(AlarmEntity.alarm_id, AlarmEntity.type).distinct()
                                   .where(AlarmEntity.alarm_id.in_(list(shared)),
-                                         func.lower(AlarmEntity.value).in_(values))
+                                         AlarmEntity.key_full.in_(_keys_of(alarm.id)))
                                   .order_by(AlarmEntity.type))).all()
         for aid, typ in pairs:
             shared[aid].append(typ)
@@ -251,10 +247,13 @@ def _order(sort: str) -> list[Key]:
 
 
 async def list_alarms(db: AsyncSession, actor: Actor, f: Filters, sort: str, cursor: str | None,
-                      limit: int) -> tuple[list[QueueRow], str | None, int]:
+                      limit: int) -> tuple[list[QueueRow], str | None, int | None]:
+    """A page of the queue, the cursor of the next one and, with the first, how many there are."""
     cutoff = await stalled_cutoff_for(db, actor) if f.view == "stalled" else None
-    base = apply_filters(scoped(actor, select(Alarm.id)), f, actor, cutoff)
-    total = await db.scalar(select(func.count()).select_from(base.subquery()))
+    total = None
+    if not cursor:
+        base = apply_filters(scoped(actor, select(Alarm.id)), f, actor, cutoff)
+        total = int(await db.scalar(select(func.count()).select_from(base.subquery())) or 0)
 
     keys = _order(sort)
     q = apply_filters(scoped(actor, select(Alarm.id, *(k.expression for k in keys))), f, actor, cutoff)
@@ -270,7 +269,7 @@ async def list_alarms(db: AsyncSession, actor: Actor, f: Filters, sort: str, cur
         .join(Connector, Connector.id == Alarm.connector_id)
         .outerjoin(User, User.id == Alarm.owner_id).where(Alarm.id.in_([r[0] for r in page])))).all()} if page else {}
     next_cursor = encode_cursor([list_order.written(v) for v in page[-1][1:]]) if more else None
-    return [found[r[0]] for r in page if r[0] in found], next_cursor, int(total or 0)
+    return [found[r[0]] for r in page if r[0] in found], next_cursor, total
 
 
 async def stalled_cutoff_for(db: AsyncSession, actor: Actor) -> datetime | None:
@@ -284,14 +283,20 @@ async def stalled_cutoff_for(db: AsyncSession, actor: Actor) -> datetime | None:
 async def view_counts(db: AsyncSession, actor: Actor, f: Filters) -> dict[str, int]:
     """The alarms of every view with the queue's other filters applied: what choosing the view would list."""
     cutoff = await stalled_cutoff_for(db, actor)
-    # One pass for all of them: the filters (a search above all) cost far more than telling the views apart.
+    # One pass for those of the open alarms: the filters (a search above all) cost far more than telling the views apart.
+    # The others, on every alarm there ever was, are plain counts: their investigations say nothing here.
     run = (select(AiRun.status, AiRun.review_state)
            .where(standing.of_row(Alarm), AiRun.kind == "investigation", standing.counts())
            .order_by(AiRun.created_at.desc()).limit(1).correlate(Alarm).lateral())
-    views: tuple[View, ...] = (*VIEWS, "all")
-    counted = [func.count(Alarm.id).filter(true(), *in_view(v, actor, cutoff, run.c.status, run.c.review_state)) for v in views]
-    q = apply_filters(scoped(actor, select(*counted).select_from(Alarm).outerjoin(run, true())), replace(f, view="all"), actor)
-    return dict(zip(views, map(int, (await db.execute(q)).one()), strict=True))
+    past: tuple[View, ...] = ("closed_recent", "all")
+    open_ = tuple(v for v in VIEWS if v not in past)
+    counted = [func.count(Alarm.id).filter(true(), *in_view(v, actor, cutoff, run.c.status, run.c.review_state)).label(v)
+               for v in open_]
+    now = apply_filters(scoped(actor, select(*counted).select_from(Alarm).outerjoin(run, true())
+                               .where(Alarm.state.in_(OPEN_STATES))), replace(f, view="all"), actor).subquery()
+    whole = [apply_filters(scoped(actor, select(func.count(Alarm.id))), replace(f, view=v), actor).scalar_subquery().label(v)
+             for v in past]
+    return {v: int(n) for v, n in (await db.execute(select(now, *whole))).mappings().one().items()}
 
 
 TREND_HOURS = 24

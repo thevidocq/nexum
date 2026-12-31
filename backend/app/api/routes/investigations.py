@@ -12,7 +12,7 @@ from app.api.deps import Signed, require
 from app.api.schemas import Out
 from app.cases import case_runs, left_out
 from app.connectors.contract import SOAR
-from app.core.errors import Forbidden, Invalid, NotFound
+from app.core.errors import Forbidden, Invalid
 from app.core.permissions import Perm
 from app.integrations import instances as integration_instances
 from app.investigation import review, service, trace
@@ -140,10 +140,7 @@ class TraceOut(BaseModel):
 async def read_trace(alarm_id: uuid.UUID, run_id: uuid.UUID, s: Signed = Depends(require(Perm.ALARM_READ))) -> TraceOut:
     """Who the agent talked to in this run, when and at what cost; the content is in the run's steps."""
     _ai(s)
-    found = await service.list_with_steps(s.db, s.actor, alarm_id)
-    run, steps = next(((r, x) for r, x in found.runs if r.id == run_id), (None, []))
-    if run is None:
-        raise NotFound("investigation_not_found", "Investigation not found.")
+    run, steps = await service.with_steps(s.db, s.actor, alarm_id, run_id)
     live = await run_control.activities([run.id]) if run.status == "running" else {}
     reachable = {x.data["integration"]: ReachableOut(name=x.data["integration"], product=x.data["product"],
                                                               type=x.data["type"])

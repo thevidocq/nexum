@@ -79,7 +79,7 @@ async def list_own(db: AsyncSession, tenant_id: uuid.UUID | None) -> list[LlmPro
 
 
 async def list_shared() -> list[LlmProvider]:
-    async with session_scope("platform") as pdb:
+    async with session_scope("platform", aside=True) as pdb:
         rows = await pdb.scalars(select(LlmProvider).where(LlmProvider.tenant_id.is_(None), LlmProvider.shared.is_(True),
                                                            LlmProvider.enabled.is_(True)).order_by(func.lower(LlmProvider.name)))
         return list(rows.all())
@@ -172,7 +172,7 @@ async def access(db: AsyncSession, tenant_id: uuid.UUID | None, provider_id: str
     pid = uuid.UUID(str(provider_id))
     p = await db.scalar(select(LlmProvider).where(LlmProvider.id == pid, LlmProvider.enabled.is_(True)))
     if p is None:
-        async with session_scope("platform") as pdb:
+        async with session_scope("platform", aside=True) as pdb:
             p = await pdb.scalar(select(LlmProvider).where(
                 LlmProvider.id == pid, LlmProvider.enabled.is_(True), LlmProvider.tenant_id.is_(None),
                 or_(LlmProvider.shared.is_(True), tenant_id is None)))

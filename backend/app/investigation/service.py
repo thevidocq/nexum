@@ -12,7 +12,7 @@ from app.ai import runs, standing
 from app.cases import analyses
 from app.cases import service as case_service
 from app.cases.membership import main_alarm, set_main
-from app.core.errors import AppError, Invalid
+from app.core.errors import AppError, Invalid, NotFound
 from app.investigation import review
 from app.models import AiRun, Alarm, InvestigationStep, OutboxItem
 from app.services.alarm_queries import get_alarm
@@ -78,6 +78,17 @@ async def list_with_steps(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID) -
     """The alarm's investigation runs, newest first, each with its steps in order and its source update; also those of its
     case that are about it."""
     return await _listed(db, await get_alarm(db, actor, alarm_id), AiRun.alarm_id == alarm_id)
+
+
+async def with_steps(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID,
+                     run_id: uuid.UUID) -> tuple[AiRun, list[InvestigationStep]]:
+    """One investigation of the alarm with its steps: what a page asks again every moment while it runs."""
+    alarm = await get_alarm(db, actor, alarm_id)
+    run = await db.scalar(select(AiRun).where(AiRun.id == run_id, AiRun.alarm_id == alarm.id, AiRun.kind == "investigation"))
+    if run is None:
+        raise NotFound("investigation_not_found", "Investigation not found.")
+    return run, list((await db.scalars(select(InvestigationStep).where(InvestigationStep.run_id == run.id)
+                                       .order_by(InvestigationStep.seq))).all())
 
 
 async def of_case(db: AsyncSession, actor: Actor, case_id: uuid.UUID) -> Investigations:

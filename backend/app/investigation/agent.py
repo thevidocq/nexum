@@ -442,6 +442,8 @@ class InvestigationRunner(Runner):
             connector = await db.get(Connector, alarm.connector_id) if alarm else None
             stored_schema = await db.get(SourceSchema, connector.id) if connector else None
             conf = await ai_settings.resolve(db, run.tenant_id, run.organization_id)
+            original = await db.scalar(select(Alarm.raw).where(Alarm.id == run.alarm_id)) \
+                if conf.values["data"]["raw_logs"] else None
             self.integrations = await integration_instances.usable(db, run.organization_id)
             # SOAR integrations start playbooks: an analyst's decision, never a tool of the model.
             self.integrations = [(i, c) for i, c in self.integrations if c.manifest.type != SOAR]
@@ -513,7 +515,7 @@ class InvestigationRunner(Runner):
                  self.prompts.tool(TOOLS["related_alarms"]), self.prompts.tool(TOOLS["threat_guidance"]), self.verdict_tool]
         names = [t["name"] for t in tools]
         self.raw_logs = data["raw_logs"]  # also decides what the verdict checker may see
-        context = _alarm_context(alarm, entities, data["raw_logs"])
+        context = _alarm_context(alarm, entities, original)
         context["now_utc"] = now().replace(microsecond=0).isoformat()  # query windows are judged against it
         if case_context:
             context["case"] = case_context

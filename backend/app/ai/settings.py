@@ -257,7 +257,7 @@ def _stored(section: str, value: dict[str, Any], above: dict[str, Any] | None = 
 
 
 async def _platform_row() -> AiSettings | None:
-    async with session_scope("platform") as pdb:
+    async with session_scope("platform", aside=True) as pdb:
         return await pdb.scalar(select(AiSettings).where(AiSettings.level == "platform"))
 
 
@@ -315,6 +315,16 @@ async def resolve(db: AsyncSession, tenant_id: uuid.UUID | None, organization_id
     tenant = await _row(db, "tenant", tenant_id, None) if tenant_id else None
     org = await _row(db, "organization", tenant_id, organization_id) if organization_id else None
     return resolve_rows(platform, tenant, org)
+
+
+async def resolve_organizations(db: AsyncSession, tenant_id: uuid.UUID,
+                                organization_ids: list[uuid.UUID]) -> tuple[Resolved, dict[uuid.UUID, Resolved]]:
+    """`resolve` of the tenant and of these organizations of its, all with two queries."""
+    platform = await _platform_row()
+    rows = {r.organization_id: r for r in (await db.scalars(select(AiSettings).where(
+        AiSettings.tenant_id == tenant_id, AiSettings.level.in_(("tenant", "organization"))))).all()}
+    tenant = rows.get(None)
+    return resolve_rows(platform, tenant, None), {i: resolve_rows(platform, tenant, rows.get(i)) for i in organization_ids}
 
 
 async def level_view(db: AsyncSession, level: str, tenant_id: uuid.UUID | None,

@@ -62,7 +62,7 @@ PostgreSQL and Redis are on an internal network without outbound access. Contain
 | `NEXUM_TRUSTED_PROXIES` | `*` | Addresses whose forwarded client address the API accepts. Only `web` reaches the API: `*` is right as installed |
 | `NEXUM_WORKERS` | `1` | Worker containers |
 | `NEXUM_WORKER_CONCURRENCY` | `4` | Connector runs in parallel per worker container |
-| `NEXUM_DB_MAX_CONNECTIONS` | `200` | Connections PostgreSQL accepts. Each API process, worker and scheduler opens 15 at most: keep it above 15 × (`NEXUM_API_WORKERS` + `NEXUM_WORKERS` + 1) + 10 |
+| `NEXUM_DB_MAX_CONNECTIONS` | `200` | Connections PostgreSQL accepts. Each API process, worker and scheduler opens 17 at most: keep it above 17 × (`NEXUM_API_WORKERS` + `NEXUM_WORKERS` + 1) + 10 |
 | `NEXUM_WORKER_TMP_SIZE` | `256m` | Temporary space of the worker (in memory). At least 128m: the language model that recognises the language of a request is unpacked there |
 | `NEXUM_WORKER_AI_CONCURRENCY` | `8` | AI runs (analyses, investigations) in parallel per worker container, on their own queue. The platform-wide limit is the setting *Investigations in parallel* (Platform › AI analysis, default 2): runs over it wait in the queue |
 | `NEXUM_LOG_LEVEL` | `info` | `debug`, `info`, `warning`, `error` |

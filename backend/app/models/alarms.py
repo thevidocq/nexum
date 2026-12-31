@@ -45,6 +45,14 @@ class Alarm(Base):
         # Queue: open alarms by priority, newest first.
         Index("ix_alarms_queue", "tenant_id", "state", "severity_rank", "created_at"),
         Index("ix_alarms_organization", "tenant_id", "organization_id", "created_at"),
+        # The whole queue, and what arrived lately (migration 0055).
+        Index("ix_alarms_severity", "tenant_id", text("severity_rank DESC"), text("created_at DESC"), text("id DESC"),
+              postgresql_where="duplicate_of IS NULL"),
+        Index("ix_alarms_created", "tenant_id", "created_at"),
+        # The search (`search_alarms`, migration 0055).
+        Index("ix_alarms_reference", "tenant_id", "external_ref"),
+        Index("ix_alarms_external_id", "tenant_id", "external_id"),
+        Index("ix_alarms_title_search", "title", postgresql_using="gin", postgresql_ops={"title": "gin_trgm_ops"}),
         Index("ix_alarms_owner", "tenant_id", "owner_id", "state"),
         Index("ix_alarms_stalled", "tenant_id", "owner_active_at"),
         Index("ix_alarms_closed_at", "tenant_id", "closed_at"),
@@ -107,7 +115,8 @@ class Alarm(Base):
     source_created_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     source_updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     content_hash: Mapped[str] = mapped_column(String(64), nullable=False)
-    raw: Mapped[dict | None] = mapped_column(JSONB)
+    # The original event, up to 1 MB: read only by who asks for it (select(Alarm.raw)).
+    raw: Mapped[dict | None] = mapped_column(JSONB, deferred=True)
 
     version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     created_at: Mapped[datetime] = created_at()
@@ -137,7 +146,10 @@ class AlarmEntity(Base):
     key_full: Mapped[str | None] = mapped_column(Text, Computed(KEY_FULL, persisted=True), index=True, deferred=True)
     key_short: Mapped[str | None] = mapped_column(Text, Computed(KEY_SHORT, persisted=True), index=True, deferred=True)
 
-    __table_args__ = (Index("ix_alarm_entities_lookup", "tenant_id", "type", "value"),)
+    __table_args__ = (
+        Index("ix_alarm_entities_lookup", "tenant_id", "type", "value"),
+        Index("ix_alarm_entities_search", "value", postgresql_using="gin", postgresql_ops={"value": "gin_trgm_ops"}),
+    )
 
 
 class JournalEntry(Base):

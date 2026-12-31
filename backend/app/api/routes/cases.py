@@ -150,7 +150,7 @@ async def severity_counts(view: str = Depends(_view), filters: dict = Depends(_f
 @router.get("/cases/counts")
 async def counts(filters: dict = Depends(_filters), s: Signed = Depends(READ)) -> dict[str, int]:
     """The cases of every view, for the view menu: every filter but the view."""
-    return {v: await service.count_view(s.db, s.actor, v, **filters) for v in service.VIEWS}
+    return await service.view_counts(s.db, s.actor, **filters)
 
 
 @router.get("/cases/trend")

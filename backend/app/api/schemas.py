@@ -389,7 +389,7 @@ class AlarmListItem(BaseModel):
 class AlarmPage(BaseModel):
     items: list[AlarmListItem]
     next_cursor: str | None
-    total: int
+    total: int | None  # with the first page only
 
 
 class EntityOut(BaseModel):
