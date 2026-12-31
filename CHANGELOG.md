@@ -11,7 +11,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 - **Compared with the previous analysis:** a case analysed again shows the alarms added and removed, with the reason, and any change of main threat, outcome and severity.
 
 ### Changed
-- **Models of an analysis:** the verdict shows, without opening its details, the model that wrote the analysis and the one that checked it, in two lines alike (*Analysis*, *Check*). The *Investigation* tab has them at the top, beside the date. When the checker model did not read the verdict it says *fixed rules only*.
+- **Verdict:** the model that wrote the analysis is shown under the date, without opening the details.
 
 ### Fixed
 - **Compared with the previous analysis:** it said that the correlated alarms had not changed when one of another case was no longer linked.

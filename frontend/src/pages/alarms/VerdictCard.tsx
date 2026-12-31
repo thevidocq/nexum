@@ -151,7 +151,7 @@ export function VerdictCard({ run, inv, source, canDecide, scope, notice, failur
               {run.started_at && <span>{t("investigation.duration", { time: formatDuration(Date.parse(run.finished_at) - Date.parse(run.started_at)) })}</span>}
             </div>
           )}
-          <ModelLine runs={[run]} check={v.check} />
+          <ModelLine runs={[run]} prompts={false} />
         </div>
         <div className="vband-main vband-body">
           {(v.category || v.severity || inCase) && (

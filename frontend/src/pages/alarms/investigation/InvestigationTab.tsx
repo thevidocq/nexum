@@ -4,7 +4,7 @@ import type { Investigation, Verdict } from "../../../api/types";
 import { formatDateTime, formatDuration } from "../../../i18n";
 import { Icon } from "../../../components/Icon";
 import { ContextNotice } from "./ContextNotice";
-import { ModelLine, PromptLine } from "./ModelLine";
+import { ModelLine } from "./ModelLine";
 import { MentisFailure } from "./StepDetail";
 import { CitationsProvider, CitedText, citationsOf } from "../../../components/Citations";
 import { Markdown } from "../../../components/Markdown";
@@ -68,10 +68,6 @@ export function InvestigationTab({ alarmId, runs, inv, source, canAct, focus, ka
             {(isBusy(last) || group.some((r) => r.steps.length > 0)) &&
               <AnalysisLink alarmId={alarmId} runId={(isBusy(last) || last.steps.length > 0 ? last : settled ?? last).id} caseId={kase?.id} fromTab />}
           </span>
-          <div className="inv-models">
-            <ModelLine runs={group} check={settled?.result?.verdict?.check} />
-            <PromptLine runs={group} />
-          </div>
         </div>
         {/* A run that ended before its first step (no credit, provider down): the reason is in the band; no
             empty sections. */}
@@ -87,6 +83,7 @@ export function InvestigationTab({ alarmId, runs, inv, source, canAct, focus, ka
             {classifying ? <p className="muted">{t("investigation.screening_after_classification")}</p>
               : <StepTable key={run.id} parts={parts} verdictRun={settled ?? last} inv={inv} source={source}
                 canAct={canAct && last.id === latest.id} focus={last.id === latest.id ? focus : undefined} />}
+            {!classifying && <ModelLine runs={group} />}
           </section>
         </>}
       </div>
@@ -147,6 +144,7 @@ function Classification({ run, verdict, checking }: { run: Investigation; verdic
         )}
         {mentis?.answer && <MentisSources mentis={mentis} />}
       </div>
+      <ModelLine runs={[run]} />
     </section>
   );
 }
