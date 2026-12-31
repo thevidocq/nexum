@@ -8,6 +8,7 @@ import { OUTCOMES } from "./AlarmBits";
 import { ErrorAlert } from "./Feedback";
 import { readAgain } from "./readAgain";
 import { Modal } from "./Modal";
+import { NotAnalysed } from "./NotAnalysed";
 
 interface BulkResult { done: number; skipped: Record<string, string> }
 interface Assignee { id: string; display_name: string }
@@ -55,7 +56,7 @@ export function BulkActions({ kind, selected, organizationId, toVerify = 0, onCl
 
       {dialog === "assign" && <AssignDialog kind={kind} n={n} organizationId={organizationId} pending={act.isPending} error={act.error}
         onClose={() => setDialog(null)} onSubmit={(user_id) => act.mutate({ action: "assign", user_id })} />}
-      {dialog === "close" && <CloseManyDialog kind={kind} toVerify={toVerify} n={n} pending={act.isPending} error={act.error}
+      {dialog === "close" && <CloseManyDialog kind={kind} toVerify={toVerify} selected={selected} pending={act.isPending} error={act.error}
         onClose={() => setDialog(null)} onSubmit={(outcome, note) => act.mutate({ action: "close", outcome, note })} />}
     </div>
   );
@@ -95,12 +96,13 @@ function AssignDialog({ kind, n, organizationId, pending, error, onClose, onSubm
 }
 
 /** Close everything selected with one outcome and note. "Duplicate" is excluded: it needs one original per alarm. */
-function CloseManyDialog({ kind, toVerify, n, pending, error, onClose, onSubmit }: {
-  kind: Kind; toVerify: number; n: number; pending: boolean; error: unknown; onClose: () => void; onSubmit: (o: Outcome, note: string) => void;
+function CloseManyDialog({ kind, toVerify, selected, pending, error, onClose, onSubmit }: {
+  kind: Kind; toVerify: number; selected: string[]; pending: boolean; error: unknown; onClose: () => void; onSubmit: (o: Outcome, note: string) => void;
 }) {
   const { t } = useTranslation();
   const [outcome, setOutcome] = useState<Outcome | "">("");
   const [note, setNote] = useState("");
+  const n = selected.length;
   const ready = outcome && note.trim();
   return (
     <Modal title={t(`${kind}.bulk_close_title`, { count: n })} onClose={onClose} footer={<>
@@ -111,6 +113,7 @@ function CloseManyDialog({ kind, toVerify, n, pending, error, onClose, onSubmit 
       <ErrorAlert error={error} />
       <p className="dialog-lead">{t(`${kind}.bulk_close_lead`, { count: n })}
         {toVerify > 0 && <> {t("cases.bulk_close_to_verify", { count: toVerify })}</>}</p>
+      <NotAnalysed kind={kind} ids={selected} />
       <label className="field"><span>{t("alarm.outcome")}</span>
         <select className="input" value={outcome} onChange={(e) => setOutcome(e.target.value as Outcome)}>
           <option value="" disabled>{t("alarm.choose_outcome")}</option>

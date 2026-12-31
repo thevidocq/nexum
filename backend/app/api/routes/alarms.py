@@ -6,7 +6,7 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, Header, Query, Request, Response
 from fastapi.responses import JSONResponse
-from pydantic import Field
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 
 from app.ai import runs as inv_runs
@@ -28,6 +28,7 @@ from app.api.schemas import (
     InvestigationSummary,
     JournalIn,
     JournalOut,
+    NotAnalysedOut,
     OccurrenceOut,
     OrganizationRef,
     Ref,
@@ -37,6 +38,7 @@ from app.api.schemas import (
     StateIn,
     VersionIn,
 )
+from app.cases import coverage
 from app.cases.membership import case_label
 from app.core.errors import Forbidden, Invalid
 from app.core.permissions import Perm
@@ -242,6 +244,19 @@ async def _done(s: Signed, a: Alarm) -> AlarmOut:
 
 class BulkActionIn(BulkAction):
     alarm_ids: list[uuid.UUID] = Field(min_length=1, max_length=alarms.MAX_BULK)
+
+
+class AlarmIdsIn(BaseModel):
+    alarm_ids: list[uuid.UUID] = Field(min_length=1, max_length=alarms.MAX_BULK)
+
+
+@router.post("/not-analysed", response_model=NotAnalysedOut)
+async def not_analysed(body: AlarmIdsIn, s: Signed = Depends(HANDLE)) -> NotAnalysedOut:
+    """Before closing these alarms: the open ones that no investigation has been about."""
+    if not s.actor.can(Perm.AI_USE):
+        return NotAnalysedOut(refs=[])
+    found = [await get_alarm(s.db, s.actor, i) for i in dict.fromkeys(body.alarm_ids)]
+    return NotAnalysedOut.of(await coverage.not_analysed(s.db, found))
 
 
 @router.post("/bulk", response_model=BulkActOut)

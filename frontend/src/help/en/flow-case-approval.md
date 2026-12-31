@@ -31,7 +31,7 @@ stay > redo
 2. **Composition of the case:** beside each group the effect of the approval is stated: *Closed with the verdict*, *Removed from the case*, *Stay in the case*.
 3. **Inclusion of the alarms:** the checkbox beside each alarm determines its inclusion in the verdict.
 4. **Incidents concerned:** the note below the commands lists the incidents that will receive the comment.
-5. **Confirmation:** select **Approve and close**. If the case has alarms *To assess*, the command is **Approve** and a window lists them: *Analyse the case again* includes them in a new verdict, *Approve* applies the current one and leaves the case open. If the agent linked alarms that have no analysis of their own, a window names them before closing them: *Analyse the case again* investigates them, *Approve and close* closes them with the outcome of the verdict.
+5. **Confirmation:** select **Approve and close**. If the case has alarms *To assess*, the command is **Approve** and a window lists them: *Analyse the case again* includes them in a new verdict, *Approve* applies the current one and leaves the case open. Before closing, a window names the alarms **not analysed** (linked by the agent, over the limit of analyses per case, or whose analysis failed) and those with **another outcome** in their own analysis. *Analyse the case again* runs the missing analyses; *Approve and close* confirms the closure.
 
 ## Effects of the approval
 

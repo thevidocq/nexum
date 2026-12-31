@@ -52,6 +52,6 @@ close > update
 
 - **Verdetto rifiutato.** Nessun dato viene inviato alla sorgente. **La nuova indagine non è automatica:** inizia soltanto se l'analista mantiene selezionata l'opzione *Avvia una nuova indagine che consideri questo motivo*. In caso contrario l'allarme resta aperto e viene gestito manualmente.
 - **Esito *Non determinato*.** L'approvazione invia il commento ma non chiude l'allarme: la chiusura è a cura dell'analista.
-- **Approvazione automatica.** Se configurata, riguarda esclusivamente i verdetti *Benigno* e *Falso positivo* con affidabilità superiore alla soglia. L'approvazione automatica ha gli stessi effetti di quella dell'analista: l'allarme viene chiuso, anche nella sorgente se previsto dal guardrail *Chiusura all'approvazione*. I verdetti malevoli richiedono sempre l'approvazione dell'analista.
+- **Approvazione automatica.** Se configurata, riguarda esclusivamente i verdetti *Benigno* e *Falso positivo* con affidabilità superiore alla soglia. L'approvazione automatica ha gli stessi effetti di quella dell'analista: l'allarme viene chiuso, anche nella sorgente se previsto dal guardrail *Chiusura all'approvazione*. I verdetti malevoli richiedono sempre l'approvazione dell'analista. Un caso con allarmi non analizzati, o con un esito diverso nella propria analisi, attende sempre l'analista.
 
 Approfondimenti: [Metodo di indagine dell'agente AI](?topic=flow-agent), [Verdetto e approvazione](?topic=verdict), [Aggiornamento della sorgente](?topic=flow-source-update).

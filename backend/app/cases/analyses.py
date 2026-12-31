@@ -18,13 +18,12 @@ from dataclasses import dataclass, field
 from datetime import timedelta
 from typing import Any
 
-from sqlalchemy import and_, select, update
+from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai import runs, standing
 from app.ai import settings as ai_settings
-from app.cases.assessed import joined_since
 from app.cases.keys import IDENTITY, MACHINE, addresses_of, keys, other_origin
 from app.cases.locks import lock_cases
 from app.cases.membership import alarm_label, case_label, members, set_main
@@ -78,7 +77,7 @@ async def groups(db: AsyncSession, case: Case) -> list[Group]:
         (accounts if e.type in IDENTITY else hosts).setdefault(e.alarm_id, set()).update(keys(e.type, e.value))
     apart = (await ai_settings.resolve(db, case.tenant_id, case.organization_id)).values["guardrails"]["duplicate_address"]
     addresses = await addresses_of(db, [a.id for a in alarms]) if apart and len(alarms) > 1 else {}
-    known = await _verdicts(db, alarms)
+    known = await verdicts(db, alarms)
     unlike = {i: _not_the_same(run.result["verdict"]) for i, run in known.items()}
     out = [Group(a) for a in alarms if a.id in known]
     for a in alarms:
@@ -103,7 +102,7 @@ def _in_time(alarm: Alarm) -> tuple[Any, str]:
     return event_at(alarm), str(alarm.id)
 
 
-async def _verdicts(db: AsyncSession, alarms: list[Alarm]) -> dict[uuid.UUID, AiRun]:
+async def verdicts(db: AsyncSession, alarms: list[Alarm]) -> dict[uuid.UUID, AiRun]:
     """The verdict that stands of each alarm alone: its latest investigation that ended with one, unless it was rejected.
     The verdicts of a case are not here: they are about more than their alarm."""
     out: dict[uuid.UUID, AiRun] = {}
@@ -122,7 +121,7 @@ def _found(group: Group, known: dict[uuid.UUID, AiRun]) -> Alarm | None:
 async def _known(db: AsyncSession, run: AiRun, all_: list[Group]) -> dict[uuid.UUID, AiRun]:
     """The verdicts the case's run goes on from. In a case of one threat, not that of the investigation the run itself
     continues: it has it already."""
-    known = await _verdicts(db, [a for g in all_ for a in g.alarms])
+    known = await verdicts(db, [a for g in all_ for a in g.alarms])
     if len(all_) < 2:
         return {k: r for k, r in known.items() if r.investigation_id != run.investigation_id}
     return known
@@ -138,29 +137,13 @@ async def outcomes(db: AsyncSession, case: Case) -> dict[uuid.UUID, str | None]:
     not investigated are not here."""
     out: dict[uuid.UUID, str | None] = {}
     all_ = await groups(db, case)
-    known = await _verdicts(db, [a for g in all_ for a in g.alarms])
+    known = await verdicts(db, [a for g in all_ for a in g.alarms])
     for g in all_:
         of = _found(g, known)
         if of is None:
             continue
         out |= {a.id: known[of.id].result["verdict"].get("outcome") for a in g.alarms}
     return out
-
-
-async def not_looked_at(db: AsyncSession, case: Case) -> set[uuid.UUID]:
-    """The open alarms that the case's investigation linked to it when it ended, and that no investigation has been about,
-    nor about one like them: the approval of its verdict closes them too, so the page says it before. A new analysis of the
-    case, which has them from its start, takes them out of here."""
-    began = await db.scalar(select(AiRun.started_at).where(
-        AiRun.case_id == case.id, AiRun.kind == "investigation", AiRun.status == "succeeded",
-        ~and_(AiRun.question.is_not(None), AiRun.trigger == "manual"))  # a question on the verdict analyses no alarm
-        .order_by(AiRun.created_at.desc()).limit(1))
-    linked = await joined_since(db, case, began, "chain") if began is not None else set()
-    if not linked:
-        return set()
-    known = await outcomes(db, case)
-    return {a.id for a in await members(db, case.id)
-            if a.id in linked and a.id not in known and a.duplicate_of is None and a.state in OPEN_STATES}
 
 
 ATTACK = "true_positive_malicious"
@@ -176,7 +159,7 @@ async def _main_threat(db: AsyncSession, case: Case, now: Alarm) -> Alarm:
     the severity it came in with; the one it is about `now` when it is as severe, else the earliest. With no attack, what
     stayed undetermined; with neither, the same as now."""
     all_ = await groups(db, case)
-    known = await _verdicts(db, [a for g in all_ for a in g.alarms])
+    known = await verdicts(db, [a for g in all_ for a in g.alarms])
     best: tuple[tuple[int, int, int, bool], Group, Alarm] | None = None
     for g in all_:  # in time order: only a more serious one takes the place of another
         of = _found(g, known)
@@ -259,7 +242,7 @@ async def _split(db: AsyncSession, run: AiRun) -> list[uuid.UUID]:
         return []
     alarm, case = found
     all_ = await groups(db, case)
-    known = await _verdicts(db, [g.first for g in all_])
+    known = await verdicts(db, [g.first for g in all_])
     apart = {i for r in known.values() for i in _not_the_same(r.result["verdict"])}
     of = list((await db.scalars(select(AiRun).where(AiRun.case_run_id == run.id))).all())
     made = {r.alarm_id for r in of}
@@ -494,7 +477,7 @@ async def _going(db: AsyncSession, run: AiRun, made: list[tuple[AiRun, Alarm]]) 
     all_ = await groups(db, found[1])
     if run.started_at is not None:  # what joined meanwhile is not known to this run
         all_ = [Group(old[0], old[1:]) for g in all_ if (old := [a for a in g.alarms if a.created_at <= run.started_at])]
-    known = await _verdicts(db, [a for g in all_ for a in g.alarms])
+    known = await verdicts(db, [a for g in all_ for a in g.alarms])
     mine = {a.id: r for r, a in made}
     out: list[dict[str, Any]] = []
     for g in all_:

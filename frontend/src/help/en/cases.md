@@ -48,7 +48,7 @@ An alarm already associated with a case must first be removed with **Remove**.
 
 ## Owner, state and closure
 
-Taking ownership, assigning and changing state apply to **all** the open alarms of the case. **More › Close with outcome** closes them with the same outcome, without a verdict.
+Taking ownership, assigning and changing state apply to **all** the open alarms of the case. **More › Close with outcome** closes them with the same outcome, without a verdict; the window names the alarms not analysed.
 
 ## Verification status
 

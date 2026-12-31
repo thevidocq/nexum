@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import type { Verdict } from "../../api/types";
 import type { CaseDetail } from "./api";
-import { caseHead, notLookedAt, partsOf, pendingOf, undecidedOf } from "./CaseComposition";
+import { caseHead, partsOf, pendingOf, undecidedOf, unsettledOf } from "./CaseComposition";
 
 const alarm = (id: string, ref: string | null) => ({ id, ref, title: `Title ${id}`, duplicate_of: null, case_status: "to_verify" });
 const kase = { ref: "CASE-164", main_alarm_id: "m",
@@ -34,7 +34,12 @@ it("the approval leaves in the case those that arrived after the verdict, not th
   expect(left(true, [["c", true]])).toEqual([]); // the analyst decided it
 });
 
-it("those the agent linked and nobody analysed are named when the approval would close them", () => {
-  const linked = { ...kase, alarms: [alarm("m", "#1"), { ...alarm("a", "#2"), not_looked_at: true }, { ...alarm("b", "#3"), not_looked_at: true }, alarm("c", "#4")] } as unknown as CaseDetail;
-  expect(notLookedAt(linked, new Set(["a", "c"])).map((a) => a.id)).toEqual(["a"]); // the analyst took "b" out
+it("of what the approval closes, those nobody analysed and those found to be something else are named", () => {
+  const found = (outcome: string | null) => ({ found: { outcome } });
+  const c = { ...kase, alarms: [alarm("m", "#1"), { ...alarm("a", "#2"), not_analysed: true }, { ...alarm("b", "#3"), not_analysed: true },
+    { ...alarm("c", "#4"), case_status: "confirmed", ...found(null) }, { ...alarm("d", "#5"), case_status: "confirmed", ...found("true_positive_malicious") },
+    { ...alarm("e", "#6"), case_status: "confirmed", not_analysed: true }] } as unknown as CaseDetail;
+  const { unseen, different } = unsettledOf(c, new Set(["a"]), "true_positive_malicious"); // the analyst took "b" out
+  expect(unseen.map((a) => a.id)).toEqual(["e", "a"]);
+  expect(different.map((a) => a.id)).toEqual(["c"]);
 });

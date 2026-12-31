@@ -57,6 +57,7 @@ On the organization's page, the column **Interventions, 30 days** shows the numb
 | **Automatic approval threshold** | Minimum confidence for automatic sending | 90% |
 | **Logs read** | Excludes automatic approval when no logs were read | Active |
 | **Check done** | Excludes automatic approval if the check did not succeed | Active |
+| **Case alarms analysed** | Excludes automatic approval if an alarm of the case was not analysed or has another outcome in its own analysis | Active |
 | **Automatic approval scope** | Benign and false positive verdicts only | Fixed |
 | **Closing on approval** | In Nexum and in the source, in Nexum only, or none | Both |
 | **Closing duplicates** | Same options, for repeated alarms | Both |

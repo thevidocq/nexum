@@ -12,7 +12,7 @@ import { Modal } from "../../components/Modal";
 import { formatDateTime, formatDuration } from "../../i18n";
 import type { InvestigationApi } from "./useInvestigation";
 import { ApproveCaseDialog } from "../cases/ApproveCaseDialog";
-import { alreadyConfirmed, caseHead, confirmedOpen, CaseComposition, notLookedAt, pendingOf, undecidedOf } from "../cases/CaseComposition";
+import { alreadyConfirmed, caseHead, confirmedOpen, CaseComposition, pendingOf, undecidedOf, unsettledOf } from "../cases/CaseComposition";
 import { LinkedCases } from "../cases/LinkedCases";
 import type { CaseDetail } from "../cases/api";
 import { groupBy } from "../cases/chain";
@@ -54,7 +54,7 @@ export function VerdictCard({ run, inv, source, canDecide, scope, notice, failur
   const [long, setLong] = useState(false);
   useLayoutEffect(() => { if (box.current && !full) setLong(box.current.scrollHeight > box.current.clientHeight + 1); });
   const [rejecting, setRejecting] = useState(false);
-  const [acking, setAcking] = useState<{ comment?: string } | null>(null);
+  const [acking, setAcking] = useState<{ comment?: string; told: boolean } | null>(null);
   const [asking, setAsking] = useState<{ comment?: string } | null>(null);
   // The verdict of the case, on the page of its main alarm: it is read here and decided on the page of the case.
   const elsewhere = !kase && !!run.case_id;
@@ -96,30 +96,32 @@ export function VerdictCard({ run, inv, source, canDecide, scope, notice, failur
   const undecided = decides ? undecidedOf(decides, pending, overrides) : [];
   // Those the verdict knows nothing of: a new analysis assesses them, so the approval asks first.
   const later = undecided.filter((p) => !p.assessed);
-  // Those it would close although nobody has looked at them: the approval asks first too.
-  const unseen = decides && willClose && decides.applies_verdict ? notLookedAt(decides, chosen) : [];
+  // Those it would close although nobody analysed them, or that their analysis found to be something else: it asks first too.
+  const { unseen, different } = decides && willClose && v.outcome && decides.applies_verdict
+    ? unsettledOf(decides, chosen, v.outcome) : { unseen: [], different: [] };
   const approveLabel = t(willClose && !undecided.length ? "investigation.approve_and_close" : "investigation.approve");
   const pct = Math.round(v.confidence * 100);
   // Block mode: a flagged verdict is approved only once the analyst confirms the issues were reviewed.
   const needsAck = v.check?.status === "issues" && v.check.mode === "block";
-  const doApprove = (c: string | undefined, acknowledge = false) => inv.approve.mutate({ run, comment: c, acknowledge,
+  // `told`: the window on the alarms it closes was shown (the server refuses the approval otherwise).
+  const doApprove = (c: string | undefined, told: boolean, acknowledge = false) => inv.approve.mutate({ run, comment: c, acknowledge, alarmsSeen: told,
     // Only what the analyst changed: the others follow the verdict and the organization's guardrail.
     caseAlarms: pending.length ? [...chosen] : undefined,
     caseAlarmsOut: pending.length ? pending.filter((p) => overrides.get(p.id) === false).map((p) => p.id) : undefined },
     { onSuccess: () => { setMode("view"); setAcking(null); setAsking(null); } });
-  const approveNow = (c?: string) => (needsAck ? setAcking({ comment: c }) : doApprove(c));
-  const approveOrAsk = (c?: string) => (later.length || unseen.length ? setAsking({ comment: c }) : approveNow(c));
+  const approveNow = (c?: string, told = false) => (needsAck ? setAcking({ comment: c, told }) : doApprove(c, told));
+  const approveOrAsk = (c?: string) => (later.length || unseen.length || different.length ? setAsking({ comment: c }) : approveNow(c));
   const submitEdit = () => approveOrAsk(comment);
 
   return (
     <>
     {asking && <ApproveCaseDialog later={later.map((a) => a.ref ?? a.title)} unseen={unseen.map((a) => a.ref ?? a.title)}
-      outcome={v.outcome} approveLabel={approveLabel} pending={inv.start.isPending || inv.approve.isPending} error={inv.start.error ?? inv.approve.error}
+      different={different} outcome={v.outcome} approveLabel={approveLabel} pending={inv.start.isPending || inv.approve.isPending} error={inv.start.error ?? inv.approve.error}
       onClose={() => { inv.start.reset(); inv.approve.reset(); setAsking(null); }}
-      onApprove={() => { if (needsAck) setAsking(null); approveNow(asking.comment); }}
+      onApprove={() => { if (needsAck) setAsking(null); approveNow(asking.comment, true); }}
       onAnalyse={() => inv.start.mutate(undefined, { onSuccess: () => setAsking(null) })} />}
     {acking && <CheckAckDialog count={v.check?.issues.length ?? 0} pending={inv.approve.isPending} error={inv.approve.error}
-      onClose={() => { inv.approve.reset(); setAcking(null); }} onConfirm={() => doApprove(acking.comment, true)} />}
+      onClose={() => { inv.approve.reset(); setAcking(null); }} onConfirm={() => doApprove(acking.comment, acking.told, true)} />}
     {rejecting && <RejectDialog source={source} pending={inv.reject.isPending} error={inv.reject.error} onClose={() => { inv.reject.reset(); setRejecting(false); }}
       onSubmit={(reason, again) => inv.reject.mutate({ run, reason, again }, { onSuccess: () => setRejecting(false) })} />}
     <section className="vband verdict" aria-label={t("investigation.verdict_title")}>

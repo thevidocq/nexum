@@ -12,10 +12,10 @@ from sqlalchemy import select
 from app.ai import runs as inv_runs
 from app.ai import settings as ai_settings
 from app.api.deps import Signed, require
-from app.api.schemas import BulkAction, BulkActOut, CaseJournalOut
+from app.api.schemas import BulkAction, BulkActOut, CaseJournalOut, NotAnalysedOut
 from app.cases import actions as case_actions
-from app.cases import analyses, elsewhere, left_out, service
 from app.cases import bulk as case_bulk
+from app.cases import coverage, elsewhere, left_out, service
 from app.core.errors import Forbidden, Invalid
 from app.core.permissions import Perm
 from app.investigation.service import case_summaries, summaries
@@ -65,13 +65,15 @@ class BulkCasesIn(BulkAction):
 
 
 def _alarm(a: Alarm, inv: dict | None, refs: dict[uuid.UUID, str | None], updated: bool,
-           not_looked_at: bool) -> dict[str, Any]:
+           seen: coverage.Coverage | None) -> dict[str, Any]:
     return {"id": str(a.id), "ref": a.external_ref, "title": a.title, "severity": a.severity, "state": a.state,
             "outcome": a.outcome, "rule_name": a.rule_name, "role": a.case_role, "mitre_tactics": a.mitre_tactics,
             "products": a.products, "first_event_at": a.first_event_at or a.created_at,
             "created_at": a.created_at, "investigation": inv, "case_status": a.case_status,
             "source_updated": updated,  # had its update: the approval of the case sends it no other
-            "not_looked_at": not_looked_at,  # linked by the investigation of the case, with no analysis of its own
+            "not_analysed": seen is not None and a.id in seen.not_analysed,
+            # What its own analysis found (none: undetermined), when it is not the case's that is about it.
+            "found": {"outcome": seen.found[a.id]} if seen is not None and a.id in seen.found else None,
             "duplicate_of": {"id": str(a.duplicate_of), "ref": refs.get(a.duplicate_of)} if a.duplicate_of else None}
 
 
@@ -161,6 +163,20 @@ async def trend(organization_id: list[uuid.UUID] | None = Query(None), s: Signed
     return await service.trend(s.db, s.actor, organization_id)
 
 
+class CaseIdsIn(BaseModel):
+    case_ids: list[uuid.UUID] = Field(min_length=1, max_length=MAX_BULK)
+
+
+@router.post("/cases/not-analysed")
+async def not_analysed(body: CaseIdsIn, s: Signed = Depends(HANDLE)) -> NotAnalysedOut:
+    """Before closing these cases: their open alarms that no investigation has been about."""
+    if not s.actor.can(Perm.AI_USE):
+        return NotAnalysedOut(refs=[])
+    alarms = [a for i in dict.fromkeys(body.case_ids)
+              for a in await service.case_alarms(s.db, (await service.get_case(s.db, s.actor, i)).id)]
+    return NotAnalysedOut.of(await coverage.not_analysed(s.db, alarms))
+
+
 @router.post("/cases/bulk")
 async def bulk(body: BulkCasesIn, s: Signed = Depends(HANDLE)) -> BulkActOut:
     """Act on a selection of cases (up to 100): investigate them, or assign or close all their open
@@ -185,7 +201,7 @@ async def _detail(s: Signed, case: Case) -> dict[str, Any]:
     found = await summaries(s.db, [a.id for a in alarms]) if s.actor.can(Perm.AI_USE) else {}
     refs = {a.id: a.external_ref for a in alarms}
     updated = await outbox.updated(s.db, [a.id for a in alarms])
-    unseen = await analyses.not_looked_at(s.db, case) if s.actor.can(Perm.AI_USE) else set()
+    seen = await coverage.of_case(s.db, case) if s.actor.can(Perm.AI_USE) else None
     ents: dict[tuple[str, str], dict[str, Any]] = {}
     for e in (await s.db.scalars(select(AlarmEntity).where(AlarmEntity.alarm_id.in_([a.id for a in alarms]))
                                  .order_by(AlarmEntity.type, AlarmEntity.value))).all():
@@ -209,7 +225,7 @@ async def _detail(s: Signed, case: Case) -> dict[str, Any]:
             "applies_verdict": conf.values["correlation"]["apply_verdict_to_case"],
             "drops_left_out": conf.values["guardrails"]["case_left_out"],
             "one_source": len({a.connector_id for a in alarms}) <= 1,
-            "alarms": [_alarm(a, found.get(a.id), refs, a.id in updated, a.id in unseen) for a in sorted(
+            "alarms": [_alarm(a, found.get(a.id), refs, a.id in updated, seen) for a in sorted(
                 alarms, key=lambda x: x.first_event_at or x.created_at)]}
 
 

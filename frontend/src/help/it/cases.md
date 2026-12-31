@@ -48,7 +48,7 @@ Un allarme già associato a un caso deve essere prima rimosso con **Rimuovi**.
 
 ## Responsabile, stato e chiusura
 
-Presa in carico, assegnazione e cambio di stato si applicano a **tutti** gli allarmi aperti del caso. **Altro › Chiudi con esito** li chiude con lo stesso esito, senza verdetto.
+Presa in carico, assegnazione e cambio di stato si applicano a **tutti** gli allarmi aperti del caso. **Altro › Chiudi con esito** li chiude con lo stesso esito, senza verdetto; la finestra indica gli allarmi non analizzati.
 
 ## Stato di verifica
 

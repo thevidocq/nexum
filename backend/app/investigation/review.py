@@ -18,8 +18,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai import run_control, runs, standing
 from app.ai import settings as ai_settings
-from app.cases import analyses, chains, closing, duplicates
+from app.cases import analyses, chains, closing, coverage, duplicates
 from app.cases.locks import lock_with_case
+from app.cases.membership import members
 from app.connectors import registry
 from app.core.errors import Conflict, Invalid, NotFound
 from app.domain.alarm_states import OPEN_STATES
@@ -95,10 +96,12 @@ async def _decide(db: AsyncSession, run: AiRun, version: int, values: dict[str, 
 
 async def approve(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, run_id: uuid.UUID, version: int,
                   comment: str | None, acknowledge_check: bool = False,
-                  case_alarms: list[uuid.UUID] | None = None, case_alarms_out: list[uuid.UUID] | None = None) -> None:
+                  case_alarms: list[uuid.UUID] | None = None, case_alarms_out: list[uuid.UUID] | None = None,
+                  acknowledge_alarms: bool = False) -> None:
     """Approve the proposed verdict and source update, as proposed or as edited by the analyst. A verdict the check
     flagged in block mode needs the analyst to acknowledge the issues. Of a case, the approval confirms it:
-    `case_alarms`, the analyst's choice among its alarms to verify (none: as the verdict links them)."""
+    `case_alarms`, the analyst's choice among its alarms to verify (none: as the verdict links them). One that would close
+    alarms nobody analysed, or found to be something else, needs the analyst to have been told (`acknowledge_alarms`)."""
     alarm, run = await _latest(db, actor, alarm_id, run_id, to_decide=True)
     verdict = (run.result or {}).get("verdict")
     if run.status != "succeeded" or not verdict:
@@ -117,15 +120,33 @@ async def approve(db: AsyncSession, actor: Actor, alarm_id: uuid.UUID, run_id: u
                                      "approved_update": final})
     confirmed = await chains.confirm(db, alarm, run.case_id, verdict, actor.name or actor.label or "", actor, case_alarms,
                                      case_alarms_out)
+    unseen, different = await _unsettled(db, alarm, run, verdict.get("outcome"))
+    if (unseen or different) and not acknowledge_alarms:  # a page older than the verdict, or a call to the API
+        raise Conflict("alarms_not_settled", "The approval would close alarms that were not analysed, or that their analysis "
+                       "found to be something else: look at them and confirm.",
+                       not_analysed=sorted(map(str, unseen)), different=sorted(map(str, different)))
     queued = await _carry_out(db, alarm, run, final, verdict.get("outcome"), actor.name or actor.label, actor, confirmed)
     await audit.record(db, actor, "investigation.verdict.approved", tenant_id=alarm.tenant_id, target_type="alarm",
                        target_id=alarm.id, target_label=_label(alarm),
                        changes={"run_id": str(run.id), "outcome": verdict.get("outcome"),
                                 "confidence": verdict.get("confidence"), "edited": final["edited"],
                                 "comment": final["comment"], "sent_to_source": queued,
+                                **({"closed_not_analysed": sorted(map(str, unseen))} if unseen else {}),
+                                **({"closed_found_different": sorted(map(str, different))} if different else {}),
                                 **({"check_issues_acknowledged": len(check.get("issues") or [])} if flagged else {})})
     history.record(db, alarm.tenant_id, alarm.id, "verdict_approved", final["comment"], actor=actor, run_id=str(run.id),
                    outcome=verdict.get("outcome"), edited=final["edited"], sent_to_source=queued)
+
+
+async def _unsettled(db: AsyncSession, alarm: Alarm, run: AiRun, outcome: str | None) -> tuple[set[uuid.UUID], set[uuid.UUID]]:
+    """Of the other alarms of the case that this approval closes: those nobody analysed, those found to be something else."""
+    conf = (await ai_settings.resolve(db, alarm.tenant_id, alarm.organization_id)).values
+    case = await db.get(Case, run.case_id) if run.case_id is not None else None
+    if case is None or not outcome or conf["guardrails"]["close_on_approval"] == "off" \
+            or not conf["correlation"]["apply_verdict_to_case"]:
+        return set(), set()
+    decided = [a.id for a in await closing.confirmed_open(db, alarm)]
+    return (await coverage.of_case(db, case)).against(outcome, decided) if decided else (set(), set())
 
 
 async def approval_policy(db: AsyncSession, alarm: Alarm) -> dict[str, Any]:
@@ -255,7 +276,19 @@ async def _not_grounded(db: AsyncSession, alarm: Alarm, run_id: uuid.UUID, verdi
         return "auto_needs_data"
     if rules["auto_needs_check"] and (verdict.get("check") or {}).get("judge") not in ("ok", "off"):  # off: a choice
         return "auto_needs_check"
+    if rules["auto_needs_analyses"] and await _case_not_settled(db, run_id, verdict):
+        return "auto_needs_analyses"
     return None
+
+
+async def _case_not_settled(db: AsyncSession, run_id: uuid.UUID, verdict: dict[str, Any]) -> bool:
+    """The verdict of a case would decide an alarm that nobody analysed, or found to be something else."""
+    case = await db.get(Case, await case_of(db, run_id)) if await case_of(db, run_id) else None
+    if case is None:
+        return False
+    linked = {str(x.get("alarm_id")) for x in (verdict.get("chain") or {}).get("alarms") or []}
+    decided = [a.id for a in await members(db, case.id) if a.case_status == "confirmed" or str(a.id) in linked]
+    return any((await coverage.of_case(db, case)).against(verdict["outcome"], decided))
 
 
 async def auto_approve(db: AsyncSession, run_id: uuid.UUID, alarm_id: uuid.UUID, verdict: dict[str, Any]) -> bool:
