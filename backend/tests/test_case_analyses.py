@@ -713,8 +713,8 @@ async def test_an_alarm_the_investigation_linked_is_named_until_someone_looks_at
     main = _case(case_id, "main_alarm_id")
     with owner_conn() as c:
         c.execute("INSERT INTO ai_runs (id, tenant_id, organization_id, alarm_id, mode, trigger, status, kind, question, "
-                  "investigation_id, case_id, of_case, requested_label, input_tokens, output_tokens, started_at, finished_at) SELECT "
-                  "gen_random_uuid(), tenant_id, organization_id, alarm_id, mode, 'manual', 'succeeded', kind, 'Why?', "
+                  "investigation_id, case_id, of_case, requested_label, input_tokens, output_tokens, started_at, finished_at) "
+                  "SELECT gen_random_uuid(), tenant_id, organization_id, alarm_id, mode, 'manual', 'succeeded', kind, 'Why?', "
                   "investigation_id, case_id, of_case, 'Ana', 0, 0, now(), now() FROM ai_runs WHERE id = %s", (lead,))
     assert await named() == {"Port scan"}
     again = await _start(client, main)
