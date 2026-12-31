@@ -11,7 +11,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 - **Compared with the previous analysis:** a case analysed again shows the alarms added and removed, with the reason, and any change of main threat, outcome and severity.
 
 ### Changed
-- **Verdict:** the model that wrote the analysis is shown under the date, without opening the details.
+- **Verdict:** the model that wrote the analysis is shown above the details, without opening them.
 
 ### Fixed
 - **Compared with the previous analysis:** it said that the correlated alarms had not changed when one of another case was no longer linked.

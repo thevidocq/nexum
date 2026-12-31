@@ -151,7 +151,6 @@ export function VerdictCard({ run, inv, source, canDecide, scope, notice, failur
               {run.started_at && <span>{t("investigation.duration", { time: formatDuration(Date.parse(run.finished_at) - Date.parse(run.started_at)) })}</span>}
             </div>
           )}
-          <ModelLine runs={[run]} prompts={false} />
         </div>
         <div className="vband-main vband-body">
           {(v.category || v.severity || inCase) && (
@@ -198,6 +197,7 @@ export function VerdictCard({ run, inv, source, canDecide, scope, notice, failur
                 {t("investigation.menu_case_verdict")}</button>}
             </div>
           )}
+          <ModelLine runs={[run]} prompts={false} />
           <details className="vband-more">
             <summary>{t("investigation.verdict_details")}{v.check?.status === "issues" && <span className="warn-text"> · {t("investigation.check_issues", { count: v.check.issues.length })}</span>}</summary>
             {(v.reclassification_reason || v.severity?.reason) && (

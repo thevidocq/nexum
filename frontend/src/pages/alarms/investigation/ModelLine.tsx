@@ -4,8 +4,8 @@ import { promptName } from "../../ai/prompts/types";
 
 /** The language models that answered these runs (usually one): the provider's name and the model, under what
  *  they wrote, and the customized prompts they were given, with the version (of the guidance, only the category's).
- *  Nothing for runs from before the model was recorded. The verdict shows the model under its date, and the prompts
- *  (`PromptLine`) in its details. */
+ *  Nothing for runs from before the model was recorded. The verdict shows the model above its details, and the
+ *  prompts (`PromptLine`) in them. */
 export function ModelLine({ runs, prompts = true }: { runs: Investigation[]; prompts?: boolean }) {
   const { t } = useTranslation();
   const seen = new Map<string, { provider: string; model: string }>();
