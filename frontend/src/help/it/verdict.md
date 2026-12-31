@@ -13,7 +13,8 @@ Il verdetto è una **proposta** dell'agente AI. Diventa effettivo soltanto con l
 | **Severità** | Severità proposta, per esempio *Media → Alta · aumentata*. La severità dell'allarme **non** viene modificata |
 | **Sintesi** | Ricostruzione dell'evento e motivazione dell'esito |
 | **Commento** | Testo destinato all'incidente nel SIEM |
-| **Dettagli del verdetto** | Motivazione di categoria e severità, verifica, modello utilizzato |
+| **Modello** | Modello che ha scritto l'analisi |
+| **Dettagli del verdetto** | Motivazione di categoria e severità, verifica e relativo modello, prompt personalizzati |
 
 ## *Da approvare* e *Richiede un analista*
 

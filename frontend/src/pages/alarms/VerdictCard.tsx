@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import type { Investigation, InvestigationStep, SourceUpdate } from "../../api/types";
 import { ErrorAlert } from "../../components/Feedback";
-import { ModelLine } from "./investigation/ModelLine";
+import { ModelLine, PromptLine } from "./investigation/ModelLine";
 import { CheckAckDialog, CheckNotice } from "./investigation/VerdictCheck";
 import { ContextNotice } from "./investigation/ContextNotice";
 import { CitedText } from "../../components/Citations";
@@ -197,6 +197,7 @@ export function VerdictCard({ run, inv, source, canDecide, scope, notice, failur
                 {t("investigation.menu_case_verdict")}</button>}
             </div>
           )}
+          <ModelLine runs={[run]} prompts={false} />
           <details className="vband-more">
             <summary>{t("investigation.verdict_details")}{v.check?.status === "issues" && <span className="warn-text"> · {t("investigation.check_issues", { count: v.check.issues.length })}</span>}</summary>
             {(v.reclassification_reason || v.severity?.reason) && (
@@ -209,7 +210,7 @@ export function VerdictCard({ run, inv, source, canDecide, scope, notice, failur
             )}
             <ContextNotice result={run.result} />
             <CheckNotice check={v.check} />
-            <ModelLine runs={[run]} />
+            <PromptLine runs={[run]} />
           </details>
         </div>
         <div className="vband-actions">

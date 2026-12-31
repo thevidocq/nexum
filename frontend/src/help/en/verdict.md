@@ -13,7 +13,8 @@ The verdict is a **proposal** of the AI agent. It takes effect only with the ana
 | **Severity** | Proposed severity, for example *Medium → High · raised*. The alarm's severity is **not** changed |
 | **Summary** | Reconstruction of the event and rationale of the outcome |
 | **Comment** | Text intended for the incident in the SIEM |
-| **Verdict details** | Rationale of category and severity, check, model used |
+| **Model** | Model that wrote the analysis |
+| **Verdict details** | Rationale of category and severity, check and its model, customized prompts |
 
 ## *To approve* and *Needs an analyst*
 
