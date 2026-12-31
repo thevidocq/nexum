@@ -9,7 +9,8 @@ import type { CaseDetail } from "./api";
 /** Under the summary of a case analysed again: what this verdict says that the one before did not. */
 export function CaseChanges({ kase, before, now }: { kase: CaseDetail; before: Investigation; now: Investigation }) {
   const { t } = useTranslation();
-  const c = changesOf(before, now, (id) => { const a = kase.alarms.find((x) => x.id === id); return a && (a.ref ?? a.title); });
+  const c = changesOf(before, now, (id) => { const a = kase.alarms.find((x) => x.id === id); return a && (a.ref ?? a.title); },
+    (id) => kase.alarms.some((x) => x.id === id));
   const outcome = (o: string | null) => (o ? t(`outcome.${o}`) : t("investigation.undetermined"));
   const alarms = (list: Changed[]) => list.map((a) => {
     const why = [a.unproven && t("cases.link_unproven"), a.reason].filter(Boolean).join(": ");
