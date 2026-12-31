@@ -11,8 +11,8 @@ import { Markdown } from "../../components/Markdown";
 import { Modal } from "../../components/Modal";
 import { formatDateTime, formatDuration } from "../../i18n";
 import type { InvestigationApi } from "./useInvestigation";
-import { JoinedDialog } from "../cases/JoinedDialog";
-import { alreadyConfirmed, caseHead, confirmedOpen, CaseComposition, pendingOf, undecidedOf } from "../cases/CaseComposition";
+import { ApproveCaseDialog } from "../cases/ApproveCaseDialog";
+import { alreadyConfirmed, caseHead, confirmedOpen, CaseComposition, notLookedAt, pendingOf, undecidedOf } from "../cases/CaseComposition";
 import { LinkedCases } from "../cases/LinkedCases";
 import type { CaseDetail } from "../cases/api";
 import { groupBy } from "../cases/chain";
@@ -55,7 +55,7 @@ export function VerdictCard({ run, inv, source, canDecide, scope, notice, failur
   useLayoutEffect(() => { if (box.current && !full) setLong(box.current.scrollHeight > box.current.clientHeight + 1); });
   const [rejecting, setRejecting] = useState(false);
   const [acking, setAcking] = useState<{ comment?: string } | null>(null);
-  const [joined, setJoined] = useState<{ comment?: string } | null>(null);
+  const [asking, setAsking] = useState<{ comment?: string } | null>(null);
   // The verdict of the case, on the page of its main alarm: it is read here and decided on the page of the case.
   const elsewhere = !kase && !!run.case_id;
   const superseded = run.review_state === "superseded";
@@ -96,6 +96,8 @@ export function VerdictCard({ run, inv, source, canDecide, scope, notice, failur
   const undecided = decides ? undecidedOf(decides, pending, overrides) : [];
   // Those the verdict knows nothing of: a new analysis assesses them, so the approval asks first.
   const later = undecided.filter((p) => !p.assessed);
+  // Those it would close although nobody has looked at them: the approval asks first too.
+  const unseen = decides && willClose && decides.applies_verdict ? notLookedAt(decides, chosen) : [];
   const approveLabel = t(willClose && !undecided.length ? "investigation.approve_and_close" : "investigation.approve");
   const pct = Math.round(v.confidence * 100);
   // Block mode: a flagged verdict is approved only once the analyst confirms the issues were reviewed.
@@ -104,17 +106,18 @@ export function VerdictCard({ run, inv, source, canDecide, scope, notice, failur
     // Only what the analyst changed: the others follow the verdict and the organization's guardrail.
     caseAlarms: pending.length ? [...chosen] : undefined,
     caseAlarmsOut: pending.length ? pending.filter((p) => overrides.get(p.id) === false).map((p) => p.id) : undefined },
-    { onSuccess: () => { setMode("view"); setAcking(null); setJoined(null); } });
+    { onSuccess: () => { setMode("view"); setAcking(null); setAsking(null); } });
   const approveNow = (c?: string) => (needsAck ? setAcking({ comment: c }) : doApprove(c));
-  const approveOrAsk = (c?: string) => (later.length ? setJoined({ comment: c }) : approveNow(c));
+  const approveOrAsk = (c?: string) => (later.length || unseen.length ? setAsking({ comment: c }) : approveNow(c));
   const submitEdit = () => approveOrAsk(comment);
 
   return (
     <>
-    {joined && <JoinedDialog refs={later.map((a) => a.ref ?? a.title)} pending={inv.start.isPending || inv.approve.isPending} error={inv.start.error ?? inv.approve.error}
-      onClose={() => { inv.start.reset(); inv.approve.reset(); setJoined(null); }}
-      onApprove={() => { if (needsAck) setJoined(null); approveNow(joined.comment); }}
-      onAnalyse={() => inv.start.mutate(undefined, { onSuccess: () => setJoined(null) })} />}
+    {asking && <ApproveCaseDialog later={later.map((a) => a.ref ?? a.title)} unseen={unseen.map((a) => a.ref ?? a.title)}
+      outcome={v.outcome} approveLabel={approveLabel} pending={inv.start.isPending || inv.approve.isPending} error={inv.start.error ?? inv.approve.error}
+      onClose={() => { inv.start.reset(); inv.approve.reset(); setAsking(null); }}
+      onApprove={() => { if (needsAck) setAsking(null); approveNow(asking.comment); }}
+      onAnalyse={() => inv.start.mutate(undefined, { onSuccess: () => setAsking(null) })} />}
     {acking && <CheckAckDialog count={v.check?.issues.length ?? 0} pending={inv.approve.isPending} error={inv.approve.error}
       onClose={() => { inv.approve.reset(); setAcking(null); }} onConfirm={() => doApprove(acking.comment, true)} />}
     {rejecting && <RejectDialog source={source} pending={inv.reject.isPending} error={inv.reject.error} onClose={() => { inv.reject.reset(); setRejecting(false); }}

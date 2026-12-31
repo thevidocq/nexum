@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import type { Verdict } from "../../api/types";
 import type { CaseDetail } from "./api";
-import { caseHead, partsOf, pendingOf, undecidedOf } from "./CaseComposition";
+import { caseHead, notLookedAt, partsOf, pendingOf, undecidedOf } from "./CaseComposition";
 
 const alarm = (id: string, ref: string | null) => ({ id, ref, title: `Title ${id}`, duplicate_of: null, case_status: "to_verify" });
 const kase = { ref: "CASE-164", main_alarm_id: "m",
@@ -32,4 +32,9 @@ it("the approval leaves in the case those that arrived after the verdict, not th
   expect(left(true)).toEqual(["c"]);
   expect(left(false)).toEqual(["b", "c"]); // the organization keeps in the case those left out
   expect(left(true, [["c", true]])).toEqual([]); // the analyst decided it
+});
+
+it("those the agent linked and nobody analysed are named when the approval would close them", () => {
+  const linked = { ...kase, alarms: [alarm("m", "#1"), { ...alarm("a", "#2"), not_looked_at: true }, { ...alarm("b", "#3"), not_looked_at: true }, alarm("c", "#4")] } as unknown as CaseDetail;
+  expect(notLookedAt(linked, new Set(["a", "c"])).map((a) => a.id)).toEqual(["a"]); // the analyst took "b" out
 });

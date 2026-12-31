@@ -8,7 +8,7 @@ import httpx
 
 from app import cli
 from app.ai import engine, run_control, runs
-from app.cases import analyses, left_out
+from app.cases import analyses, chains, left_out
 from app.cases.membership import take_out
 from app.core.db import session_scope
 from app.models import Alarm, Case
@@ -682,3 +682,45 @@ async def test_a_run_stopped_while_it_waits_still_lists_the_analyses_it_had(clie
     runs_ = (await client.get(f"/api/v1/cases/{case_id}/investigations")).json()
     late_ = [x for x in next(r for r in runs_ if r["id"] == run["id"])["analyses"] if x["alarm_id"] == str(late)]
     assert [x["error_code"] for x in late_] == ["stopped"]
+
+
+async def test_an_alarm_the_investigation_linked_is_named_until_someone_looks_at_it(client, simulated):  # noqa: F811
+    """The approval closes it with the verdict: the page asks first, and a new analysis of the case is about it too."""
+    w, a, case_id = await _mixed(client)
+    lead = await _start(client, a["Travel"])
+    await engine.run_analysis(lead, transport=Agent())
+    for p in _runs("r.trigger = 'case'"):
+        await engine.run_analysis(p["id"], transport=Agent())
+    await engine.run_analysis(lead, transport=Agent())
+
+    async def named() -> set[str]:
+        page = (await client.get(f"/api/v1/cases/{case_id}")).json()
+        return {x["title"] for x in page["alarms"] if x["not_looked_at"]}
+
+    assert await named() == set()  # each was in the case from the start, those like another one too
+    scan = _alarm(w, "Port scan", hours_ago=-0.5, host="BO-SQL01")
+    _set(scan, rule_name="Port scan", mitre_tactics=["Discovery"])
+    like = _alarm(w, "Ransomware", hours_ago=-0.6, host="BO-WS-0114")  # as one that was investigated
+    _set(like, rule_name="Ransomware", mitre_tactics=["Impact"])
+    async with session_scope("tenant", w["tid"]) as db:
+        await chains.propose(db, _case(case_id, "main_alarm_id"), {"chain": {"alarms": [
+            {"alarm_id": str(scan)}, {"alarm_id": str(like)}]}})
+        await db.commit()
+    assert _row(scan, "case_id") == _row(like, "case_id") == case_id
+    assert await named() == {"Port scan"}
+
+    # A question on the verdict analyses nothing; the case analysed again does.
+    main = _case(case_id, "main_alarm_id")
+    with owner_conn() as c:
+        c.execute("INSERT INTO ai_runs (id, tenant_id, organization_id, alarm_id, mode, trigger, status, kind, question, "
+                  "investigation_id, case_id, of_case, requested_label, input_tokens, output_tokens, started_at, finished_at) SELECT "
+                  "gen_random_uuid(), tenant_id, organization_id, alarm_id, mode, 'manual', 'succeeded', kind, 'Why?', "
+                  "investigation_id, case_id, of_case, 'Ana', 0, 0, now(), now() FROM ai_runs WHERE id = %s", (lead,))
+    assert await named() == {"Port scan"}
+    again = await _start(client, main)
+    assert await engine.run_analysis(again, transport=Agent()) == "waiting"
+    [part] = _runs(f"r.case_run_id = '{again}'")
+    assert part["title"] == "Port scan"
+    await engine.run_analysis(part["id"], transport=Agent())
+    assert await engine.run_analysis(again, transport=Agent()) == "succeeded"
+    assert await named() == set()

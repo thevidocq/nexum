@@ -18,12 +18,13 @@ from dataclasses import dataclass, field
 from datetime import timedelta
 from typing import Any
 
-from sqlalchemy import select, update
+from sqlalchemy import and_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai import runs, standing
 from app.ai import settings as ai_settings
+from app.cases.assessed import joined_since
 from app.cases.keys import IDENTITY, MACHINE, addresses_of, keys, other_origin
 from app.cases.locks import lock_cases
 from app.cases.membership import alarm_label, case_label, members, set_main
@@ -144,6 +145,22 @@ async def outcomes(db: AsyncSession, case: Case) -> dict[uuid.UUID, str | None]:
             continue
         out |= {a.id: known[of.id].result["verdict"].get("outcome") for a in g.alarms}
     return out
+
+
+async def not_looked_at(db: AsyncSession, case: Case) -> set[uuid.UUID]:
+    """The open alarms that the case's investigation linked to it when it ended, and that no investigation has been about,
+    nor about one like them: the approval of its verdict closes them too, so the page says it before. A new analysis of the
+    case, which has them from its start, takes them out of here."""
+    began = await db.scalar(select(AiRun.started_at).where(
+        AiRun.case_id == case.id, AiRun.kind == "investigation", AiRun.status == "succeeded",
+        ~and_(AiRun.question.is_not(None), AiRun.trigger == "manual"))  # a question on the verdict analyses no alarm
+        .order_by(AiRun.created_at.desc()).limit(1))
+    linked = await joined_since(db, case, began, "chain") if began is not None else set()
+    if not linked:
+        return set()
+    known = await outcomes(db, case)
+    return {a.id for a in await members(db, case.id)
+            if a.id in linked and a.id not in known and a.duplicate_of is None and a.state in OPEN_STATES}
 
 
 ATTACK = "true_positive_malicious"
