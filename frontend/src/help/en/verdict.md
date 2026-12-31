@@ -8,12 +8,13 @@ The verdict is a **proposal** of the AI agent. It takes effect only with the ana
 | --- | --- |
 | **Outcome** | Malicious, authorized activity, benign, false positive or *Undetermined*. Reference: [States and outcomes](?topic=outcomes) |
 | **Confidence** | Degree of certainty of the agent. Below 50% the assessment of an analyst is always required |
+| **Analysis** and **Check** | Model that wrote the analysis and model that checked the verdict. *Fixed rules only* means that no model checked it |
 | **n of m answered** | Number of questions answered by the logs |
 | **Category** | Type of threat |
 | **Severity** | Proposed severity, for example *Medium → High · raised*. The alarm's severity is **not** changed |
 | **Summary** | Reconstruction of the event and rationale of the outcome |
 | **Comment** | Text intended for the incident in the SIEM |
-| **Verdict details** | Rationale of category and severity, check, model used |
+| **Verdict details** | Rationale of category and severity, check, customized prompts |
 
 ## *To approve* and *Needs an analyst*
 

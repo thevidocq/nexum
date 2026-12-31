@@ -4,20 +4,19 @@ import { ErrorAlert } from "../../../components/Feedback";
 import { Icon } from "../../../components/Icon";
 import { Modal } from "../../../components/Modal";
 
-/** The verdict check under the verdict: a short line when it passed, a notice with its issues when it did not. */
+/** The verdict check under the verdict: a short line when it passed, a notice with its issues when it did not.
+ *  Which model checked is said beside the one that wrote the analysis (`ModelLine`). */
 export function CheckNotice({ check }: { check?: VerdictCheck }) {
   const { t } = useTranslation();
   if (!check) return null;
-  // Not read by the checker: never "checked by" it.
   const unread = check.judge === "unavailable";
   const rulesOnly = [t("investigation.check_rules_only"), why(check.reason, t)].filter(Boolean).join(" ");
-  const by = check.checker && !unread ? ` · ${t("investigation.check_by", { checker: check.checker })}` : "";
   if (check.status === "ok") {
     return (
       <div className={unread ? "ctx-warn inv-ctx" : "check-ok"} role={unread ? "note" : undefined}>
         <Icon name={unread ? "alert-triangle" : "check-circle"} size={14} />
         <div>{unread ? rulesOnly : t("investigation.check_ok")}
-          {check.retried ? ` · ${t("investigation.check_retried")}` : ""}{by}<MinorIssues check={check} /></div></div>
+          {check.retried ? ` · ${t("investigation.check_retried")}` : ""}<MinorIssues check={check} /></div></div>
     );
   }
   return (
@@ -30,7 +29,6 @@ export function CheckNotice({ check }: { check?: VerdictCheck }) {
         </ul>
         <MinorIssues check={check} />
         {unread && <p className="muted">{rulesOnly}</p>}
-        {check.checker && !unread && <p className="muted">{t("investigation.check_by", { checker: check.checker })}</p>}
       </div>
     </div>
   );

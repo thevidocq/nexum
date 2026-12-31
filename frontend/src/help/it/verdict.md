@@ -8,12 +8,13 @@ Il verdetto è una **proposta** dell'agente AI. Diventa effettivo soltanto con l
 | --- | --- |
 | **Esito** | Malevolo, attività autorizzata, benigno, falso positivo o *Non determinato*. Riferimento: [Stati ed esiti](?topic=outcomes) |
 | **Affidabilità** | Grado di certezza dell'agente. Sotto il 50% è sempre richiesta la valutazione di un analista |
+| **Analisi** e **Verifica** | Modello che ha scritto l'analisi e modello che ha verificato il verdetto. *Solo regole fisse* indica che nessun modello lo ha verificato |
 | **n di m con risposta** | Numero di domande a cui i log hanno fornito risposta |
 | **Categoria** | Tipologia di minaccia |
 | **Severità** | Severità proposta, per esempio *Media → Alta · aumentata*. La severità dell'allarme **non** viene modificata |
 | **Sintesi** | Ricostruzione dell'evento e motivazione dell'esito |
 | **Commento** | Testo destinato all'incidente nel SIEM |
-| **Dettagli del verdetto** | Motivazione di categoria e severità, verifica, modello utilizzato |
+| **Dettagli del verdetto** | Motivazione di categoria e severità, verifica, prompt personalizzati |
 
 ## *Da approvare* e *Richiede un analista*
 

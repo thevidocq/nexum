@@ -1027,9 +1027,11 @@ select.input.run-select { width: auto; height: 28px; padding: 2px 8px; font-size
 .inv-ctx { margin: 0 0 10px; padding: 8px 12px; border: 1px solid color-mix(in srgb, var(--warn) 35%, var(--border)); border-radius: 8px; background: color-mix(in srgb, var(--warn) 6%, transparent); }
 
 /* The language model that answered, under what it wrote. */
-.model-line { margin-top: 8px; font-size: 12px; color: var(--muted); }
+.model-line { margin-top: 4px; font-size: 12px; font-weight: 400; color: var(--muted); }
 .model-line .model-name { color: var(--text); font-weight: 500; }
-.inv-sec > .model-line { margin-top: 10px; }
+.vband-more .model-line { margin-top: 8px; }
+/* Investigation tab: on their own line, under the date and the duration. */
+.inv-models { flex-basis: 100%; }
 
 /* The verdict check: a short line when it passed, a notice with the issues when it did not. */
 .check-ok { display: flex; align-items: flex-start; gap: 6px; margin-top: 6px; font-size: 12px; color: color-mix(in srgb, var(--ok-text) 80%, var(--muted)); }
