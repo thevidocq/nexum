@@ -1,6 +1,6 @@
 # Nexum – Project Design Document
 
-_Last updated: 2026-12-27. Source of truth for scope and decisions. Status: 0.9.0-alpha.1 — alarms, cases, investigations with analyst approval on Microsoft Sentinel, Splunk and Google SecOps, guardrails, integrations. The agent and its prompts change only against the evaluation (`docs/SIMULATOR.md`, *Evaluation*): a change that lowers its result is not merged until the reason is known._
+_Last updated: 2026-12-31. Source of truth for scope and decisions. Status: 0.9.0 — alarms, cases, investigations with analyst approval on Microsoft Sentinel, Splunk and Google SecOps, guardrails, integrations. The agent and its prompts change only against the evaluation (`docs/SIMULATOR.md`, *Evaluation*): a change that lowers its result is not merged until the reason is known._
 
 ## Overview
 

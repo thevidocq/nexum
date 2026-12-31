@@ -6,6 +6,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+## [0.9.0] – 2026-12-31
+
+Release note: `docs/releases/v0.9.0.md`.
+
+### Fixed
+- **Overview of a case:** an alarm assessed with another one says so (*Assessed with #1581*) also once the investigation is over; it read *Not analysed*.
+
 Speed with many alarms and many analysts.
 
 ### Added
