@@ -1,12 +1,14 @@
 """Request and response models."""
 
 import uuid
+from collections.abc import Iterable
 from datetime import datetime
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator, model_validator
 
 from app.core.errors import Invalid
+from app.models import Alarm
 from app.services import list_order
 
 Language = Literal["en", "it"]
@@ -78,6 +80,15 @@ class BulkAction(BaseModel):
 class BulkActOut(BaseModel):
     done: int
     skipped: dict[str, str]  # id -> error code
+
+
+class NotAnalysedOut(BaseModel):
+    """Alarms about to be closed that no investigation has been about."""
+    refs: list[str]
+
+    @classmethod
+    def of(cls, alarms: Iterable[Alarm]) -> "NotAnalysedOut":
+        return cls(refs=[a.external_ref or a.title for a in alarms])
 
 
 class AlarmQueueState(BaseModel):

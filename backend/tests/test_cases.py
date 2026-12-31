@@ -194,7 +194,7 @@ async def test_investigation_builds_the_case_and_approval_closes_duplicates(clie
 
     inv = (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[0]
     r = await client.post(f"/api/v1/alarms/{w['alarm']}/investigations/{inv['id']}/approve",
-                          json={"version": inv["version"]})
+                          json={"version": inv["version"], "acknowledge_alarms": True})  # one was linked, not analysed
     assert r.status_code == 204, r.text
     assert _row(dup, "state") == "closed" and _row(dup, "outcome") == "duplicate"
     # The approval closes the case: its confirmed alarms, with the verdict's outcome, here and in the source.

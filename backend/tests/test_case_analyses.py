@@ -11,6 +11,7 @@ from app.ai import engine, run_control, runs
 from app.cases import analyses, chains, left_out
 from app.cases.membership import take_out
 from app.core.db import session_scope
+from app.investigation import review
 from app.models import Alarm, Case
 from tests.conftest import owner_conn, sign_in
 from tests.test_ai import _provider
@@ -684,20 +685,34 @@ async def test_a_run_stopped_while_it_waits_still_lists_the_analyses_it_had(clie
     assert [x["error_code"] for x in late_] == ["stopped"]
 
 
-async def test_an_alarm_the_investigation_linked_is_named_until_someone_looks_at_it(client, simulated):  # noqa: F811
-    """The approval closes it with the verdict: the page asks first, and a new analysis of the case is about it too."""
-    w, a, case_id = await _mixed(client)
+async def _marked(client, case_id) -> set[str]:
+    page = (await client.get(f"/api/v1/cases/{case_id}")).json()
+    closing = await client.post("/api/v1/cases/not-analysed", json={"case_ids": [str(case_id)]})
+    marked = {x["title"] for x in page["alarms"] if x["not_analysed"]}
+    assert len(closing.json()["refs"]) == len(marked)  # the window that closes the case by hand says the same
+    return marked
+
+
+async def _finished(client, a, agent=Agent):
     lead = await _start(client, a["Travel"])
-    await engine.run_analysis(lead, transport=Agent())
+    await engine.run_analysis(lead, transport=agent())
     for p in _runs("r.trigger = 'case'"):
-        await engine.run_analysis(p["id"], transport=Agent())
-    await engine.run_analysis(lead, transport=Agent())
+        await engine.run_analysis(p["id"], transport=agent())
+    assert await engine.run_analysis(lead, transport=agent()) == "succeeded"
+    return lead
 
-    async def named() -> set[str]:
-        page = (await client.get(f"/api/v1/cases/{case_id}")).json()
-        return {x["title"] for x in page["alarms"] if x["not_looked_at"]}
 
-    assert await named() == set()  # each was in the case from the start, those like another one too
+async def _approve(client, case_id, **body):
+    main = _case(case_id, "main_alarm_id")
+    run = (await client.get(f"/api/v1/cases/{case_id}/investigations")).json()[0]
+    url = f"/api/v1/alarms/{main}/investigations/{run['id']}/approve"
+    return await client.post(url, json={"version": run["version"], **body})
+
+
+async def test_an_alarm_the_investigation_linked_is_not_closed_unsaid(client, simulated):  # noqa: F811
+    w, a, case_id = await _mixed(client)
+    lead = await _finished(client, a)
+    assert await _marked(client, case_id) == set()  # each had an investigation, those like another one with it
     scan = _alarm(w, "Port scan", hours_ago=-0.5, host="BO-SQL01")
     _set(scan, rule_name="Port scan", mitre_tactics=["Discovery"])
     like = _alarm(w, "Ransomware", hours_ago=-0.6, host="BO-WS-0114")  # as one that was investigated
@@ -707,20 +722,96 @@ async def test_an_alarm_the_investigation_linked_is_named_until_someone_looks_at
             {"alarm_id": str(scan)}, {"alarm_id": str(like)}]}})
         await db.commit()
     assert _row(scan, "case_id") == _row(like, "case_id") == case_id
-    assert await named() == {"Port scan"}
+    assert await _marked(client, case_id) == {"Port scan"}
 
-    # A question on the verdict analyses nothing; the case analysed again does.
-    main = _case(case_id, "main_alarm_id")
-    with owner_conn() as c:
-        c.execute("INSERT INTO ai_runs (id, tenant_id, organization_id, alarm_id, mode, trigger, status, kind, question, "
-                  "investigation_id, case_id, of_case, requested_label, input_tokens, output_tokens, started_at, finished_at) "
-                  "SELECT gen_random_uuid(), tenant_id, organization_id, alarm_id, mode, 'manual', 'succeeded', kind, 'Why?', "
-                  "investigation_id, case_id, of_case, 'Ana', 0, 0, now(), now() FROM ai_runs WHERE id = %s", (lead,))
-    assert await named() == {"Port scan"}
-    again = await _start(client, main)
+    # The server refuses what the page did not say; nothing is decided meanwhile.
+    chosen = {"case_alarms": [str(x) for x in (scan, like, *a.values())]}
+    r = await _approve(client, case_id, **chosen)
+    assert r.status_code == 409 and r.json()["error"]["code"] == "alarms_not_settled"
+    assert r.json()["error"]["details"] == {"not_analysed": [str(scan)], "different": []}
+    assert _runs(f"r.id = '{lead}'")[0]["review_state"] == "awaiting" and _row(scan, "state") == "new"
+    # Taken out of the case, there is nothing to say.
+    again = await _start(client, _case(case_id, "main_alarm_id"))
     assert await engine.run_analysis(again, transport=Agent()) == "waiting"
     [part] = _runs(f"r.case_run_id = '{again}'")
-    assert part["title"] == "Port scan"
+    assert part["title"] == "Port scan"  # the case analysed again is about it
     await engine.run_analysis(part["id"], transport=Agent())
     assert await engine.run_analysis(again, transport=Agent()) == "succeeded"
-    assert await named() == set()
+    assert await _marked(client, case_id) == set()
+    assert (await _approve(client, case_id, **chosen)).status_code == 204
+    assert _row(scan, "state") == "closed"
+
+
+async def test_over_the_limit_or_with_a_failed_analysis_an_alarm_is_not_closed_unsaid(client, simulated):  # noqa: F811
+    w, a, case_id = await _mixed(client, case_analyses=1)
+    await _finished(client, a)
+    assert await _marked(client, case_id) == {"Rule", "Rule again"}  # the limit left them out
+    chosen = {"case_alarms": [str(x) for x in a.values()]}
+    assert (await _approve(client, case_id, **chosen)).status_code == 409
+    r = await _approve(client, case_id, **chosen, acknowledge_alarms=True)
+    assert r.status_code == 204, r.text
+    assert {_row(x, "state") for x in a.values()} == {"closed"}
+    with owner_conn() as c:
+        [(changes,)] = c.execute("SELECT changes FROM audit_log WHERE action = 'investigation.verdict.approved'").fetchall()
+    assert set(changes["closed_not_analysed"]) == {str(a["Rule"]), str(a["Rule again"])}
+
+
+async def test_a_failed_analysis_is_an_alarm_nobody_analysed(client, simulated):  # noqa: F811
+    w, a, case_id = await _mixed(client)
+    lead = await _start(client, a["Travel"])
+    await engine.run_analysis(lead, transport=Agent())
+    with owner_conn() as c:
+        c.execute("UPDATE ai_runs SET status = 'failed', error_code = 'internal_error', finished_at = now() "
+                  "WHERE trigger = 'case'")
+    assert await engine.run_analysis(lead, transport=Agent()) == "succeeded"
+    assert await _marked(client, case_id) == {"Rule", "Rule again", "Ransomware"}  # the case's own is about the lead
+
+
+async def test_an_alarm_found_to_be_something_else_is_not_closed_unsaid(client, simulated):  # noqa: F811
+    w, a, case_id = await _mixed(client)
+    await _finished(client, a)
+    with owner_conn() as c:
+        c.execute("UPDATE ai_runs SET result = jsonb_set(result, '{verdict,outcome}', 'null') "
+                  "WHERE trigger = 'case' AND alarm_id = %s",
+                  (a["Rule"],))
+    page = (await client.get(f"/api/v1/cases/{case_id}")).json()
+    found = {x["title"]: x["found"] for x in page["alarms"]}
+    assert found["Rule"] == {"outcome": None} and found["Ransomware"] is None  # the verdict of the case is about this one
+    chosen = {"case_alarms": [str(x) for x in a.values()]}
+    r = await _approve(client, case_id, **chosen)
+    assert r.status_code == 409 and set(r.json()["error"]["details"]["different"]) == {str(a["Rule"]), str(a["Rule again"])}
+    out = {"case_alarms": [str(a[x]) for x in ("Travel", "Travel again")],
+           "case_alarms_out": [str(a[x]) for x in ("Rule", "Rule again")]}
+    assert (await _approve(client, case_id, **out)).status_code == 204  # taken out of the case: nothing to say
+
+
+async def test_the_policy_never_approves_a_case_with_an_alarm_nobody_analysed(client, simulated):  # noqa: F811
+    w, a, case_id = await _mixed(client, case_analyses=1)
+    lead = await _finished(client, a)
+    main = _case(case_id, "main_alarm_id")
+    with owner_conn() as c:
+        c.execute("UPDATE ai_runs SET result = jsonb_set(result, '{verdict,outcome}', '\"benign\"')")
+    t = (await client.get("/api/v1/ai/settings")).json()
+    r = await client.patch("/api/v1/ai/settings", json={"version": t["version"], "sections": {
+        "approval": {**t["effective"]["approval"], "source_updates": "automatic", "auto_min_confidence": 50},
+        "guardrails": {**t["effective"]["guardrails"], "auto_needs_data": False, "auto_needs_check": False}}})
+    assert r.status_code == 200, r.text
+    linked = [{"alarm_id": str(x)} for x in a.values() if x != main]
+
+    async def approved(alarms) -> bool:
+        verdict = {"outcome": "benign", "confidence": 0.95, "source_update": {"comment": "Benign."}, "chain": {"alarms": alarms}}
+        async with session_scope("tenant", w["tid"]) as db:
+            return await review.auto_approve(db, lead, main, verdict)
+
+    assert await approved(linked) is False
+    assert await approved([x for x in linked if x["alarm_id"] not in (str(a["Rule"]), str(a["Rule again"]))]) is True
+
+
+async def test_what_is_closed_from_the_queue_says_what_nobody_analysed(client, simulated):  # noqa: F811
+    w, a, case_id = await _mixed(client)
+    lone = _alarm(w, "Lone", hours_ago=-0.7, account="z@x.test")
+    ids = {"alarm_ids": [str(lone), str(a["Rule"])]}
+    assert len((await client.post("/api/v1/alarms/not-analysed", json=ids)).json()["refs"]) == 2
+    r = await client.post(f"/api/v1/alarms/{lone}/investigations")
+    assert await engine.run_analysis(uuid.UUID(r.json()["id"]), transport=Agent()) == "succeeded"
+    assert (await client.post("/api/v1/alarms/not-analysed", json=ids)).json()["refs"] == [_row(a["Rule"], "external_ref")]

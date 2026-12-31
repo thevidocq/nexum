@@ -36,9 +36,8 @@ async def seen(db: AsyncSession, case: Case) -> set[str]:
     return out
 
 
-async def joined_since(db: AsyncSession, case: Case, when: datetime, reason: str | None = None) -> set[uuid.UUID]:
-    """The alarms of the case that joined it after `when`, by their timeline; `reason`: only those that joined for it."""
-    why = [JournalEntry.details["reason"].astext == reason] if reason else []
+async def joined_since(db: AsyncSession, case: Case, when: datetime) -> set[uuid.UUID]:
+    """The alarms of the case that joined it after `when`, by their timeline."""
     return set((await db.scalars(select(JournalEntry.alarm_id).join(Alarm, Alarm.id == JournalEntry.alarm_id).where(
         Alarm.case_id == case.id, JournalEntry.created_at > when, JournalEntry.details["event"].astext == "case_joined",
-        JournalEntry.details["case_id"].astext == str(case.id), *why))).all())
+        JournalEntry.details["case_id"].astext == str(case.id)))).all())

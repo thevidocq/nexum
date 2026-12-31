@@ -198,7 +198,7 @@ async def test_a_verdict_without_logs_read_is_not_approved_automatically(client,
     w = await _setup(client, {"source_updates": "automatic", "auto_min_confidence": 90})
     inv = await _investigate(client, w, _verdict_model("benign", 0.99, reads=False))
     assert inv["review_state"] == "awaiting" and inv["source_updates"] == []
-    assert await _hits(client, w) == {"auto_needs_data": 1, "auto_needs_check": 0}
+    assert await _hits(client, w) == {"auto_needs_data": 1, "auto_needs_check": 0, "auto_needs_analyses": 0}
 
     await _guardrail(client, w, "auto_needs_data", False)
     inv = await _investigate(client, w, _verdict_model("benign", 0.99, reads=False))
@@ -222,7 +222,7 @@ async def test_a_verdict_whose_check_could_not_run_is_not_approved_automatically
 
     inv = await investigate()
     assert inv["result"]["verdict"]["check"]["judge"] == "unavailable" and inv["review_state"] == "awaiting"
-    assert await _hits(client, w) == {"auto_needs_data": 0, "auto_needs_check": 1}
+    assert await _hits(client, w) == {"auto_needs_data": 0, "auto_needs_check": 1, "auto_needs_analyses": 0}
 
     await _guardrail(client, w, "auto_needs_check", False)
     assert (await investigate())["review_state"] == "approved"

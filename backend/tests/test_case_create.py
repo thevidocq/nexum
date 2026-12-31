@@ -199,6 +199,8 @@ async def test_the_approval_updates_the_alarms_put_in_by_hand(client):
                          "outcome": "benign", "confidence": 0.9, "source_update": {"comment": "Expected"}}}))
         await db.commit()
     r = await client.post(f"/api/v1/alarms/{lead}/investigations/{rid}/approve", json={"version": 1})
+    assert r.status_code == 409  # nobody analysed them: the analyst is told first
+    r = await client.post(f"/api/v1/alarms/{lead}/investigations/{rid}/approve", json={"version": 1, "acknowledge_alarms": True})
     assert r.status_code < 300, r.text
     with owner_conn() as c:
         assert c.execute("SELECT DISTINCT state, outcome FROM alarms WHERE id = ANY(%s)", (

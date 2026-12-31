@@ -52,6 +52,6 @@ close > update
 
 - **Rejected verdict.** Nothing is sent to the source. **The new investigation is not automatic:** it begins only if the analyst keeps the option *Start a new investigation considering this reason* selected. Otherwise the alarm remains open and is handled manually.
 - **Outcome *Undetermined*.** The approval sends the comment but does not close the alarm: closure is up to the analyst.
-- **Automatic approval.** If configured, it applies only to *Benign* and *False positive* verdicts with a confidence above the threshold. Automatic approval has the same effects as the analyst's: the alarm is closed, in the source too if the guardrail *Closing on approval* provides for it. Malicious verdicts always require the analyst's approval.
+- **Automatic approval.** If configured, it applies only to *Benign* and *False positive* verdicts with a confidence above the threshold. Automatic approval has the same effects as the analyst's: the alarm is closed, in the source too if the guardrail *Closing on approval* provides for it. Malicious verdicts always require the analyst's approval. A case with alarms not analysed, or with another outcome in their own analysis, always waits for the analyst.
 
 Further reading: [Investigation method of the AI agent](?topic=flow-agent), [Verdict and approval](?topic=verdict), [Source update](?topic=flow-source-update).

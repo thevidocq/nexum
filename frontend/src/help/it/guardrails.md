@@ -57,6 +57,7 @@ Nella pagina dell'organizzazione, la colonna **Interventi, 30 giorni** riporta i
 | **Soglia dell'approvazione automatica** | Affidabilità minima per l'invio automatico | 90% |
 | **Dati letti dai log** | Esclude l'approvazione automatica in assenza di log consultati | Attivo |
 | **Verifica eseguita** | Esclude l'approvazione automatica se la verifica non è riuscita | Attivo |
+| **Allarmi del caso analizzati** | Esclude l'approvazione automatica se un allarme del caso non è stato analizzato o ha un esito diverso nella propria analisi | Attivo |
 | **Ambito dell'approvazione automatica** | Solo verdetti benigni e falsi positivi | Fisso |
 | **Chiusura all'approvazione** | In Nexum e nella sorgente, solo in Nexum, oppure nessuna | Entrambi |
 | **Chiusura dei duplicati** | Stesse opzioni, per gli allarmi ripetuti | Entrambi |

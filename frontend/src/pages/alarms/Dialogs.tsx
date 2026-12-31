@@ -6,6 +6,7 @@ import type { Alarm, AlarmPage, Outcome } from "../../api/types";
 import { OUTCOMES } from "../../components/AlarmBits";
 import { ErrorAlert } from "../../components/Feedback";
 import { Modal } from "../../components/Modal";
+import { NotAnalysed } from "../../components/NotAnalysed";
 import type { CaseDetail } from "../cases/api";
 
 interface Common {
@@ -78,6 +79,7 @@ export function CloseDialog({ alarm, kase, pending, error, onSubmit, onClose }: 
         <ErrorAlert error={error} />
         {kase && <p className="muted" style={{ margin: 0 }}>{t("cases.closes_alarms", { count: closes.length, ref: kase.ref,
           refs: closes.map((a) => a.ref ?? a.title).join(", ") })}</p>}
+        {outcome !== "duplicate" && <NotAnalysed kind={kase ? "cases" : "alarms"} ids={[kase?.id ?? alarm.id]} />}
         <label className="field">
           <span>{t("alarm.outcome")}</span>
           <select className="input" required value={outcome} onChange={(e) => setOutcome(e.target.value as Outcome)}>

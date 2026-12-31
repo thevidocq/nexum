@@ -194,6 +194,7 @@ class ApproveIn(BaseModel):
     version: int
     comment: str | None = Field(None, max_length=8000)  # none: as proposed
     acknowledge_check: bool = False  # the analyst has seen the issues of the verdict check (needed in block mode)
+    acknowledge_alarms: bool = False  # the analyst was told of the alarms not analysed, or found to be something else
     # Of a case: the alarms to verify the analyst confirms in the case (none: as the verdict links them).
     case_alarms: list[uuid.UUID] | None = Field(None, max_length=200)
     # Of a case: the alarms to verify the analyst takes out of the case (the others follow the verdict).
@@ -205,7 +206,7 @@ async def approve(alarm_id: uuid.UUID, run_id: uuid.UUID, body: ApproveIn, s: Si
     _ai(s)
     case_id = await review.case_of(s.db, run_id)
     await review.approve(s.db, s.actor, alarm_id, run_id, body.version, body.comment, body.acknowledge_check,
-                         body.case_alarms, body.case_alarms_out)
+                         body.case_alarms, body.case_alarms_out, body.acknowledge_alarms)
     follow = await case_runs.after_decision(s.db, case_id)  # alarms that joined the case while the verdict waited
     started = left_out.started(s.db)
     await s.db.commit()

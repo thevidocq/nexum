@@ -55,10 +55,10 @@ export function useInvestigations(alarmId: string, enabled = true, onStarted?: (
   const newest = list.data?.[0];
   useEffect(() => { if (start.isError) start.reset(); }, [newest?.id, newest?.status]); // eslint-disable-line react-hooks/exhaustive-deps
   const approve = useMutation({
-    mutationFn: (v: { run: Investigation; comment?: string; acknowledge?: boolean; caseAlarms?: string[];
+    mutationFn: (v: { run: Investigation; comment?: string; acknowledge?: boolean; alarmsSeen?: boolean; caseAlarms?: string[];
       caseAlarmsOut?: string[] }) =>
       api.post(`${of(v.run)}/approve`, { version: v.run.version, comment: v.comment,
-        acknowledge_check: v.acknowledge ?? false, case_alarms: v.caseAlarms, case_alarms_out: v.caseAlarmsOut }),
+        acknowledge_check: v.acknowledge ?? false, acknowledge_alarms: v.alarmsSeen ?? false, case_alarms: v.caseAlarms, case_alarms_out: v.caseAlarmsOut }),
     onSuccess: done,
     onError: stale,
   });

@@ -1,4 +1,4 @@
-import type { AlarmState, InvestigationSummary, Severity } from "../../api/types";
+import type { AlarmState, InvestigationSummary, Outcome, Severity } from "../../api/types";
 
 export type CaseView = "to_verify" | "awaiting" | "needs_analyst" | "failed" | "running" | "open" | "mine" | "all";
 
@@ -55,8 +55,10 @@ export interface CaseAlarm {
   case_status: "to_verify" | "confirmed" | null;
   /** Its source incident had an update already: the approval of the case sends it no other. */
   source_updated: boolean;
-  /** The investigation of the case linked it, and no investigation has been about it. */
-  not_looked_at: boolean;
+  /** Open, and no investigation has been about it nor about one like it. */
+  not_analysed: boolean;
+  /** What its own analysis found (null outcome: undetermined); null where the case's investigation is about it. */
+  found: { outcome: Outcome | null } | null;
 }
 
 /** An alarm matched this case and another one: merging them is proposed, never done automatically. */

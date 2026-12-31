@@ -11,7 +11,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 Release note: `docs/releases/v0.9.0.md`.
 
 ### Added
-- **Approval of a case with alarms nobody analysed:** the alarms that the agent links to the case with its verdict are closed by the approval, and nothing said that they had no analysis of their own. A window now names them, with the outcome they would be closed with, and offers to analyse the case again, which investigates them.
+- **Nothing is closed unseen:** an approval could close alarms that no investigation had been about, without saying so: those the agent links with its verdict, those over the limit of analyses of a case, those whose analysis failed. The same for an alarm whose own analysis has another outcome than the case's. A window now names them before, and offers to analyse the case again; the server refuses an approval that was not told of them; the audit record names them.
+- **Automatic approval** never approves a case with such alarms: it waits for an analyst (new guardrail *Case alarms analysed*, on by default).
+- **Closing by hand**, one or many alarms or cases: the window names those not analysed.
 
 ### Fixed
 - **Overview of a case:** an alarm assessed with another one says so (*Assessed with #1581*) also once the investigation is over; it read *Not analysed*.

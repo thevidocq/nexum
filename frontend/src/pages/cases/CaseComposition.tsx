@@ -32,10 +32,11 @@ export function undecidedOf(kase: Pick<CaseDetail, "drops_left_out">, pending: P
   return pending.filter((p) => overrides.has(p.id) ? false : !p.linked && !(p.assessed && kase.drops_left_out));
 }
 
-/** Those the approval decides with the verdict although no investigation has been about them: the agent linked them to the
- *  case at its end. `chosen`: the alarms the approval confirms. */
-export function notLookedAt(kase: CaseDetail, chosen: ReadonlySet<string>): CaseAlarm[] {
-  return kase.alarms.filter((a) => a.not_looked_at && (a.case_status !== "to_verify" || chosen.has(a.id)));
+/** Of the other alarms the approval closes with `outcome`: those nobody analysed and those whose own analysis found something
+ *  else (backend: `app.cases.coverage`). `chosen`: those to verify that it confirms. */
+export function unsettledOf(kase: CaseDetail, chosen: ReadonlySet<string>, outcome: Outcome): { unseen: CaseAlarm[]; different: CaseAlarm[] } {
+  const closed = [...confirmedOpen(kase), ...kase.alarms.filter((a) => chosen.has(a.id))];
+  return { unseen: closed.filter((a) => a.not_analysed), different: closed.filter((a) => a.found && a.found.outcome !== outcome) };
 }
 
 const ATTACK: Outcome = "true_positive_malicious";

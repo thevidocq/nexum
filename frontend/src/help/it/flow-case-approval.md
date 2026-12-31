@@ -31,7 +31,7 @@ stay > redo
 2. **Composizione del caso:** accanto a ogni gruppo è indicato l'effetto dell'approvazione: *Chiusura con il verdetto*, *Rimozione dal caso*, *Restano nel caso*.
 3. **Inclusione degli allarmi:** la casella accanto a ciascun allarme ne determina l'inclusione nel verdetto.
 4. **Incidenti interessati:** la nota sotto i comandi elenca gli incidenti che riceveranno il commento.
-5. **Conferma:** selezionare **Approva e chiudi**. Se nel caso sono presenti allarmi *Da valutare*, il comando è **Approva** e una finestra li elenca: *Rianalizza il caso* li include in un nuovo verdetto, *Approva* applica quello attuale e lascia aperto il caso. Se l'agente ha collegato allarmi privi di un'analisi propria, una finestra li indica prima della chiusura: *Rianalizza il caso* ne esegue l'indagine, *Approva e chiudi* li chiude con l'esito del verdetto.
+5. **Conferma:** selezionare **Approva e chiudi**. Se nel caso sono presenti allarmi *Da valutare*, il comando è **Approva** e una finestra li elenca: *Rianalizza il caso* li include in un nuovo verdetto, *Approva* applica quello attuale e lascia aperto il caso. Prima della chiusura una finestra indica gli allarmi **non analizzati** (collegati dall'agente, oltre il limite di analisi per caso o con analisi non riuscita) e quelli che nella propria analisi hanno un **esito diverso**. *Rianalizza il caso* esegue le analisi mancanti; *Approva e chiudi* conferma la chiusura.
 
 ## Effetti dell'approvazione
 
