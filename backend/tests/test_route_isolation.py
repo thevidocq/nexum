@@ -87,6 +87,7 @@ PERMISSIONS: dict[Perm | tuple[Perm, ...], str] = {
         POST /api/v1/alarms/bulk | POST {ALARM}/take | POST {ALARM}/separate | POST {ALARM}/release | POST {ALARM}/state
         POST {ALARM}/journal | POST {RUN}/approve | POST {RUN}/reject | POST {RUN}/steps/{{seq}}/run
         POST {RUN}/steps/{{seq}}/dismiss | POST {ALARM}/source-updates/{{item_id}}/resend | POST /api/v1/cases/bulk
+        POST /api/v1/alarms/not-analysed | POST /api/v1/cases/not-analysed
         POST /api/v1/cases | POST {CASE}/alarms/{{alarm_id}}/detach | POST {CASE}/alarms | POST {CASE}/merge
         POST {CASE}/actions | POST {CASE}/merge-proposals/{{proposal_id}}/dismiss
         POST /api/v1/tuning/{{proposal_id}}/decision""",
@@ -145,6 +146,8 @@ IN_BODY: dict[str, tuple[dict, set[str]]] = {
         {"kind": "openai", "model": "m", "provider_id": "{provider_id}"}, {"none"}),  # not read by this route
     "POST /api/v1/alarms/bulk alarm_ids": ({"action": "close", "outcome": "benign", "note": "n",
                                             "alarm_ids": ["{alarm_id}"]}, {"none"}),
+    "POST /api/v1/alarms/not-analysed alarm_ids": ({"alarm_ids": ["{own:alarm_id}", "{alarm_id}"]}, {"alarm_not_found"}),
+    "POST /api/v1/cases/not-analysed case_ids": ({"case_ids": ["{own:case_id}", "{case_id}"]}, {"case_not_found"}),
     "POST /api/v1/alarms/bulk user_id": ({"action": "assign", "user_id": "{user_id}", "alarm_ids": ["{own:alarm_id}"]},
                                          {"none"}),
     f"POST {ALARM}/assign user_id": ({"version": 1, "user_id": "{user_id}"},
