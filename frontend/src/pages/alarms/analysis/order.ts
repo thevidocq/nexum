@@ -16,6 +16,15 @@ export function notAnalysed(alarms: CaseAlarm[], analyses: Pick<CaseAnalysis, "r
   return alarms.filter((a) => !a.duplicate_of && !ids.has(a.id) && !refs.has(a.ref ?? a.title));
 }
 
+/** The alarms of the case that the analysis of another one stands for, with that analysis: each has its own line too. */
+export function assessedWithAnother<A extends Pick<CaseAnalysis, "alarm_id" | "with" | "with_ids">>(alarms: CaseAlarm[], analyses: A[]): { alarm: CaseAlarm; by: A }[] {
+  return alarms.flatMap((alarm) => {
+    if (alarm.duplicate_of || analyses.some((x) => x.alarm_id === alarm.id)) return [];
+    const by = analyses.find((x) => x.with_ids?.includes(alarm.id) || (!!alarm.ref && x.with?.includes(alarm.ref)));
+    return by ? [{ alarm, by }] : [];
+  });
+}
+
 /** The same, with a place for the case (`null`) where it was created: after the alarms whose events came before. */
 export function withCase<A extends { alarm_id: string }, B extends Pick<CaseAlarm, "id" | "first_event_at">>(analyses: A[], alarms: B[], created: string): ({ analysis: A; alarm?: B } | null)[] {
   const lines = inTimeOrder(analyses, alarms);

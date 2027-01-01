@@ -47,11 +47,13 @@ Per rispondere alle domande l'agente dispone dei seguenti strumenti:
 | **Consultazione** | Richiesta a Mentis di procedure e asset del cliente |
 | **Linee guida** | Consultazione delle linee guida per un'ulteriore categoria di minaccia |
 
+Quando le evidenze mostrano un attacco, l'agente ne cerca l'inizio: ripete le query decisive sui periodi precedenti finché trova tracce. Si ferma a un periodo senza tracce, oppure al termine dei dati della sorgente o delle query disponibili, e riporta nel verdetto l'inizio dell'attacco e il periodo esaminato. Il limite *Intervallo di una query* riguarda la singola query: un periodo più lungo richiede più query.
+
 ### 3. Verdetto
 
 L'agente seleziona **la spiegazione più probabile** ed esprime l'incertezza residua nell'affidabilità. L'esito *Non determinato* è previsto soltanto in assenza dei log dell'attività o in presenza di due spiegazioni equivalenti.
 
-Prima della presentazione, il modello di verifica controlla il verdetto e chiede che cosa non è stato cercato. Se manca una ricerca decisiva, l'agente riprende lo screening una volta, con query riservate (*Query per la verifica*, 10 per impostazione predefinita), e sceglie come procedere.
+Prima della presentazione, il modello di verifica controlla il verdetto e chiede che cosa non è stato cercato, a partire dall'inizio dell'attacco. Se manca una ricerca decisiva, l'agente riprende lo screening una volta, con query riservate (*Query per la verifica*, 10 per impostazione predefinita), e sceglie come procedere.
 
 ## Operazioni non consentite
 
