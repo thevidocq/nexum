@@ -6,6 +6,7 @@ import "@fontsource/ibm-plex-mono/400.css";
 import "@fontsource/ibm-plex-mono/500.css";
 import "./styles/app.css";
 import "./styles/analysis.css";
+import "./styles/relations.css";
 import "./styles/guardrails.css";
 import "./styles/help.css";
 import "./i18n";
