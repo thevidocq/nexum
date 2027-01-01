@@ -58,6 +58,9 @@ def _device(t: datetime, host: str, **cols: Any) -> Row:
 def tables(tl: engine.Timeline, source_key: str, now: datetime) -> dict[str, list[Row]]:
     out: dict[str, list[Row]] = {name: [] for name in TABLES}
     since = now - timedelta(days=WINDOW_DAYS)
+    usual = tl.background(source_key, since, now)
+    for table, rows in (usual or {}).items():
+        out[table] += rows
     for inc, _state in tl.incidents(source_key, now):
         if inc.created < since:
             continue
@@ -68,7 +71,7 @@ def tables(tl: engine.Timeline, source_key: str, now: datetime) -> dict[str, lis
                                      "AlertSeverity": inc.severity, "ProductName": ", ".join(inc.template.products),
                                      "Tactics": ", ".join(inc.template.tactics), "SystemAlertId": inc.name})
         # Normal background: sign-ins of the user from the office, logons on the usual host.
-        for d in range(1, 8) if not v["user"].startswith("svc_") else ():  # nobody works as a service account
+        for d in range(1, 8) if usual is None and not v["user"].startswith("svc_") else ():  # not as a service account
             t = inc.created - timedelta(days=d, minutes=rng.randrange(0, 600))
             out["SigninLogs"].append(_signin(t, v["upn"], v["ip_internal"], "IT", "Pescara", rng.choice(APPS)))
             out["DeviceLogonEvents"].append(_device(t + timedelta(minutes=3), v["host"], AccountName=v["user"],

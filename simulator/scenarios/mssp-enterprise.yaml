@@ -1,0 +1,54 @@
+# The three organizations of mssp-demo as companies at work: about 45 people each, with their own computer. Every alarm
+# belongs to an activity written from its first step to its last (simulator/enterprise), so what it is and which alarms
+# belong together are known. Same organization codes and source names as mssp-demo: `sim switch` goes from one to the other.
+name: mssp-enterprise
+description: The same three organizations as companies of 45 people, attacks and legitimate work with known truth
+seed: 20270101
+backlog_hours: 144
+activities: written
+
+organizations:
+  - code: BO
+    name: Banca Orizzonte
+    domain: bancaorizzonte.it
+    network: 10.10.0.0/16
+    city: Pescara
+    office_ip: 93.42.118.6
+    people: 48
+    departments: [contabilita, crediti, filiali, legale, commerciale, personale]
+    supplier: ext.coresystems
+    servers: {files: BO-FS02, domain: BO-DC01, backup: BO-BCK01, scanner: BO-SCAN01, management: BO-MGT01, exposed: BO-VPN01,
+              critical: BO-SQL01}
+    attacks: [phishing_mailbox, leaver, password_spray, ransomware]
+    sources:
+      - {name: BO-SENTINEL, type: sentinel, incidents_per_day: 7}   # the legitimate activities of a day; the attacks are apart
+
+  - code: OSL
+    name: Ospedale San Luca
+    domain: ospedalesanluca.it
+    network: 10.20.0.0/16
+    city: Chieti
+    office_ip: 93.62.40.21
+    people: 46
+    departments: [radiologia, laboratorio, accettazione, farmacia, amministrazione, reparti]
+    supplier: ext.medimaging
+    servers: {files: OSL-FS01, domain: OSL-DC01, backup: OSL-BCK01, scanner: OSL-SCAN01, management: OSL-MGT01, exposed: OSL-RDS01,
+              critical: OSL-PACS01}
+    attacks: [ransomware, supplier, phishing_mailbox, mfa_fatigue]
+    sources:
+      - {name: OSL-SENTINEL, type: sentinel, incidents_per_day: 6}
+
+  - code: ENN
+    name: Energia Nord
+    domain: energianord.it
+    network: 10.30.0.0/16
+    city: Ancona
+    office_ip: 93.57.9.130
+    people: 44
+    departments: [impianti, rete, manutenzione, acquisti, amministrazione, sicurezza]
+    supplier: ext.scadaservice
+    servers: {files: ENN-FS01, domain: ENN-DC01, backup: ENN-BCK01, scanner: ENN-SCAN01, management: ENN-MGT01, exposed: ENN-JUMP01,
+              critical: ENN-SCADA-GW}
+    attacks: [usb_drive, exposed_server, mfa_fatigue, supplier]
+    sources:
+      - {name: ENN-SENTINEL, type: sentinel, incidents_per_day: 5}
