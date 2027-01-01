@@ -80,7 +80,7 @@ PERMISSIONS: dict[Perm | tuple[Perm, ...], str] = {
     Perm.ALARM_READ: f"""
         GET /api/v1/alarms | GET /api/v1/alarms/counts | GET /api/v1/alarms/trend | GET /api/v1/alarms/severity-counts
         GET {ALARM} | GET {ALARM}/related | GET {ALARM}/raw | GET {ALARM}/journal | GET {ALARM}/investigations
-        GET {RUN}/trace | GET {ALARM}/playbook-runs
+        GET {RUN}/trace | GET {ALARM}/playbook-runs | GET {ALARM}/relations | GET {ALARM}/relations/alarms
         GET /api/v1/cases | GET /api/v1/cases/severity-counts | GET /api/v1/cases/counts | GET /api/v1/cases/trend
         GET {CASE} | GET {CASE}/journal | GET {CASE}/investigations | GET /api/v1/tuning""",
     Perm.ALARM_HANDLE: f"""
@@ -96,7 +96,7 @@ PERMISSIONS: dict[Perm | tuple[Perm, ...], str] = {
     Perm.ALARM_REOPEN: f"POST {ALARM}/reopen",
     Perm.AI_USE: f"""
         POST {ALARM}/investigations | POST {CASE}/investigations | POST {RUN}/stop | GET {CASE}/reputation
-        POST {CASE}/reputation""",
+        POST {CASE}/reputation | GET {ALARM}/reputation | POST {ALARM}/reputation""",
     Perm.PLAYBOOK_RUN: f"""
         GET {ALARM}/playbooks | POST {ALARM}/playbook-runs | POST {ALARM}/playbook-runs/{{item_id}}/resend""",
 }
@@ -120,12 +120,14 @@ BODIES: dict[str, dict] = {
     f"POST {ALARM}/state": {"version": 1, "state": "escalated"},
     f"POST {CASE}/actions": {"version": 1, "action": "take"},
     f"POST {CASE}/reputation": {"value": "example.com"},
+    f"POST {ALARM}/reputation": {"value": "example.com"},
     f"POST {ALARM}/journal": {"type": "note", "body": "n"},
     f"POST {RUN}/reject": {"version": 1, "reason": "n"},
     "POST /api/v1/tuning/{proposal_id}/decision": {"version": 1, "decision": "accepted"},
 }
 # What a read needs in its query, for the same reason.
-QUERIES: dict[str, dict] = {f"GET {CASE}/reputation": {"value": "example.com"}}
+QUERIES: dict[str, dict] = {f"GET {x}": {"value": "example.com"} for x in
+                            (f"{CASE}/reputation", f"{ALARM}/reputation", f"{ALARM}/relations/alarms")}
 
 # Ids in a body or a query: what is sent with the other's id in it, and the codes that refuse it. "none": nothing
 # found, nothing done (an empty list, zero counts, every item skipped).

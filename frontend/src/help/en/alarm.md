@@ -41,6 +41,15 @@ Located below the alarm's details. Depending on progress it shows:
 
 The command **Original event**, in *Overview*, shows the data in the format received from the SIEM.
 
+## Relations
+
+In the *Overview* tab, next to *Involved entities*, the command **Show relations** opens a graph.
+
+- **Alarm in a case:** the graph of the case, with the alarm already selected. Described in *Cases*, section *Relations*.
+- **Alarm not in a case:** the alarm and its entities. Under each entity is the number of other alarms of the same organization that contain it, over the last 30 days.
+
+Selecting an entity shows its alarms in the graph and in the list below it; a second selection hides them. At most 20 alarms are shown for each entity, open and most severe first; **Open list** opens all of them in the queue. For an indicator, its reputation is shown too.
+
 ## Repeated alarms
 
 When the same alarm repeats, the queue shows a single row. The **Occurrences** section, in *Overview*, lists the repetitions, which follow the investigation of the first alarm and are closed with it.

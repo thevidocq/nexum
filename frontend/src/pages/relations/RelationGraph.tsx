@@ -1,7 +1,7 @@
 import { useRef, useState, type PointerEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { Icon, iconPath } from "../../../components/Icon";
-import { usePhone } from "../../../components/usePhone";
+import { Icon, iconPath } from "../../components/Icon";
+import { usePhone } from "../../components/usePhone";
 import { around, type Graph, type GraphNode, type NodeKind } from "./graph";
 import { usePlaces } from "./usePlaces";
 
@@ -60,8 +60,8 @@ export function RelationGraph({ graph, picked, onPick, tell }: {
           const r = n.kind === "alarm" ? small.alarm : small.entity;
           const scale = (r * 1.06) / 24;
           return (
-            <g key={n.id} className={`node ${n.kind} ${n.severity ?? ""}${n.id === picked ? " picked" : ""}${near?.has(n.id) ? " near" : ""}${n.open ? " open" : ""}`}
-              transform={`translate(${at[n.id].x} ${at[n.id].y})`} role="button" tabIndex={0} aria-pressed={n.id === picked} aria-expanded={n.kind === "case" ? !!n.open : undefined} aria-label={tell(n)}
+            <g key={n.id} className={`node ${n.kind} ${n.severity ?? ""}${n.id === picked ? " picked" : ""}${near?.has(n.id) ? " near" : ""}${n.open ? " open" : ""}${n.main ? " main" : ""}`}
+              transform={`translate(${at[n.id].x} ${at[n.id].y})`} role="button" tabIndex={0} aria-pressed={n.id === picked} aria-expanded={n.kind === "case" || n.count ? !!n.open : undefined} aria-label={tell(n)}
               onPointerDown={(e) => press(e, n.id)} onClick={() => onPick(n)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onPick(n); } }}>
               <title>{tell(n)}</title>
               <circle className="touch" r={r + 9} />
@@ -69,6 +69,7 @@ export function RelationGraph({ graph, picked, onPick, tell }: {
               <circle className="ring" r={r} />
               <path className="ico" d={iconPath(ICON[n.kind])} transform={`translate(${-12 * scale} ${-12 * scale}) scale(${scale})`} />
               <text y={r + (n.id === picked ? 19 : 15)}>{cut(n.label, phone ? 22 : 30)}</text>
+              {!!n.count && <text className="note" y={r + (n.id === picked ? 34 : 30)}>{t("cases.alarms_n", { count: n.count })}</text>}
               {n.note && notes && <text className="note" y={r + (n.id === picked ? 34 : 30)}>{cut(n.note, 26)}</text>}
             </g>
           );

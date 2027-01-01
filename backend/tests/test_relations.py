@@ -1,4 +1,4 @@
-"""The reputation of an indicator of a case: what the investigations found, and a new reading on request."""
+"""The reputation of an indicator of a case or of an alarm: what the investigations found, and a new reading on request."""
 
 import json
 import uuid
@@ -86,6 +86,8 @@ async def test_what_the_investigations_found_is_read_without_asking_again(client
                                              "records": [{"kind": "indicator", "id": BAD, "title": title}]}), seq, w["other"]))
     [answer] = (await client.get(url, params={"value": BAD})).json()["answers"]
     assert answer["product"] == "Fake Intel" and answer["records"][0]["title"] == "Flagged as suspicious"  # the latest
+    of_alarm = (await client.get(f"/api/v1/alarms/{w['other']}/reputation", params={"value": BAD})).json()
+    assert of_alarm["answers"] == [answer] and of_alarm["can_ask"]
     assert FakeIntel.seen == []
 
 

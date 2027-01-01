@@ -335,10 +335,18 @@ Each thing is on the page once, and a text that would be the same on every row i
 
 `/cases/{id}/relations` (permission `alarm.read`), opened by *Show relations* beside *Involved entities* in the *Overview*: what ties the alarms of a case, as a graph. The *Attack graph* tells what happened and when; this one why the alarms are together.
 
-- **Graph** (`frontend/src/pages/cases/relations/`): `graph.ts` builds it from what `GET /cases/{id}` already gives, so no model is asked and a case not yet investigated has it too. Nodes: the alarms (duplicates excluded; the ring has the colour of the severity), their entities, the linked cases (`same_attack`, `merge_proposals`), tied by a dashed line to the entities in common, else to the alarm that found them, else to the main one. `layout.ts` places them with `d3-force`: it tries several arrangements from fixed starting places and keeps the one with the fewest lines that cross or pass over a node, so the same graph always comes out the same. Each node can be moved by dragging it (*Tidy up* puts them back; nothing is stored). Zoom with the buttons; zoomed in, the graph is dragged. In a large graph the names of the alarms come with the zoom.
+- **Graph** (`frontend/src/pages/relations/`, shared with an alarm's): `graph.ts` builds it from what `GET /cases/{id}` already gives, so no model is asked and a case not yet investigated has it too. Nodes: the alarms (duplicates excluded; the ring has the colour of the severity), their entities, the linked cases (`same_attack`, `merge_proposals`), tied by a dashed line to the entities in common, else to the alarm that found them, else to the main one. `layout.ts` places them with `d3-force`: it tries several arrangements from fixed starting places and keeps the one with the fewest lines that cross or pass over a node, so the same graph always comes out the same. Each node can be moved by dragging it (*Tidy up* puts them back; nothing is stored). Zoom with the buttons; zoomed in, the graph is dragged. In a large graph the names of the alarms come with the zoom.
 - **A linked case opens** with a click into its alarms (a second click closes it; more than one can be open): each is tied to its case and to the entities already in the graph, and an entity of theirs is added only when it ties two alarms or more. The whole graph moves to the best arrangement of what it now holds, with a short animation (`usePlaces.ts`; none when the system asks for reduced motion).
 - **Selection**, always in the panel under the graph: an alarm or a linked case shows in short the summary of its verdict (else the description of the source), the verdict, the date and either its account and host or its number of alarms and state, with the link to its page, where the rest is; an account, a host or another entity lists its alarms, of every case open; an indicator (IP address, domain, URL, hash) shows its reputation too.
 - **Reputation** (`app/integrations/reputation.py`, `GET` and `POST /cases/{id}/reputation`, permission `ai.use`): the first reads the latest answer of each threat intelligence integration in the steps of the investigations of the case's alarms, at no cost; the second asks the integrations now (*Update*), with the operation whose pattern takes the value, so the core names no product. Only a value that is an entity of an alarm of the case is accepted, and the *Public values* guardrail applies as in an investigation. The new answer is shown, not stored.
+
+### Relations of an alarm
+
+*Show relations*, beside *Involved entities* in the *Overview* of an alarm. In a case: the graph of its case with the alarm selected (`/cases/{id}/relations?alarm=`). On its own: `/alarms/{id}/relations` (permission `alarm.read`), what ties it to the other alarms of its organization, with the same graph and panel as a case (`AlarmRelationsPage.tsx`, `alarmGraph.ts`).
+
+- **Graph:** the alarm and its entities, each with the number of other alarms it is in (`GET /alarms/{id}/relations`). A click on an entity brings those alarms out, a second click hides them. Each is tied to every entity it has in common with the alarm, so one that shares two shows it.
+- **Which alarms** (`app/services/alarm_relations.py`): those of *Related alarms*, without the occurrences of a repeated alarm. `GET /alarms/{id}/relations/alarms?value=` returns the first 20 (open first, then by severity, then newest) and the total: the panel says how many are shown and opens the whole list in the queue.
+- **Reputation** of an indicator: as in a case, from the investigations of the alarm (`GET` and `POST /alarms/{id}/reputation`, permission `ai.use`).
 
 ### Detection tuning (0.5)
 
@@ -593,7 +601,7 @@ Nexum uses Mentis's public API with a Mentis **API key** (Mentis *Tenant Admin â
 
 | Area | Pages |
 | --- | --- |
-| Operations | Alarms, alarm, *Show analysis*, Cases, case, relations of a case, new case |
+| Operations | Alarms, alarm, *Show analysis*, Cases, case, relations of an alarm and of a case, new case |
 | Administration | Organizations (list, organization page), Users and roles, Settings (General, AI analysis, Guardrails, Data) |
 | Control | System status, Audit log |
 | Platform | Tenants, Super admins, AI analysis, Integrations, System status |
