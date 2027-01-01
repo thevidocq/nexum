@@ -37,6 +37,18 @@ The checkbox beside each alarm lets the analyst change its inclusion. Reference:
 
 **Merge** moves the alarms into the open case and requires a new verdict. **Dismiss** removes the proposal, which is presented again only for a new alarm in common. Merging is always decided by the analyst.
 
+## Relations
+
+In the *Overview* tab, next to *Involved entities*, the command **Show relations** opens the graph of the case: the alarms, the entities that tie them and the linked cases (dashed line). The border of an alarm has the colour of its severity. The graph is built from the data of the alarms, without requests to the model.
+
+| Selection | Result |
+| --- | --- |
+| **Alarm** or **linked case** | Preview under the graph, with summary, verdict and the command that opens it |
+| **Account**, **host** and other entities | List of the alarms they are in |
+| **Indicator** (IP address, domain, URL, hash) | Window with the reputation |
+
+The reputation shown is the one the investigations have already acquired. *Update* (*Check reputation*, when it was never requested) queries the organization's threat intelligence services and uses their quota; the new result is not stored. Internal names and addresses are not sent to external services.
+
 ## Manual creation
 
 1. Select *Cases › New case*.

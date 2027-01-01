@@ -13,7 +13,8 @@ export function CaseEntityTree({ kase }: { kase: CaseDetail }) {
   const ordered = [...kase.alarms].sort((a, b) => Date.parse(a.first_event_at) - Date.parse(b.first_event_at));
   return (
     <div className="pgroup">
-      <h3 className="pgroup-h">{t("alarm.involved_entities")}<span>{kase.entities.length}</span></h3>
+      <h3 className="pgroup-h">{t("alarm.involved_entities")}<span>{kase.entities.length}</span>
+        {kase.entities.length > 0 && <Link className="analysis-link relations-link" to={`/cases/${kase.id}/relations`}>{t("relations.show")}</Link>}</h3>
       <Tree>
         {[...groupBy(kase.entities, (e) => e.type)].map(([type, list], i) => {
           const label = t(`entity.${type}`, { defaultValue: type });

@@ -331,6 +331,14 @@ Each thing is on the page once, and a text that would be the same on every row i
 - **One main button:** while there is a verdict to decide it is *Approve*; closing by hand is in *More*.
 - **The name** on the page and in the list is its subjects (*p.bianchi, OSL-PACS01*), the full one in the tooltip. The list has the outcome first and then where the verdict stands; the *Composition* column is gone.
 
+### Relations of a case
+
+`/cases/{id}/relations` (permission `alarm.read`), opened by *Show relations* beside *Involved entities* in the *Overview*: what ties the alarms of a case, as a graph. The *Attack graph* tells what happened and when; this one why the alarms are together.
+
+- **Graph** (`frontend/src/pages/cases/relations/`): `graph.ts` builds it from what `GET /cases/{id}` already gives, so no model is asked and a case not yet investigated has it too. Nodes: the alarms (duplicates excluded; the ring has the colour of the severity), their entities, the linked cases (`same_attack`, `merge_proposals`), tied by a dashed line to the entities in common, else to the alarm that found them, else to the main one. `layout.ts` places them with `d3-force`, from fixed starting places: the same case always comes out the same. Zoom with the buttons; zoomed in, the graph is dragged. In a large graph the names of the alarms come with the zoom.
+- **Selection:** an alarm or a linked case opens a preview under the graph (the summary of its verdict, else the description of the source) with the link to its page; an account, a host or another entity lists its alarms; an indicator (IP address, domain, URL, hash) opens its reputation.
+- **Reputation** (`app/integrations/reputation.py`, `GET` and `POST /cases/{id}/reputation`, permission `ai.use`): the first reads the latest answer of each threat intelligence integration in the steps of the investigations of the case's alarms, at no cost; the second asks the integrations now (*Update*), with the operation whose pattern takes the value, so the core names no product. Only a value that is an entity of an alarm of the case is accepted, and the *Public values* guardrail applies as in an investigation. The new answer is shown, not stored.
+
 ### Detection tuning (0.5)
 
 - **Proposals** (`backend/app/tuning/service.py`; the scheduler asks for a scan every hour, a worker makes it, because the scheduler has no way out to a model; table `tuning_proposals`, RLS): the detections (rule, or title without a rule) of an organization with at least `min_false_positives` alarms closed as false positive in `window_days` days get one open proposal: the count, the entity values present in at least 60 % of them, and the exclusion to append to the rule's query (KQL or SPL), drafted by the organization's language model when one is configured (usage recorded, purpose `tuning`), otherwise from the common values. Not proposed again while one is open or within the window after a decision. Audit `tuning.proposal.created`.
@@ -584,7 +592,7 @@ Nexum uses Mentis's public API with a Mentis **API key** (Mentis *Tenant Admin â
 
 | Area | Pages |
 | --- | --- |
-| Operations | Alarms, alarm, *Show analysis*, Cases, case, new case |
+| Operations | Alarms, alarm, *Show analysis*, Cases, case, relations of a case, new case |
 | Administration | Organizations (list, organization page), Users and roles, Settings (General, AI analysis, Guardrails, Data) |
 | Control | System status, Audit log |
 | Platform | Tenants, Super admins, AI analysis, Integrations, System status |

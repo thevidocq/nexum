@@ -37,6 +37,18 @@ La casella accanto a ciascun allarme consente all'analista di modificarne l'incl
 
 **Unisci** trasferisce gli allarmi nel caso aperto e rende necessario un nuovo verdetto. **Scarta** elimina la proposta, che viene ripresentata soltanto in presenza di un nuovo allarme in comune. L'unione avviene sempre su decisione dell'analista.
 
+## Relazioni
+
+Nella scheda *Panoramica*, accanto a *Entità coinvolte*, il comando **Mostra relazioni** apre il grafo del caso: gli allarmi, le entità che li collegano e i casi collegati (linea tratteggiata). Il bordo di un allarme ha il colore della severità. Il grafo è costruito con i dati degli allarmi, senza richieste al modello.
+
+| Selezione | Risultato |
+| --- | --- |
+| **Allarme** o **caso collegato** | Anteprima sotto il grafo, con riepilogo, verdetto e comando di apertura |
+| **Account**, **host** e altre entità | Elenco degli allarmi in cui sono presenti |
+| **Indicatore** (indirizzo IP, dominio, URL, hash) | Finestra con la reputazione |
+
+La reputazione mostrata è quella già acquisita dalle indagini. *Aggiorna* (*Verifica reputazione*, se non è mai stata richiesta) interroga i servizi di threat intelligence dell'organizzazione e consuma la relativa quota; il nuovo esito non viene salvato. Ai servizi esterni non vengono inviati nomi e indirizzi interni.
+
 ## Creazione manuale
 
 1. Selezionare *Casi › Nuovo caso*.

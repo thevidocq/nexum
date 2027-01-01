@@ -11,6 +11,7 @@ import { Shell } from "./layouts/Shell";
 import { Account } from "./pages/account/Account";
 import { AlarmDetail } from "./pages/alarms/Detail";
 import { AnalysisPage } from "./pages/alarms/analysis/AnalysisPage";
+import { RelationsPage } from "./pages/cases/relations/RelationsPage";
 import { AlarmQueue } from "./pages/alarms/Queue";
 import { alarmQueueUrl } from "./pages/alarms/queueState";
 import { ConnectorEditor } from "./pages/connectors/Editor";
@@ -78,6 +79,7 @@ function Routed() {
           <Route path="/cases" element={<Guard perm="alarm.read"><Cases /></Guard>} />
           <Route path="/cases/new" element={<Guard perm="alarm.handle"><NewCase /></Guard>} />
           <Route path="/cases/:id" element={<Guard perm="alarm.read"><CaseDetail /></Guard>} />
+          <Route path="/cases/:id/relations" element={<Guard perm="alarm.read"><RelationsPage /></Guard>} />
           <Route path="/tuning" element={<Navigate to="/alarms" replace />} />
           <Route path="/status" element={<Guard perm="connector.read"><SystemStatus /></Guard>} />
           <Route path="/connectors" element={<Navigate to="/status" replace />} />
