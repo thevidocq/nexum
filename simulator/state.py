@@ -6,6 +6,7 @@ from datetime import datetime
 from pathlib import Path
 
 from simulator import engine, evaluation
+from simulator.enterprise import timeline
 
 STATE_FILE = Path(os.environ.get("NEXUM_SIMULATOR_STATE", "/data/state.json"))
 _timeline: engine.Timeline | None = None
@@ -23,7 +24,7 @@ def serving(source: str) -> engine.Timeline | None:
 def start(name: str, started_at: datetime | None = None) -> engine.Timeline:
     global _timeline
     scenario = engine.load(name)
-    _timeline = engine.Timeline(scenario, started_at or engine.now())
+    _timeline = timeline.of(scenario, started_at or engine.now())
     STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
     tmp = STATE_FILE.with_suffix(".tmp")
     tmp.write_text(json.dumps({"scenario": name, "started_at": _timeline.started_at.isoformat()}))

@@ -78,7 +78,7 @@ async def start() -> tuple[str, int]:
     return organization.name, len(cases)
 
 
-def _judge(expected: str, outcome: str | None) -> str:
+def judge(expected: str, outcome: str | None) -> str:
     if outcome is None:
         return ev.UNDECIDED
     right = outcome == "true_positive_malicious" if expected == "malicious" else outcome in ev.LEGITIMATE
@@ -107,7 +107,7 @@ async def _line(db: AsyncSession, key: str, why: str, alarms: list[Alarm], truth
     for a in sorted(alarms, key=event_at):
         outcome = line.outcome if a.id in linked else own.get(a.id)
         line.alarms.append(AlarmLine(a.external_ref or "", a.title, truth[a.id]["expected"], outcome, a.id in linked,
-                                     _judge(truth[a.id]["expected"], outcome)))
+                                     judge(truth[a.id]["expected"], outcome)))
     other = {a.external_ref for a in alarms if truth[a.id].get("apart")}
     attacks = [x for x in line.alarms if x.expected == "malicious"]
     if any(x.linked for x in attacks):

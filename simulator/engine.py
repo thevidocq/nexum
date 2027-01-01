@@ -59,6 +59,14 @@ class Organization:
     users: tuple[str, ...]
     hosts: tuple[str, ...]
     network: ipaddress.IPv4Network
+    # Of a company at work (`activities: written`, simulator/enterprise): how many people, its servers by what they do, ...
+    people: int = 0
+    servers: dict[str, str] = field(default_factory=dict, hash=False)
+    departments: tuple[str, ...] = ()
+    attacks: tuple[str, ...] = ()
+    city: str = "Pescara"
+    office_ip: str = ""
+    supplier: str = ""
 
 
 @dataclass(frozen=True)
@@ -70,6 +78,7 @@ class Scenario:
     organizations: dict[str, Organization]
     sources: dict[str, Source]
     faults: tuple[Fault, ...] = ()
+    activities: str = "drawn"   # "written": the alarms of activities written from the first step to the last
 
     def summary(self) -> dict[str, Any]:
         return {
@@ -98,8 +107,8 @@ def parse(data: dict[str, Any]) -> Scenario:
         sources: dict[str, Source] = {}
         for c in data["organizations"]:
             code = str(c["code"])
-            organizations[code] = Organization(code, c["name"], c["domain"], tuple(c["users"]), tuple(c["hosts"]),
-                                       ipaddress.IPv4Network(c.get("network", "10.0.0.0/16")))
+            organizations[code] = Organization(code, c["name"], c["domain"], tuple(c.get("users", ())), tuple(c.get("hosts", ())),
+                                       ipaddress.IPv4Network(c.get("network", "10.0.0.0/16")), *_company(data, c))
             for s in c["sources"]:
                 if s["type"] not in SOURCE_TYPES:
                     raise ScenarioError(f"source type '{s['type']}' is not emulated; emulated: {SOURCE_TYPES}")
@@ -118,9 +127,20 @@ def parse(data: dict[str, Any]) -> Scenario:
             faults.append(Fault(f["source"].lower(), f["kind"], float(f.get("every_hours", 0)),
                                 float(f.get("minutes", 0)), int(f.get("every_incidents", 0))))
         return Scenario(data["name"], data.get("description", ""), int(data.get("seed", 1)),
-                        float(data.get("backlog_hours", 24)), organizations, sources, tuple(faults))
+                        float(data.get("backlog_hours", 24)), organizations, sources, tuple(faults),
+                        data.get("activities", "drawn"))
     except (KeyError, TypeError) as exc:
         raise ScenarioError(f"invalid scenario: missing or wrong field {exc}") from exc
+
+
+def _company(data: dict[str, Any], c: dict[str, Any]) -> tuple[Any, ...]:
+    """What only a company at work has; the others have the lists of their users and hosts."""
+    if data.get("activities") != "written":
+        if not c["users"] or not c["hosts"]:
+            raise ScenarioError(f"organization '{c['code']}' has no users or hosts")
+        return ()
+    return (int(c["people"]), {k: str(v) for k, v in c["servers"].items()}, tuple(c["departments"]), tuple(c["attacks"]),
+            c["city"], c["office_ip"], c["supplier"])
 
 
 @dataclass
@@ -137,6 +157,9 @@ class Incident:
     malformed: bool = False
     expected: str | None = None  # an evaluation's: what really happened (simulator/evaluation.py)
     rows: Any = None             # an evaluation's: its traces in the logs, in place of the template's
+    activity: str | None = None  # what it belongs to, when that is known (simulator/enterprise)
+    kind: str = ""
+    why: str = ""                # what in the logs decides
 
     def state_at(self, t: datetime) -> dict[str, Any] | None:
         """The incident as the source shows it at time t, or None if not created yet."""
@@ -219,6 +242,10 @@ class Timeline:
                 if state is not None:
                     out.append((inc, state))
         return out
+
+    def background(self, source_key: str, since: datetime, now: datetime) -> dict[str, list[dict[str, Any]]] | None:
+        """What happens in the logs whatever the alarms; none: each alarm brings the usual days of its user."""
+        return None
 
     def find(self, source_key: str, name: str, now: datetime) -> Incident | None:
         for inc, _ in self.incidents(source_key, now):

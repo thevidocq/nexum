@@ -517,6 +517,10 @@ deterministic (seed, source, day).
   append-only for the application role). `simulator.loaded` and `simulator.reset` are audited.
 - `sim clear` (`app/sim/clear.py`) deletes only the simulated alarms and their cases, and reads the sources again; what a
   person set up stays. It holds the workers' import locks meanwhile. Audited (`simulator.cleared`).
+  `sim switch <scenario>` does the same and goes on with another scenario that has the same organizations and sources.
+- **Companies at work** (`simulator/enterprise/`, scenario `mssp-enterprise`): every alarm is a step of an activity written
+  from beginning to end, attack or legitimate, with known truth. `sim report` (`app/sim/report.py`) compares with it the
+  grouping and the verdicts; a change to the grouping rules is judged on it.
 - Uses: daily use and demos (`mssp-demo`), load tests before a release (`load`), contract tests in CI.
 - Guide: [`SIMULATOR.md`](SIMULATOR.md).
 

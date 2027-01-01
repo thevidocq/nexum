@@ -264,6 +264,9 @@ def test_logs_create_every_schema_table():
     class Empty:
         def incidents(self, *_):
             return []
+
+        def background(self, *_):
+            return None
     assert set(logs.tables(Empty(), "x", NOW)) == set(logs.SCHEMAS)  # type: ignore[arg-type]
 
 

@@ -56,6 +56,17 @@ class SimError(Exception):
     pass
 
 
+def source_key(connector: Connector) -> str:
+    """The source of the scenario that a simulated connector reads."""
+    plugin = registry.get(connector.type)
+    return str((connector.config or {}).get(plugin.simulator_key, "")) if plugin and plugin.simulator_key else ""
+
+
+def lookback_hours(scenario: dict[str, Any]) -> int:
+    """How far back a source is read the first time: all the history of the scenario."""
+    return min(720, math.ceil(float(scenario["backlog_hours"])) + 1)
+
+
 # Transport for the calls to the simulator; tests point it at the simulator app in process.
 transport: httpx.AsyncBaseTransport | None = None
 
@@ -150,7 +161,7 @@ async def _create(scenario: dict[str, Any], language: str) -> LoadResult:
             await audit.record(db, actor, "user.invited", tenant_id=tenant.id, target_type="user", target_id=user.id,
                                target_label=email, changes={"role": role, "created_by": "simulator"})
             creds.append(Credentials(email, role, password))
-        lookback = min(720, math.ceil(float(scenario["backlog_hours"])) + 1)
+        lookback = lookback_hours(scenario)
         for s in scenario["sources"]:
             await connectors.create(
                 db, actor, tenant.id, type=s["type"], organization_id=organization_ids[s["organization"]], name=s["name"],
