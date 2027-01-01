@@ -15,7 +15,7 @@ from app.api.deps import Signed, require
 from app.api.schemas import BulkAction, BulkActOut, CaseJournalOut, NotAnalysedOut
 from app.cases import actions as case_actions
 from app.cases import bulk as case_bulk
-from app.cases import coverage, elsewhere, left_out, service
+from app.cases import candidates, coverage, elsewhere, left_out, service
 from app.core.errors import Forbidden, Invalid
 from app.core.permissions import Perm
 from app.investigation.service import case_summaries, summaries
@@ -50,6 +50,8 @@ class MergeIn(BaseModel):
 class AddIn(BaseModel):
     version: int
     alarm_id: uuid.UUID
+    reopen: bool = False  # a closed case is opened again first, with the alarms closed with its outcome
+    note: str = Field(default="", max_length=4000)  # why, in the timeline of those alarms
 
 
 class CaseIn(BaseModel):
@@ -267,10 +269,21 @@ async def detach(case_id: uuid.UUID, alarm_id: uuid.UUID, body: VersionIn, s: Si
 
 @router.post("/cases/{case_id}/alarms")
 async def add_alarm(case_id: uuid.UUID, body: AddIn, s: Signed = Depends(HANDLE)) -> dict[str, Any]:
-    case = await service.add_alarm(s.db, s.actor, case_id, body.alarm_id, body.version)
+    case = await case_actions.add_alarm(s.db, s.actor, case_id, body.alarm_id, body.version, reopen=body.reopen,
+                                        note=body.note)
     out = await _detail(s, case)
+    started = left_out.started(s.db)
     await s.db.commit()
+    for run_id in started:
+        await inv_runs.enqueue(run_id)
     return out
+
+
+@router.get("/alarms/{alarm_id}/case-candidates")
+async def case_candidates(alarm_id: uuid.UUID, q: str | None = Query(None, max_length=200),
+                          s: Signed = Depends(HANDLE)) -> dict[str, Any]:
+    """The cases the alarm can be added to: those that share something with it first, or what the search finds."""
+    return await candidates.candidates(s.db, s.actor, alarm_id, q)
 
 
 @router.post("/cases/{case_id}/merge")

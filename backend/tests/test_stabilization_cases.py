@@ -66,14 +66,17 @@ async def test_a_case_is_closed_with_its_last_alarm(client):
     assert (_case(case_id, "state"), _case(case_id, "outcome")) == ("closed", "benign")
 
 
-async def test_an_open_alarm_added_to_a_closed_case_opens_it(client):
+async def test_an_open_alarm_is_added_to_a_closed_case_only_by_reopening_it(client):
     w, first, second, case_id = await _two_in_a_case(client)
     await _close(client, first)
     await _close(client, second)
     new = _alarm(w, "Something else", account="m.rossi")
-    r = await client.post(f"{C}/{case_id}/alarms", json={"alarm_id": str(new), "version": _case(case_id, "version")})
+    body = {"alarm_id": str(new), "version": _case(case_id, "version")}
+    r = await client.post(f"{C}/{case_id}/alarms", json=body)  # never as a side effect: its alarms would stay closed
+    assert r.status_code == 409 and _case(case_id, "state") == "closed" and _row(new, "case_id") is None, r.text
+    r = await client.post(f"{C}/{case_id}/alarms", json={**body, "reopen": True, "note": "One more"})
     assert r.status_code == 200, r.text
-    assert _case(case_id, "state") != "closed" and await _goes_on_from(w, case_id) == new
+    assert _case(case_id, "state") != "closed" and "closed" not in {_row(x, "state") for x in (first, second, new)}
 
 
 async def test_a_closed_case_that_takes_an_open_one_is_open(client):

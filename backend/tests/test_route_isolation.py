@@ -85,6 +85,7 @@ PERMISSIONS: dict[Perm | tuple[Perm, ...], str] = {
         GET {CASE} | GET {CASE}/journal | GET {CASE}/investigations | GET /api/v1/tuning""",
     Perm.ALARM_HANDLE: f"""
         POST /api/v1/alarms/bulk | POST {ALARM}/take | POST {ALARM}/separate | POST {ALARM}/release | POST {ALARM}/state
+        GET {ALARM}/case-candidates
         POST {ALARM}/journal | POST {RUN}/approve | POST {RUN}/reject | POST {RUN}/steps/{{seq}}/run
         POST {RUN}/steps/{{seq}}/dismiss | POST {ALARM}/source-updates/{{item_id}}/resend | POST /api/v1/cases/bulk
         POST /api/v1/alarms/not-analysed | POST /api/v1/cases/not-analysed
