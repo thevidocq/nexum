@@ -1,8 +1,9 @@
-import type { Severity } from "../../../api/types";
-import type { CaseDetail } from "../api";
+import type { Severity } from "../../api/types";
+import type { CaseDetail } from "../cases/api";
 
 export type NodeKind = "alarm" | "account" | "host" | "indicator" | "other" | "case";
-export interface GraphNode { id: string; kind: NodeKind; label: string; note?: string; severity?: Severity; /** The entity's type and value. */ type?: string; value?: string; /** The alarm or the case. */ ref?: string; /** A case that shows its alarms. */ open?: boolean }
+export interface GraphNode { id: string; kind: NodeKind; label: string; note?: string; severity?: Severity; /** The entity's type and value. */ type?: string; value?: string; /** The alarm or the case. */ ref?: string; /** Of what opens (a linked case, an entity of an alarm): its alarms are shown. */ open?: boolean;
+  /** Of an entity of an alarm: how many other alarms it is in. */ count?: number; /** The alarm the graph is about. */ main?: boolean }
 /** `dashed`: with another case. */
 export interface GraphEdge { from: string; to: string; dashed?: boolean }
 export interface Graph { nodes: GraphNode[]; edges: GraphEdge[] }
@@ -19,7 +20,7 @@ export function shortLabel(kind: NodeKind, value: string): string {
 
 type Tied = Pick<CaseDetail, "id" | "alarms" | "entities">;
 /** An entity is the same in two cases when its type and value are, whatever the case of the letters. */
-const entityId = (e: { type: string; value: string }) => `${e.type}:${e.value.toLowerCase()}`;
+export const entityId = (e: { type: string; value: string }) => `${e.type}:${e.value.toLowerCase()}`;
 const caseId = (id: string) => `case:${id}`;
 
 /** What ties the alarms of a case: each alarm with its entities, and the linked cases with the entities in common (else

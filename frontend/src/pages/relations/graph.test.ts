@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
-import type { CaseDetail } from "../api";
+import type { CaseDetail } from "../cases/api";
+import { relationsOfAlarm } from "./alarmGraph";
 import { around, relationsOf, shortLabel } from "./graph";
 import { layout, tangle } from "./layout";
 
@@ -57,4 +58,15 @@ it("places every node in the box, apart from the others, always in the same way"
     for (const [i, a] of all.entries()) for (const b of all.slice(i + 1)) expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThan(50);
     expect(layout(g, tall)).toEqual({ at, box });
   }
+});
+
+it("ties an alarm to the others through its entities, each alarm once", () => {
+  const own = { id: "1", external_ref: "#1", title: "Own", severity: "high" as const };
+  const ana = { type: "account", value: "e.russo@osl.it" }, ip = { type: "ip", value: "1.2.3.4" };
+  const relations = { days: 30, entities: [{ ...ana, alarms: 2 }, { ...ip, alarms: 1 }, { type: "host", value: "WS-1", alarms: 0 }] };
+  const other = (id: string, ...shared: (typeof ana)[]) => ({ id, ref: `#${id}`, title: id, severity: "low" as const, state: "new", first_event_at: "", case: null, shared });
+  expect(relationsOfAlarm(own, relations).nodes.map((n) => [n.label, n.count])).toEqual([["#1", undefined], ["e.russo", 2], ["1.2.3.4", 1], ["WS-1", 0]]);
+  const g = relationsOfAlarm(own, relations, { "account:e.russo@osl.it": { total: 2, items: [other("2", ana, ip), other("3", ana)] }, "ip:1.2.3.4": { total: 1, items: [other("2", ana, ip)] } });
+  expect(g.nodes.filter((n) => n.kind === "alarm").map((n) => n.id)).toEqual(["1", "2", "3"]);
+  expect([...around(g, "2")].sort()).toEqual(["2", "account:e.russo@osl.it", "ip:1.2.3.4"]);
 });

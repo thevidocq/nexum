@@ -17,7 +17,6 @@ from app.api.routes import (
     alarms,
     audit,
     auth,
-    case_reputation,
     cases,
     connectors,
     data,
@@ -27,6 +26,7 @@ from app.api.routes import (
     platform,
     playbooks,
     prompts,
+    relations,
     status,
     system,
     tuning,
@@ -116,7 +116,7 @@ def create_app() -> FastAPI:
         return _error(request, 503, "service_unavailable", "The service is temporarily unavailable. Try again shortly.")
 
     for module in (system, auth, account, admin, platform, audit, alarms, connectors, ai, investigations, integrations,
-                   playbooks, prompts, cases, case_reputation, tuning, status, guardrails, data):
+                   playbooks, prompts, cases, relations, tuning, status, guardrails, data):
         app.include_router(module.router)
     app.add_middleware(RequestContextMiddleware)
     return app

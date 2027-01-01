@@ -24,12 +24,14 @@ export function DetectionSection({ alarm, onOpenRaw }: { alarm: Alarm; onOpenRaw
   );
 }
 
-/** Who or what is involved: one row per entity. */
+/** Who or what is involved: one row per entity. Its relations: those of its case, when it is in one, else its own. */
 export function EntitiesSection({ alarm }: { alarm: Alarm }) {
   const { t } = useTranslation();
   return (
     <div className="pgroup">
-      <h3 className="pgroup-h">{t("alarm.involved_entities")}<span>{alarm.entities.length}</span></h3>
+      <h3 className="pgroup-h">{t("alarm.involved_entities")}<span>{alarm.entities.length}</span>
+        {alarm.entities.length > 0 && <Link className="analysis-link relations-link"
+          to={alarm.case ? `/cases/${alarm.case.id}/relations?alarm=${alarm.id}` : `/alarms/${alarm.id}/relations`}>{t("relations.show")}</Link>}</h3>
       <Entities entities={alarm.entities} />
     </div>
   );

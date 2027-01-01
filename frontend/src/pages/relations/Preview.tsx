@@ -2,17 +2,17 @@ import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
-import { api } from "../../../api/client";
-import type { Alarm, Severity } from "../../../api/types";
-import { SeverityLabel } from "../../../components/AlarmBits";
-import { CitedText } from "../../../components/Citations";
-import { ErrorAlert } from "../../../components/Feedback";
-import { formatDateTime } from "../../../i18n";
-import { standingRun } from "../../alarms/investigation/steps";
-import { useInvestigations } from "../../alarms/useInvestigation";
-import { analysisIn, analysisText, isAnalysed } from "../analysed";
-import type { CaseAlarm, CaseDetail } from "../api";
-import { useShortCaseName } from "../name";
+import { api } from "../../api/client";
+import type { Alarm, Severity } from "../../api/types";
+import { SeverityLabel } from "../../components/AlarmBits";
+import { CitedText } from "../../components/Citations";
+import { ErrorAlert } from "../../components/Feedback";
+import { formatDateTime } from "../../i18n";
+import { standingRun } from "../alarms/investigation/steps";
+import { useInvestigations } from "../alarms/useInvestigation";
+import { analysisIn, analysisText, isAnalysed } from "../cases/analysed";
+import type { CaseDetail } from "../cases/api";
+import { useShortCaseName } from "../cases/name";
 import { EntityPreview } from "./EntityPreview";
 import { type GraphNode, kindOf, type NodeKind, shortLabel } from "./graph";
 
@@ -20,25 +20,29 @@ import { type GraphNode, kindOf, type NodeKind, shortLabel } from "./graph";
 export function Preview({ cases, node }: { cases: CaseDetail[]; node: GraphNode }) {
   if (node.kind === "case") return <CasePreview id={node.ref!} />;
   if (node.kind !== "alarm") return <EntityPreview cases={cases} node={node} />;
-  const of = cases.find((c) => c.alarms.some((a) => a.id === node.ref))!;
-  return <AlarmPreview kase={of} alarm={of.alarms.find((a) => a.id === node.ref)!} />;
+  return <AlarmPreview node={node} kase={cases.find((c) => c.alarms.some((a) => a.id === node.ref))} />;
 }
 
-function AlarmPreview({ kase, alarm: a }: { kase: CaseDetail; alarm: CaseAlarm }) {
+/** `kase`: its case, whose investigation may have assessed it with another alarm. `withCase`: the case it is in is told. */
+export function AlarmPreview({ node, kase, withCase }: { node: GraphNode; kase?: CaseDetail; withCase?: boolean }) {
   const { t } = useTranslation();
-  const q = useQuery({ queryKey: ["alarm", a.id], queryFn: () => api.get<Alarm>(`/api/v1/alarms/${a.id}`) });
-  const inv = useInvestigations(a.id);
-  const ofCase = useInvestigations(kase.alarms[0].id, true, undefined, kase.id);
+  const id = node.ref!;
+  const q = useQuery({ queryKey: ["alarm", id], queryFn: () => api.get<Alarm>(`/api/v1/alarms/${id}`) });
+  const inv = useInvestigations(id);
+  const ofCase = useInvestigations(kase?.alarms[0].id ?? "", !!kase, undefined, kase?.id ?? "none");
+  const a = q.data;
   const verdict = standingRun(inv.list.data ?? [])?.result?.verdict;
-  const withRef = isAnalysed(a) ? undefined : analysisIn(a, standingRun(ofCase.list.data ?? [])?.analyses ?? [], false).withRef;
-  const of = (kind: NodeKind) => kase.entities.filter((e) => kindOf(e.type) === kind && e.alarms.includes(a.id)).map((e) => shortLabel(kind, e.value)).join(", ");
+  const own = { id, ref: a?.external_ref ?? null, investigation: a?.investigation ?? null };
+  const withRef = isAnalysed(own) ? undefined : analysisIn(own, standingRun(ofCase.list.data ?? [])?.analyses ?? [], false).withRef;
+  const of = (kind: NodeKind) => [...new Set(a?.entities.filter((e) => kindOf(e.type) === kind).map((e) => shortLabel(kind, e.value)))].join(", ");
   return (
-    <Card to={`/alarms/${a.id}`} open={t("relations.open_alarm")} title={a.title} severity={a.severity} refText={a.ref}
-      text={verdict?.summary || q.data?.description} waits={q.isLoading || inv.list.isLoading} error={q.error ?? inv.list.error}>
-      <Fact label={t("relations.verdict")}>{withRef ? t("investigation.case_with", { ref: withRef }) : analysisText(a, t)}</Fact>
-      <Fact label={t("relations.date")}>{formatDateTime(a.first_event_at)}</Fact>
+    <Card to={`/alarms/${id}`} open={t("relations.open_alarm")} title={a?.title ?? node.note ?? node.label} severity={node.severity!} refText={own.ref}
+      text={verdict?.summary || a?.description} waits={q.isLoading || inv.list.isLoading} error={q.error ?? inv.list.error}>
+      <Fact label={t("relations.verdict")}>{a && (withRef ? t("investigation.case_with", { ref: withRef }) : analysisText(own, t))}</Fact>
+      <Fact label={t("relations.date")}>{a && formatDateTime(a.first_event_at ?? a.source_created_at ?? a.created_at)}</Fact>
       <Fact label={t("entity.account")}>{of("account")}</Fact>
       <Fact label={t("entity.host")}>{of("host")}</Fact>
+      {withCase && a?.case && <Fact label={t("investigation.kv_case")}><Link className="mono" to={`/cases/${a.case.id}`}>{a.case.ref}</Link></Fact>}
     </Card>
   );
 }
