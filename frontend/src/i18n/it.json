@@ -1082,7 +1082,7 @@
     "check_model_same": "Stesso modello dell'indagine",
     "check_model_hint": "Un modello diverso da quello che scrive il verdetto rende la verifica più indipendente. Su una GPU locale la verifica aggiunge circa 1–2 minuti per indagine.",
     "max_reply_tokens": "Lunghezza massima della risposta",
-    "max_reply_automatic": "Automatica: {{n}} token, un quarto della finestra di contesto fino a un massimo di 32.000.",
+    "max_reply_automatic": "Automatica: {{n}} token, un quarto della finestra di contesto fino a un massimo di 64.000.",
     "max_reply_manual": "Valore inserito manualmente; lasciare vuoto per il calcolo automatico.",
     "max_reply_hint": "Limite di sicurezza per ogni risposta del modello, ragionamento compreso. Sono addebitati solo i token effettivamente scritti.",
     "reasoning": "Ragionamento",

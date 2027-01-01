@@ -28,14 +28,14 @@ async def _ask(p: ProviderAccess, server) -> llm.Reply:  # noqa: ANN001
 
 
 def test_it_is_a_quarter_of_the_window_up_to_a_maximum_unless_it_is_set():
-    assert [automatic_reply_limit(w) for w in (1_048_576, 128_000, 32_000)] == [32_000, 32_000, 8_000]
-    assert adapt.reply_limit(_p()) == 32_000 and adapt.reply_limit(_p(limit=50_000)) == 50_000
+    assert [automatic_reply_limit(w) for w in (1_048_576, 128_000, 32_000)] == [64_000, 32_000, 8_000]
+    assert adapt.reply_limit(_p()) == 64_000 and adapt.reply_limit(_p(limit=50_000)) == 50_000
 
 
 @pytest.mark.parametrize(("kind", "message", "most"), [
-    ("openai", "max_tokens is too large: 32000. This model supports at most 16384 completion tokens.", 16384),
-    ("openai", "max_completion_tokens is too large: 32000. This model supports at most 16384 completion tokens.", 16384),
-    ("anthropic", "max_tokens: 32000 > 8192, which is the maximum allowed number of output tokens for claude-3-5-haiku", 8192)])
+    ("openai", "max_tokens is too large: 64000. This model supports at most 16384 completion tokens.", 16384),
+    ("openai", "max_completion_tokens is too large: 64000. This model supports at most 16384 completion tokens.", 16384),
+    ("anthropic", "max_tokens: 64000 > 8192, which is the maximum allowed number of output tokens for claude-3-5-haiku", 8192)])
 async def test_a_model_that_writes_less_says_its_maximum_and_it_is_remembered(kind, message, most):
     sent = []
 
@@ -49,7 +49,7 @@ async def test_a_model_that_writes_less_says_its_maximum_and_it_is_remembered(ki
     p = _p(kind)
     for _ in range(2):
         assert (await _ask(p, server)).text == "ok"
-    assert sent == [32_000, most, most]
+    assert sent == [64_000, most, most]
 
 
 def _stream(*deltas: dict, usage: dict) -> httpx.Response:

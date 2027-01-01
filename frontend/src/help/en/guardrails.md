@@ -83,7 +83,7 @@ On the organization's page, the column **Interventions, 30 days** shows the numb
 
 | Guardrail | Function | Default |
 | --- | --- | --- |
-| **Reply length** | Stops a reply of the model that reaches the limit set in the model's form | Automatic, up to 32,000 tokens |
+| **Reply length** | Stops a reply of the model that reaches the limit set in the model's form | Automatic, up to 64,000 tokens |
 | **Analyses per hour** | Beyond the limit an analyst's request is refused; automatic investigations wait in the queue, up to 24 hours | 30 |
 | **Tokens per day** | Beyond the limit an analyst's request is refused; automatic investigations wait in the queue, up to 24 hours | No limit |
 

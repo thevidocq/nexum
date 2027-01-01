@@ -11,7 +11,7 @@ Values are defined at platform, tenant and organization level. **The most specif
 - **Models:** configured by the tenant or shared by the platform. Supported providers: Anthropic, OpenAI, Mistral, Azure OpenAI and servers compatible with the OpenAI API (vLLM, Ollama, LM Studio).
 - **Default model:** used for the investigations, which cannot start without it.
 - **Test connection:** check of API key and model, to be run after every change.
-- **Maximum reply length:** safety limit for each reply of the model, reasoning included. When the field is empty the value is automatic: a quarter of the context window, up to 32,000 tokens. A value entered manually cannot exceed half of the window. Only the tokens actually written are billed.
+- **Maximum reply length:** safety limit for each reply of the model, reasoning included. When the field is empty the value is automatic: a quarter of the context window, up to 64,000 tokens. A value entered manually cannot exceed half of the window. Only the tokens actually written are billed.
 - **Reasoning:** level of processing of the model. A higher level increases times and costs. For local models *Off* is recommended. A level that the model does not support is replaced by the nearest supported one.
 
 ### Verdict check

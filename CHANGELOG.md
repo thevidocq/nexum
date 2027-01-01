@@ -13,6 +13,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 - **Compared with the previous analysis:** a case analysed again shows the alarms added and removed, with the reason, and any change of main threat, outcome and severity.
 
 ### Changed
+- **Maximum reply length, automatic value:** up to 64,000 tokens, from 32,000. A model that reasons at length reached the limit during the verdict check, which was then repeated with less reasoning. Still a quarter of the context window: nothing changes for a window of 128,000 tokens or less, nor for a model with its own value.
 - **The start of an attack:** the investigation goes back in time until it finds when the attack began, window after window, and gives its totals over the whole attack; it used to stop at the day around the alarm. The verdict check asks for it when it is missing. More queries and tokens for an attack that lasts days. A tenant with its own text of the prompt *Investigation agent* keeps it until *Restore original*.
 - **Show analysis of a case:** every alarm has its own line, also one assessed together with another (it was named only on the other's line), and the alarm node of the map says how many they are.
 - **Verdict:** the model that wrote the analysis is shown above the details, without opening them.
