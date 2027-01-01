@@ -7,6 +7,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ## [Unreleased]
 
 ### Added
+- **Add to a case:** in *More*, on the page of an open alarm that is in no case. It lists the cases of the organization, first those with something in common and what it is, with a search. A closed case is reopened first, and the dialog says with which alarms. An alarm taken out of a case by its verdict could not go back into it. The API refuses to add to a closed case without `reopen`: it used to leave it open with its decided alarms closed.
 - **Time zone and time format of a user:** *Account › Interface*, for that user on every browser: the time zone (*Automatic*, the device's, by default) and 24 hours (default) or AM/PM. They apply to every date and time of Nexum and to the date filters, whose days were always those of the browser. Migration 0057; new dependency `tzdata`.
 - **Realistic simulated data:** scenario `mssp-enterprise`, the three organizations of `mssp-demo` as companies of about 45 people, where every alarm belongs to an activity written from beginning to end: 8 kinds of attack and 13 legitimate or harmless activities, with the everyday work of everybody in the logs. In `mssp-demo` the alarms share a few accounts, domains and programs, and unrelated ones end up in the same case.
 - **`sim switch <scenario>`:** changes the simulated data and keeps tenant, organizations, users, connectors, models and settings. **`sim report`:** compares the grouping and the verdicts with what really happened (`docs/SIMULATOR.md`).

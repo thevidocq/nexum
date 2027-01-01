@@ -56,6 +56,22 @@ async def act(db: AsyncSession, actor: Actor, case_id: uuid.UUID, action: str, *
     return case
 
 
+async def add_alarm(db: AsyncSession, actor: Actor, case_id: uuid.UUID, alarm_id: uuid.UUID, version: int, *,
+                    reopen: bool = False, note: str = "") -> Case:
+    """Put an open alarm into the case (`service.add_alarm`). A closed case takes none as it is: it would be open again with
+    its decided alarms still closed. With `reopen` it is opened again first, with them, and `note` says why."""
+    case = await service.get_case(db, actor, case_id)  # in the scope of the actor, before any lock
+    await lock_cases(db, [case_id])  # the one lock order: app/cases/locks.py; all the alarms at once
+    await lock_series(db, [alarm_id, *await alarms_in(db, [case_id])])
+    await db.refresh(case)
+    if case.state == "closed":
+        if not reopen:
+            raise Conflict("case_is_closed", "The case is closed: reopen it to add an alarm.")
+        case = await _reopen(db, actor, case, version, note)
+        version = case.version
+    return await service.add_alarm(db, actor, case_id, alarm_id, version)
+
+
 async def _reopen(db: AsyncSession, actor: Actor, case: Case, version: int | None, note: str) -> Case:
     """The closed case, open again with the alarms that were closed with its outcome. One closed as something else was
     decided apart, and one that repeats another follows it: they stay closed (the caller holds the locks)."""
@@ -89,4 +105,4 @@ async def journal(db: AsyncSession, actor: Actor, case_id: uuid.UUID) -> list[tu
         query.order_by(JournalEntry.created_at.desc(), JournalEntry.seq.desc()))).all()]
 
 
-__all__ = ["ACTIONS", "act", "journal"]
+__all__ = ["ACTIONS", "act", "add_alarm", "journal"]

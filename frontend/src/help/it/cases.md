@@ -63,6 +63,13 @@ La reputazione mostrata è quella già acquisita dalle indagini. *Aggiorna* (*Ve
 
 Un allarme già associato a un caso deve essere prima rimosso con **Rimuovi**.
 
+## Aggiunta di un allarme a un caso
+
+Nella pagina di un allarme aperto che non appartiene a un caso, **Altro › Aggiungi a un caso** elenca i casi della stessa organizzazione. I primi sono quelli con elementi in comune (account, host, indicatori), anche se chiusi; gli altri casi chiusi si trovano con la ricerca per numero, nome o entità.
+
+- **Caso aperto:** l'allarme entra nel caso e ne segue il verdetto. Il verdetto esistente non lo comprende: il caso va rianalizzato. Con l'analisi automatica attiva la nuova indagine parte da sola.
+- **Caso chiuso:** il comando diventa **Riapri e aggiungi**. Il caso viene riaperto con gli allarmi chiusi con il suo esito, indicati prima della conferma.
+
 ## Responsabile, stato e chiusura
 
 Presa in carico, assegnazione e cambio di stato si applicano a **tutti** gli allarmi aperti del caso. **Altro › Chiudi con esito** li chiude con lo stesso esito, senza verdetto; la finestra indica gli allarmi non analizzati.
