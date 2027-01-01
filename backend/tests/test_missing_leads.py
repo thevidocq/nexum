@@ -121,3 +121,43 @@ async def test_without_queries_set_aside_the_lead_is_only_shown(client, simulate
 def test_leads_are_read_whatever_the_model_sends():
     assert verdict_check.leads(None) == verdict_check.leads({"unexplored": "none"}) == []
     assert len(verdict_check.leads({"unexplored": [LEAD, "odd", {"question": " "}, LEAD, LEAD, LEAD]})) == 3
+
+
+class Silent(Looking):
+    """An investigator that looks again, then stays silent `times` times when it must write the verdict again."""
+
+    def __init__(self, times: int = 99):
+        super().__init__()
+        self.unanswered, self.times = 0, times
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content) if request.url.host == "llm.local" else {}
+        if self.checks and [t["function"]["name"] for t in body.get("tools") or []] == ["propose_verdict"]:
+            if self.unanswered < self.times:
+                self.unanswered += 1
+                raise httpx.ReadTimeout("silent", request=request)
+        return await super().handle_async_request(request)
+
+
+async def test_a_verdict_older_than_the_last_searches_says_so(client, simulated, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(engine, "RETRY_AFTER_S", 0)
+    w, run_id = await _start(client, "warn")
+    await _limits(client, max_queries=2, max_queries_check=3)
+    model = Silent()
+    assert await engine.run_analysis(uuid.UUID(run_id), transport=model) == "succeeded"
+    inv = (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[0]
+    later = [s["seq"] for s in inv["steps"] if s["kind"] == "query"][3:]  # those of the check
+    issue = inv["result"]["verdict"]["check"]["issues"][0]
+    assert model.unanswered == engine.MODEL_ATTEMPTS
+    assert issue["code"] == "not_revised" and issue["ns"][0] <= later[0] and issue["ns"][1] >= later[-1]
+    assert inv["review_state"] == "needs_analyst"
+
+
+async def test_a_model_silent_for_a_while_writes_the_verdict_on_the_last_searches(client, simulated, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(engine, "RETRY_AFTER_S", 0)
+    w, run_id = await _start(client, "warn")
+    await _limits(client, max_queries=2, max_queries_check=3)
+    model = Silent(times=2)
+    assert await engine.run_analysis(uuid.UUID(run_id), transport=model) == "succeeded"
+    check = await _check(client, w)
+    assert model.unanswered == 2 and check["retried"] and not any(i["code"] == "not_revised" for i in check["issues"])

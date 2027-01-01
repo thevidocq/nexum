@@ -160,6 +160,7 @@ class InvestigationRunner(Runner):
         self.sent_back: dict[str, Any] = {}  # the verdict just sent back: a missing part, the issues of the check
         self.removable: tuple[str, ...] = ()  # the parts it may leave out now: the check asked to remove what is not shown
         self.checked: dict[str, Any] | None = None  # the verdict sent back for its issues, while it is corrected
+        self.checked_at = 0  # the last step that verdict could know of
         self.check_mode = "off"
         self.check_corrects = False  # a verdict with issues goes back to the model once
         self.raw_logs = False
@@ -704,10 +705,11 @@ class InvestigationRunner(Runner):
             except AnalysisFailed as exc:
                 if self.checked is None and self.last_proposal is None:
                     raise
-                # The model failed while correcting a verdict already checked: that verdict stands, with its issues.
+                # The model failed, its turn asked again, while correcting a verdict already checked: that verdict stands,
+                # with its issues and said to be the earlier one, for an analyst to decide.
                 emit("ai.verdict.correction_failed", run_id=str(self.run.id), error_code=exc.code)
                 if self.checked is not None:
-                    return await self._conclude(self.checked, with_context, notes)
+                    return await self._conclude(self._not_revised(self.checked), with_context, notes)
                 # Or while completing one: it stands as it is, for an analyst to decide.
                 return await self._conclude_last(with_context, notes, needs_analyst=True)
             if reply.truncated:
@@ -840,6 +842,7 @@ class InvestigationRunner(Runner):
                         self.stage = "screening"
                         self.sent_back = dict(call["arguments"] or {})
                         self.checked = {**verdict, "check": {**verdict_check.settled(check), "retried": False}}
+                        self.checked_at = self.seq
                         messages.append({"role": "tool", "tool_call_id": call["id"], "name": call["name"],
                                          "content": json.dumps({
                                              "status": "investigate_further",
@@ -858,6 +861,7 @@ class InvestigationRunner(Runner):
                         self.sent_back = dict(call["arguments"] or {})
                         self.removable = _removable(check)
                         self.checked = {**verdict, "check": {**verdict_check.settled(check), "retried": self.leads_given}}
+                        self.checked_at = self.seq
                         messages.append({"role": "tool", "tool_call_id": call["id"], "name": call["name"],
                                          "content": json.dumps({
                                              "status": "check_failed",
@@ -882,6 +886,14 @@ class InvestigationRunner(Runner):
             # that verdict is taken as it is, never thrown away.
             return await self._conclude_last(with_context, notes)
         raise AnalysisFailed("no_result", "The model did not propose a verdict within the step limit.")
+
+    def _not_revised(self, verdict: dict[str, Any]) -> dict[str, Any]:
+        """The verdict that stood when the model failed: it says so first, with the steps made after it."""
+        later = sorted(s for s in self.seqs if s > self.checked_at)
+        issue = {"level": 1, "code": "not_revised", "ns": [later[0], later[-1]] if later else []}
+        check = verdict["check"]
+        return {**verdict, "needs_analyst": True,
+                "check": {**check, "status": "issues", "issues": [issue, *check["issues"]]}}
 
     async def _conclude_last(self, with_context: bool, notes: list[str], needs_analyst: bool = False) -> dict[str, Any]:
         """The run's result from the last verdict proposed, as it is."""

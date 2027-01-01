@@ -29,6 +29,8 @@
 | *Il fornitore del modello ha rifiutato la chiave API* | Chiave scaduta o revocata | Aggiornamento a cura dell'amministratore, in *Analisi AI › Modello* |
 | *Raggiunto il limite di richieste del fornitore* | Numero eccessivo di richieste simultanee | Riavviare l'indagine dopo alcuni minuti |
 | *Il modello non esiste per questa chiave* | Modello rinominato o ritirato dal fornitore | Selezione di un altro modello a cura dell'amministratore |
+| *Il modello non ha risposto in tempo* | Nessuna risposta dal modello, dopo quattro tentativi a intervalli crescenti | Riavviare l'indagine. Se si ripete, verifica del fornitore o del server del modello a cura dell'amministratore |
+| *Questo è il verdetto precedente* | Il modello non ha risposto durante la revisione del verdetto: i passi indicati non sono considerati | Riavviare l'indagine prima di decidere |
 | *Mentis non ha risposto entro il tempo* | L'indagine prosegue senza il contributo di Mentis | Nessuno, se occasionale |
 
 In tutti i casi l'indagine può essere riavviata con **Avvia di nuovo**: nessun dato è stato inviato alla sorgente.

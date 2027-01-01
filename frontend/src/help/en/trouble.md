@@ -29,6 +29,8 @@
 | The model provider refused the API key | Key expired or revoked | Update by the administrator, in *AI analysis › Model* |
 | The provider's request limit was reached | Too many simultaneous requests | Restart the investigation after a few minutes |
 | The model does not exist for this key | Model renamed or withdrawn by the provider | Selection of another model by the administrator |
+| The model did not answer in time | No answer from the model, after four attempts at growing intervals | Run the investigation again. If it happens again, the administrator checks the provider or the model's server |
+| This is the earlier verdict | The model did not answer while the verdict was being revised: the steps indicated are not considered | Run the investigation again before deciding |
 | Mentis did not answer in time | The investigation continues without Mentis | None, if occasional |
 
 In every case the investigation can be restarted with **Start again**: no data was sent to the source.
