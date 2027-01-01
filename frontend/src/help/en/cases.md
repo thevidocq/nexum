@@ -44,7 +44,7 @@ In the *Overview* tab, next to *Involved entities*, the command **Show relations
 | Selection | Result |
 | --- | --- |
 | **Linked case** | Its alarms appear in the graph, tied to the entities in common; a second selection hides them |
-| **Alarm** or **linked case** | Panel under the graph, with summary, verdict, state, entities, evidence, recommended actions and the command that opens it |
+| **Alarm** or **linked case** | Panel under the graph, with summary, verdict, date and the command that opens it |
 | **Account**, **host** and other entities | List of the alarms they are in |
 | **Indicator** (IP address, domain, URL, hash) | Reputation and alarms, under the graph |
 

@@ -44,7 +44,7 @@ Nella scheda *Panoramica*, accanto a *Entità coinvolte*, il comando **Mostra re
 | Selezione | Risultato |
 | --- | --- |
 | **Caso collegato** | I suoi allarmi compaiono nel grafo, collegati alle entità in comune; una seconda selezione li nasconde |
-| **Allarme** o **caso collegato** | Scheda sotto il grafo, con riepilogo, verdetto, stato, entità, evidenze, azioni consigliate e comando di apertura |
+| **Allarme** o **caso collegato** | Scheda sotto il grafo, con riepilogo, verdetto, data e comando di apertura |
 | **Account**, **host** e altre entità | Elenco degli allarmi in cui sono presenti |
 | **Indicatore** (indirizzo IP, dominio, URL, hash) | Reputazione e allarmi, sotto il grafo |
 
