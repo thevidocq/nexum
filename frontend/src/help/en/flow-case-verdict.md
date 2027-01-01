@@ -5,7 +5,7 @@ Each case has **a single verdict**, produced after the individual analysis of th
 ```flow
 lanes: Nexum, AI agent, Analyst
 start 1.1 layers Case to analyse | Two or more related alarms.
-alike 1.2 copy Equivalent alarms | Grouped in a single investigation.
+alike 1.2 copy Identical alarms | A single investigation.
 each 2.3 search Alarm investigations | One per alarm, with its own questions, queries and verdict.
 rank 1.4 activity Main threat | Attacks first, then undetermined outcomes, then severity.
 links 2.5 plug Case analysis | Classification and screening of the whole case.
@@ -31,8 +31,8 @@ again > open : No
 - **Individual analyses first.** The *AI investigation* panel shows the phases of the case: *Classification* (the whole picture and the open questions), *Screening* (searches in the logs for what is missing only) and one *Verdict*. While individual alarms are being analysed the case stays at *Classification*, which uses their outcomes. The alarms being analysed are marked *In progress* in the *Alarms* section; the phases of each are on its own page.
 - **Screening of the case.** It does not repeat the searches already made for the individual alarms: it checks whether they belong to the same attack, what happened between them, whether other hosts or accounts are involved and the questions left open. If the outcomes are already sufficient, it may run no search.
 - **Outcomes acquired.** An alarm already analysed is not analysed again: its outcome is acquired and the analysis of the case starts from it, also when all the alarms concern the same threat. *Analyse the case and every alarm again* repeats the individual analyses too.
-- **State of the alarms.** During the investigation of the case the *Alarms* section of the Overview gives the state of each one: *In progress*, *In queue* with its place, the outcome if already analysed, *Assessed in this investigation* or *Assessed with* the number of the equivalent alarm.
-- **Equivalent alarms.** Alarms raised by the same rule on the same account or host share one investigation. If it finds that an alarm is a different activity, that alarm is set apart: its own verdict counts, if it was already analysed; otherwise it is analysed individually before the verdict of the case.
+- **State of the alarms.** During the investigation of the case the *Alarms* section of the Overview gives the state of each one: *In progress*, *In queue* with its place, the outcome if already analysed, *Included in the analysis of the case* or *Assessed with* the number of the identical alarm.
+- **Identical alarms.** Only alarms raised by the same rule with the same entities share one investigation. Every other alarm has its own; the investigations run in parallel, within the limit of the platform. If it finds that an alarm is a different activity, that alarm is set apart: its own verdict counts, if it was already analysed; otherwise it is analysed individually before the verdict of the case.
 - **Reuse of analyses.** An alarm already analysed is not analysed again, unless its verdict was rejected.
 - **Maximum number.** Up to 8 investigations per case, in addition to that of the main alarm, in order of severity. The other alarms are assessed in the verdict of the case.
 - **Main threat.** If another alarm proves more serious, the verdict refers to that one and the change is recorded in the timeline.

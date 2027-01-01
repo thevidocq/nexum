@@ -4,14 +4,14 @@ belongs to the case's (`case_run_id`). The case's run (`case_id`) waits, queued,
 verdict with all of them in hand, about the most serious threat found (`cases.main_alarm_id`): the story from the first
 alarm, the outcome of the worst.
 
-Alarms of the same threat (the same detection, or a MITRE tactic in common, on the same account or host) are one
-analysis: the first of them is investigated and the others are assessed with it. Likeness is only a guess made before
-anyone looked: an alarm with a verdict of its own always counts by itself, and one that the investigation it was put
-with found to be something else is taken from it, and investigated in turn before the case's verdict (`_split`). A
-case of one threat not investigated yet has no analyses: the case's run is its investigation; when one of its alarms
-has a verdict, the case's run goes on from it. An alarm that already has a verdict that was not rejected is not
-investigated again, unless the whole case is. At most `case_analyses` start for one run beside that of the alarm it
-starts from (0: none)."""
+Identical alarms (the same detection on the same entities, all of them) are one analysis: the first of them is investigated
+and the others are assessed with it. Any other alarm has its own, as many at once as the platform allows. That two alarms
+are the same fact is only a guess made before anyone looked: an alarm with a verdict of its own always counts by itself, and
+one that the investigation it was put with found to be something else is taken from it, and investigated in turn before the
+case's verdict (`_split`). A case of identical alarms not investigated yet has no analyses: the case's run is their
+investigation; when one of its alarms has a verdict, the case's run goes on from it. An alarm that already has a verdict that
+was not rejected is not investigated again, unless the whole case is. At most `case_analyses` start for one run beside that
+of the alarm it starts from (0: none)."""
 
 import uuid
 from dataclasses import dataclass, field
@@ -24,7 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai import runs, standing
 from app.ai import settings as ai_settings
-from app.cases.keys import IDENTITY, MACHINE, addresses_of, keys, other_origin
+from app.cases.keys import same_entities
 from app.cases.locks import lock_cases
 from app.cases.membership import alarm_label, case_label, members, set_main
 from app.cases.timing import event_at
@@ -53,30 +53,19 @@ class Group:
         return [self.first, *self.others]
 
 
-def _alike(a: Alarm, b: Alarm, accounts: dict[uuid.UUID, set], hosts: dict[uuid.UUID, set],
-           addresses: dict[uuid.UUID, set[str]]) -> bool:
-    """The same detection on the same account or host, unless from another public address (as app.cases.duplicates); or
-    another detection of the same tactic on them, unless it is about another account: two people on one server are
-    two stories."""
-    mine, theirs = accounts.get(a.id, set()), accounts.get(b.id, set())
-    if not (mine & theirs or hosts.get(a.id, set()) & hosts.get(b.id, set())):
-        return False
-    if a.rule_name and a.rule_name == b.rule_name:
-        return not other_origin(addresses.get(a.id, set()), addresses.get(b.id, set()))
-    return bool(set(a.mitre_tactics or []) & set(b.mitre_tactics or [])) and not (mine and theirs and not mine & theirs)
+def _identical(a: Alarm, b: Alarm, entities: dict[uuid.UUID, list[tuple[str, str]]]) -> bool:
+    """The same detection on the same entities, all of them: nothing that a second investigation could look at."""
+    return bool(a.rule_name) and a.rule_name == b.rule_name and same_entities(entities.get(a.id, []), entities.get(b.id, []))
 
 
 async def groups(db: AsyncSession, case: Case) -> list[Group]:
     """The open alarms of the case by threat, in time order. What the investigations found comes before likeness: an alarm
     with a verdict leads a group of its own, and never covers one that it found to be something else."""
     alarms = sorted((a for a in await members(db, case.id) if a.state in OPEN_STATES), key=_in_time)
-    accounts: dict[uuid.UUID, set] = {}
-    hosts: dict[uuid.UUID, set] = {}
-    for e in (await db.scalars(select(AlarmEntity).where(AlarmEntity.alarm_id.in_([a.id for a in alarms]),
-                                                         AlarmEntity.type.in_((*IDENTITY, *MACHINE))))).all():
-        (accounts if e.type in IDENTITY else hosts).setdefault(e.alarm_id, set()).update(keys(e.type, e.value))
-    apart = (await ai_settings.resolve(db, case.tenant_id, case.organization_id)).values["guardrails"]["duplicate_address"]
-    addresses = await addresses_of(db, [a.id for a in alarms]) if apart and len(alarms) > 1 else {}
+    entities: dict[uuid.UUID, list[tuple[str, str]]] = {}
+    for alarm_id, type_, value in (await db.execute(select(AlarmEntity.alarm_id, AlarmEntity.type, AlarmEntity.value).where(
+            AlarmEntity.alarm_id.in_([a.id for a in alarms])))).all():
+        entities.setdefault(alarm_id, []).append((type_, value))
     known = await verdicts(db, alarms)
     unlike = {i: _not_the_same(run.result["verdict"]) for i, run in known.items()}
     out = [Group(a) for a in alarms if a.id in known]
@@ -85,7 +74,7 @@ async def groups(db: AsyncSession, case: Case) -> list[Group]:
             continue
         # Compared with the one investigated for the group, never with one it was only put beside.
         home = next((g for g in out if str(a.id) not in unlike.get(g.first.id, {})
-                     and _alike(g.first, a, accounts, hosts, addresses)), None)
+                     and _identical(g.first, a, entities)), None)
         if home is not None:
             home.others.append(a)
         else:
@@ -469,7 +458,7 @@ async def _made(db: AsyncSession, run_ids: list[uuid.UUID]) -> dict[uuid.UUID, l
 
 async def _going(db: AsyncSession, run: AiRun, made: list[tuple[AiRun, Alarm]]) -> list[dict[str, Any]]:
     """Every alarm of the case while its run goes on, in time order: analysed for this run, analysed before and not again
-    (`kept`), or with no analysis of its own (status `here`: this investigation assesses it; `going`, at work on it now)."""
+    (`kept`), or with no analysis of its own (status `here`: this investigation assesses it)."""
     found = await _case_of(db, run)
     if found is None:
         return [_line(r, a, [], False) for r, a in made]
@@ -484,7 +473,7 @@ async def _going(db: AsyncSession, run: AiRun, made: list[tuple[AiRun, Alarm]]) 
         if of is None:
             alone_, same = g.first, g.others
             out.append({"run_id": None, "alarm_id": str(alone_.id), "ref": alone_.external_ref, "title": alone_.title,
-                        "status": "here", "going": run.status == "running", "kept": False, "outcome": None, "confidence": None,
+                        "status": "here", "kept": False, "outcome": None, "confidence": None,
                         "error_code": None,
                         "started_at": None, "finished_at": None, "with": [a.external_ref or a.title[:300] for a in same],
                         "with_ids": [str(a.id) for a in same]})
@@ -542,7 +531,7 @@ def _by_the_case(run: AiRun, alarm: Alarm, runs_: list[AiRun]) -> dict[str, Any]
             chain = ((r.result or {}).get("verdict") or {}).get("chain") or {}
             given |= {str(x) for k in ("offered", "assessed") for x in chain.get(k) or []}
     return {"run_id": None, "alarm_id": str(alarm.id), "ref": alarm.external_ref, "title": alarm.title, "status": "here",
-            "going": False, "kept": False, "outcome": None, "confidence": None, "error_code": None, "started_at": None,
+            "kept": False, "outcome": None, "confidence": None, "error_code": None, "started_at": None,
             "finished_at": None, "with": [], "with_ids": sorted(given - {str(alarm.id)})}
 
 

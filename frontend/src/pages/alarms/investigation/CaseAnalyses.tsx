@@ -45,7 +45,6 @@ export function AnalysisState({ a }: { a: CaseAnalysis }) {
   if (a.status === "running") return <Working text={t("investigation.out_running")} />;
   if (a.status === "queued") return (
     <span className="muted">{a.waits_for_room && !a.queue ? t("investigation.activity_limit") : a.queue ? t("investigation.out_queued_at", { ...a.queue }) : t("investigation.out_queued")}</span>);
-  if (a.status === "here" && a.going) return <Working text={t("investigation.case_here_now")} />;
   if (a.status === "here") return <span className="muted">{t("investigation.case_here")}</span>;
   if (a.status === "succeeded") return <>{shortOutcome(a, t)}</>;
   return <span className="danger-text">{t(a.error_code === "stopped" ? "investigation.out_stopped" : "investigation.out_failed")}</span>;

@@ -105,6 +105,19 @@ async def addresses_of(db: AsyncSession, alarm_ids: Iterable[uuid.UUID]) -> dict
     return {k: v for k, x in found.items() if (v := public_addresses(x))}
 
 
+def _forms(type_: str, value: str) -> set[tuple[str, str, str]]:
+    """The keys of a value, also of one that joins no alarms (a private address, a short name)."""
+    if type_ == "ip" and (public := public_addresses([(type_, value)])):
+        return {("full", "ip", x) for x in public}
+    return keys(type_, value) or {("full", KIND.get(type_, "other"), full_key(type_, value))}
+
+
+def same_entities(one: Iterable[tuple[str, str]], other: Iterable[tuple[str, str]]) -> bool:
+    """Two alarms about the same entities: each of one is in the other, however it is written, and there is at least one."""
+    a, b = [_forms(*x) for x in one], [_forms(*x) for x in other]
+    return bool(a and b) and all(any(x & y for y in b) for x in a) and all(any(x & y for y in a) for x in b)
+
+
 def written_as(value: str):
     """The entities that are this value, whatever its type and however it is written: an account or a host by its short
     name or in full, as in `keys` (`p.bianchi` and `p.bianchi@acme.it`; `WS-12` and `ws-12.corp.local`). For a value
@@ -176,4 +189,4 @@ async def sharing(db: AsyncSession, entities: Iterable[tuple[str, str]], *where:
 
 
 __all__ = ["joinable", "keys", "full_key", "short_key", "having", "sharing", "written_as", "public_addresses",
-           "other_origin", "addresses_of", "MAX_FANOUT", "MATCH_TYPES"]
+           "other_origin", "addresses_of", "same_entities", "MAX_FANOUT", "MATCH_TYPES"]
