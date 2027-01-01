@@ -58,6 +58,10 @@ def event_types(text: str) -> list[str]:
         raise InvalidQuery("Write strings in double quotes, and no comments.")
     if "`" in body:
         raise InvalidQuery('Write strings in double quotes: "value".')
+    camel = next((t for t in tokens if re.fullmatch(r"[a-z_0-9]+(\.\w+)+", t) and re.search(r"[a-z][A-Z]", t)
+                  and not t.startswith("additional.")), None)
+    if camel:
+        raise InvalidQuery(f"A UDM search writes its fields in lower case with underscores: '{_field(camel)}', not '{camel}'.")
     if not re.search(r"[a-z_]+\.[a-z_.]+\s*(=|!=|>|<)", body):
         raise InvalidQuery('A UDM search compares UDM fields, e.g. principal.hostname = "HOST-01".')
     named = set(_EVENT_TYPE.findall(body)) | {t.upper() for t in _EVENT_NOCASE.findall(body)}
@@ -72,12 +76,19 @@ def relative_time(text: str) -> str | None:
     return f"{found.group(1)}()" if found else None
 
 
+def _field(name: str) -> str:
+    """The API answers in camelCase (`emailAddresses`); a search reads the same field as `email_addresses`."""
+    return re.sub(r"(?<=[a-z0-9])([A-Z])", lambda m: f"_{m.group(1).lower()}", name)
+
+
 def flatten(value: Any, prefix: str = "", out: dict[str, Any] | None = None) -> dict[str, Any]:
-    """A UDM event as dotted fields (`principal.ip`); lists of scalars joined, lists of objects by position 0."""
+    """A UDM event as dotted fields, named as a search writes them (`principal.user.email_addresses`); lists of scalars
+    joined, lists of objects by position 0. The names under `additional` are the customer's: they stay as they are."""
     out = {} if out is None else out
     if isinstance(value, dict):
         for k, v in value.items():
-            flatten(v, f"{prefix}.{k}" if prefix else k, out)
+            name = k if prefix.split(".")[0] == "additional" else _field(k)
+            flatten(v, f"{prefix}.{name}" if prefix else name, out)
     elif isinstance(value, list):
         if value and all(not isinstance(x, dict | list) for x in value):
             out[prefix] = ", ".join(str(x) for x in value)
@@ -92,6 +103,6 @@ def rows(events: list[dict[str, Any]]) -> tuple[list[str], list[list[Any]]]:
     """Events as a table: the fields present in most events first, at most MAX_COLUMNS."""
     flat = [flatten((e or {}).get("udm") or {}) for e in events]
     counts = Counter(k for f in flat for k in f)
-    first = [c for c in ("metadata.eventTimestamp", "metadata.eventType") if c in counts]
+    first = [c for c in ("metadata.event_timestamp", "metadata.event_type") if c in counts]
     columns = first + [c for c, _ in counts.most_common() if c not in first][: MAX_COLUMNS - len(first)]
     return columns, [[f.get(c) for c in columns] for f in flat]

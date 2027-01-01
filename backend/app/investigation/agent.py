@@ -504,7 +504,8 @@ class InvestigationRunner(Runner):
         self.schema_tables = stored_schema.tables if stored_schema and query_language else []
         if query_language and not self.schema_tables:
             notes.append("schema_unknown")
-        source_values = {"source": source_label or "", "query_language": (query_language or "").upper()}
+        source_values = {"source": source_label or "", "query_language": (query_language or "").upper(),
+                         "query_example": plugin.capabilities.query_example if plugin else ""}
         correlation = conf.values["correlation"]
         self.linked = LinkedAlarms(self.candidates, bool(correlation["enabled"] and correlation["grouping"]
                                                          and alarm.duplicate_of is None), confirmed,

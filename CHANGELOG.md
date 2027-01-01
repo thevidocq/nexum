@@ -31,6 +31,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 - **Verdict:** the model that wrote the analysis is shown above the details, without opening them.
 
 ### Fixed
+- **Google SecOps, field names:** the schema and the results showed the fields as the API answers them (`emailAddresses`), a form that a search does not read: the agent's queries were refused. They now have the names of a search (`email_addresses`). Read the schema of each Google source again after the upgrade, or wait for the daily read.
+- **First queries refused on Splunk:** the agent used an index as a Sentinel table (`network | …` instead of `index=network …`), because nothing told it how a query begins. Each connector now gives an example of a query of its source, in the text of the tool *query_source*. A tenant with its own text of that prompt keeps it until *Restore original*.
 - A test of the simulated Google events still called the code they were moved from.
 - **Google SecOps, rare events refused:** the event types of a source were those of the last day, so a search on one that is rare, such as a mail rule (`EMAIL_UNCATEGORIZED`), was refused as *not in this source*. They are now those of the last 30 days. In Splunk, an index without events in the last day had no fields in the schema.
 - **Duration of the investigation of a case:** it left out the analyses of its alarms (13 minutes for an investigation of 26). It now starts from the first of them, in the verdict and in the *Investigation* tab. The *Timeline* says beside each verdict how long it took.

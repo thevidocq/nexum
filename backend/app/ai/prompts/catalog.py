@@ -52,7 +52,7 @@ _ALL = (
           ("final", ("organization", "title", "draft", "items", "request"), ("rejected",), ()),
           ("request", ("organization", "title", "request"), (), ("request",)))
       for lang in MENTIS_LANGUAGES),
-    Prompt("tool.query_source", "tools", ("source", "query_language"), tool="query_source"),
+    Prompt("tool.query_source", "tools", ("source", "query_language", "query_example"), tool="query_source"),
     Prompt("tool.describe_table", "tools", tool="describe_table"),
     Prompt("tool.integration_lookup", "tools", ("integrations",), required=("integrations",), tool="integration_lookup"),
     Prompt("tool.related_alarms", "tools", tool="related_alarms"),
