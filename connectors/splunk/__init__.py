@@ -180,8 +180,8 @@ class SplunkConnector(Connector):
                 + urlencode({"q": spl.search_text(text), "earliest": _epoch(start), "latest": _epoch(end)}))
 
     async def schema(self) -> list[TableSchema]:
-        """The deployment's event indexes, which received data in the last 30 days, and their fields (from a sample
-        of the last day)."""
+        """The deployment's event indexes, which received data in the last 30 days, and their fields (from the
+        latest 500 events of each: an index without events in the last day has its fields too)."""
         body = await self.http.get_json(f"{self._base}/services/data/indexes", operation="indexes",
                                         params={"output_mode": "json", "count": "0", "datatype": "event"},
                                         headers=self._headers)
@@ -199,7 +199,7 @@ class SplunkConnector(Connector):
             cols: list[tuple[str, str]] = []
             if name in with_data and len(out) < SCHEMA_INDEXES:
                 fields = await self._search(f"search index={_quote(name)} | head 500 | fieldsummary | fields field",
-                                            operation="fields", earliest=end - timedelta(days=1), latest=end)
+                                            operation="fields", earliest=end - timedelta(days=30), latest=end)
                 cols = [(str(r["field"]), "string") for r in fields["results"]
                         if isinstance(r, dict) and r.get("field") and re.fullmatch(r"[\w.:-]+", str(r["field"]))]
             out.append(TableSchema(name=name, columns=cols[:500], has_data=name in with_data))

@@ -135,6 +135,8 @@ async def sim_command(args: argparse.Namespace) -> int:
             if args.sim_command == "switch":
                 out(f"Scenario running: {args.scenario}.\n")
             out(f"Deleted: {c.alarms} alarms and {c.cases} cases, with their investigations.\n")
+            if c.removed or c.added:
+                out(f"Connectors removed: {', '.join(c.removed) or 'none'}. Added: {', '.join(c.added) or 'none'}.\n")
             out("Kept: tenant, organizations, users, connectors, integrations, settings and evaluations.\n")
             out(f"{c.sources} sources are read again: the recent alarms appear within a couple of minutes.\n")
             return 0
@@ -243,9 +245,9 @@ def main() -> None:
     lp = simsub.add_parser("load", help="Create a simulated tenant from a scenario and start it")
     lp.add_argument("scenario")
     lp.add_argument("--language", choices=("en", "it"), default="en")
-    wp = simsub.add_parser("switch", help="As clear, and go on with another scenario that has the same sources")
+    wp = simsub.add_parser("switch", help="As clear, and go on with another scenario of the same organizations")
     wp.add_argument("scenario")
-    simsub.add_parser("report", help="Grouping and verdicts compared with what really happened (mssp-enterprise)")
+    simsub.add_parser("report", help="Grouping and verdicts compared with what really happened, by SIEM (mssp-enterprise…)")
     simsub.add_parser("status", help="Running scenario, incidents in the sources, alarms in Nexum")
     simsub.add_parser("clear", help="Delete the simulated alarms and cases, keep the configuration, import again")
     simsub.add_parser("reset", help="Stop the scenario and delete every simulated tenant")

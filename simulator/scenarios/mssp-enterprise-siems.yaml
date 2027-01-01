@@ -1,0 +1,100 @@
+# Six companies at work as in mssp-enterprise, two on each SIEM, to compare the investigations on Microsoft Sentinel, Splunk
+# Enterprise Security and Google SecOps. Which company is on which SIEM was drawn by lot. The two companies of a SIEM have
+# the eight kinds of attack between them, so that every SIEM has the same ones; the truth of every alarm is known.
+# `sim switch` goes here from mssp-demo or mssp-enterprise and back.
+name: mssp-enterprise-siems
+description: Six companies with known truth, two each on Microsoft Sentinel, Splunk ES and Google SecOps
+seed: 20270102
+backlog_hours: 144
+activities: written
+
+organizations:
+  - code: BO
+    name: Banca Orizzonte
+    domain: bancaorizzonte.it
+    network: 10.10.0.0/16
+    city: Pescara
+    office_ip: 93.42.118.6
+    people: 48
+    departments: [contabilita, crediti, filiali, legale, commerciale, personale]
+    supplier: ext.coresystems
+    servers: {files: BO-FS02, domain: BO-DC01, backup: BO-BCK01, scanner: BO-SCAN01, management: BO-MGT01, exposed: BO-VPN01,
+              critical: BO-SQL01}
+    attacks: [phishing_mailbox, leaver, password_spray, ransomware]
+    sources:
+      - {name: BO-SECOPS, type: secops, incidents_per_day: 4}
+
+  - code: OSL
+    name: Ospedale San Luca
+    domain: ospedalesanluca.it
+    network: 10.20.0.0/16
+    city: Chieti
+    office_ip: 93.62.40.21
+    people: 46
+    departments: [radiologia, laboratorio, accettazione, farmacia, amministrazione, reparti]
+    supplier: ext.medimaging
+    servers: {files: OSL-FS01, domain: OSL-DC01, backup: OSL-BCK01, scanner: OSL-SCAN01, management: OSL-MGT01, exposed: OSL-RDS01,
+              critical: OSL-PACS01}
+    attacks: [ransomware, supplier, phishing_mailbox, mfa_fatigue]
+    sources:
+      - {name: OSL-SENTINEL, type: sentinel, incidents_per_day: 4}
+
+  - code: ENN
+    name: Energia Nord
+    domain: energianord.it
+    network: 10.30.0.0/16
+    city: Ancona
+    office_ip: 93.57.9.130
+    people: 44
+    departments: [impianti, rete, manutenzione, acquisti, amministrazione, sicurezza]
+    supplier: ext.scadaservice
+    servers: {files: ENN-FS01, domain: ENN-DC01, backup: ENN-BCK01, scanner: ENN-SCAN01, management: ENN-MGT01, exposed: ENN-JUMP01,
+              critical: ENN-SCADA-GW}
+    attacks: [usb_drive, exposed_server, mfa_fatigue, supplier]
+    sources:
+      - {name: ENN-SPLUNK, type: splunk, incidents_per_day: 4}
+
+  - code: TMA
+    name: Trasporti Maielletta
+    domain: trasportimaielletta.it
+    network: 10.40.0.0/16
+    city: Lanciano
+    office_ip: 93.39.77.18
+    people: 42
+    departments: [traffico, magazzino, officina, commerciale, amministrazione, personale]
+    supplier: ext.fleetcare
+    servers: {files: TMA-FS01, domain: TMA-DC01, backup: TMA-BCK01, scanner: TMA-SCAN01, management: TMA-MGT01, exposed: TMA-VPN01,
+              critical: TMA-WMS01}
+    attacks: [phishing_mailbox, leaver, password_spray, ransomware]
+    sources:
+      - {name: TMA-SPLUNK, type: splunk, incidents_per_day: 4}
+
+  - code: UTI
+    name: Utensileria Tirino
+    domain: utensileriatirino.it
+    network: 10.50.0.0/16
+    city: Sulmona
+    office_ip: 93.51.203.74
+    people: 45
+    departments: [produzione, qualita, progettazione, acquisti, vendite, amministrazione]
+    supplier: ext.cncsupport
+    servers: {files: UTI-FS01, domain: UTI-DC01, backup: UTI-BCK01, scanner: UTI-SCAN01, management: UTI-MGT01, exposed: UTI-RDS01,
+              critical: UTI-MES01}
+    attacks: [usb_drive, leaver, password_spray, exposed_server]
+    sources:
+      - {name: UTI-SENTINEL, type: sentinel, incidents_per_day: 4}
+
+  - code: CAV
+    name: Cantine Alto Vomano
+    domain: cantinealtovomano.it
+    network: 10.60.0.0/16
+    city: Teramo
+    office_ip: 93.44.16.201
+    people: 43
+    departments: [vigneti, cantina, imbottigliamento, export, vendite, amministrazione]
+    supplier: ext.bottlingtech
+    servers: {files: CAV-FS01, domain: CAV-DC01, backup: CAV-BCK01, scanner: CAV-SCAN01, management: CAV-MGT01, exposed: CAV-JUMP01,
+              critical: CAV-ERP01}
+    attacks: [supplier, mfa_fatigue, exposed_server, usb_drive]
+    sources:
+      - {name: CAV-SECOPS, type: secops, incidents_per_day: 4}

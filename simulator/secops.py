@@ -13,14 +13,14 @@ key, as the workspace name is for Sentinel. The source's incidents are its cases
 """
 
 import hashlib
-from datetime import UTC, datetime
+from datetime import datetime
 from typing import Any
 from urllib.parse import parse_qs
 
 from fastapi import APIRouter, Header, Request
 from fastapi.responses import JSONResponse
 
-from simulator import engine, logs, udm, writes
+from simulator import engine, logs, udm, udm_events, writes
 from simulator.state import running
 
 router = APIRouter()
@@ -204,66 +204,6 @@ async def bulk_close(request: Request, project: str, region: str, customer: str,
     return JSONResponse({})
 
 
-def _events(tl: engine.Timeline, customer: str, now: datetime) -> list[dict[str, Any]]:
-    """The simulated log tables as UDM events (API JSON form)."""
-    out = []
-    t = logs.tables(tl, customer, now)
-    for r in t.get("SigninLogs", []):
-        out.append(("USER_LOGIN", r["TimeGenerated"], {
-            "principal": {"ip": [r["IPAddress"]], "location": {"countryOrRegion": r["Location"], "city": r["City"]}},
-            "target": {"user": {"emailAddresses": [r["UserPrincipalName"]], "userid": r["UserPrincipalName"]},
-                       "application": r["AppDisplayName"]},
-            "securityResult": [{"action": ["ALLOW" if r["ResultType"] == "0" else "BLOCK"],
-                                "description": f"{r['AuthenticationRequirement']}; {r['DeviceDetail']}"}],
-            "extensions": {"auth": {"type": "SSO"}}}, "Azure AD"))
-    for r in t.get("DeviceLogonEvents", []):
-        out.append(("USER_LOGIN", r["TimeGenerated"], {
-            "principal": {"ip": [r["RemoteIP"]]},
-            "target": {"hostname": r["DeviceName"], "user": {"userid": r["AccountName"]}},
-            "securityResult": [{"action": ["ALLOW" if r["ActionType"] == "LogonSuccess" else "BLOCK"],
-                                "summary": r["LogonType"]}]}, "Microsoft Defender for Endpoint"))
-    for r in t.get("DeviceProcessEvents", []):
-        out.append(("PROCESS_LAUNCH", r["TimeGenerated"], {
-            "principal": {"hostname": r["DeviceName"], "user": {"userid": r["AccountName"]},
-                          "process": {"file": {"fullPath": r["InitiatingProcessFileName"]}}},
-            "target": {"process": {"commandLine": r["ProcessCommandLine"],
-                                   "file": {"fullPath": r["FileName"], "sha256": r["SHA256"]}}}},
-                    "Microsoft Defender for Endpoint"))
-    for r in t.get("DeviceFileEvents", []):
-        out.append(("FILE_MODIFICATION", r["TimeGenerated"], {
-            "principal": {"hostname": r["DeviceName"], "user": {"userid": r["AccountName"]},
-                          "process": {"file": {"fullPath": r["InitiatingProcessFileName"]}}},
-            "target": {"file": {"fullPath": r["FileName"]}},
-            "src": {"file": {"fullPath": r["PreviousFileName"]}}}, "Microsoft Defender for Endpoint"))
-    for r in t.get("OfficeActivity", []):
-        out.append(("EMAIL_UNCATEGORIZED", r["TimeGenerated"], {
-            "principal": {"ip": [r["ClientIP"]], "user": {"emailAddresses": [r["UserId"]]}},
-            "target": {"resource": {"name": r["Operation"]}},
-            "additionalDetails": r["Parameters"]}, "Office 365"))
-    for r in t.get("AuditLogs", []):
-        out.append(("USER_UNCATEGORIZED", r["TimeGenerated"], {
-            "principal": {"ip": [r["IPAddress"]], "user": {"emailAddresses": [r["InitiatedBy"]]}},
-            "target": {"user": {"emailAddresses": [r["TargetResources"]]}, "resource": {"name": r["OperationName"]}},
-            "additionalDetails": r["AdditionalDetails"]}, "Azure AD Directory Audit"))
-    for r in t.get("CommonSecurityLog", []):
-        out.append(("NETWORK_CONNECTION", r["TimeGenerated"], {
-            "principal": {"ip": [r["SourceIP"]], "hostname": r["SourceHostName"]},
-            "target": {"ip": [r["DestinationIP"]], "port": r["DestinationPort"]},
-            "network": {"ipProtocol": r["Protocol"].upper()},
-            "securityResult": [{"action": ["ALLOW" if r["DeviceAction"] == "allow" else "BLOCK"]}]}, "PAN-OS"))
-    for r in t.get("DnsEvents", []):
-        out.append(("NETWORK_DNS", r["TimeGenerated"], {
-            "principal": {"ip": [r["ClientIP"]], "hostname": r["Computer"]},
-            "network": {"applicationProtocol": "DNS", "dns": {
-                "questions": [{"name": r["Name"]}], "answers": [{"data": r["IPAddresses"]}]}}}, "Windows DNS"))
-    events = []
-    for n, (kind, when, body, product) in enumerate(sorted(out, key=lambda x: x[1], reverse=True)):
-        events.append({"name": f"event-{n}", "udm": {"metadata": {
-            "eventTimestamp": when.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%S.%fZ"), "eventType": kind,
-            "productName": product, "logType": product.upper().replace(" ", "_")}, **body}, "_when": when})
-    return events
-
-
 @router.get(INSTANCE + ":udmSearch")
 async def udm_search(request: Request, project: str, region: str, customer: str,
                      authorization: str | None = Header(None)) -> JSONResponse:
@@ -282,6 +222,5 @@ async def udm_search(request: Request, project: str, region: str, customer: str,
         return _error(400, "INVALID_ARGUMENT", f"Simulated UDM search subset: {exc}")
     tl = running()
     assert tl is not None
-    hits = [e for e in _events(tl, customer, engine.now()) if start <= e["_when"] < end and pred(e["udm"])]
-    return JSONResponse({"events": [{k: v for k, v in e.items() if k != "_when"} for e in hits[:limit]],
-                         "moreDataAvailable": len(hits) > limit})
+    hits = [e for e in udm_events.of(logs.tables(tl, customer, engine.now()), start, end) if pred(e["udm"])]
+    return JSONResponse({"events": hits[:limit], "moreDataAvailable": len(hits) > limit})

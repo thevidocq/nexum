@@ -101,7 +101,7 @@ async def test_another_scenario_keeps_the_settings(simulator):  # noqa: F811
         await runner.run_fetch(cid, job_id="t", transport=simulator)
     await _set_up(q("SELECT id, tenant_id, organization_id FROM alarms LIMIT 1")[0])
     before, old = kept(), {n for (n,) in q("SELECT external_id FROM alarms")}
-    for refused in ("load", "nothing"):  # other sources, or no such scenario: everything stays
+    for refused in ("load", "nothing"):  # none of its organizations, or no such scenario: everything stays
         with pytest.raises(sim.SimError):
             await clearing.clear(refused)
         assert state.running().scenario.name == "mssp-demo" and {n for (n,) in q("SELECT external_id FROM alarms")} == old
@@ -126,7 +126,7 @@ async def test_the_report_says_what_is_together(simulator):  # noqa: F811
         while (await grouping.run(db))["checked"]:
             pass
     found = await report.report()
-    assert found.alarms > 100 and len(found.attacks) >= 7 and not found.judged and found.waiting > 80
+    assert found.alarms > 100 and len(found.attacks) >= 7 and not found.judged and found.waiting.total() > 80
     text = "\n".join(report.lines(found))
     assert f"of {len(found.attacks)}." in text and "none" in text
 
