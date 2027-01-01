@@ -1,6 +1,7 @@
 """`sim clear`: the simulated tenant starts again from recent alarms, and keeps everything a person set up.
 
-`sim switch <scenario>` does the same and goes on with another scenario that has the same organizations and sources.
+`sim switch <scenario>` does the same and goes on with another scenario that has some of the same organizations; its sources
+can be others (`sources.py`).
 
 Deleted: the alarms of the simulated connectors with what hangs from them (journal, investigations, verdicts, updates to
 the source) and the cases left without alarms. Kept: tenant, organizations, users, connectors, integrations, models,
@@ -8,8 +9,7 @@ prompts, guardrails, settings, audit records; and the evaluations, which `eval r
 read again from its first import's hours back."""
 
 import uuid
-from dataclasses import dataclass
-from typing import Any
+from dataclasses import dataclass, field
 
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import create_async_engine
@@ -23,6 +23,7 @@ from app.services import audit
 from app.services.context import system_actor
 from app.sim import evaluation
 from app.sim import service as sim
+from app.sim import sources as scenario_sources
 
 IMPORT_WAIT_S = 60  # for the imports already running to end
 
@@ -32,6 +33,8 @@ class ClearResult:
     alarms: int
     cases: int
     sources: int
+    removed: list[str] = field(default_factory=list)  # connectors, when the new scenario has other sources
+    added: list[str] = field(default_factory=list)
 
 
 async def _sources() -> list[Connector]:
@@ -76,17 +79,6 @@ async def _delete(sources: list[Connector], lookback_hours: int | None) -> tuple
         await engine.dispose()
 
 
-async def _check_sources(scenario: dict[str, Any], sources: list[Connector]) -> None:
-    """The simulated connectors read by name the sources of the scenario: the new one must have them all, and no other."""
-    async with session_scope("platform") as db:
-        codes = dict((await db.execute(select(Organization.id, Organization.code))).all())
-    have = {(codes[c.organization_id], c.type, sim.source_key(c)) for c in sources}
-    wanted = {(s["organization"], s["type"], s["key"]) for s in scenario["sources"]}
-    if have != wanted:
-        raise sim.SimError(f"'{scenario['name']}' has other organizations or sources than the simulated tenant: run "
-                           "`sim reset`, which deletes the tenant with its settings, and `sim load`.")
-
-
 async def _start_instead(running: str, name: str) -> None:
     await sim.call("POST", "/_sim/stop")
     try:
@@ -105,10 +97,10 @@ async def clear(scenario: str | None = None) -> ClearResult:
     if not sources:
         raise sim.SimError("No simulated tenant: run `sim load` first (see docs/SIMULATOR.md).")
     ids = [c.id for c in sources]
-    lookback = None
+    lookback, new, change = None, {}, scenario_sources.Change(keep=sources)
     if scenario:
         new = await sim.call("GET", f"/_sim/scenarios/{scenario}")
-        await _check_sources(new, sources)
+        change = await scenario_sources.plan(new, sources)
         lookback = sim.lookback_hours(new)
     try:
         async with imports_held(ids, IMPORT_WAIT_S):
@@ -117,6 +109,7 @@ async def clear(scenario: str | None = None) -> ClearResult:
             if scenario:
                 await _start_instead(running, scenario)
             alarms, cases = await _delete(sources, lookback)
+            await scenario_sources.apply(change, new)
     except ImportRunning:
         raise sim.SimError("An import is still running: try again in a minute.") from None
     async with session_scope("platform") as db:
@@ -125,5 +118,6 @@ async def clear(scenario: str | None = None) -> ClearResult:
                                target_label=await db.scalar(select(Tenant.name).where(Tenant.id == tid)),
                                changes={"alarms": alarms, "cases": cases, **({"scenario": scenario} if scenario else {})})
         await db.commit()
-    emit("simulator.cleared", alarms=alarms, cases=cases, connectors=len(sources))
-    return ClearResult(alarms, cases, len(sources))
+    count = len(change.keep) + len(change.add)
+    emit("simulator.cleared", alarms=alarms, cases=cases, connectors=count)
+    return ClearResult(alarms, cases, count, [c.name for c in change.drop], [s["name"] for s in change.add])

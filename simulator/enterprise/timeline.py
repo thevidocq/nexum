@@ -6,6 +6,7 @@ be, as in life."""
 
 import uuid
 from collections import defaultdict
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
@@ -13,6 +14,8 @@ from simulator import engine, truth
 from simulator.enterprise import attacks, intrusions, routines, workday
 from simulator.enterprise.activity import Activity, H, M, Writer
 from simulator.enterprise.directory import Company, Person, company
+from simulator.enterprise.kinds import SENTINEL
+from simulator.templates import Template
 
 DAY = engine.DAY
 WRITTEN = "written"
@@ -22,6 +25,14 @@ FIRST_ATTACK, ATTACK_EVERY = 9 * H, 40 * H
 LONGEST = 3  # days from the start of an activity to its last alarm, at most
 CAST = 18  # the people of an activity at most: the first has the alarms, the others are only in the logs
 HOURS = (*range(7, 17), *range(7, 17), *range(7, 17), 5, 6, 18, 19, 20, 22, 23)  # people work by day
+
+
+SIEMS = {"sentinel": SENTINEL, "splunk": "Splunk Enterprise Security", "secops": "Google SecOps"}
+
+
+def _raised_by(template: Template, source: engine.Source) -> Template:
+    """What the SIEM itself detects has the name of the company's own SIEM."""
+    return replace(template, products=tuple(SIEMS[source.type] if p == SENTINEL else p for p in template.products))
 
 
 class Timeline(engine.Timeline):
@@ -135,7 +146,7 @@ class Timeline(engine.Timeline):
                 name=str(uuid.uuid5(uuid.NAMESPACE_URL, f"nexum-sim:{self.scenario.name}:{source.key}:{name}:{n}")),
                 number=number,
                 source=source.key,
-                template=alarm.template,
+                template=_raised_by(alarm.template, source),
                 created=alarm.at,
                 severity=alarm.severity,
                 values=alarm.values,

@@ -6,6 +6,7 @@ source. The connectors then run like any other, against the simulator. `reset` s
 deletes every simulated tenant with all its data; tenants that are not simulated are never touched.
 """
 
+import json
 import math
 import secrets
 import string
@@ -15,16 +16,16 @@ from typing import Any
 
 import httpx
 from sqlalchemy import func, select, text
-from sqlalchemy.ext.asyncio import create_async_engine
+from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from app.connectors import registry
-from app.core import security
+from app.core import crypto, security
 from app.core.config import get_settings
 from app.core.db import session_scope
 from app.core.logging import emit
-from app.models import Alarm, Connector, Tenant, User
+from app.models import Alarm, Connector, Organization, Tenant, User
 from app.services import audit, connectors, tenancy
-from app.services.context import system_actor
+from app.services.context import Actor, system_actor
 
 ROLES = (("admin", "tenant_admin", "Demo Tenant Admin"), ("lead", "soc_lead", "Demo SOC Lead"),
          ("analyst", "analyst", "Demo Analyst"))
@@ -59,7 +60,10 @@ class SimError(Exception):
 def source_key(connector: Connector) -> str:
     """The source of the scenario that a simulated connector reads."""
     plugin = registry.get(connector.type)
-    return str((connector.config or {}).get(plugin.simulator_key, "")) if plugin and plugin.simulator_key else ""
+    if plugin is None or not plugin.simulator_key:
+        return ""
+    secrets = json.loads(crypto.decrypt(connector.secrets_enc)) if connector.secrets_enc else {}  # Splunk's is its token
+    return str({**(connector.config or {}), **secrets}.get(plugin.simulator_key, ""))
 
 
 def lookback_hours(scenario: dict[str, Any]) -> int:
@@ -137,6 +141,20 @@ async def load(name: str, language: str = "en") -> LoadResult:
         raise
 
 
+async def add_organization(db: AsyncSession, actor: Actor, tenant_id: uuid.UUID, organization: dict[str, Any]) -> Organization:
+    return await tenancy.create_organization(db, actor, tenant_id, name=organization["name"], code=organization["code"],
+                                             description="Simulated organization")
+
+
+async def add_source(db: AsyncSession, actor: Actor, tenant_id: uuid.UUID, organization_id: uuid.UUID, source: dict[str, Any],
+                     lookback: int) -> None:
+    """The simulated connector of a source of the scenario."""
+    await connectors.create(
+        db, actor, tenant_id, type=source["type"], organization_id=organization_id, name=source["name"],
+        settings=simulated_settings(source["type"], source["key"]), poll_interval_s=60, min_severity="low",
+        severity_map=None, import_closed=False, initial_lookback_hours=lookback, enabled=True, simulated=True)
+
+
 async def _create(scenario: dict[str, Any], language: str) -> LoadResult:
     actor = system_actor()
     slug = f"sim-{scenario['name']}"[:40]
@@ -147,8 +165,7 @@ async def _create(scenario: dict[str, Any], language: str) -> LoadResult:
         tenant.simulated = True
         organization_ids: dict[str, uuid.UUID] = {}
         for c in scenario["organizations"]:
-            organization = await tenancy.create_organization(db, actor, tenant.id, name=c["name"], code=c["code"],
-                                                     description="Simulated organization")
+            organization = await add_organization(db, actor, tenant.id, c)
             organization_ids[c["code"]] = organization.id
         for local, role, display in ROLES:
             email = f"{local}@{slug}.local"
@@ -163,11 +180,7 @@ async def _create(scenario: dict[str, Any], language: str) -> LoadResult:
             creds.append(Credentials(email, role, password))
         lookback = lookback_hours(scenario)
         for s in scenario["sources"]:
-            await connectors.create(
-                db, actor, tenant.id, type=s["type"], organization_id=organization_ids[s["organization"]], name=s["name"],
-                settings=simulated_settings(s["type"], s["key"]), poll_interval_s=60, min_severity="low",
-                severity_map=None, import_closed=False, initial_lookback_hours=lookback, enabled=True,
-                simulated=True)
+            await add_source(db, actor, tenant.id, organization_ids[s["organization"]], s, lookback)
         await audit.record(db, actor, "simulator.loaded", tenant_id=None, target_type="tenant", target_id=tenant.id,
                            target_label=tenant.name, changes={"scenario": scenario["name"],
                                                               "organizations": len(organization_ids),

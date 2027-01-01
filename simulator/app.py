@@ -27,6 +27,11 @@ app.include_router(splunk.router)
 app.include_router(secops.router)
 
 
+# How Nexum knows an incident, by the connector of its source: one is not enough for a SIEM that numbers its cases, where
+# two sources have the same numbers.
+IDENTIFIED = {"sentinel": lambda inc: inc.name, "splunk": splunk.event_id, "secops": lambda inc: str(inc.number)}
+
+
 class StartRequest(BaseModel):
     scenario: str
 
@@ -88,11 +93,11 @@ async def evaluation_answers(key: str) -> JSONResponse:
 async def known_truth() -> JSONResponse:
     """What each incident of the running scenario is and what it belongs to, when its alarms are written as activities."""
     tl = state.running()
-    found = [{"incident": inc.name, "source": key, "activity": inc.activity, "kind": inc.kind, "expected": inc.expected,
+    found = [{"incident": IDENTIFIED[tl.scenario.sources[key].type](inc), "source": key, "activity": inc.activity, "kind": inc.kind, "expected": inc.expected,
               "why": inc.why}
              for key in (tl.scenario.sources if tl else ()) for inc, _ in tl.incidents(key, engine.now()) if inc.activity]
     return JSONResponse(found) if found else JSONResponse(
-        {"error": "the running scenario has no alarms whose truth is known: use mssp-enterprise"}, status_code=404)
+        {"error": "the running scenario has no alarms whose truth is known: use mssp-enterprise or mssp-enterprise-siems"}, status_code=404)
 
 
 @app.get("/_sim/status")

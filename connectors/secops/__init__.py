@@ -13,9 +13,10 @@ API (https://{region}-chronicle.googleapis.com/v1/projects/{project}/locations/{
 - updates:   GET  …/cases/{case}/caseComments, then POST the comment unless one ends with its Nexum reference;
              POST …/cases:executeBulkClose (reason by the outcome, the reason as root cause)
 - queries:   GET  …:udmSearch?query=…&timeRange.startTime=…&timeRange.endTime=…&limit=…
-- schema:    one UDM search over the last day: the event types with data, and their fields
+- schema:    UDM searches over the last day, then over 30 for the types still missing: the event types with data, and their fields
 """
 
+import re
 import time
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
@@ -41,6 +42,8 @@ from connectors.secops import auth, cases, udm
 PAGE_SIZE = 100
 HISTORY_DAYS = 30
 SCHEMA_SAMPLE = 2000
+SCHEMA_DAYS = 30
+SCHEMA_SEARCHES = 20  # at most, for the event types that the last day does not show
 
 
 def _rfc3339(dt: datetime) -> str:
@@ -192,15 +195,25 @@ class SecOpsConnector(Connector):
         return body
 
     async def schema(self) -> list[TableSchema]:
-        """The UDM event types with events in the last day (the "tables" of a UDM search), with their fields."""
+        """The UDM event types with events in the last 30 days (the "tables" of a UDM search), with their fields. The last
+        day first; then what is left out of the types already found, until nothing is: a type that is rare, such as a mail
+        rule, would not be in a sample."""
         end = datetime.now(UTC)
-        body = await self._udm_search('metadata.event_type != ""', end - timedelta(days=1), end, SCHEMA_SAMPLE)
         by_type: dict[str, set[str]] = {}
-        for e in body.get("events") or []:
-            udm_event = (e or {}).get("udm") or {}
-            kind = str(((udm_event.get("metadata") or {}).get("eventType")) or "")
-            if kind:
-                by_type.setdefault(kind, set()).update(udm.flatten(udm_event))
+        days = 1
+        for _ in range(SCHEMA_SEARCHES):
+            text = " AND ".join(['metadata.event_type != ""', *(f'metadata.event_type != "{k}"' for k in sorted(by_type))])
+            body = await self._udm_search(text, end - timedelta(days=days), end, SCHEMA_SAMPLE)
+            found = 0
+            for e in body.get("events") or []:
+                udm_event = (e or {}).get("udm") or {}
+                kind = str(((udm_event.get("metadata") or {}).get("eventType")) or "")
+                if re.fullmatch(r"[A-Z0-9_]+", kind):
+                    found += kind not in by_type
+                    by_type.setdefault(kind, set()).update(udm.flatten(udm_event))
+            if not found and days == SCHEMA_DAYS:
+                break
+            days = SCHEMA_DAYS
         return [TableSchema(name=k, columns=[(c, "string") for c in sorted(v)][:500], has_data=True)
                 for k, v in sorted(by_type.items())]
 
