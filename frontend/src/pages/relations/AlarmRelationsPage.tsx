@@ -36,13 +36,14 @@ export function AlarmRelationsPage() {
   const failed = q.error ?? r.error;
   if (failed && !(graph && isPassing(failed))) return <ErrorAlert error={failed} />;
   if (!q.data || !r.data || !graph) return <div className="muted">{t("common.loading")}</div>;
-  const node = graph.nodes.find((n) => n.id === picked);
+  const node = graph.nodes.find((n) => n.id === picked) ?? graph.nodes.find((n) => n.main)!; // none selected: the alarm itself
   return (
     <RelationsView section={t("alarms.title")} of={{ ref: q.data.external_ref ?? q.data.title, to: `/alarms/${id}` }} organization={q.data.organization.name} back={t("analysis.back")}
-      error={failed ?? opened.error} graph={graph} picked={node} onPick={choose}>
-      {node && (node.kind === "alarm" ? <AlarmPreview key={node.id} node={node} withCase />
+      error={failed ?? opened.error} graph={graph} picked={picked ? node : undefined} onPick={choose}
+      changed={!!picked || open.length > 0} onReset={() => { pick(undefined); setOpen([]); }}>
+      {node.kind === "alarm" ? <AlarmPreview key={node.id} node={node} withCase own={node.main} />
         : <EntityCard key={node.id} node={node} at={at} alarms={pages[node.id]?.items ?? []} total={node.count ?? 0} days={r.data.days}
-          list={`/alarms?${new URLSearchParams({ view: "all", related_to: id, related_ref: q.data.external_ref ?? "", q: node.value! })}`} />)}
+          list={`/alarms?${new URLSearchParams({ view: "all", related_to: id, related_ref: q.data.external_ref ?? "", q: node.value! })}`} />}
     </RelationsView>
   );
 }

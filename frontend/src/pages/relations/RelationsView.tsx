@@ -6,10 +6,10 @@ import { Icon } from "../../components/Icon";
 import { around, type Graph, type GraphNode } from "./graph";
 import { RelationGraph } from "./RelationGraph";
 
-/** The page of the relations of an alarm or of a case: the header, the graph and, under it, what is selected (`children`). */
-export function RelationsView({ section, of, organization, back, error, graph, picked, onPick, children }: {
+/** The page of the relations of an alarm or of a case: the header, the graph and, under it, what is selected or else what the page is about (`children`). */
+export function RelationsView({ section, of, organization, back, error, graph, picked, onPick, changed, onReset, children }: {
   section: string; of: { ref: string; to: string }; organization: string | null; back: string; error: Error | null;
-  graph: Graph; picked?: GraphNode; onPick: (n: GraphNode) => void; children: ReactNode;
+  graph: Graph; picked?: GraphNode; onPick: (n: GraphNode) => void; changed: boolean; onReset: () => void; children: ReactNode;
 }) {
   const { t } = useTranslation();
   const below = useRef<HTMLDivElement>(null);
@@ -31,7 +31,7 @@ export function RelationsView({ section, of, organization, back, error, graph, p
         <Link className="btn analysis-back" to={of.to}><Icon name="arrow-left" size={15} /> {back}</Link>
       </div>
       <ErrorAlert error={error} />
-      <section className="panel analysis-main"><RelationGraph graph={graph} picked={picked?.id} tell={tell} onPick={onPick} /></section>
+      <section className="panel analysis-main"><RelationGraph graph={graph} picked={picked?.id} tell={tell} onPick={onPick} changed={changed} onReset={onReset} /></section>
       <div ref={below}>{children}</div>
     </div>
   );

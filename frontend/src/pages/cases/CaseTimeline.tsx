@@ -4,34 +4,36 @@ import { Link } from "react-router-dom";
 import { SEVERITIES } from "../../components/AlarmBits";
 import type { CaseAnalysis } from "../../api/types";
 import { Icon } from "../../components/Icon";
-import { AnalysisState, AssessedWith } from "../alarms/investigation/CaseAnalyses";
+import { AnalysisState, AssessedWith, Working } from "../alarms/investigation/CaseAnalyses";
 import { TimelineMark } from "./TimelineMark";
 import { analysisIn, analysisText, isAnalysed } from "./analysed";
 import { type CaseAlarm, type CaseDetail, tacticLabel } from "./api";
-import { timeline } from "./chain";
+import { timelineWithCase } from "./chain";
 import { formatDay, formatTime } from "../../i18n";
+import { useShortCaseName } from "./name";
 import { useDetach } from "./useDetach";
 
-/** The analyses of the latest investigation of the case, and whether it goes on. */
-export interface Going { analyses: CaseAnalysis[]; busy: boolean }
+/** The analyses of the latest investigation of the case, and whether it goes on. `run`: that investigation, and the alarm it is about. */
+export interface Going { analyses: CaseAnalysis[]; busy: boolean; run?: { id: string; alarm_id: string } }
 
 /** Up to this many lines are shown at first; the others on request. */
 const SHOWN = 10;
 
 /** The case's alarms in time order, one light line each: when, severity, number and title (the way to the alarm), what
- *  its analysis found or, while the case is investigated (`going`), where it is, with its place in the queue. The rest of what the case knows of it opens under the line. */
+ *  its analysis found or, while the case is investigated (`going`), where it is, with its place in the queue. The
+ *  case has its own line where it was created, as in *Show analysis*. The rest of what the case knows of it opens under the line. */
 export function CaseTimeline({ kase, canWrite, going }: { kase: CaseDetail; canWrite: boolean; going: Going }) {
   const { t } = useTranslation();
   const [all, setAll] = useState(false);
-  const entries = timeline(kase);
-  const shown = all ? entries : entries.filter((e, i) => i < SHOWN || e.some((a) => analysisIn(a, going.analyses, going.busy).own?.status === "running"));
+  const entries = timelineWithCase(kase);
+  const shown = all ? entries : entries.filter((e, i) => !e || i < SHOWN || e.some((a) => analysisIn(a, going.analyses, going.busy).own?.status === "running"));
   return (
     <div className="pgroup">
       <h3 className="pgroup-h">{t("cases.alarms_title")}
         <span>{kase.duplicate_count ? `${kase.alarm_count} ${t("cases.plus_duplicates", { count: kase.duplicate_count })}` : kase.alarm_count}</span>
       </h3>
       <ol className="tline">
-        {shown.map((e) => e.length === 1 ? <Entry key={e[0].id} kase={kase} alarm={e[0]} canWrite={canWrite} going={going} />
+        {shown.map((e) => !e ? <CaseLine key="case" kase={kase} run={going.run} /> : e.length === 1 ? <Entry key={e[0].id} kase={kase} alarm={e[0]} canWrite={canWrite} going={going} />
           : <Together key={e[0].id} kase={kase} alarms={e} canWrite={canWrite} going={going} />)}
       </ol>
       {shown.length < entries.length && (
@@ -39,6 +41,22 @@ export function CaseTimeline({ kase, canWrite, going }: { kase: CaseDetail; canW
       )}
     </div>
   );
+}
+
+/** The case itself: when it was created, its number and name, where its investigation is. It opens *Show analysis*. */
+function CaseLine({ kase, run }: { kase: CaseDetail; run: Going["run"] }) {
+  const { t } = useTranslation();
+  const name = useShortCaseName()(kase), at = kase.created_at;
+  const line = (
+    <>
+      <span className="tline-at"><span className="tline-day">{formatDay(at)} </span>{formatTime(at)}</span>
+      <TimelineMark kase />
+      <span className="tline-name" title={name}><span className="mono">{kase.ref}</span> {name}</span>
+      <span className="tline-result"><span className="tline-under"><span className="mono">{kase.ref}</span> · {formatDay(at)} · </span>
+        {kase.investigation?.status === "running" ? <Working text={t("investigation.out_running")} /> : analysisText(kase, t)}</span>
+    </>
+  );
+  return <li>{run ? <Link className="tline-row case" to={`/alarms/${run.alarm_id}/analysis?run=${run.id}&case=${kase.id}`}>{line}</Link> : <div className="tline-row case">{line}</div>}</li>;
 }
 
 /** A line of the timeline: a click anywhere but on a link or a button opens what is under it. */

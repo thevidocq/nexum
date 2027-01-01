@@ -3,7 +3,7 @@ import type { CaseDetail } from "../cases/api";
 
 export type NodeKind = "alarm" | "account" | "host" | "indicator" | "other" | "case";
 export interface GraphNode { id: string; kind: NodeKind; label: string; note?: string; severity?: Severity; /** The entity's type and value. */ type?: string; value?: string; /** The alarm or the case. */ ref?: string; /** Of what opens (a linked case, an entity of an alarm): its alarms are shown. */ open?: boolean;
-  /** Of an entity of an alarm: how many other alarms it is in. */ count?: number; /** The alarm the graph is about. */ main?: boolean }
+  /** Of an entity of an alarm: how many other alarms it is in. */ count?: number; /** The alarm the graph is about. */ main?: boolean; /** Of an alarm: when its events began. */ at?: string }
 /** `dashed`: with another case. */
 export interface GraphEdge { from: string; to: string; dashed?: boolean }
 export interface Graph { nodes: GraphNode[]; edges: GraphEdge[] }
@@ -33,7 +33,7 @@ export function relationsOf(kase: Tied & Pick<CaseDetail, "same_attack" | "merge
   const edges: GraphEdge[] = [];
   const addAlarms = (of: Tied) => of.alarms.filter((a) => !a.duplicate_of && !shown.has(a.id)).map((a) => {
     shown.add(a.id);
-    nodes.push({ id: a.id, kind: "alarm", label: a.ref ?? a.title, note: a.ref ? a.title : undefined, severity: a.severity, ref: a.id });
+    nodes.push({ id: a.id, kind: "alarm", label: a.ref ?? a.title, note: a.ref ? a.title : undefined, severity: a.severity, ref: a.id, at: a.first_event_at });
     return a.id;
   });
   addAlarms(kase);

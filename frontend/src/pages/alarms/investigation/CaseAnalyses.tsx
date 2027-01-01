@@ -29,7 +29,8 @@ export function currentAnalysis(run: Investigation): string {
   return (all.find((a) => a.status === "running") ?? all.find((a) => a.status === "queued"))!.run_id;
 }
 
-function Working({ text }: { text: string }) {
+/** Something going on, with its spinner. */
+export function Working({ text }: { text: string }) {
   return <span className="with-spinner accent-text"><span className="spinner" aria-hidden="true" />{text}</span>;
 }
 

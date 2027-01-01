@@ -46,7 +46,7 @@ The command **Original event**, in *Overview*, shows the data in the format rece
 In the *Overview* tab, next to *Involved entities*, the command **Show relations** opens a graph.
 
 - **Alarm in a case:** the graph of the case, with the alarm already selected. Described in *Cases*, section *Relations*.
-- **Alarm not in a case:** the alarm and its entities. Under each entity is the number of other alarms of the same organization that contain it, over the last 30 days.
+- **Alarm not in a case:** the alarm and its entities. Under each entity is the number of other alarms of the same organization that contain it, over the last 30 days. With no selection, the panel under the graph shows the summary of the alarm.
 
 Selecting an entity shows its alarms in the graph and in the list below it; a second selection hides them. At most 20 alarms are shown for each entity, open and most severe first; **Open list** opens all of them in the queue. For an indicator, its reputation is shown too.
 

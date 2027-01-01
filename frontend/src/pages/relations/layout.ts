@@ -1,76 +1,98 @@
-import { forceCollide, forceLink, forceManyBody, forceSimulation, forceX, forceY, type SimulationNodeDatum } from "d3-force";
-import type { Graph } from "./graph";
+import type { Graph, GraphNode } from "./graph";
 
 export interface Box { x: number; y: number; width: number; height: number }
-export interface Placed { at: Record<string, { x: number; y: number }>; box: Box }
-
-const MARGIN = { top: 34, bottom: 50 };
-/** Half the room a name takes, in the units of the drawing: the letters shown, at the size of the text. */
-const half = (label: string, note: string | undefined, tall: boolean) =>
-  Math.max(tall ? 34 : 50, Math.min(label.length, tall ? 22 : 30) * 3.5, tall ? 0 : Math.min(note?.length ?? 0, 26) * 2.9);
-
-type Node = SimulationNodeDatum & { id: string; x: number; y: number; room: number };
 type Point = { x: number; y: number };
+/** The title of a column: a text of `relations`. */
+export interface Head { x: number; text: "alarms" | "entities" | "linked_cases" | "others_title"; side: Side }
+/** Where the name of a node is written. */
+export type Side = "left" | "right";
+export interface Placed { at: Record<string, Point>; box: Box; side: Record<string, Side>; heads: Head[] }
 
-/** Where each node goes: those tied are near, none over another (its name included). Several arrangements are tried and the
- *  one that reads best is kept (`tangle`). The same graph always comes out the same: they start from fixed places.
- *  `tall`: for a phone, higher than wide. */
+/** Between a node and the next one in its column. */
+const GAP = { tall: 54, wide: 50 };
+/** Above the first node, with the titles of the columns, and under the last one. */
+const TOP = 62, BOTTOM = 34;
+
+/** Where each node goes: in columns, so that its place says what it is. On the left the alarms by the time of their events,
+ *  beside them what ties them, each as near as it can be to its alarms; on the right what is of other cases or the other
+ *  alarms of an entity. `tall`: for a phone there are two columns, and what would be on the right is under the alarms. */
 export function layout(graph: Graph, tall: boolean): Placed {
-  let best: Node[] = [], least = Infinity;
-  for (let k = 0; k < tries(graph.nodes.length) && least > 0; k++) {
-    const nodes = arrange(graph, tall, k);
-    const t = tangle(graph, nodes);
-    if (t < least) [best, least] = [nodes, t];
+  const gap = tall ? GAP.tall : GAP.wide;
+  const near = neighbours(graph);
+  const cases = graph.nodes.filter((n) => n.kind === "case");
+  const caseOf = (n: GraphNode) => cases.find((c) => graph.edges.some((e) => !e.dashed && e.from === n.id && e.to === c.id));
+  const main = graph.nodes.find((n) => n.main);
+  const alarms = graph.nodes.filter((n) => n.kind === "alarm").sort(byTime);
+  const own = main ? [main] : alarms.filter((a) => !caseOf(a));
+  // A linked case with the alarms that came out of it; of an alarm, the others that share something with it.
+  const others = main ? [alarms.filter((a) => a !== main)] : cases.map((c) => [c, ...alarms.filter((a) => caseOf(a) === c)]);
+  const entities = graph.nodes.filter((n) => n.kind !== "alarm" && n.kind !== "case");
+  const aside = others.flat();
+  const at: Record<string, Point> = {};
+  const column = (list: GraphNode[], x: number, ys: number[]) => list.forEach((n, i) => { at[n.id] = { x, y: ys[i] }; });
+
+  const X = tall ? { own: 104, entity: 212, aside: 104, width: 340 }
+    : aside.length ? { own: 330, entity: 620, aside: 900, width: 1180 } : { own: 430, entity: 740, aside: 0, width: 1080 };
+  const left = tall ? [...own, ...aside] : own;
+  const longest = Math.max(left.length, entities.length, tall ? 0 : aside.length);
+  // A short column is spread a little along a longer one, never so much that its lines look far apart.
+  const step = (n: number) => n < 2 ? 0 : Math.min(gap * 1.8, Math.max(gap, ((longest - 1) * gap) / (n - 1)));
+  const centred = (n: number) => { const s = step(n); return Array.from({ length: n }, (_, i) => i * s + ((longest - 1) * gap - (n - 1) * s) / 2); };
+  column(left, X.own, tall ? left.map((_, i) => i * step(left.length) + (i >= own.length ? 20 : 0)) : centred(left.length));
+  if (!tall) column(aside, X.aside, centred(aside.length));
+
+  const placed = (n: GraphNode) => [...(near.get(n.id) ?? [])].filter((id) => at[id]);
+  const middle = (n: GraphNode) => { const ys = placed(n).map((id) => at[id].y); return ys.length ? ys.reduce((a, b) => a + b, 0) / ys.length : 0; };
+  const ordered = untangle(entities.map((n) => ({ n, want: middle(n) })).sort((a, b) => a.want - b.want).map((x) => x.n),
+    (n) => placed(n).filter((id) => at[id].x < X.entity).map((id) => at[id].y));
+  column(ordered, X.entity, spread(ordered.map(middle), gap));
+  // Cases tied to what is beside them: in the order, and at the height, of that.
+  if (!tall && !main && aside.length === cases.length) {
+    const sorted = cases.map((n) => ({ n, want: heightOf(graph, n, at) })).sort((a, b) => a.want - b.want);
+    column(sorted.map((x) => x.n), X.aside, spread(sorted.map((x) => x.want), gap));
   }
-  const ys = best.map((n) => n.y);
-  const left = Math.min(0, ...best.map((n) => n.x - n.room)) - 8, top = Math.min(0, ...ys) - MARGIN.top;
-  const width = Math.max(0, ...best.map((n) => n.x + n.room)) + 8 - left, height = Math.max(0, ...ys) + MARGIN.bottom - top;
-  // Few nodes are not blown up to fill the page.
-  const w = Math.max(width, tall ? 340 : 900), h = Math.max(height, tall ? 300 : 380);
-  return { at: Object.fromEntries(best.map((n) => [n.id, { x: n.x, y: n.y }])),
-    box: { x: left - (w - width) / 2, y: top - (h - height) / 2, width: w, height: h } };
+
+  const ys = Object.values(at).map((p) => p.y);
+  const top = Math.min(0, ...ys) - TOP;
+  const side: Record<string, Side> = Object.fromEntries(graph.nodes.map((n) => [n.id, at[n.id].x === X.own ? "left" : "right"]));
+  const heads: Head[] = [{ x: X.own + 13, text: "alarms", side: "left" }, { x: X.entity - 13, text: "entities", side: "right" }];
+  if (!tall && aside.length) heads.push({ x: X.aside - 13, text: main ? "others_title" : "linked_cases", side: "right" });
+  return { at, side, heads: graph.nodes.length ? heads : [], box: { x: 0, y: top, width: X.width, height: Math.max(0, ...ys) + BOTTOM - top } };
 }
 
-/** How many arrangements are tried: fewer in a large graph, where each one takes longer. */
-const tries = (nodes: number) => Math.max(2, Math.min(24, Math.round(360 / Math.max(1, nodes))));
+const byTime = (a: GraphNode, b: GraphNode) => (a.at ? Date.parse(a.at) : Infinity) - (b.at ? Date.parse(b.at) : Infinity) || 0;
 
-/** The `k`-th arrangement: the forces, from a different start. */
-function arrange(graph: Graph, tall: boolean, k: number): Node[] {
-  const nodes: Node[] = graph.nodes.map((n, i) => {
-    const r = 18 * Math.sqrt(((i * (2 * k + 1)) % graph.nodes.length) + 0.5), a = i * 2.399963 + k; // a sunflower: no two start together
-    return { id: n.id, x: r * Math.cos(a), y: r * Math.sin(a), room: half(n.label, n.note, tall) };
-  });
-  const wide = tall ? 0.1 : 0.035, high = tall ? 0.04 : 0.09;
-  forceSimulation(nodes)
-    .force("link", forceLink<Node, { source: string; target: string }>(graph.edges.map((e) => ({ source: e.from, target: e.to })))
-      .id((n) => n.id).distance(tall ? 70 : 105).strength(0.7))
-    .force("charge", forceManyBody().strength(tall ? -260 : -520))
-    .force("collide", forceCollide<Node>((n) => n.room).iterations(3))
-    .force("x", forceX(0).strength(wide)).force("y", forceY(0).strength(high))
-    .stop().tick(300);
-  return nodes;
+function neighbours(graph: Graph): Map<string, Set<string>> {
+  const out = new Map(graph.nodes.map((n) => [n.id, new Set<string>()]));
+  for (const e of graph.edges) { out.get(e.from)?.add(e.to); out.get(e.to)?.add(e.from); }
+  return out;
 }
 
-/** How hard it is to read: the lines that cross, and those that pass over a node they do not tie (worse: they seem to). */
-export function tangle(graph: Graph, nodes: (Point & { id: string })[]): number {
-  const at = new Map(nodes.map((n) => [n.id, n]));
-  const lines = graph.edges.map((e) => ({ ...e, a: at.get(e.from)!, b: at.get(e.to)! }));
-  let t = 0;
-  for (let i = 0; i < lines.length; i++) {
-    const l = lines[i];
-    for (let j = i + 1; j < lines.length; j++) {
-      const m = lines[j];
-      if (m.from !== l.from && m.from !== l.to && m.to !== l.from && m.to !== l.to && cross(l.a, l.b, m.a, m.b)) t += 1;
+const heightOf = (graph: Graph, n: GraphNode, at: Record<string, Point>) => {
+  const ys = graph.edges.filter((e) => e.from === n.id).map((e) => at[e.to].y);
+  return ys.length ? ys.reduce((a, b) => a + b, 0) / ys.length : 0;
+};
+
+/** How many of their lines cross when `a` is above `b`: `ys` are the heights of what each is tied to. */
+const crossings = (a: number[], b: number[]) => a.reduce((n, y) => n + b.filter((z) => z < y).length, 0);
+
+/** The same column with fewer crossing lines: two that follow one another change place as long as it helps. */
+export function untangle<T>(list: T[], ties: (x: T) => number[]): T[] {
+  const out = [...list], ys = new Map(list.map((x) => [x, ties(x)]));
+  for (let again = true; again;) {
+    again = false;
+    for (let i = 0; i + 1 < out.length; i++) {
+      const a = ys.get(out[i])!, b = ys.get(out[i + 1])!;
+      if (crossings(b, a) < crossings(a, b)) { [out[i], out[i + 1]] = [out[i + 1], out[i]]; again = true; }
     }
-    for (const n of nodes) if (n.id !== l.from && n.id !== l.to && distance(n, l.a, l.b) < 24) t += 2;
   }
-  return t;
+  return out;
 }
 
-const side = (a: Point, b: Point, p: Point) => Math.sign((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x));
-const cross = (a: Point, b: Point, c: Point, d: Point) => side(a, b, c) !== side(a, b, d) && side(c, d, a) !== side(c, d, b);
-function distance(p: Point, a: Point, b: Point): number {
-  const dx = b.x - a.x, dy = b.y - a.y;
-  const k = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
-  return Math.hypot(p.x - a.x - k * dx, p.y - a.y - k * dy);
+/** The heights nearest to those wanted, in this order and at least `gap` apart. */
+export function spread(want: number[], gap: number): number[] {
+  const down: number[] = [], up: number[] = [];
+  want.forEach((y, i) => { down[i] = i ? Math.max(y, down[i - 1] + gap) : y; });
+  for (let i = want.length - 1; i >= 0; i--) up[i] = i < want.length - 1 ? Math.min(want[i], up[i + 1] - gap) : want[i];
+  return want.map((_, i) => (down[i] + up[i]) / 2);
 }

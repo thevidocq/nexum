@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import type { CaseDetail } from "../cases/api";
 import { relationsOfAlarm } from "./alarmGraph";
 import { around, relationsOf, shortLabel } from "./graph";
-import { layout, tangle } from "./layout";
+import { layout, spread, untangle } from "./layout";
 
 const alarm = (id: string, more = {}) => ({ id, ref: `#${id}`, title: `Alarm ${id}`, severity: "high", duplicate_of: null, ...more });
 const entity = (type: string, value: string, ...alarms: string[]) => ({ type, value, alarms, duplicates: [] });
@@ -34,7 +34,7 @@ it("opens a linked case into its alarms, with what ties them to those already th
   expect(g.nodes.some((n) => n.label === "1.2.3.4")).toBe(false); // it ties nothing
   const { at } = layout(g, true);
   const all = Object.values(at);
-  for (const [i, a] of all.entries()) for (const b of all.slice(i + 1)) expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThan(50);
+  for (const [i, a] of all.entries()) for (const b of all.slice(i + 1)) expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThanOrEqual(50);
 });
 
 it("shortens names as the cases do, never an address", () => {
@@ -42,10 +42,28 @@ it("shortens names as the cases do, never an address", () => {
     .toEqual(["ada", "srv", "10.20.0.14", "a.b.top"]);
 });
 
-it("counts the lines that cross and those over a node that they do not tie", () => {
-  const edges = [{ from: "a", to: "b" }, { from: "c", to: "d" }];
-  const nodes = (d: number) => [{ id: "a", x: 0, y: 0 }, { id: "b", x: 200, y: 0 }, { id: "c", x: 100, y: -100 }, { id: "d", x: 100, y: d }];
-  expect([nodes(100), nodes(-50), nodes(-10)].map((n) => tangle({ nodes: [], edges }, n))).toEqual([1, 0, 2]);
+it("puts the alarms in a column by time, what ties them beside, the linked cases last", () => {
+  const g = relationsOf({ ...kase, alarms: [alarm("2", { first_event_at: "2026-12-30T11:00:00Z" }), alarm("1", { first_event_at: "2026-12-30T09:00:00Z" })] } as unknown as CaseDetail);
+  for (const tall of [true, false]) {
+    const { at, side, heads } = layout(g, tall);
+    expect(at["1"].x).toBe(at["2"].x);
+    expect(at["1"].y).toBeLessThan(at["2"].y);
+    expect(at["account:e.russo@osl.it"].x).toBeGreaterThan(at["1"].x);
+    expect([side["1"], side["account:e.russo@osl.it"]]).toEqual(["left", "right"]);
+    if (tall) { expect(at["case:c"].x).toBe(at["1"].x); expect(at["case:c"].y).toBeGreaterThan(at["2"].y); } // a phone has two columns
+    else expect(at["case:c"].x).toBeGreaterThan(at["account:e.russo@osl.it"].x);
+    expect(heads.map((h) => h.text)).toEqual(tall ? ["alarms", "entities"] : ["alarms", "entities", "linked_cases"]);
+  }
+});
+
+it("changes the order of two when fewer lines cross", () => {
+  const ties: Record<string, number[]> = { a: [200, 300], b: [0, 100], c: [100] };
+  expect(untangle(["a", "b", "c"], (x) => ties[x])).toEqual(["b", "c", "a"]);
+});
+
+it("keeps the heights wanted, apart where they are too near", () => {
+  expect(spread([0, 100, 300], 50)).toEqual([0, 100, 300]);
+  expect(spread([100, 100], 50)).toEqual([75, 125]);
 });
 
 it("places every node in the box, apart from the others, always in the same way", () => {
@@ -55,8 +73,8 @@ it("places every node in the box, apart from the others, always in the same way"
     const all = Object.values(at);
     expect(all).toHaveLength(g.nodes.length);
     for (const p of all) expect(p.x > box.x && p.x < box.x + box.width && p.y > box.y && p.y < box.y + box.height).toBe(true);
-    for (const [i, a] of all.entries()) for (const b of all.slice(i + 1)) expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThan(50);
-    expect(layout(g, tall)).toEqual({ at, box });
+    for (const [i, a] of all.entries()) for (const b of all.slice(i + 1)) expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThanOrEqual(50);
+    expect(layout(g, tall)).toMatchObject({ at, box });
   }
 });
 
@@ -69,4 +87,7 @@ it("ties an alarm to the others through its entities, each alarm once", () => {
   const g = relationsOfAlarm(own, relations, { "account:e.russo@osl.it": { total: 2, items: [other("2", ana, ip), other("3", ana)] }, "ip:1.2.3.4": { total: 1, items: [other("2", ana, ip)] } });
   expect(g.nodes.filter((n) => n.kind === "alarm").map((n) => n.id)).toEqual(["1", "2", "3"]);
   expect([...around(g, "2")].sort()).toEqual(["2", "account:e.russo@osl.it", "ip:1.2.3.4"]);
+  const { at, heads } = layout(g, false);
+  expect(at["1"].x < at["ip:1.2.3.4"].x && at["ip:1.2.3.4"].x < at["2"].x && at["2"].x === at["3"].x).toBe(true);
+  expect(heads.at(-1)?.text).toBe("others_title");
 });

@@ -2,9 +2,9 @@ import type { Alarm } from "../../api/types";
 import type { AlarmRelations, AlarmsOfEntity } from "./api";
 import { entityId, type Graph, type GraphEdge, type GraphNode, kindOf, shortLabel } from "./graph";
 
-type Of = Pick<Alarm, "id" | "external_ref" | "title" | "severity">;
-const alarmNode = (a: { id: string; ref: string | null; title: string; severity: Of["severity"] }): GraphNode =>
-  ({ id: a.id, kind: "alarm", label: a.ref ?? a.title, note: a.ref ? a.title : undefined, severity: a.severity, ref: a.id });
+type Of = Pick<Alarm, "id" | "external_ref" | "title" | "severity"> & Partial<Pick<Alarm, "first_event_at">>;
+const alarmNode = (a: { id: string; ref: string | null; title: string; severity: Of["severity"]; first_event_at?: string | null }): GraphNode =>
+  ({ id: a.id, kind: "alarm", label: a.ref ?? a.title, note: a.ref ? a.title : undefined, severity: a.severity, ref: a.id, at: a.first_event_at ?? undefined });
 
 /** What ties an alarm to the others: its entities, each with how many other alarms it is in. `opened`: by entity (its
  *  node), the alarms that came out of it, each tied to all the entities it has in common with this one. */

@@ -8,14 +8,13 @@ import { CaseTimeline } from "./CaseTimeline";
 import { CaseEntityTree } from "./CaseEntityTree";
 import { formatSpan } from "./name";
 
-/** A case at a glance: tactics in time order, window, products, then its entities. Its alarms are here once decided or with no verdict: until then the verdict has them, with what it says. While the case is investigated each one says where its analysis is. */
+/** A case at a glance: tactics in time order, window, products, then its alarms with the case among them, and its entities. While the case is investigated each one says where its analysis is. */
 export function CaseOverview({ kase, canWrite, runs }: {
   kase: CaseDetail; canWrite: boolean; runs?: Investigation[];
 }) {
   const { t } = useTranslation();
   const latest = runs && standingRun(runs);
-  const deciding = !!latest?.result?.verdict && ["awaiting", "needs_analyst"].includes(latest.review_state ?? "");
-  const going = { analyses: latest?.analyses ?? [], busy: !!latest && isBusy(latest) };
+  const going = { analyses: latest?.analyses ?? [], busy: !!latest && isBusy(latest), run: latest };
   const span = formatSpan(kase.first_event_at, kase.last_event_at);
   return (
     <section className="panel overview-card">
@@ -34,7 +33,7 @@ export function CaseOverview({ kase, canWrite, runs }: {
           {kase.products.length > 0 && <Row label={t("alarm.products")}>{kase.products.join(", ")}</Row>}
         </div>
       </div>
-      {!deciding && <CaseTimeline kase={kase} canWrite={canWrite} going={going} />}
+      <CaseTimeline kase={kase} canWrite={canWrite} going={going} />
       <CaseEntityTree kase={kase} />
     </section>
   );

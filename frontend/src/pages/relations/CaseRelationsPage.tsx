@@ -6,11 +6,12 @@ import { api, isPassing } from "../../api/client";
 import { ErrorAlert } from "../../components/Feedback";
 import type { CaseDetail } from "../cases/api";
 import { type GraphNode, relationsOf } from "./graph";
-import { Preview } from "./Preview";
+import { CasePreview, Preview } from "./Preview";
 import { RelationsView } from "./RelationsView";
 
 /** What ties the alarms of a case, as a graph: the accounts, hosts and indicators they share and the linked cases. A linked
- *  case opens into its alarms with a click, and closes with another. `?alarm=`: the one selected at first. */
+ *  case opens into its alarms with a click, and closes with another. `?alarm=`: the one selected at first; with none, the case
+ *  itself is told under the graph. */
 export function CaseRelationsPage() {
   const { t } = useTranslation();
   const { id = "" } = useParams();
@@ -22,7 +23,8 @@ export function CaseRelationsPage() {
     combine: (all) => all.flatMap((x) => x.data ?? []),
   });
   const graph = useMemo(() => q.data && relationsOf(q.data, linked), [q.data, linked]);
-  const [picked, pick] = useState<string | undefined>(params.get("alarm") ?? undefined);
+  const first = params.get("alarm") ?? undefined;
+  const [picked, pick] = useState(first);
   const choose = (n: GraphNode) => {
     pick(n.id);
     if (n.kind === "case") setOpen((o) => (!o.includes(n.ref!) ? [...o, n.ref!] : n.id === picked ? o.filter((x) => x !== n.ref) : o));
@@ -32,8 +34,9 @@ export function CaseRelationsPage() {
   const node = graph.nodes.find((n) => n.id === picked);
   return (
     <RelationsView section={t("cases.title")} of={{ ref: q.data.ref, to: `/cases/${id}` }} organization={q.data.organization} back={t("analysis.back_case")}
-      error={q.error} graph={graph} picked={node} onPick={choose}>
-      {node && <Preview key={node.id} cases={[q.data, ...linked]} node={node} />}
+      error={q.error} graph={graph} picked={node} onPick={choose}
+      changed={picked !== first || open.length > 0} onReset={() => { pick(first); setOpen([]); }}>
+      {node ? <Preview key={node.id} cases={[q.data, ...linked]} node={node} /> : <CasePreview id={id} own />}
     </RelationsView>
   );
 }

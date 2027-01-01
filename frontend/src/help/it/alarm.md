@@ -46,7 +46,7 @@ Il comando **Evento originale**, in *Panoramica*, mostra i dati nel formato rice
 Nella scheda *Panoramica*, accanto a *Entità coinvolte*, il comando **Mostra relazioni** apre un grafo.
 
 - **Allarme in un caso:** grafo del caso, con l'allarme già selezionato. Descrizione in *Casi*, sezione *Relazioni*.
-- **Allarme non in un caso:** l'allarme e le sue entità. Sotto ogni entità è indicato il numero di altri allarmi della stessa organizzazione che la contengono, negli ultimi 30 giorni.
+- **Allarme non in un caso:** l'allarme e le sue entità. Sotto ogni entità è indicato il numero di altri allarmi della stessa organizzazione che la contengono, negli ultimi 30 giorni. Senza selezione, la scheda sotto il grafo riporta il riepilogo dell'allarme.
 
 La selezione di un'entità mostra i suoi allarmi nel grafo e nell'elenco sottostante; una seconda selezione li nasconde. Sono mostrati al massimo 20 allarmi per entità, prima quelli aperti e più severi; **Apri elenco** li apre tutti nella coda. Per un indicatore è presente anche la reputazione.
 
