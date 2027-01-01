@@ -7,7 +7,7 @@ import type { Connector, ServiceState, TenantStatus } from "../../api/types";
 import { useAuth } from "../../auth/AuthContext";
 import { ErrorAlert } from "../../components/Feedback";
 import { SourcesTable, sourceCounts } from "../../components/SourcesTable";
-import { formatNumber, formatRelative, formatTime } from "../../i18n";
+import { formatNumber, formatRelative, formatDateTime } from "../../i18n";
 import { PageHead } from "../../layouts/Shell";
 
 const DOT: Record<string, string> = {
@@ -50,7 +50,7 @@ export function SystemStatus() {
     <>
       <PageHead crumb={t("nav.governance")} title={t("status.title")} />
       <div className="meta-line" style={{ marginTop: -6 }}>
-        {d && <span>{t("status.updated_at", { time: formatTime(d.generated_at) })}</span>}
+        {d && <span>{t("status.updated_at", { time: formatDateTime(d.generated_at) })}</span>}
         <span>{t("status.refresh")}</span>
       </div>
       <ErrorAlert error={st.error ?? q.error} />

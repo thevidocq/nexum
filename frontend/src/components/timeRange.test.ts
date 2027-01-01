@@ -24,4 +24,15 @@ describe("time range", () => {
     const y = bounds("yesterday", now), d = bounds("today", now);
     expect(y.to).toBe(d.from);
   });
+  it("days and typed times are of the user's time zone", () => {
+    const night = new Date("2026-12-21T23:30:00.400Z"); // the 22nd, a Tuesday, in Rome; still the 21st in New York
+    expect(bounds("today", night, "Europe/Rome").from).toBe("2026-12-21T23:00:00.000Z");
+    expect(bounds("today", night, "America/New_York").from).toBe("2026-12-21T05:00:00.000Z");
+    expect(bounds("week", night, "Europe/Rome").from).toBe("2026-12-20T23:00:00.000Z");
+    expect(bounds("abs:2026-07-01T08:00|2026-12-21T08:00", night, "Europe/Rome")).toEqual({ from: "2026-07-01T06:00:00.000Z", to: "2026-12-21T07:00:00.000Z" });
+  });
+  it("yesterday has 23 hours when the clock changed", () => {
+    const y = bounds("yesterday", new Date("2026-03-30T10:00:00Z"), "Europe/Rome");
+    expect(y).toEqual({ from: "2026-03-28T23:00:00.000Z", to: "2026-03-29T22:00:00.000Z" });
+  });
 });

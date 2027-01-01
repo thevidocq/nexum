@@ -88,7 +88,8 @@ async def me(s: Signed = Depends(signed_in)) -> MeOut:
     return MeOut(
         id=s.user.id, email=s.user.email, display_name=s.user.display_name, role=s.user.role,
         permissions=sorted(p.value for p in permissions_of(s.user.role)), tenant_id=s.user.tenant_id,
-        tenant_name=tenant_name, language=language, theme=theme or "dark", all_organizations=s.user.all_organizations,
+        tenant_name=tenant_name, language=language, theme=theme or "dark",
+        time_zone=s.user.time_zone, hour_format=s.user.hour_format, all_organizations=s.user.all_organizations,
         organization_ids=sorted(s.actor.organization_ids), mfa_enabled=s.user.totp_enabled, mfa_required=s.user.mfa_required,
         alarm_queue_state=_queue_state(s.user.alarm_queue_state),
     )

@@ -7,7 +7,7 @@ import { Tree, TreeNode } from "../../components/Tree";
 import { usePhone } from "../../components/usePhone";
 import { LinkedCases } from "./LinkedCases";
 import type { CaseAlarm, CaseDetail } from "./api";
-import { formatShort } from "./name";
+import { formatDateTime } from "../../i18n";
 import { useDetach } from "./useDetach";
 
 /** The alarms of a case still to verify, as the investigation assessed them. */
@@ -145,7 +145,7 @@ function PartAlarm({ kase, alarm: a, checked, onToggle, canTakeOut, reason, note
   const phone = usePhone();
   const { busy, detach } = useDetach(kase);
   const again = kase.alarms.filter((d) => d.duplicate_of?.id === a.id).length;
-  const more = [phone && note, phone && formatShort(a.first_event_at), again > 0 && t("cases.plus_duplicates", { count: again }),
+  const more = [phone && note, phone && formatDateTime(a.first_event_at), again > 0 && t("cases.plus_duplicates", { count: again }),
     canTakeOut && <button type="button" className="link-btn" disabled={busy} onClick={() => detach.mutate(a.id)}>{t("cases.detach")}</button>].filter(Boolean);
   return (
     <TreeNode name={`${a.ref ?? ""} ${a.title}`.trim()} row={<>
@@ -153,7 +153,7 @@ function PartAlarm({ kase, alarm: a, checked, onToggle, canTakeOut, reason, note
       <SeverityLabel severity={a.severity} />
       <Link className="mono tree-id" to={`/alarms/${a.id}`}>{a.ref ?? "—"}</Link>
       <Link className="tree-name" to={`/alarms/${a.id}`} title={a.title}>{a.title}</Link>
-      {!phone && <><span className="tree-count">{note}</span><span className="tree-time">{formatShort(a.first_event_at)}</span></>}</>}>
+      {!phone && <><span className="tree-count">{note}</span><span className="tree-time">{formatDateTime(a.first_event_at)}</span></>}</>}>
       {(reason || proof || more.length > 0) && <li className="tree-note">
         {reason && <p>{reason}</p>}
         {proof && <p className="muted">{proof}</p>}

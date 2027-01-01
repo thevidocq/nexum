@@ -58,21 +58,32 @@ export function formatNumber(n: number, decimals?: number): string {
     decimals == null ? undefined : { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
 }
 
-/** Dates and times in the user's language and time zone. */
-export function formatDateTime(iso: string | null | undefined): string {
-  if (!iso) return "—";
-  return new Intl.DateTimeFormat(locale(), { dateStyle: "short", timeStyle: "medium" }).format(new Date(iso));
+/** How the user reads times: the time zone ("auto": the browser's) and the clock. Set from the user's profile. */
+export type HourFormat = "24h" | "12h";
+let zone: string | undefined;
+let clock: HourFormat = "24h";
+export function setTimeFormat(timeZone: string | null | undefined, hours: HourFormat | null | undefined): void {
+  zone = timeZone && timeZone !== "auto" && known(timeZone) ? timeZone : undefined;
+  clock = hours ?? "24h";
+  document.documentElement.dataset.hours = clock;
 }
 
-/** Day and month, in the order of the user's language. */
-export function formatDay(day: Date | string): string {
-  return new Intl.DateTimeFormat(locale(), { day: "2-digit", month: "2-digit" }).format(new Date(day));
+/** A zone chosen on another browser may be unknown to this one: its own applies then. */
+function known(timeZone: string): boolean {
+  try { return !!new Intl.DateTimeFormat("en", { timeZone }); } catch { return false; }
 }
 
-/** Time of day only, in the user's language. */
-export function formatTime(iso: string | null | undefined): string {
+/** The time zone in which times are shown. */
+export function timeZone(): string {
+  return zone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+}
+
+/** Date and time in full, to the second, in the user's language, time zone and clock: the one way a moment is written. */
+export function formatDateTime(iso: Date | string | null | undefined): string {
   if (!iso) return "—";
-  return new Intl.DateTimeFormat(locale(), { timeStyle: "short" }).format(new Date(iso));
+  return new Intl.DateTimeFormat(locale(), { day: "2-digit", month: "2-digit", year: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit",
+    timeZone: zone, hourCycle: clock === "12h" ? "h12" : "h23" })
+    .formatToParts(new Date(iso)).map((p) => (p.type === "dayPeriod" ? p.value.toUpperCase() : p.value)).join("");
 }
 
 export default i18n;

@@ -1,3 +1,4 @@
+import type { HourFormat } from "../i18n";
 import type { Theme } from "../theme";
 
 export type Language = "en" | "it";
@@ -14,6 +15,9 @@ export interface Me {
   tenant_name: string | null;
   language: Language | null;
   theme: Theme;
+  /** How dates and times are shown: a time zone name, or "auto" for the browser's. */
+  time_zone: string;
+  hour_format: HourFormat;
   all_organizations: boolean;
   organization_ids: string[];
   mfa_enabled: boolean;

@@ -21,6 +21,7 @@ class User(Base):
         CheckConstraint("(role = 'super_admin') = (tenant_id IS NULL)", name="tenant_matches_role"),
         CheckConstraint("language IS NULL OR language IN ('en', 'it')", name="language"),
         CheckConstraint("theme IS NULL OR theme IN ('dark', 'grey', 'light')", name="theme"),
+        CheckConstraint("hour_format IN ('24h', '12h')", name="hour_format"),
         Index("uq_users_email_lower", text("lower(email)"), unique=True),
     )
 
@@ -33,6 +34,9 @@ class User(Base):
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="invited")
     language: Mapped[str | None] = mapped_column(String(8))
     theme: Mapped[str | None] = mapped_column(String(8))  # None: the tenant default applies
+    # How the user reads dates and times. "auto": the time zone of the browser in use.
+    time_zone: Mapped[str] = mapped_column(String(64), nullable=False, default="auto", server_default="auto")
+    hour_format: Mapped[str] = mapped_column(String(3), nullable=False, default="24h", server_default="24h")
     all_organizations: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     # The alarm queue as the user last left it (view, sort, filters): where sign-in takes them. None: the Open view.
     alarm_queue_state: Mapped[dict | None] = mapped_column(JSONB)

@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import type { Investigation, InvestigationStep, Verdict } from "../../../api/types";
 import { Icon } from "../../../components/Icon";
 import { RowToggle } from "../../../components/RowToggle";
-import { formatTime } from "../../../i18n";
+import { formatDateTime } from "../../../i18n";
 import type { InvestigationApi } from "../useInvestigation";
 import { StepDetail } from "./StepDetail";
 import { evidenceByRow, isFailedFollowUp, questionsByRow, requestAnswer, rowSeq, type ScreeningPart } from "./steps";
@@ -85,7 +85,7 @@ export function StepTable({ parts, verdictRun, inv, source, canAct, focus }: {
                     <td className="step-goal">{r.data.text}</td>
                     <td>{requestState(p.run, t)}</td>
                     <td className="mono muted">{answer ? `Q${answer.n}` : ""}</td>
-                    <td className="mono muted">{formatTime(r.created_at)}</td>
+                    <td className="mono muted">{formatDateTime(r.created_at)}</td>
                   </tr>
                   {isOpen && (
                     <tr className={`step-detail-row${alt}`}><td colSpan={7}>
@@ -118,7 +118,7 @@ export function StepTable({ parts, verdictRun, inv, source, canAct, focus }: {
                     <td className="step-goal">{objective(s, t)}</td>
                     <td>{result(s, t)}</td>
                     <td className="mono muted">{verdictRefs(questions.get(s.seq), evidence.get(s.seq))}</td>
-                    <td className="mono muted">{formatTime(s.created_at)}</td>
+                    <td className="mono muted">{formatDateTime(s.created_at)}</td>
                   </tr>
                   {isOpen && (
                     <tr className={`step-detail-row${alt}`}>

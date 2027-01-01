@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { formatDateTime } from "../i18n";
+import { formatDateTime, timeZone } from "../i18n";
 import { Icon } from "./Icon";
 import { PRESETS, parseAbs, parseRel, type Unit } from "./timeRange";
+import { fromLocal } from "./zoned";
 
 type Tab = "presets" | "relative" | "dates" | "datetime";
 const TABS: Tab[] = ["presets", "relative", "dates", "datetime"];
@@ -97,7 +98,7 @@ export function TimeRangePicker({ value, onChange, align = "right" }: {
                   <input className="input" type={datesOnly ? "date" : "datetime-local"} value={datesOnly ? to.slice(0, 10) : to}
                     onChange={(e) => setTo(e.target.value)} />
                   {from && to && from > to && <span className="hint error">{t("time.order")}</span>}</label>
-                <div className="time-foot"><span className="muted">{t("time.local", { zone: Intl.DateTimeFormat().resolvedOptions().timeZone })}</span>
+                <div className="time-foot"><span className="muted">{t("time.local", { zone: timeZone() })}</span>
                   <button className="btn primary" type="submit" disabled={!absOk}>{t("time.apply")}</button></div>
               </form>
             )}
@@ -116,8 +117,8 @@ export function rangeLabel(v: string, t: (k: string, o?: Record<string, unknown>
   if (v === "today" || v === "yesterday" || v === "week") return t(`time.${v}`);
   const abs = parseAbs(v);
   if (abs) {
-    const f = abs.from ? formatDateTime(new Date(abs.from).toISOString()) : "…";
-    const u = abs.to ? formatDateTime(new Date(abs.to).toISOString()) : "…";
+    const f = abs.from ? formatDateTime(fromLocal(abs.from, timeZone())) : "…";
+    const u = abs.to ? formatDateTime(fromLocal(abs.to, timeZone())) : "…";
     return `${f} – ${u}`;
   }
   return t("time.all");

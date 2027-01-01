@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import type { Investigation } from "../../api/types";
-import { formatShort } from "./name";
+import { formatDateTime } from "../../i18n";
 import { changesOf, type Changed } from "./changes";
 import type { CaseDetail } from "./api";
 
@@ -25,7 +25,7 @@ export function CaseChanges({ kase, before, now }: { kase: CaseDetail; before: I
   ];
   return (
     <div className="case-changes">
-      <h3 className="pgroup-h">{t("cases.changes_title")} <span>{before.finished_at && formatShort(before.finished_at)}</span></h3>
+      <h3 className="pgroup-h">{t("cases.changes_title")} <span>{before.finished_at && formatDateTime(before.finished_at)}</span></h3>
       {rows.length === 0 ? <p className="muted">{t("cases.changes_none")}</p>
         : <dl>{rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>}
     </div>

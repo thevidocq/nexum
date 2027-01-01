@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, useCallback, useContext, useEffect, useRef, type ReactNode } from "react";
 import { api, ApiError } from "../api/client";
 import type { Me } from "../api/types";
-import { setLanguage } from "../i18n";
+import { setLanguage, setTimeFormat } from "../i18n";
 import { applyTheme } from "../theme";
 
 interface AuthState {
@@ -33,6 +33,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     refetchInterval: (x) => (x.state.status === "error" && !x.state.data ? 5_000 : false), // until it answers
   });
   const me = q.data ?? null;
+  // Before the pages are drawn, not in an effect after: the times on them are written while they are.
+  setTimeFormat(me?.time_zone, me?.hour_format);
 
   // Another account in the same browser (signed in from another tab): nothing of the one before stays on screen.
   const was = useRef(me?.id);
