@@ -28,7 +28,7 @@ The name of a case consists of the entities involved, for example *p.bianchi, OS
 
 The checkbox beside each alarm lets the analyst change its inclusion. Reference: [Approval of a case](?topic=flow-case-approval).
 
-- **Alarms of the case:** the Overview lists the alarms in time order, each with the outcome of its analysis. The line of the case is where the case was created, as in *Show analysis*, and opens its analysis; alarms with later events are below it. The number and the name open the alarm; the arrow shows role, tactics, state and the *Remove* command. *Membership: To confirm* means that the inclusion of the alarm in the case has not been confirmed yet; it does not concern its analysis.
+- **Findings:** the Overview lists the alarms in time order, each with the outcome of its analysis. The line of the case is where the case was created, as in *Show analysis*, and opens its analysis; alarms with later events are below it. The number and the name open the alarm; the arrow shows role, tactics, state and the *Remove* command. *Membership: To confirm* means that the inclusion of the alarm in the case has not been confirmed yet; it does not concern its analysis.
 
 ## Linked cases
 

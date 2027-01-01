@@ -29,7 +29,7 @@ export function CaseTimeline({ kase, canWrite, going }: { kase: CaseDetail; canW
   const shown = all ? entries : entries.filter((e, i) => !e || i < SHOWN || e.some((a) => analysisIn(a, going.analyses, going.busy).own?.status === "running"));
   return (
     <div className="pgroup">
-      <h3 className="pgroup-h">{t("cases.alarms_title")}
+      <h3 className="pgroup-h">{t("cases.findings_title")}
         <span>{kase.duplicate_count ? `${kase.alarm_count} ${t("cases.plus_duplicates", { count: kase.duplicate_count })}` : kase.alarm_count}</span>
       </h3>
       <ol className="tline">

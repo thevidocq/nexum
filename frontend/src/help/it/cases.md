@@ -28,7 +28,7 @@ Il nome del caso è composto dalle entità coinvolte, per esempio *p.bianchi, OS
 
 La casella accanto a ciascun allarme consente all'analista di modificarne l'inclusione. Riferimento: [Approvazione di un caso](?topic=flow-case-approval).
 
-- **Allarmi del caso:** la Panoramica elenca gli allarmi in ordine di tempo, ciascuno con l'esito della propria analisi. La riga del caso è nel punto in cui il caso è stato creato, come in *Mostra analisi*, e ne apre l'analisi; gli allarmi con eventi successivi sono sotto. Il numero e il nome aprono l'allarme; la freccia mostra ruolo, tattiche, stato e il comando *Rimuovi*. *Appartenenza: Da confermare* indica che l'inclusione dell'allarme nel caso non è ancora stata confermata; non riguarda la sua analisi.
+- **Rilevamenti:** la Panoramica elenca gli allarmi in ordine di tempo, ciascuno con l'esito della propria analisi. La riga del caso è nel punto in cui il caso è stato creato, come in *Mostra analisi*, e ne apre l'analisi; gli allarmi con eventi successivi sono sotto. Il numero e il nome aprono l'allarme; la freccia mostra ruolo, tattiche, stato e il comando *Rimuovi*. *Appartenenza: Da confermare* indica che l'inclusione dell'allarme nel caso non è ancora stata confermata; non riguarda la sua analisi.
 
 ## Casi collegati
 

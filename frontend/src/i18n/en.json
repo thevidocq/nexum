@@ -1728,6 +1728,7 @@
     "empty": "No case with open alarms in this view.",
     "empty_all": "No cases.",
     "alarms_title": "Alarms",
+    "findings_title": "Findings",
     "alarms_n_one": "{{count}} alarm",
     "alarms_n_other": "{{count}} alarms",
     "detach": "Remove",

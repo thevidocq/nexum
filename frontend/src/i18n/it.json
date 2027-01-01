@@ -1728,6 +1728,7 @@
     "empty": "Nessun caso con allarmi aperti in questa vista.",
     "empty_all": "Nessun caso.",
     "alarms_title": "Allarmi",
+    "findings_title": "Rilevamenti",
     "alarms_n_one": "{{count}} allarme",
     "alarms_n_other": "{{count}} allarmi",
     "detach": "Rimuovi",
