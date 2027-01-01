@@ -8,7 +8,7 @@ La scheda documenta il percorso che ha condotto al verdetto. Ogni affermazione d
 - **Dalla coda:** selezione degli allarmi e comando *Avvia indagine*.
 - **Automatico:** se l'analisi automatica è attiva per l'organizzazione.
 
-La durata dipende dal modello, dalle query e da Mentis: in genere alcuni minuti, di più per un caso o con Mentis su un server senza GPU. L'indagine prosegue anche dopo l'uscita dalla pagina.
+La durata dipende dal modello, dalle query e da Mentis: in genere alcuni minuti, di più per un caso o con Mentis su un server senza GPU. Per un caso comprende le analisi dei suoi allarmi. L'indagine prosegue anche dopo l'uscita dalla pagina.
 
 ## Scheda Indagine
 

@@ -151,3 +151,13 @@ export function screeningParts(group: Investigation[]): ScreeningPart[] {
     return part;
   });
 }
+
+/** How long a run worked, from its start to its end (the time in the queue is not counted). That of a case began with the
+ *  first of the analyses of its alarms made for it, before its own part; those it found already made are not counted.
+ *  Null while it has not ended, or when it never began. */
+export function runTime(run: Pick<Investigation, "created_at" | "started_at" | "finished_at" | "analyses">): number | null {
+  if (!run.started_at || !run.finished_at) return null;
+  const asked = Date.parse(run.created_at);
+  const began = (run.analyses ?? []).flatMap((a) => (!a.kept && a.started_at && Date.parse(a.started_at) >= asked ? [Date.parse(a.started_at)] : []));
+  return Date.parse(run.finished_at) - Math.min(Date.parse(run.started_at), ...began);
+}

@@ -1,3 +1,4 @@
+import { runTime } from "./investigation/steps";
 import { Fragment, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
@@ -148,7 +149,7 @@ export function VerdictCard({ run, inv, source, canDecide, scope, notice, failur
           </div>
           {run.finished_at && (
             <div className="vband-time">{t("investigation.completed_at")} <time dateTime={run.finished_at}>{formatDateTime(run.finished_at)}</time>
-              {run.started_at && <span>{t("investigation.duration", { time: formatDuration(Date.parse(run.finished_at) - Date.parse(run.started_at)) })}</span>}
+              {runTime(run) !== null && <span>{t("investigation.duration", { time: formatDuration(runTime(run)) })}</span>}
             </div>
           )}
         </div>

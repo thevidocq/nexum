@@ -16,7 +16,7 @@ import { CaseAlarmLines } from "./CaseAlarmLines";
 import { waitedFor, waitsForAlarms } from "./CaseAnalyses";
 import { FollowUp } from "./FollowUp";
 import { StepTable } from "./StepTable";
-import { classificationContext, investigationNumber, isBusy, ownInvestigations, runsOf, screeningParts, standingRun } from "./steps";
+import { classificationContext, investigationNumber, isBusy, ownInvestigations, runsOf, runTime, screeningParts, standingRun } from "./steps";
 
 /** How the AI reached its verdict, one run at a time (the latest by default, earlier ones from the selector), in
  *  the order of the work: 1 classification, 2 screening, then the analyst's follow-up request. The verdict itself is in the band above the tabs, never repeated here. */
@@ -152,8 +152,8 @@ function Classification({ run, verdict, checking }: { run: Investigation; verdic
 /** How long the investigation worked, from each run's start to its end, follow-ups added (the time in the queue and
  *  between requests is not counted); none when no run has both times. */
 function duration(group: Investigation[]): number | null {
-  const timed = group.filter((r) => r.started_at && r.finished_at);
-  return timed.length ? timed.reduce((n, r) => n + (Date.parse(r.finished_at!) - Date.parse(r.started_at!)), 0) : null;
+  const times = group.flatMap((r) => runTime(r) ?? []);
+  return times.length ? times.reduce((n, x) => n + x, 0) : null;
 }
 
 /** How far a phase is, as in Mentis's chat: a green check when it is done, a warning triangle while the

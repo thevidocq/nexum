@@ -1,6 +1,7 @@
+import type { CaseAnalysis } from "../../../api/types";
 import { describe, expect, it } from "vitest";
 import type { Investigation } from "../../../api/types";
-import { evidenceByRow, questionsByRow, requestAnswer, screeningParts, screeningRows } from "./steps";
+import { evidenceByRow, questionsByRow, requestAnswer, screeningParts, screeningRows, runTime } from "./steps";
 
 // A failed or stopped run keeps what it did (`result: { steps }`) but has no verdict.
 describe("questionsByRow", () => {
@@ -61,4 +62,15 @@ describe("screeningRows", () => {
       step(3, "plan", { guidance: "ransomware_impact", text: "Files renamed (step 2)." })] } as unknown as Investigation;
     expect(screeningRows(run).map((r) => [r.step.seq, r.reason])).toEqual([[2, "Look at the files."], [3, "Files renamed (step 2)."]]);
   });
+});
+
+it("counts the time of a case from the first analysis of its alarms made for it", () => {
+  const at = (m: number) => new Date(Date.UTC(2027, 0, 1, 19, m)).toISOString();
+  const run = { created_at: at(17), started_at: at(30), finished_at: at(43) };
+  const analysis = (from: number, kept = false) => ({ started_at: at(from), kept }) as unknown as CaseAnalysis;
+  const minutes = (analyses?: CaseAnalysis[]) => runTime({ ...run, analyses })! / 60_000;
+  expect(minutes()).toBe(13); // of one alarm
+  expect(minutes([analysis(18), analysis(17)])).toBe(26);
+  expect(minutes([analysis(17, true), analysis(2), analysis(20)])).toBe(23); // made before: not counted
+  expect(runTime({ ...run, finished_at: null })).toBeNull();
 });

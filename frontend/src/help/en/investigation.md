@@ -8,7 +8,7 @@ The tab documents the path that led to the verdict. Every statement of the agent
 - **From the queue:** selection of the alarms and command *Start investigation*.
 - **Automatic:** if automatic analysis is active for the organization.
 
-The duration depends on the model, the queries and Mentis: usually a few minutes, more for a case or with Mentis on a server without a GPU. The investigation continues after leaving the page.
+The duration depends on the model, the queries and Mentis: usually a few minutes, more for a case or with Mentis on a server without a GPU. For a case it includes the analyses of its alarms. The investigation continues after leaving the page.
 
 ## Investigation tab
 
