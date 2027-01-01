@@ -94,7 +94,9 @@ PERMISSIONS: dict[Perm | tuple[Perm, ...], str] = {
     Perm.ALARM_ASSIGN_ANY: f"GET /api/v1/alarms/assignable | POST {ALARM}/assign | GET {ALARM}/assignees",
     Perm.ALARM_CLOSE: f"POST {ALARM}/close",
     Perm.ALARM_REOPEN: f"POST {ALARM}/reopen",
-    Perm.AI_USE: f"POST {ALARM}/investigations | POST {CASE}/investigations | POST {RUN}/stop",
+    Perm.AI_USE: f"""
+        POST {ALARM}/investigations | POST {CASE}/investigations | POST {RUN}/stop | GET {CASE}/reputation
+        POST {CASE}/reputation""",
     Perm.PLAYBOOK_RUN: f"""
         GET {ALARM}/playbooks | POST {ALARM}/playbook-runs | POST {ALARM}/playbook-runs/{{item_id}}/resend""",
 }
@@ -117,10 +119,13 @@ BODIES: dict[str, dict] = {
     f"POST {ALARM}/reopen": {"version": 1, "note": "n"},
     f"POST {ALARM}/state": {"version": 1, "state": "escalated"},
     f"POST {CASE}/actions": {"version": 1, "action": "take"},
+    f"POST {CASE}/reputation": {"value": "example.com"},
     f"POST {ALARM}/journal": {"type": "note", "body": "n"},
     f"POST {RUN}/reject": {"version": 1, "reason": "n"},
     "POST /api/v1/tuning/{proposal_id}/decision": {"version": 1, "decision": "accepted"},
 }
+# What a read needs in its query, for the same reason.
+QUERIES: dict[str, dict] = {f"GET {CASE}/reputation": {"value": "example.com"}}
 
 # Ids in a body or a query: what is sent with the other's id in it, and the codes that refuse it. "none": nothing
 # found, nothing done (an empty list, zero counts, every item skipped).
@@ -374,7 +379,7 @@ async def test_ids_of_others_in_a_path_are_not_found(client, world, role, whose)
                 continue
             taken = {n for n, other in zip(names, picked, strict=True) if other}
             url = re.sub(r"\{(\w+)\}", lambda m: of(route, m[1], theirs if m[1] in taken else mine), path)  # noqa: B023
-            r = await client.request(method, url, params={"version": 1} if method == "DELETE" else None,
+            r = await client.request(method, url, params={"version": 1} if method == "DELETE" else QUERIES.get(route),
                                      json=body_of(route, mine) if method not in ("GET", "DELETE") else None)
             empty = method == "GET" and r.text == "[]"  # who may not use the AI analysis reads no investigation at all
             if (r.status_code not in (403, 404) and not empty) or theirs["tag"] in r.text:
