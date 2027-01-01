@@ -43,9 +43,10 @@ Nella scheda *Panoramica*, accanto a *Entità coinvolte*, il comando **Mostra re
 
 | Selezione | Risultato |
 | --- | --- |
-| **Allarme** o **caso collegato** | Anteprima sotto il grafo, con riepilogo, verdetto e comando di apertura |
+| **Caso collegato** | I suoi allarmi compaiono nel grafo, collegati alle entità in comune; una seconda selezione li nasconde |
+| **Allarme** o **caso collegato** | Scheda sotto il grafo, con riepilogo, verdetto, stato, entità, evidenze, azioni consigliate e comando di apertura |
 | **Account**, **host** e altre entità | Elenco degli allarmi in cui sono presenti |
-| **Indicatore** (indirizzo IP, dominio, URL, hash) | Finestra con la reputazione |
+| **Indicatore** (indirizzo IP, dominio, URL, hash) | Reputazione e allarmi, sotto il grafo |
 
 La reputazione mostrata è quella già acquisita dalle indagini. *Aggiorna* (*Verifica reputazione*, se non è mai stata richiesta) interroga i servizi di threat intelligence dell'organizzazione e consuma la relativa quota; il nuovo esito non viene salvato. Ai servizi esterni non vengono inviati nomi e indirizzi interni.
 

@@ -10,11 +10,15 @@ const half = (label: string, note: string | undefined, tall: boolean) =>
   Math.max(tall ? 34 : 50, Math.min(label.length, tall ? 22 : 30) * 3.5, tall ? 0 : Math.min(note?.length ?? 0, 26) * 2.9);
 
 /** Where each node goes: those tied are near, none over another (its name included). The same graph always comes out the
- *  same: the forces start from fixed places. `tall`: for a phone, higher than wide. */
-export function layout(graph: Graph, tall: boolean): Placed {
+ *  same: the forces start from fixed places. `tall`: for a phone, higher than wide. `before`: where the nodes were, when some
+ *  are added or removed: they start from there, and the new ones beside the node they are tied to. */
+export function layout(graph: Graph, tall: boolean, before: Placed["at"] = {}): Placed {
   const nodes: (SimulationNodeDatum & { id: string; x: number; y: number; room: number })[] = graph.nodes.map((n, i) => {
     const r = 18 * Math.sqrt(i + 0.5), a = i * 2.399963; // a sunflower: no two start together
-    return { id: n.id, x: r * Math.cos(a), y: r * Math.sin(a), room: half(n.label, n.note, tall) };
+    const tie = graph.edges.find((e) => (e.from === n.id && before[e.to]) || (e.to === n.id && before[e.from]));
+    const from = tie && before[tie.from === n.id ? tie.to : tie.from];
+    const start = before[n.id] ?? (from ? { x: from.x + 24 * Math.cos(a), y: from.y + 24 * Math.sin(a) } : { x: r * Math.cos(a), y: r * Math.sin(a) });
+    return { id: n.id, ...start, room: half(n.label, n.note, tall) };
   });
   const wide = tall ? 0.1 : 0.035, high = tall ? 0.04 : 0.09;
   forceSimulation(nodes)
