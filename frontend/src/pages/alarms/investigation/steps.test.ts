@@ -1,7 +1,7 @@
 import type { CaseAnalysis } from "../../../api/types";
 import { describe, expect, it } from "vitest";
 import type { Investigation } from "../../../api/types";
-import { evidenceByRow, questionsByRow, requestAnswer, screeningParts, screeningRows, runTime } from "./steps";
+import { evidenceByRow, questionsByRow, requestAnswer, screeningParts, screeningRows, runTime, runTimes } from "./steps";
 
 // A failed or stopped run keeps what it did (`result: { steps }`) but has no verdict.
 describe("questionsByRow", () => {
@@ -73,4 +73,11 @@ it("counts the time of a case from the first analysis of its alarms made for it"
   expect(minutes([analysis(18), analysis(17)])).toBe(26);
   expect(minutes([analysis(17, true), analysis(2), analysis(20)])).toBe(23); // made before: not counted
   expect(runTime({ ...run, finished_at: null })).toBeNull();
+});
+
+it("gives the time of each analysis of a case, and the whole of the case's own", () => {
+  const at = (m: number) => new Date(Date.UTC(2027, 0, 1, 19, m)).toISOString();
+  const analyses = [{ run_id: "a", started_at: at(17), finished_at: at(28) }, { run_id: null, started_at: null, finished_at: null }] as unknown as CaseAnalysis[];
+  const times = runTimes([{ id: "case", created_at: at(17), started_at: at(30), finished_at: at(43), analyses }]);
+  expect([...times].map(([id, ms]) => [id, ms / 60_000])).toEqual([["a", 11], ["case", 26]]);
 });

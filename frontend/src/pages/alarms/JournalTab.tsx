@@ -1,11 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../../api/client";
-import type { JournalEntry } from "../../api/types";
+import type { Investigation, JournalEntry } from "../../api/types";
 import { newKey } from "../../components/AlarmBits";
 import { ErrorAlert } from "../../components/Feedback";
-import { formatDateTime } from "../../i18n";
+import { formatDateTime, formatMinutes } from "../../i18n";
+import { runTimes } from "./investigation/steps";
 
 /** What analysts write (only notes now; actions and communications from before read as notes). */
 const WRITTEN: JournalEntry["type"][] = ["note", "action", "organization_communication"];
@@ -120,9 +121,11 @@ function kindOf(e: JournalEntry): string {
 /** The alarm's timeline: what happened, newest first, in one list (import, source status, owner and state changes,
  *  AI investigations, the notes of the analysts), and a note to add. Entries written before as actions or
  *  communications to the organization show as notes. `caseId`: the timeline of that case, of all its alarms, each entry
- *  with their numbers; a note is written on its main alarm, `alarmId`. */
-export function JournalTab({ alarmId, caseId, canWrite }: { alarmId: string; caseId?: string; canWrite: boolean }) {
+ *  with their numbers; a note is written on its main alarm, `alarmId`. `runs`: its investigations, for how long each
+ *  verdict took. */
+export function JournalTab({ alarmId, caseId, runs, canWrite }: { alarmId: string; caseId?: string; runs?: Investigation[]; canWrite: boolean }) {
   const { t } = useTranslation();
+  const times = useMemo(() => runTimes(runs ?? []), [runs]);
   const qc = useQueryClient();
   const [body, setBody] = useDraft(alarmId);
   // One key per text: resending the same text reuses it (never stored twice); an edited text is a new entry.
@@ -169,6 +172,7 @@ export function JournalTab({ alarmId, caseId, canWrite }: { alarmId: string; cas
         {entries.map(({ entry: e, refs }) => {
           const system = !WRITTEN.includes(e.type);
           const sysText = system ? <SystemText e={e} /> : null;
+          const took = e.details?.event === "ai_investigation" ? times.get(String(e.details.run_id)) : undefined;
           const hasNote = (e.type === "state_change" && (e.details?.note || e.details?.event === "closed" || e.details?.event === "reopened"))
             || (WITH_TEXT.has(String(e.details?.event)) && !!e.body);
           return (
@@ -179,7 +183,7 @@ export function JournalTab({ alarmId, caseId, canWrite }: { alarmId: string; cas
                   <time dateTime={e.created_at}>{formatDateTime(e.created_at)}</time>
                   {refs.length > 0 && <span className="mono muted">{refs.join(", ")}</span>}
                 </div>
-                {sysText && <div className="body">{sysText}</div>}
+                {sysText && <div className="body">{sysText}{took !== undefined && <span className="muted"> · {formatMinutes(took)}</span>}</div>}
                 {(!system || hasNote) && <div className="body">{e.body}</div>}
               </div>
             </li>

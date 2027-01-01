@@ -161,3 +161,13 @@ export function runTime(run: Pick<Investigation, "created_at" | "started_at" | "
   const began = (run.analyses ?? []).flatMap((a) => (!a.kept && a.started_at && Date.parse(a.started_at) >= asked ? [Date.parse(a.started_at)] : []));
   return Date.parse(run.finished_at) - Math.min(Date.parse(run.started_at), ...began);
 }
+
+/** How long each run that ended worked, by its id: those given and the analyses of the alarms of a case. */
+export function runTimes(runs: Pick<Investigation, "id" | "created_at" | "started_at" | "finished_at" | "analyses">[]): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const r of runs) {
+    for (const a of r.analyses ?? []) if (a.run_id && a.started_at && a.finished_at) out.set(a.run_id, Date.parse(a.finished_at) - Date.parse(a.started_at));
+  }
+  for (const r of runs) { const ms = runTime(r); if (ms !== null) out.set(r.id, ms); }
+  return out;
+}
