@@ -1,10 +1,11 @@
 /* The relations of an alarm and of a case (pages/relations): the graph, what the selected node is, the reputation. */
 .relations-link { text-transform: none; letter-spacing: 0; font-weight: 400; margin-left: auto; }
-.relations-graph > svg { display: block; width: 100%; max-height: 68vh; user-select: none; }
+.relations-graph > svg { display: block; width: 100%; max-width: 1280px; margin: 0 auto; user-select: none; }
 .relations-graph > svg.zoomed { cursor: grab; touch-action: none; }
-.relations-graph line { stroke: var(--border-hover); stroke-width: 1.1; }
-.relations-graph line.dashed { stroke-dasharray: 5 5; }
-.relations-graph line.on { stroke: var(--accent-text); stroke-width: 1.75; }
+.relations-graph .edge { fill: none; stroke: var(--border-hover); stroke-width: 1.25; }
+.relations-graph .edge.dashed { stroke-dasharray: 5 5; }
+.relations-graph .edge.on { stroke: var(--accent-text); stroke-width: 2; }
+.relations-graph .edge.off { opacity: .35; }
 .relations-graph .node { cursor: pointer; outline: none; touch-action: none; }
 .relations-graph .touch { fill: transparent; }
 .relations-graph .ring { fill: var(--panel-head); stroke: var(--muted); stroke-width: 1.25; }
@@ -16,12 +17,21 @@
 .relations-graph .node.open .ring { stroke: var(--accent-text); stroke-width: 2; }
 .relations-graph .main .ring { stroke-width: 3.5; }
 .relations-graph .ico { fill: none; stroke: var(--text-strong); stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
-.relations-graph text { font: 600 12px var(--sans); fill: var(--text-strong); text-anchor: middle; stroke: var(--panel); stroke-width: 4; stroke-linejoin: round; paint-order: stroke; }
+.relations-graph text { font: 600 12px var(--sans); fill: var(--text-strong); stroke: var(--panel); stroke-width: 4; stroke-linejoin: round; paint-order: stroke; }
 .relations-graph text.note { font-weight: 400; font-size: 11.5px; fill: var(--muted); }
+.relations-graph .time { font-weight: 400; fill: var(--muted); }
+.relations-graph .left text, .relations-graph text.left { text-anchor: end; }
+.relations-graph text.col { font-size: 11.5px; font-weight: 500; fill: var(--muted); }
+/* What only one alarm has: it ties nothing. */
+.relations-graph .single text { font-weight: 400; fill: var(--muted); }
+.relations-graph .single .ring { stroke: var(--border-hover); }
+.relations-graph .single .ico { stroke: var(--muted); }
+/* Not tied to what is selected. The ring stays filled: the lines pass behind it. */
+.relations-graph .off .ring { stroke-opacity: .4; }
+.relations-graph .off .ico, .relations-graph .off text { opacity: .4; }
 @media (hover: hover) { .relations-graph .node:hover .ring { fill: var(--selected); } }
 .relations-graph .node:focus-visible .ring { stroke: var(--accent); stroke-width: 2.5; }
 .relations-zoom { display: flex; align-items: center; justify-content: flex-end; gap: 2px; min-height: 36px; padding: 0 8px 6px; }
-.relations-zoom .link-btn { margin-right: 10px; }
 
 .relations-preview { padding: 14px 16px; }
 .relations-head { display: flex; align-items: center; gap: 10px; font-size: 12px; }
@@ -36,7 +46,6 @@
 .relations-alarms .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
 .relations-preview .pgroup-h { margin-top: 16px; }
 @media (max-width: 760px) {
-  .relations-graph > svg { max-height: none; }
   .relations-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .relations-alarms li { flex-wrap: wrap; gap: 4px 10px; }
   .relations-alarms .name { order: 1; flex-basis: 100%; white-space: normal; }

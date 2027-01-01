@@ -26,6 +26,7 @@ const PATHS: Record<string, string> = {
   "arrow-left": "M19 12H5M11 6l-6 6 6 6",
   "arrow-up": "M12 19V5M6 11l6-6 6 6",
   sliders: "M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1M15 4v4M9 10v4M17 16v4",
+  reset: "M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8M3 3v5h5",
   menu: "M4 6h16M4 12h16M4 18h16",
   activity: "M22 12h-4l-3 9L9 3l-3 9H2",
   search: "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14M20 20l-3.5-3.5",

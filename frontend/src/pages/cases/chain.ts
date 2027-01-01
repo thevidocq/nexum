@@ -13,6 +13,14 @@ export function timeline(kase: Pick<CaseDetail, "alarms">): CaseAlarm[][] {
   return runs.flatMap((run) => run.length >= TOGETHER ? [run] : run.map((a) => [a]));
 }
 
+/** The same, with a place for the case (`null`) where it was created, as on the analysis page: an alarm with later events comes
+ *  after it, and a run of the same title stops there. */
+export function timelineWithCase(kase: Pick<CaseDetail, "alarms" | "created_at">): (CaseAlarm[] | null)[] {
+  const created = Date.parse(kase.created_at);
+  const later = (a: CaseAlarm) => Date.parse(a.first_event_at) > created;
+  return [...timeline({ alarms: kase.alarms.filter((a) => !later(a)) }), null, ...timeline({ alarms: kase.alarms.filter(later) })];
+}
+
 export function groupBy<T>(items: T[], key: (item: T) => string): Map<string, T[]> {
   const out = new Map<string, T[]>();
   for (const x of items) {

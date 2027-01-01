@@ -28,7 +28,7 @@ The name of a case consists of the entities involved, for example *p.bianchi, OS
 
 The checkbox beside each alarm lets the analyst change its inclusion. Reference: [Approval of a case](?topic=flow-case-approval).
 
-- **Case not investigated yet:** the Overview lists the alarms in time order, each with the outcome of its analysis. The number and the name open the alarm; the arrow shows role, tactics, state and the *Remove* command. *Membership: To confirm* means that the inclusion of the alarm in the case has not been confirmed yet; it does not concern its analysis.
+- **Alarms of the case:** the Overview lists the alarms in time order, each with the outcome of its analysis. The line of the case is where the case was created, as in *Show analysis*, and opens its analysis; alarms with later events are below it. The number and the name open the alarm; the arrow shows role, tactics, state and the *Remove* command. *Membership: To confirm* means that the inclusion of the alarm in the case has not been confirmed yet; it does not concern its analysis.
 
 ## Linked cases
 
@@ -39,7 +39,11 @@ The checkbox beside each alarm lets the analyst change its inclusion. Reference:
 
 ## Relations
 
-In the *Overview* tab, next to *Involved entities*, the command **Show relations** opens the graph of the case: the alarms, the entities that tie them and the linked cases (dashed line). The border of an alarm has the colour of its severity. The graph is built from the data of the alarms, without requests to the model. The items can be moved by dragging them; *Tidy up* restores the automatic arrangement. When a linked case opens, the graph is arranged again.
+In the *Overview* tab, next to *Involved entities*, the command **Show relations** opens the graph of the case: the alarms, the entities that tie them and the linked cases (dashed line). The border of an alarm has the colour of its severity. The graph is built from the data of the alarms, without requests to the model. 
+
+The alarms are on the left, in time order; beside them the entities, on the right the linked cases (on a phone, under the alarms). Entities common to several alarms are larger, with the number of alarms. Selecting an item highlights its ties. With no selection, the panel under the graph shows the summary of the case.
+
+The items can be moved by dragging them. **Reset view**, beside the zoom commands, returns positions, zoom, selection and linked cases to their initial state.
 
 | Selection | Result |
 | --- | --- |
