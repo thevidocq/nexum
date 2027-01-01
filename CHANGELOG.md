@@ -31,6 +31,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 - **Verdict:** the model that wrote the analysis is shown above the details, without opening them.
 
 ### Fixed
+- A test of the simulated Google events still called the code they were moved from.
 - **Google SecOps, rare events refused:** the event types of a source were those of the last day, so a search on one that is rare, such as a mail rule (`EMAIL_UNCATEGORIZED`), was refused as *not in this source*. They are now those of the last 30 days. In Splunk, an index without events in the last day had no fields in the schema.
 - **Duration of the investigation of a case:** it left out the analyses of its alarms (13 minutes for an investigation of 26). It now starts from the first of them, in the verdict and in the *Investigation* tab. The *Timeline* says beside each verdict how long it took.
 - **The same alarm on another host was hidden as a duplicate:** one entity in common was enough, so the same detection on two hosts of one account (within 24 hours) was one series: only the first was analysed and its approval closed the other unseen. Now only an identical alarm is a duplicate: the same rule (the title, for Sentinel) and all the same entities. An occurrence to which the source adds an entity leaves its series. Migration 0056 separates the open occurrences that are not identical; they are grouped as new alarms.
