@@ -16,6 +16,11 @@ export function notAnalysed(alarms: CaseAlarm[], analyses: Pick<CaseAnalysis, "r
   return alarms.filter((a) => !a.duplicate_of && !ids.has(a.id) && !refs.has(a.ref ?? a.title));
 }
 
+/** Whether the case's investigation assesses the alarm itself, with no analysis of its own. */
+export function byTheCase(alarm: Pick<CaseAlarm, "id">, analyses: Pick<CaseAnalysis, "run_id" | "alarm_id" | "with_ids">[]): boolean {
+  return analyses.some((a) => a.run_id === null && (a.alarm_id === alarm.id || !!a.with_ids?.includes(alarm.id)));
+}
+
 /** The alarms of the case that the analysis of another one stands for, with that analysis: each has its own line too. */
 export function assessedWithAnother<A extends Pick<CaseAnalysis, "alarm_id" | "with" | "with_ids">>(alarms: CaseAlarm[], analyses: A[]): { alarm: CaseAlarm; by: A }[] {
   return alarms.flatMap((alarm) => {
