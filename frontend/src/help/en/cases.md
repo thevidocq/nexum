@@ -63,6 +63,13 @@ The reputation shown is the one the investigations have already acquired. *Updat
 
 An alarm already associated with a case must first be removed with **Remove**.
 
+## Adding an alarm to a case
+
+On the page of an open alarm that is in no case, **More › Add to a case** lists the cases of the same organization. First those with elements in common (accounts, hosts, indicators), closed ones included; the other closed cases are found with the search by number, name or entity.
+
+- **Open case:** the alarm enters the case and follows its verdict. The existing verdict does not cover it: the case must be analysed again. With automatic analysis on, the new investigation starts on its own.
+- **Closed case:** the command becomes **Reopen and add**. The case is reopened with the alarms closed with its outcome, named before the confirmation.
+
 ## Owner, state and closure
 
 Taking ownership, assigning and changing state apply to **all** the open alarms of the case. **More › Close with outcome** closes them with the same outcome, without a verdict; the window names the alarms not analysed.

@@ -168,9 +168,13 @@ def _listed(actor: Actor, view: str, *columns: Any, **filters: Any):
 
 
 async def list_cases(db: AsyncSession, actor: Actor, *, view: str = "open", sort: str = list_order.DEFAULT,
-                     limit: int = PAGE_LISTED, **filters: Any) -> list[tuple[Case, str, list[Any]]]:
-    """The first `limit` cases of a view with their alarms (`_filtered`), sorted by any column, as the alarm queue."""
+                     limit: int = PAGE_LISTED, ids: list[uuid.UUID] | None = None,
+                     **filters: Any) -> list[tuple[Case, str, list[Any]]]:
+    """The first `limit` cases of a view with their alarms (`_filtered`), sorted by any column, as the alarm queue. `ids`:
+    only among these."""
     query = _listed(actor, view, Case, Organization.name, **filters).outerjoin(User, User.id == Case.owner_id)
+    if ids is not None:
+        query = query.where(Case.id.in_(ids))
     rows = (await db.execute(query.order_by(*list_order.ordering(_order(sort))).limit(limit))).all()
     members: dict[uuid.UUID, list[Alarm]] = {c.id: [] for c, _ in rows}
     if rows:
@@ -187,6 +191,12 @@ async def get_case(db: AsyncSession, actor: Actor, case_id: uuid.UUID, *, for_up
     if case is None:
         raise NotFound("case_not_found", "Case not found.")
     return case
+
+
+async def cases_of_alarms(db: AsyncSession, alarm_ids: list[uuid.UUID]) -> dict[uuid.UUID, uuid.UUID]:
+    """The case of each of these alarms that is in one."""
+    return dict((await db.execute(select(Alarm.id, Alarm.case_id).where(
+        Alarm.id.in_(alarm_ids), Alarm.case_id.is_not(None)))).tuples().all())
 
 
 async def case_alarms(db: AsyncSession, case_id: uuid.UUID) -> list[Alarm]:
@@ -435,6 +445,11 @@ async def add_alarm(db: AsyncSession, actor: Actor, case_id: uuid.UUID, alarm_id
         raise Conflict("alarm_in_case", "This alarm is already in a case.")  # joined another case meanwhile
     await _manual(db, case)
     await refresh(db, case)
+    # As when two cases are merged: its verdict knows nothing of this alarm. A new one where the investigations start on their
+    # own; elsewhere the analyst asks for it.
+    from app.cases import case_runs, left_out
+    if run_id := await case_runs.request_verdict(db, case):
+        db.info.setdefault(left_out.STARTED, []).append(run_id)
     return case
 
 

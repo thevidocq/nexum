@@ -11,6 +11,7 @@ import { ErrorAlert, useToast } from "../../components/Feedback";
 import { Menu, type MenuItem } from "../../components/Menu";
 import { formatRelative } from "../../i18n";
 import { PageHead } from "../../layouts/Shell";
+import { AddToCaseDialog } from "./AddToCaseDialog";
 import { AssignDialog, CloseDialog, NoteDialog } from "./Dialogs";
 import { InvestigationBand } from "./investigation/InvestigationBand";
 import { InvestigationTab } from "./investigation/InvestigationTab";
@@ -74,7 +75,7 @@ export function AlarmPage({ id, kase, caseError }: { id: string; kase?: CaseDeta
   // The original event, in a panel on the right.
   const [raw, setRaw] = useState(false);
   const closeRaw = useCallback(() => setRaw(false), []);
-  const [dialog, setDialogState] = useState<"close" | "assign" | "reopen" | AlarmState | null>(null);
+  const [dialog, setDialogState] = useState<"case" | "close" | "assign" | "reopen" | AlarmState | null>(null);
   const q = useQuery({ queryKey: ["alarm", id], queryFn: () => api.get<Alarm>(`/api/v1/alarms/${id}`), refetchInterval: 30_000,
     placeholderData: kase ? keepPreviousData : undefined });  // the verdict of the case moved to another alarm: the page stays
   // Of a case, the state and the owner are its own.
@@ -145,6 +146,7 @@ export function AlarmPage({ id, kase, caseError }: { id: string; kase?: CaseDeta
     ...(handled && lead ? [{ group: gOwner, label: t("alarm.assign"), onSelect: () => setDialog("assign") }] : []),
     ...(handled && a.owner && canAct ? [{ group: gOwner, label: t("alarm.release"), disabled: act.isPending,
       onSelect: () => act.mutate({ path: "release", body: { version: a.version } }) }] : []),
+    ...(handled && !kase && !a.case && (canTake || canAct) ? [{ group: t("investigation.kv_case"), label: t("cases.menu_add"), onSelect: () => setDialog("case") }] : []),
     ...(canRestart ? [{ group: gAi, label: t(several ? "investigation.menu_case_verdict" : "investigation.menu_start_again"),
       disabled: inv.start.isPending || (!kase && !!a.case && !inCase), onSelect: starting.start }] : []),
     ...(canRestart && several ? [{ group: gAi, label: t("investigation.menu_case_whole"), disabled: inv.start.isPending,
@@ -229,13 +231,14 @@ export function AlarmPage({ id, kase, caseError }: { id: string; kase?: CaseDeta
       {starting.dialog}
       {raw && <RawPanel alarmId={a.id} reference={a.external_ref ?? ""} sourceUrl={a.external_url}
         source={source} onClose={closeRaw} />}
+      {dialog === "case" && <AddToCaseDialog alarm={a} onClose={() => setDialog(null)} />}
       {dialog === "close" && <CloseDialog alarm={a} pending={act.isPending} error={act.error}
         kase={kase} onSubmit={(body) => act.mutate({ path: "close", body })} onClose={() => setDialog(null)} />}
       {dialog === "reopen" && <NoteDialog title={t("alarm.reopen")} hint={kase && reopensText(kase, t)} required pending={act.isPending} error={act.error}
         onSubmit={(note) => act.mutate({ path: "reopen", body: { version: a.version, note } })} onClose={() => setDialog(null)} />}
       {dialog === "assign" && <AssignDialog alarm={a} pending={act.isPending} error={act.error}
         onSubmit={(user_id) => act.mutate({ path: "assign", body: { version: a.version, user_id } })} onClose={() => setDialog(null)} />}
-      {dialog && !["close", "reopen", "assign"].includes(dialog) && (
+      {dialog && !["case", "close", "reopen", "assign"].includes(dialog) && (
         <NoteDialog title={t(`alarm.to_${dialog}`)} pending={act.isPending} error={act.error}
           onSubmit={(note) => act.mutate({ path: "state", body: { version: a.version, state: dialog, note } })}
           onClose={() => setDialog(null)} />
