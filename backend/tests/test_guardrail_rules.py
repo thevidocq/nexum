@@ -166,7 +166,9 @@ async def test_an_occurrence_the_source_adds_a_host_to(client):
     tid = make_tenant("Ingest SOC")
     org = make_organization(tid, "Banca Orizzonte")
     cid = make_connector(tid, org)
-    fake = FakeAzure([incident("a1", 1, modified_ago=30), incident("a2", 2, modified_ago=20)])
+    fake = FakeAzure([incident("a1", 1, modified_ago=30)])
+    await ingest(cid, fake)
+    fake.incidents = [incident("a2", 2, modified_ago=20)]  # after the first: in one page the order is by id
     await ingest(cid, fake)
     assert _sql("SELECT state FROM alarms WHERE external_id = 'a2'") == [("in_series",)]
     fake.incidents = [incident("a2", 2, modified_ago=2, status="Active")]
