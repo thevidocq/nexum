@@ -5,8 +5,8 @@
 | Esito | Criterio | Esempio |
 | --- | --- | --- |
 | **Vero positivo – malevolo** | Attacco o compromissione effettivi | Accesso con credenziali sottratte, seguito da una regola di inoltro della posta |
-| **Vero positivo – attività autorizzata** | Attività rilevata correttamente e autorizzata | Scansione eseguita dallo scanner aziendale |
-| **Benigno** | Comportamento atteso, rilevazione corretta | Accesso dall'estero di un dipendente in trasferta |
+| **Vero positivo – attività autorizzata** | Attività rilevata correttamente, pianificata o con una causa legittima | Scansione eseguita dallo scanner aziendale |
+| **Benigno** | Attività ordinaria dell'account o dell'host, rilevazione corretta | Accesso da un indirizzo usato ogni giorno dall'utente |
 | **Falso positivo** | Rilevazione errata: l'evento segnalato non si è verificato | La regola interpreta in modo errato un campo |
 | **Duplicato** | Stesso evento di un altro allarme | Richiede l'indicazione dell'allarme originale |
 
@@ -14,7 +14,7 @@
 
 ### Criteri di scelta
 
-- **Attività autorizzata o benigno:** in presenza di un'autorizzazione documentata (ticket, change, conferma del referente) l'esito è *attività autorizzata*. Se il comportamento è ordinario, senza un'autorizzazione specifica, l'esito è *benigno*.
+- **Attività autorizzata o benigno:** conta se l'attività segnalata è abituale per l'account o l'host. Se è fuori dal solito ma ha una causa legittima, oppure è un lavoro organizzato (attività pianificata, strumento aziendale, change), l'esito è *attività autorizzata*. Se è l'attività ordinaria, già presente nei giorni precedenti in misura simile, l'esito è *benigno*. Un indirizzo noto, un dispositivo registrato o l'MFA indicano chi ha agito, non che l'attività sia abituale.
 - **Benigno o falso positivo:** se l'evento si è verificato l'esito è *benigno*. Se la regola ha segnalato un evento mai avvenuto l'esito è *falso positivo*.
 - **Attacco non riuscito:** l'esito è *malevolo*. La nota di chiusura deve specificare che l'attacco è stato bloccato.
 
