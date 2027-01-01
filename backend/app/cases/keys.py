@@ -9,8 +9,8 @@ hosts with hosts). A mailbox matches by its full address only (a sender is often
 addresses by their value. Keys are compared within one organization only.
 
 A key shared by more than MAX_FANOUT alarms (a gateway, a scanner, a shared mailbox, a common short name such as
-`admin`) says nothing about one story and never joins alarms: counted on every matching alarm (a series, the alarm and
-those that repeat it, once), never on a sample.
+`admin`) says nothing about one story and never joins alarms: counted on every matching alarm (a detection once, however
+many alarms it raised), never on a sample.
 """
 
 import ipaddress
@@ -91,31 +91,41 @@ def public_addresses(entities: Iterable[tuple[str, str]]) -> set[str]:
     return out
 
 
-def other_origin(one: set[str], other: set[str]) -> bool:
-    """Both come from the internet, from addresses that have none in common."""
-    return bool(one and other and not one & other)
+async def entities_of(db: AsyncSession, alarm_ids: Iterable[uuid.UUID]) -> dict[uuid.UUID, list[tuple[str, str]]]:
+    """The entities of each alarm that has some: type and value."""
+    out: dict[uuid.UUID, list[tuple[str, str]]] = {}
+    for alarm_id, type_, value in (await db.execute(select(AlarmEntity.alarm_id, AlarmEntity.type, AlarmEntity.value).where(
+            AlarmEntity.alarm_id.in_(list(alarm_ids))))).all():
+        out.setdefault(alarm_id, []).append((type_, value))
+    return out
 
 
-async def addresses_of(db: AsyncSession, alarm_ids: Iterable[uuid.UUID]) -> dict[uuid.UUID, set[str]]:
-    """The public addresses of each alarm that has some."""
-    found: dict[uuid.UUID, list[tuple[str, str]]] = {}
-    for alarm_id, value in (await db.execute(select(AlarmEntity.alarm_id, AlarmEntity.value).where(
-            AlarmEntity.alarm_id.in_(list(alarm_ids)), AlarmEntity.type == "ip"))).all():
-        found.setdefault(alarm_id, []).append(("ip", value))
-    return {k: v for k, x in found.items() if (v := public_addresses(x))}
+def _same_value(one: tuple[str, str], other: tuple[str, str]) -> bool:
+    """The same account, host, address or other entity. Stricter than the keys, which only bring two alarms together: an
+    account or a host without its domain is the one with it, two different domains are two accounts or two hosts."""
+    (type_, value), (type2, value2) = one, other
+    kind = KIND.get(type_, "other")
+    if kind != KIND.get(type2, "other"):
+        return False
+    a, b = full_key(type_, value), full_key(type2, value2)
+    if a == b:
+        return True
+    if kind == "ip":
+        return bool(public_addresses([one]) & public_addresses([other]))
+    short, short2 = short_key(type_, value), short_key(type2, value2)
+    return short is not None and short == short2 and (a == short or b == short2)
 
 
-def _forms(type_: str, value: str) -> set[tuple[str, str, str]]:
-    """The keys of a value, also of one that joins no alarms (a private address, a short name)."""
-    if type_ == "ip" and (public := public_addresses([(type_, value)])):
-        return {("full", "ip", x) for x in public}
-    return keys(type_, value) or {("full", KIND.get(type_, "other"), full_key(type_, value))}
+def within(one: Iterable[tuple[str, str]], other: Iterable[tuple[str, str]]) -> bool:
+    """Every entity of one is in the other, however it is written."""
+    others = list(other)
+    return all(any(_same_value(x, y) for y in others) for x in one)
 
 
 def same_entities(one: Iterable[tuple[str, str]], other: Iterable[tuple[str, str]]) -> bool:
-    """Two alarms about the same entities: each of one is in the other, however it is written, and there is at least one."""
-    a, b = [_forms(*x) for x in one], [_forms(*x) for x in other]
-    return bool(a and b) and all(any(x & y for y in b) for x in a) and all(any(x & y for y in a) for x in b)
+    """Two alarms about the same entities: each of one is in the other, and there is at least one."""
+    a, b = list(one), list(other)
+    return bool(a and b) and within(a, b) and within(b, a)
 
 
 def written_as(value: str):
@@ -151,8 +161,9 @@ async def sharing(db: AsyncSession, entities: Iterable[tuple[str, str]], *where:
     ("type: value", as written in that alarm), hub keys excluded (a key shared by more than `hub` alarms).
     `types`: the entity types that may match (None: every type, as for duplicates). `hub_between`: only alarms with
     their event in this time count for the hub, when `where` looks further: a server with a few alarms a day is not a
-    hub because a week adds up. A series counts once: a detection that repeats never makes its own values a hub, nor does
-    one that comes from many addresses (a server attacked from the internet)."""
+    hub because a week adds up. A detection counts once, however many alarms it raised on the value: one that repeats, that
+    comes from many addresses (a server attacked from the internet) or that is about many hosts (one account used on all of
+    them) never makes its own values a hub."""
     mine: set[tuple[str, str, str]] = set()
     for type_, value in entities:
         if types is None or type_ in types:
@@ -160,15 +171,14 @@ async def sharing(db: AsyncSession, entities: Iterable[tuple[str, str]], *where:
     if not mine:
         return {}
     rows = (await db.execute(
-        select(Alarm.id, func.coalesce(Alarm.duplicate_of, Alarm.id), AlarmEntity.type, AlarmEntity.value,
-               EVENT_AT, func.lower(func.btrim(func.coalesce(func.nullif(Alarm.rule_name, ""), Alarm.title))))
+        select(Alarm.id, AlarmEntity.type, AlarmEntity.value, EVENT_AT,
+               func.lower(func.btrim(func.coalesce(func.nullif(Alarm.rule_name, ""), Alarm.title))))
         .join(AlarmEntity, AlarmEntity.alarm_id == Alarm.id)
         .where(*where, *([AlarmEntity.type.in_(types)] if types is not None else []), having(mine))
         .limit(ROW_CAP))).all()
-    outside = await addresses_of(db, {r[1] for r in rows}) if len(rows) > hub else {}
-    by_key: dict[tuple[str, str, str], set[uuid.UUID | str]] = {}
+    by_key: dict[tuple[str, str, str], set[str]] = {}
     hits: list[tuple[uuid.UUID, str, str, set[tuple[str, str, str]]]] = []
-    for alarm_id, series, type_, value, at, detection in rows:
+    for alarm_id, type_, value, at, detection in rows:
         common = keys(type_, value) & mine
         if not common:
             continue
@@ -176,7 +186,7 @@ async def sharing(db: AsyncSession, entities: Iterable[tuple[str, str]], *where:
         if hub_between and not hub_between[0] <= at <= hub_between[1]:
             continue
         for k in common:
-            by_key.setdefault(k, set()).add(detection if series in outside else series)
+            by_key.setdefault(k, set()).add(detection)
     hubs = {k for k, ids in by_key.items() if len(ids) > hub}
     out: dict[uuid.UUID, list[str]] = {}
     for alarm_id, type_, value, common in hits:
@@ -189,4 +199,4 @@ async def sharing(db: AsyncSession, entities: Iterable[tuple[str, str]], *where:
 
 
 __all__ = ["joinable", "keys", "full_key", "short_key", "having", "sharing", "written_as", "public_addresses",
-           "other_origin", "addresses_of", "same_entities", "MAX_FANOUT", "MATCH_TYPES"]
+           "entities_of", "same_entities", "within", "MAX_FANOUT", "MATCH_TYPES"]

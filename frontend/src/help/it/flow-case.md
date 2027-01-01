@@ -5,7 +5,7 @@ Ogni allarme acquisito è sottoposto ai controlli seguenti, basati su regole det
 ```flow
 lanes: Controllo, Risultato, Analisi
 new 1.1 bell Nuovo allarme | Acquisito dalla sorgente.
-repeat 1.2 copy Allarme ripetuto? | Stessa regola e stessa entità di un allarme aperto, entro 24 ore.
+repeat 1.2 copy Allarme ripetuto? | Stessa regola e tutte le entità uguali a quelle di un allarme aperto, entro 24 ore.
 series 2.2 layers Aggiunta alla serie | L'allarme segue il primo della serie.
 common 1.4 search Entità in comune? | Stesso account, host o IP pubblico di un altro allarme aperto.
 alone 2.4 bell Allarme singolo | Gestito individualmente.

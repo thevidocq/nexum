@@ -52,9 +52,9 @@ Selecting an entity shows its alarms in the graph and in the list below it; a se
 
 ## Repeated alarms
 
-When the same alarm repeats, the queue shows a single row. The **Occurrences** section, in *Overview*, lists the repetitions, which follow the investigation of the first alarm and are closed with it.
+An alarm repeats another when it has the same rule and all the same entities: account, host, addresses, files. The same alarm on another host is a distinct alarm, with its own analysis. For a repeated alarm the queue shows a single row. The **Occurrences** section, in *Overview*, lists the repetitions, which follow the investigation of the first alarm and are closed with it.
 
-If an occurrence concerns a distinct event, the analyst can separate it with **More › Not part of the series**.
+If an occurrence concerns a distinct event, the analyst can separate it with **More › Not part of the series**. Nexum separates it on its own when the source adds to it an entity that the first alarm does not have.
 
 ## Manual closure
 

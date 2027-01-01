@@ -148,7 +148,7 @@ async def test_an_import_holds_only_the_alarms_it_may_repeat(client):
     w = _world()
     await sign_in(client, "admin@acme.test")
     old = _alarm(w, "Inbox rule", hours_ago=24 * 30, account="a.ferri")
-    shared = [_alarm(w, "Port scan", hours_ago=1, host="scanner-01") for _ in range(17)]  # more than `hub_threshold`
+    shared = [_alarm(w, "Port scan", hours_ago=1, host="scanner-01", account=f"user{i}") for i in range(17)]  # not identical
     at = dt.datetime.now(dt.UTC)
     page = [NormalizedAlarm(external_id=f"s-{title}", title=title, source_severity="High", source_created_at=at,
                             source_updated_at=at, first_event_at=at, entities=[Entity(type=kind, value=value)])

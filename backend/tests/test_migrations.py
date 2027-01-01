@@ -43,6 +43,31 @@ def test_occurrences_from_other_addresses_leave_their_series():
     assert rows[same][:2] == (w["alarm"], "in_series") and entries == [(away,)]
 
 
+def test_occurrences_that_are_not_identical_leave_their_series():
+    """0056: the same alarm on another host is no longer hidden behind the first of its series."""
+    w = world()
+    config = Config(str(BACKEND / "alembic.ini"))
+    config.set_main_option("script_location", str(BACKEND / "migrations"))
+    other, other_again, same = (make_alarm(w["tid"], w["bo"], w["k"], "Malware") for _ in range(3))
+    command.downgrade(config, "0055")
+    try:
+        with owner_conn() as c:
+            for a, host in ((other, "BO-WS-0200"), (other_again, "bo-ws-0200.corp.local"), (same, "bo-ws-0114.corp.local")):
+                for typ, value in (("host", host), ("account", "BANCAORIZZONTE\\a.ferri")):
+                    c.execute("INSERT INTO alarm_entities (tenant_id, alarm_id, type, value) VALUES (%s, %s, %s, %s)",
+                              (w["tid"], a, typ, value))
+                c.execute("UPDATE alarms SET duplicate_of = %s, state = 'in_series', grouping_checked_at = now() WHERE id = %s",
+                          (w["alarm"], a))
+    finally:
+        command.upgrade(config, "head")
+    with owner_conn() as c:
+        rows = {r[0]: r[1:] for r in c.execute(
+            "SELECT id, duplicate_of, state, grouping_checked_at IS NULL FROM alarms").fetchall()}
+        entries = c.execute("SELECT alarm_id FROM journal_entries WHERE details->>'event' = 'separated'").fetchall()
+    assert rows[other] == (None, "new", True) and rows[other_again][:2] == (other, "in_series")
+    assert rows[same][:2] == (w["alarm"], "in_series") and entries == [(other,)]
+
+
 def test_the_cases_get_what_their_lead_had():
     """0050 and 0051, on cases as they are on a system in use: alarms with other owners and states than the lead, a closed
     case, verdicts to decide and investigations going on."""

@@ -24,7 +24,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai import runs, standing
 from app.ai import settings as ai_settings
-from app.cases.keys import same_entities
+from app.cases.duplicates import identical
+from app.cases.keys import entities_of
 from app.cases.locks import lock_cases
 from app.cases.membership import alarm_label, case_label, members, set_main
 from app.cases.timing import event_at
@@ -33,8 +34,9 @@ from app.core.logging import emit, emit_error
 from app.domain.alarm_states import OPEN_STATES
 from app.domain.severity import SEVERITIES, rank
 from app.guardrails import events as guardrail_events
+from app.guardrails import rules as guardrail_rules
 from app.investigation import alarm_steps
-from app.models import AiRun, Alarm, AlarmEntity, Case, GuardrailEvent, InvestigationStep
+from app.models import AiRun, Alarm, Case, GuardrailEvent, InvestigationStep
 from app.services import audit, history, working
 from app.services.context import system_actor
 
@@ -53,19 +55,16 @@ class Group:
         return [self.first, *self.others]
 
 
-def _identical(a: Alarm, b: Alarm, entities: dict[uuid.UUID, list[tuple[str, str]]]) -> bool:
-    """The same detection on the same entities, all of them: nothing that a second investigation could look at."""
-    return bool(a.rule_name) and a.rule_name == b.rule_name and same_entities(entities.get(a.id, []), entities.get(b.id, []))
-
-
 async def groups(db: AsyncSession, case: Case) -> list[Group]:
     """The open alarms of the case by threat, in time order. What the investigations found comes before likeness: an alarm
     with a verdict leads a group of its own, and never covers one that it found to be something else."""
     alarms = sorted((a for a in await members(db, case.id) if a.state in OPEN_STATES), key=_in_time)
-    entities: dict[uuid.UUID, list[tuple[str, str]]] = {}
-    for alarm_id, type_, value in (await db.execute(select(AlarmEntity.alarm_id, AlarmEntity.type, AlarmEntity.value).where(
-            AlarmEntity.alarm_id.in_([a.id for a in alarms])))).all():
-        entities.setdefault(alarm_id, []).append((type_, value))
+    entities = await entities_of(db, [a.id for a in alarms]) if len(alarms) > 1 else {}
+    conf = await ai_settings.resolve(db, case.tenant_id, case.organization_id)
+    by_address = conf.values["guardrails"]["duplicate_address"]
+    # "Do not treat as a duplicate": those are looked at on their own, whatever they are like.
+    rules = await guardrail_rules.active(db, case.organization_id, guardrail_rules.NO_DUPLICATE) if len(alarms) > 1 else []
+    alone_ = {a.id for a in alarms if rules and await guardrail_rules.first_match(db, rules, a)}
     known = await verdicts(db, alarms)
     unlike = {i: _not_the_same(run.result["verdict"]) for i, run in known.items()}
     out = [Group(a) for a in alarms if a.id in known]
@@ -73,8 +72,9 @@ async def groups(db: AsyncSession, case: Case) -> list[Group]:
         if a.id in known:
             continue
         # Compared with the one investigated for the group, never with one it was only put beside.
-        home = next((g for g in out if str(a.id) not in unlike.get(g.first.id, {})
-                     and _identical(g.first, a, entities)), None)
+        home = None if a.id in alone_ else next((
+            g for g in out if g.first.id not in alone_ and str(a.id) not in unlike.get(g.first.id, {})
+            and identical(g.first, a, entities.get(g.first.id, []), entities.get(a.id, []), by_address)), None)
         if home is not None:
             home.others.append(a)
         else:

@@ -41,12 +41,16 @@ async def _detect(w, ids):
     return n
 
 
+REST = (("host", "BO-WS-0114"), ("ip", "10.10.4.7"), ("ip", "185.220.101.4"))  # of the world's alarm, beside the account
+
+
 async def test_duplicates_at_import(client):
     w = world()  # alarm with account a.ferri, host BO-WS-0114, a private and a public IP
     _set(w["alarm"], rule_name="Impossible travel")
     dup = make_alarm(w["tid"], w["bo"], w["k"], "Impossible travel again", minutes_ago=1)
     _set(dup, rule_name="Impossible travel")
-    _entity(w["tid"], dup, "account", "A.Ferri@bancaorizzonte.it")
+    for typ, value in (("account", "A.Ferri@bancaorizzonte.it"), *REST):
+        _entity(w["tid"], dup, typ, value)
     other_rule = make_alarm(w["tid"], w["bo"], w["k"], "Inbox rule")
     _entity(w["tid"], other_rule, "account", "a.ferri@bancaorizzonte.it")  # a different detection: not a duplicate
     private = make_alarm(w["tid"], w["bo"], w["k"], "Impossible travel 3")
@@ -58,7 +62,8 @@ async def test_duplicates_at_import(client):
 
     third = make_alarm(w["tid"], w["bo"], w["k"], "Impossible travel 4")
     _set(third, rule_name="Impossible travel")
-    _entity(w["tid"], third, "account", "a.ferri@bancaorizzonte.it")
+    for typ, value in (("account", "a.ferri@bancaorizzonte.it"), *REST):
+        _entity(w["tid"], third, typ, value)
     assert await _detect(w, [third]) == 1 and _row(third, "duplicate_of") == w["alarm"]  # the first of the series
 
     await sign_in(client, "admin@acme.test")

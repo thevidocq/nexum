@@ -61,12 +61,12 @@ DEFAULTS: dict[str, dict[str, Any]] = {
     # queries: "within_limits" (run on their own inside the limits) or "approval" (every query waits).
     "approval": {"source_updates": "approval", "auto_min_confidence": 90, "queries": "within_limits"},
     # Duplicates and cases (app.cases; docs/DESIGN.md, *Cases: grouped at arrival*). `enabled`: duplicates are
-    # detected at ingestion (same detection, same entity, within `duplicate_window_hours`) and closed with the
+    # detected at ingestion (same detection, all the same entities, within `duplicate_window_hours`) and closed with the
     # approval of the alarm they repeat. `grouping`: alarms that share one of `group_entities` join an open case at
     # arrival (or form one) as to verify; times on the event time: a case accepts alarms within `idle_hours` of its
     # last alarm and while younger than `max_age_days`, public IPs only within `ip_window_hours`, hosts within
     # `host_window_hours` (a server is in the alarms of many people: days apart it links nothing); at most
-    # `max_alarms` per case; a value in more than `hub_threshold` alarms within `idle_hours` never groups; at most
+    # `max_alarms` per case; a value in more than `hub_threshold` detections in `idle_hours` never groups; at most
     # `max_candidates` chain candidates for the investigation. `case_analyses`: the most investigations of the
     # case's other alarms made before its own (0: none, they are only assessed with it). `closed_case`: an alarm for a
     # closed, old or full case opens a case linked to it ("linked") or reopens a closed one ("reopen").
@@ -94,7 +94,7 @@ DEFAULTS: dict[str, dict[str, Any]] = {
     # `close_duplicates`: at an approval, the alarms that repeat the approved one are closed also in the source, only in
     # Nexum, or not. `case_left_out`: the case alarms the verdict assessed and left out leave the case at the approval.
     # `proven_links`: an alarm is linked to the attack only by a step of the investigation that shows the tie.
-    # `duplicate_address`: the same detection on the same entity from another public IP address is no duplicate.
+    # `duplicate_address`: the same detection on the same entities from another public IP address is no duplicate.
     # `case_main_threat`: the verdict of a case is about the most serious threat found, not about the one it began with.
     # `auto_needs_data`, `auto_needs_check`: no automatic approval of a verdict reached without reading any log, or whose
     # check by the checker model could not run. `auto_needs_analyses`: nor of a case with an alarm that nobody analysed, or

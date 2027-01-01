@@ -163,9 +163,9 @@ async def run_fetch(connector_id: uuid.UUID, job_id: str | None = None,
                         result.quarantined += await quarantine(db, connector, run_id, ext_id, str(exc), rec)
                     except ODD_CONTENT as exc:  # one odd record never stops the import of the others
                         result.quarantined += await quarantine(db, connector, run_id, ext_id, _odd(exc), rec)
-                created_before = len(result.created_ids)
+                created_before, updated_before = len(result.created_ids), len(result.updated_ids)
                 await store_page(db, connector, plugin.default_severity_map, normalized, existing, page.cursor, result)
-                await _duplicates(db, connector, result.created_ids[created_before:])
+                await _duplicates(db, connector, result.created_ids[created_before:], result.updated_ids[updated_before:])
                 await db.execute(update(ConnectorRun).where(ConnectorRun.id == run_id).values(
                     fetched=total_fetched, created=result.created, updated=result.updated, unchanged=result.unchanged,
                     filtered=result.filtered, quarantined=result.quarantined, cursor_after=page.cursor or cursor_after))
@@ -207,15 +207,17 @@ def _odd(exc: Exception) -> str:
     return f"unexpected content: {type(exc).__name__}: {str(exc)[:300]}"
 
 
-async def _duplicates(db, connector: Connector, alarm_ids: list[uuid.UUID]) -> None:
-    """Duplicates among the page's new alarms, in a savepoint: a failure is logged and never stops the import."""
-    if not alarm_ids:
+async def _duplicates(db, connector: Connector, alarm_ids: list[uuid.UUID], updated: list[uuid.UUID]) -> None:
+    """Duplicates among the page's new alarms, and those the source changed that are duplicates no more, in a savepoint: a
+    failure is logged and never stops the import."""
+    if not alarm_ids and not updated:
         return
     try:
         async with db.begin_nested():
+            await duplicates.recheck(db, connector, updated)
             await duplicates.detect(db, connector, alarm_ids)
     except Exception as exc:  # noqa: BLE001 - the alarms are imported anyway; duplicate detection is best effort
-        emit_error("alarm.duplicate.failed", exc, alarms=len(alarm_ids))
+        emit_error("alarm.duplicate.failed", exc, alarms=len(alarm_ids) + len(updated))
 
 
 async def _finish(connector: Connector, run_id: uuid.UUID, status: str, duration: int, stats, result: PageResult,

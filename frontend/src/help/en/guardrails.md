@@ -68,7 +68,7 @@ On the organization's page, the column **Interventions, 30 days** shows the numb
 
 | Guardrail | Function | Default |
 | --- | --- | --- |
-| **Values too common** | Excludes from grouping the values present in a higher number of alarms | 15 |
+| **Values too common** | Excludes from grouping the values present in the alarms of a higher number of different rules | 15 |
 | **Alarms per case** | Beyond the limit a linked case is created | 30 |
 | **Analyses per case** | Individual investigations before the verdict | 8 |
 | **Proven links** | An alarm is correlated only when a successful step of the investigation shows the tie; otherwise it stays *To assess* | Active |
