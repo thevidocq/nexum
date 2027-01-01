@@ -5,7 +5,7 @@ Ogni caso dispone di **un unico verdetto**, elaborato dopo l'analisi individuale
 ```flow
 lanes: Nexum, Agente AI, Analista
 start 1.1 layers Caso da analizzare | Due o più allarmi correlati.
-alike 1.2 copy Allarmi equivalenti | Raggruppati in un'unica indagine.
+alike 1.2 copy Allarmi identici | Un'unica indagine.
 each 2.3 search Indagini degli allarmi | Una per allarme, con domande, query e verdetto propri.
 rank 1.4 activity Minaccia principale | Priorità agli attacchi, poi agli esiti non determinati, poi alla severità.
 links 2.5 plug Analisi del caso | Classificazione e screening sul caso intero.
@@ -31,8 +31,8 @@ again > open : No
 - **Precedenza alle analisi individuali.** Il riquadro *Indagine AI* riporta le fasi del caso: *Classificazione* (quadro complessivo e domande aperte), *Screening* (ricerche nei log sui soli elementi mancanti) e *Verdetto* unico. Finché sono in corso analisi di singoli allarmi, il caso resta in *Classificazione*, che ne utilizza gli esiti. Gli allarmi in analisi sono indicati con *In corso* nella sezione *Allarmi*; le fasi di ciascuno sono riportate nella relativa pagina.
 - **Screening del caso.** Non ripete le ricerche già svolte sui singoli allarmi: verifica se appartengono allo stesso attacco, che cosa è avvenuto tra l'uno e l'altro, se sono coinvolti altri host o account e le domande rimaste aperte. Se gli esiti sono già sufficienti, può non eseguire alcuna ricerca.
 - **Esiti acquisiti.** Un allarme già analizzato non viene analizzato di nuovo: il suo esito è acquisito e l'analisi del caso parte da quello, anche quando tutti gli allarmi riguardano la stessa minaccia. Per ripetere anche le analisi individuali è disponibile *Rianalizza il caso e tutti gli allarmi*.
-- **Stato degli allarmi.** Durante l'indagine del caso la sezione *Allarmi* della Panoramica riporta lo stato di ciascuno: *In corso*, *In coda* con la posizione, l'esito se già analizzato, *Valutato in questa indagine* oppure *Valutato con* il numero dell'allarme equivalente.
-- **Allarmi equivalenti.** Gli allarmi generati dalla stessa regola sullo stesso account o host condividono una sola indagine. Se questa stabilisce che un allarme riguarda un'attività diversa, l'allarme viene separato: vale il suo verdetto, se è già stato analizzato; altrimenti è analizzato singolarmente prima del verdetto del caso.
+- **Stato degli allarmi.** Durante l'indagine del caso la sezione *Allarmi* della Panoramica riporta lo stato di ciascuno: *In corso*, *In coda* con la posizione, l'esito se già analizzato, *Incluso nell'analisi del caso* oppure *Valutato con* il numero dell'allarme identico.
+- **Allarmi identici.** Soltanto gli allarmi generati dalla stessa regola con le stesse entità condividono una sola indagine. Ogni altro allarme ha la propria; le indagini sono eseguite in parallelo, entro il limite della piattaforma. Se questa stabilisce che un allarme riguarda un'attività diversa, l'allarme viene separato: vale il suo verdetto, se è già stato analizzato; altrimenti è analizzato singolarmente prima del verdetto del caso.
 - **Riutilizzo delle analisi.** Un allarme già analizzato non viene rianalizzato, salvo rifiuto del relativo verdetto.
 - **Numero massimo.** Sono previste fino a 8 indagini per caso, oltre a quella dell'allarme principale, in ordine di severità. Gli altri allarmi sono valutati nel verdetto del caso.
 - **Minaccia principale.** Se un altro allarme risulta più grave, il verdetto si riferisce a quest'ultimo e la variazione è registrata nella cronologia.

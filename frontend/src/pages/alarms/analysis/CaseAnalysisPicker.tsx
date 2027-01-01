@@ -6,7 +6,7 @@ import { formatDay, formatTime } from "../../../i18n";
 import { useShortCaseName } from "../../cases/name";
 import { TimelineMark } from "../../cases/TimelineMark";
 import { AnalysisState, AssessedWith, investigated } from "../investigation/CaseAnalyses";
-import { analysisIn, analysisText, isAnalysed, underWay } from "../../cases/analysed";
+import { analysisIn, analysisText, isAnalysed } from "../../cases/analysed";
 import { assessedWithAnother, byTheCase, notAnalysed, withCase } from "./order";
 
 /** The analyses of a case on the analysis page, as the timeline of its overview: its alarms by the time of their events
@@ -56,7 +56,7 @@ export function CaseAnalysisPicker({ kase, analyses, busy, own, chosen, onChoose
               <li key={a.alarm_id}>
                 <button {...opens(a.alarm_id, a.run_id, false)}>
                   <Told at={at} name={a.shared.ref} title={a.shared.title} severity={a.shared.severity}>
-                    <AssessedWith refName={a.by.ref ?? a.by.title} going={busy && underWay(a.by)} />
+                    <AssessedWith refName={a.by.ref ?? a.by.title} going={busy && a.by.status === "running"} />
                   </Told>
                 </button>
               </li>

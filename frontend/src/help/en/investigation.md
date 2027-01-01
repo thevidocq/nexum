@@ -56,7 +56,7 @@ Detail page on the execution of the investigation:
 - **Timeline:** duration of each exchange, with the failed ones highlighted.
 - **Log:** complete list, with duration and tokens.
 
-For a case, the timeline of its alarms (bell icon, severity and name) is at the top, with the state of each analysis (*In progress*, *In queue* with its place, or the outcome) and, where it was created, the case, marked by its icon. Every alarm of the case has its own line: one assessed together with another says *Assessed with #…*, and its line opens the analysis they share. Alarms of the same kind, on the same account or host, are assessed directly by the investigation of the case: during the analysis they say *In progress with the case*, and the line opens the analysis of the case. Selecting a line shows its analysis; the selected line has its title in bold.
+For a case, the timeline of its alarms (bell icon, severity and name) is at the top, with the state of each analysis (*In progress*, *In queue* with its place, or the outcome) and, where it was created, the case, marked by its icon. Every alarm of the case has its own line: one assessed together with another says *Assessed with #…*, and its line opens the analysis they share. When all the alarms are identical, they are assessed directly by the investigation of the case: they say *Included in the analysis of the case*, and the line opens the analysis of the case. Selecting a line shows its analysis; the selected line has its title in bold.
 
 During the investigation the page is updated in real time.
 

@@ -80,6 +80,15 @@ async def _analyses(client, limit: int) -> None:
     assert r.status_code == 200, r.text
 
 
+def _same(alarm, other):
+    """`other` is the same detection on the same entities as `alarm`: one analysis for both."""
+    _set(other, rule_name=_row(alarm, "rule_name"))
+    with owner_conn() as c:
+        c.execute("DELETE FROM alarm_entities WHERE alarm_id = %s", (other,))
+        c.execute("INSERT INTO alarm_entities (tenant_id, alarm_id, type, value) "
+                  "SELECT tenant_id, %s, type, value FROM alarm_entities WHERE alarm_id = %s", (other, alarm))
+
+
 async def _mixed(client, **correlation):
     """A case led by an impossible travel, with another alarm like it, two inbox rules and a ransomware."""
     w = _world()
@@ -92,6 +101,8 @@ async def _mixed(client, **correlation):
         out[title] = _alarm(w, title, hours_ago=hours, **entity)
         _set(out[title], rule_name=title, mitre_tactics=[tactic])
     _set(out["Ransomware"], severity="critical")
+    _same(out["Travel"], out["Travel again"])
+    _same(out["Rule"], out["Rule again"])
     await _group()
     case_id = _row(w["alarm"], "case_id")
     assert _case(case_id, "main_alarm_id") == w["alarm"] and _case(case_id, "alarm_count") == 5
@@ -327,7 +338,8 @@ async def _one_threat(client):
     w = _world()
     _set(w["alarm"], title="Brute force", rule_name="Brute force", mitre_tactics=["CredentialAccess"])
     second = _alarm(w, "Brute force again", hours_ago=-0.1, account="a.ferri")
-    _set(second, rule_name="Brute force", mitre_tactics=["CredentialAccess"])
+    _set(second, mitre_tactics=["CredentialAccess"])
+    _same(w["alarm"], second)
     await sign_in(client, "admin@acme.test")
     await _settings(client)
     r = await client.post(f"/api/v1/alarms/{w['alarm']}/investigations")
@@ -364,7 +376,8 @@ async def test_a_case_of_one_threat_without_a_verdict_is_one_investigation(clien
     w = _world()
     _set(w["alarm"], title="Brute force", rule_name="Brute force", mitre_tactics=["CredentialAccess"])
     second = _alarm(w, "Brute force again", hours_ago=-0.1, account="a.ferri")
-    _set(second, rule_name="Brute force", mitre_tactics=["CredentialAccess"])
+    _set(second, mitre_tactics=["CredentialAccess"])
+    _same(w["alarm"], second)
     await _group()
     await sign_in(client, "admin@acme.test")
     await _settings(client)
@@ -373,15 +386,15 @@ async def test_a_case_of_one_threat_without_a_verdict_is_one_investigation(clien
 
     async def line():
         (x,) = (await client.get(f"/api/v1/cases/{_row(w['alarm'], 'case_id')}/investigations")).json()[0]["analyses"]
-        return x["run_id"], x["alarm_id"], x["status"], x["going"], x["with_ids"]
+        return x["run_id"], x["alarm_id"], x["status"], x["with_ids"]
 
     with owner_conn() as c:
         c.execute("UPDATE ai_runs SET status = 'running', started_at = now(), case_analyses = 0 WHERE id = %s", (run,))
-    assert await line() == (None, str(w["alarm"]), "here", True, [str(second)])
+    assert await line() == (None, str(w["alarm"]), "here", [str(second)])
     with owner_conn() as c:
         c.execute("UPDATE ai_runs SET status = 'queued', started_at = NULL WHERE id = %s", (run,))
     assert await engine.run_analysis(run, transport=agent) == "succeeded"
-    assert await line() == (None, str(w["alarm"]), "here", False, [str(second)])  # the page says with which one it was assessed
+    assert await line() == (None, str(w["alarm"]), "here", [str(second)])  # the page says with which one it was assessed
     assert "case" not in agent.given and not _runs(f"r.id = '{run}'")[0]["of_case"] and not _runs("r.trigger = 'case'")
 
 
@@ -401,7 +414,7 @@ async def test_the_console_stops_every_investigation(client, simulated, capsys):
 async def _left_out(client, automatic: bool):
     """The case of `_mixed` approved with nothing linked; its rules are one account's, the ransomware of another host."""
     w, a, case_id = await _mixed(client)
-    _set(a["Rule again"], mitre_tactics=["Exfiltration"])  # an investigation of its own
+    _set(a["Rule again"], rule_name="Rule again", mitre_tactics=["Exfiltration"])  # an investigation of its own
     if automatic:
         t = (await client.get("/api/v1/ai/settings")).json()
         assert (await client.patch("/api/v1/ai/settings", headers=H, json={"version": t["version"], "sections": {
@@ -521,12 +534,32 @@ async def test_a_sign_in_from_another_address_has_an_analysis_of_its_own(client,
     same = _alarm(w, "Travel", hours_ago=-0.2, account="a.ferri", ip="185.220.101.4")
     for x in (other, same):
         _set(x, rule_name="Travel", mitre_tactics=["InitialAccess"])
+    _same(w["alarm"], same)
     await _group()
     await sign_in(client, "admin@acme.test")
     await _settings(client)
     lead = await _start(client, w["alarm"])
     assert await engine.run_analysis(lead, transport=Agent()) == "waiting"
     assert {x["alarm_id"] for x in _runs("r.trigger = 'case'")} == {w["alarm"], other}
+
+
+async def test_only_identical_alarms_share_an_analysis(client, simulated):  # noqa: F811
+    """The same detection on the same entities, however they are written. Another detection of the same tactic, or the same one
+    on another host, is an alarm of its own."""
+    w = _world()
+    _set(w["alarm"], title="Travel", rule_name="Travel", mitre_tactics=["InitialAccess"])
+    download = _alarm(w, "Download", hours_ago=-0.1, account="a.ferri", host="BO-WS-0114")
+    upload = _alarm(w, "Upload", hours_ago=-0.2, account="a.ferri", host="BO-WS-0114")
+    again = _alarm(w, "Download", hours_ago=-0.3, account="BANCA\\a.ferri", host="bo-ws-0114.corp.local")
+    elsewhere = _alarm(w, "Download", hours_ago=-0.4, account="a.ferri", host="BO-WS-0200")
+    for x, rule in ((download, "Download"), (upload, "Upload"), (again, "Download"), (elsewhere, "Download")):
+        _set(x, rule_name=rule, mitre_tactics=["Exfiltration"])
+    await _group()
+    await sign_in(client, "admin@acme.test")
+    await _settings(client)
+    lead = await _start(client, w["alarm"])
+    assert await engine.run_analysis(lead, transport=Agent()) == "waiting"
+    assert {x["alarm_id"] for x in _runs("r.trigger = 'case'")} == {w["alarm"], download, upload, elsewhere}
 
 
 async def test_a_merged_case_gets_a_new_verdict_and_holds_the_old_one(client, simulated, monkeypatch):  # noqa: F811
