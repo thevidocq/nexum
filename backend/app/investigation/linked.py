@@ -61,7 +61,7 @@ class LinkedAlarms:
         self.offered = offered
         self.confirmed = confirmed or []  # already confirmed in the alarm's case: related, without a key
         self.own = own  # the number and title of the alarm investigated
-        self.allowed = allowed  # grouping into cases is on for the organization
+        self.allowed = allowed  # grouping into cases is on for the organization: alarms out of the case can be linked
         self.found: list[dict[str, Any]] = []
         self.needs_proof = False  # guardrail `proven_links`: a link cites a step that holds data, or it is not one
         self.data: set[int] = set()  # the steps of the investigation that hold data

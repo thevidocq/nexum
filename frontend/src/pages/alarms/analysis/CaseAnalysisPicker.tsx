@@ -1,20 +1,23 @@
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { Link } from "react-router-dom";
 import type { CaseAnalysis, Severity } from "../../../api/types";
 import type { CaseDetail } from "../../cases/api";
 import { formatDay, formatTime } from "../../../i18n";
 import { useShortCaseName } from "../../cases/name";
 import { TimelineMark } from "../../cases/TimelineMark";
-import { AnalysisState, investigated } from "../investigation/CaseAnalyses";
-import { analysisIn, analysisText } from "../../cases/analysed";
+import { AnalysisState, AssessedWith, investigated } from "../investigation/CaseAnalyses";
+import { analysisIn, analysisText, isAnalysed, underWay } from "../../cases/analysed";
 import { assessedWithAnother, notAnalysed, withCase } from "./order";
 
 /** The analyses of a case on the analysis page, as the timeline of its overview: its alarms by the time of their events
  *  and, where it was created, the case, each with its icon, the severity before the alarm's name; each with where its analysis is. The one
  *  chosen is shown under it. An alarm assessed with another one has its line too, which opens the analysis they share;
- *  one that no analysis is about is listed with why, and opens nothing. */
-export function CaseAnalysisPicker({ kase, analyses, own, chosen, onChoose }: {
-  kase: CaseDetail; analyses: CaseAnalysis[];
+ *  one with no analysis of its own (the case's investigation assesses it, or none does) says so, and opens the alarm. */
+export function CaseAnalysisPicker({ kase, analyses, busy, own, chosen, onChoose }: {
+  kase: CaseDetail;
+  /** Of the case's investigation: every alarm, those it assesses itself included. */
+  analyses: CaseAnalysis[]; busy: boolean;
   /** The case's own investigation. */
   own: CaseAnalysis & { run_id: string }; chosen: string; onChoose: (runId: string) => void;
 }) {
@@ -31,14 +34,14 @@ export function CaseAnalysisPicker({ kase, analyses, own, chosen, onChoose }: {
           const alarm = line?.alarm;
           const at = line ? alarm?.first_event_at : kase.created_at;
           if ("without" in a) {
-            const here = analysisIn(a.without, analyses).own;
+            const { own: here, withRef, going } = analysisIn(a.without, analyses, busy);
             return (
               <li key={a.alarm_id}>
-                <div className="tline-row">
+                <Link className="tline-row" to={`/alarms/${a.alarm_id}`}>
                   <Told at={at} name={a.without.ref} title={a.without.title} severity={a.without.severity}>
-                    {here ? <AnalysisState a={here} /> : analysisText(a.without, t)}
+                    {here ? <AnalysisState a={here} /> : withRef && !isAnalysed(a.without) ? <AssessedWith refName={withRef} going={going} /> : analysisText(a.without, t)}
                   </Told>
-                </div>
+                </Link>
               </li>
             );
           }
@@ -47,7 +50,7 @@ export function CaseAnalysisPicker({ kase, analyses, own, chosen, onChoose }: {
               <li key={a.alarm_id}>
                 <button type="button" className="tline-row" onClick={() => onChoose(a.run_id)}>
                   <Told at={at} name={a.shared.ref} title={a.shared.title} severity={a.shared.severity}>
-                    {t("investigation.case_with", { ref: a.by.ref ?? a.by.title })}
+                    <AssessedWith refName={a.by.ref ?? a.by.title} going={busy && underWay(a.by)} />
                   </Told>
                 </button>
               </li>

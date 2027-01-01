@@ -1,7 +1,7 @@
 import type { CaseAnalysis } from "../../api/types";
 import { describe, expect, it } from "vitest";
 import type { InvestigationSummary } from "../../api/types";
-import { analysisIn, analysisText, isAnalysed } from "./analysed";
+import { analysisIn, analysisText, isAnalysed, underWay } from "./analysed";
 
 const t = (key: string) => key;
 const of = (over: Partial<InvestigationSummary>) => ({ investigation: { status: "succeeded", review_state: null, error_code: null, outcome: "benign",
@@ -27,6 +27,14 @@ it("finds the analysis of an alarm while its case is investigated: its own, or t
   expect(analysisIn({ id: "2", ref: "#2" }, going).own?.status).toBe("running");
   expect(analysisIn({ id: "3", ref: "#3" }, going)).toEqual({ withRef: "#1" });
   expect(analysisIn({ id: "4", ref: null }, going)).toEqual({ withRef: undefined });
+});
+
+it("says that an alarm with no analysis of its own is under way with the case, until it is over", () => {
+  const going = [{ run_id: null, alarm_id: "1", ref: "#1", status: "here", going: true, with_ids: ["2"] }] as unknown as CaseAnalysis[];
+  expect(underWay(analysisIn({ id: "1", ref: "#1" }, going).own!)).toBe(true);
+  expect(analysisIn({ id: "2", ref: "#2" }, going)).toEqual({ withRef: "#1", going: true });
+  expect(analysisIn({ id: "2", ref: "#2" }, going, false)).toEqual({ withRef: "#1" });
+  expect(underWay({ status: "here", going: false })).toBe(false);
 });
 
 describe("analysisIn", () => {

@@ -26,6 +26,8 @@ join v> study
 
 L'indagine del caso inizia automaticamente soltanto se *Analisi automatica* è attiva per l'organizzazione. In caso contrario è avviata dall'analista.
 
+Con il raggruppamento disattivato i casi sono creati soltanto dall'analista. L'indagine valuta comunque tutti gli allarmi del caso.
+
 ## Criteri di raggruppamento
 
 | Criterio | Valore predefinito | Configurazione |

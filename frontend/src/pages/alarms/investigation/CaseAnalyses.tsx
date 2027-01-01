@@ -29,12 +29,23 @@ export function currentAnalysis(run: Investigation): string {
   return (all.find((a) => a.status === "running") ?? all.find((a) => a.status === "queued"))!.run_id;
 }
 
+function Working({ text }: { text: string }) {
+  return <span className="with-spinner accent-text"><span className="spinner" aria-hidden="true" />{text}</span>;
+}
+
+/** An alarm with no analysis of its own: the one it is assessed with, and whether that goes on. */
+export function AssessedWith({ refName, going }: { refName: string; going?: boolean }) {
+  const { t } = useTranslation();
+  return going ? <Working text={t("investigation.case_with_now", { ref: refName })} /> : <>{t("investigation.case_with", { ref: refName })}</>;
+}
+
 /** Where the investigation of an alarm is, while the verdict of its case is made. */
 export function AnalysisState({ a }: { a: CaseAnalysis }) {
   const { t } = useTranslation();
-  if (a.status === "running") return <span className="with-spinner accent-text"><span className="spinner" aria-hidden="true" />{t("investigation.out_running")}</span>;
+  if (a.status === "running") return <Working text={t("investigation.out_running")} />;
   if (a.status === "queued") return (
     <span className="muted">{a.waits_for_room && !a.queue ? t("investigation.activity_limit") : a.queue ? t("investigation.out_queued_at", { ...a.queue }) : t("investigation.out_queued")}</span>);
+  if (a.status === "here" && a.going) return <Working text={t("investigation.case_here_now")} />;
   if (a.status === "here") return <span className="muted">{t("investigation.case_here")}</span>;
   if (a.status === "succeeded") return <>{shortOutcome(a, t)}</>;
   return <span className="danger-text">{t(a.error_code === "stopped" ? "investigation.out_stopped" : "investigation.out_failed")}</span>;

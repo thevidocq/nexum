@@ -638,6 +638,8 @@ export interface CaseAnalysis {
   title: string;
   /** `here`: the case's investigation itself assesses it. */
   status: Investigation["status"] | "here";
+  /** Of `here`: the investigation is at work on it now. */
+  going?: boolean;
   /** Queued: over a usage limit, it waits for room. */
   waits_for_room?: boolean;
   /** Investigated before this run, and not again. */
