@@ -18,7 +18,7 @@ export function RelationsView({ section, of, organization, back, error, graph, p
   useEffect(() => { if (shows) below.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }); }, [shows]);
   const alarms = (n: GraphNode) => [...around(graph, n.id)].filter((x) => graph.nodes.some((y) => y.id === x && y.kind === "alarm")).length;
   const tell = (n: GraphNode) => n.kind === "alarm" ? `${t("relations.alarm")} ${n.label}${n.note ? ` · ${n.note}` : ""} · ${t(`severity.${n.severity}`)}`
-    : n.kind === "case" ? `${t("relations.linked_case")} ${n.label}`
+    : n.kind === "case" ? `${t(n.own ? "investigation.kv_case" : "relations.linked_case")} ${n.label}`
       : `${t(`entity.${n.type}`, { defaultValue: n.type })} ${n.value} · ${n.count === undefined ? t("cases.alarms_n", { count: alarms(n) }) : t("relations.others", { count: n.count })}`;
   return (
     <div className="analysis relations">

@@ -37,7 +37,7 @@ Located below the alarm's details. Depending on progress it shows:
 | **Overview** | Description of the detection, MITRE tactics, entities involved and occurrences |
 | **Investigation** | Hypothesis, questions with their answers and searches run by the agent |
 | **Attack graph** | Chronological reconstruction of the attack |
-| **Timeline** | Record of activities, with author and time, and entry of notes |
+| **Timeline** | Record of activities, with author and time, duration of each investigation, and entry of notes |
 
 The command **Original event**, in *Overview*, shows the data in the format received from the SIEM.
 

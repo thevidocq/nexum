@@ -221,7 +221,7 @@ export function AlarmPage({ id, kase, caseError }: { id: string; kase?: CaseDeta
         )}
         {tab === "timeline" && (
           <section className="panel">
-            <JournalTab alarmId={a.id} caseId={kase?.id} canWrite={can("alarm.handle")} />
+            <JournalTab alarmId={a.id} caseId={kase?.id} runs={withAi ? runs : undefined} canWrite={can("alarm.handle")} />
           </section>
         )}
       </div>

@@ -28,7 +28,7 @@ Il nome del caso è composto dalle entità coinvolte, per esempio *p.bianchi, OS
 
 La casella accanto a ciascun allarme consente all'analista di modificarne l'inclusione. Riferimento: [Approvazione di un caso](?topic=flow-case-approval).
 
-- **Allarmi del caso:** la Panoramica elenca gli allarmi in ordine di tempo, ciascuno con l'esito della propria analisi. La riga del caso è nel punto in cui il caso è stato creato, come in *Mostra analisi*, e ne apre l'analisi; gli allarmi con eventi successivi sono sotto. Il numero e il nome aprono l'allarme; la freccia mostra ruolo, tattiche, stato e il comando *Rimuovi*. *Appartenenza: Da confermare* indica che l'inclusione dell'allarme nel caso non è ancora stata confermata; non riguarda la sua analisi.
+- **Rilevamenti:** la Panoramica elenca gli allarmi in ordine di tempo, ciascuno con l'esito della propria analisi. La riga del caso è nel punto in cui il caso è stato creato, come in *Mostra analisi*, e ne apre l'analisi; gli allarmi con eventi successivi sono sotto. Il numero e il nome aprono l'allarme; la freccia mostra ruolo, tattiche, stato e il comando *Rimuovi*. *Appartenenza: Da confermare* indica che l'inclusione dell'allarme nel caso non è ancora stata confermata; non riguarda la sua analisi.
 
 ## Casi collegati
 
@@ -41,7 +41,7 @@ La casella accanto a ciascun allarme consente all'analista di modificarne l'incl
 
 Nella scheda *Panoramica*, accanto a *Entità coinvolte*, il comando **Mostra relazioni** apre il grafo del caso: gli allarmi, le entità che li collegano e i casi collegati (linea tratteggiata). Il bordo di un allarme ha il colore della severità. Il grafo è costruito con i dati degli allarmi, senza richieste al modello. 
 
-Gli allarmi sono a sinistra, in ordine di tempo; accanto le entità, a destra i casi collegati (sul telefono, sotto gli allarmi). Le entità comuni a più allarmi sono più grandi, con il numero di allarmi. La selezione di un elemento ne evidenzia i collegamenti. Senza selezione, la scheda sotto il grafo riporta il riepilogo del caso.
+Gli allarmi sono a sinistra, in ordine di tempo, con il caso nel punto in cui è stato creato; accanto le entità, a destra i casi collegati (sul telefono, sotto gli allarmi). Le entità comuni a più allarmi sono più grandi, con il numero di allarmi. La selezione di un elemento ne evidenzia i collegamenti. Senza selezione, la scheda sotto il grafo riporta il riepilogo del caso.
 
 Gli elementi si spostano con il trascinamento. **Ripristina vista**, accanto ai comandi di ingrandimento, riporta posizioni, ingrandimento, selezione e casi collegati alla situazione iniziale.
 

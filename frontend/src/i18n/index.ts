@@ -98,3 +98,10 @@ export function formatDuration(ms: number | null | undefined): string {
   if (m < 60) return `${m} min ${s % 60} s`;
   return `${Math.floor(m / 60)} h ${m % 60} min`;
 }
+
+/** In short, for a list: to the minute ("11 min", "1 h 5 min"), under a minute in seconds. */
+export function formatMinutes(ms: number): string {
+  const m = Math.round(ms / 60_000);
+  if (ms < 60_000) return `${Math.round(ms / 1000)} s`;
+  return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
+}

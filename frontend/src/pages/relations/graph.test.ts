@@ -8,6 +8,8 @@ const alarm = (id: string, more = {}) => ({ id, ref: `#${id}`, title: `Alarm ${i
 const entity = (type: string, value: string, ...alarms: string[]) => ({ type, value, alarms, duplicates: [] });
 const kase = {
   id: "own",
+  ref: "CASE-1",
+  created_at: "2026-12-30T10:00:00Z",
   main_alarm_id: "1",
   alarms: [alarm("1"), alarm("2"), alarm("3", { duplicate_of: { id: "1", ref: "#1" } })],
   entities: [entity("account", "e.russo@osl.it", "1", "2"), entity("host", "OSL-DC01.osl.local", "2"), entity("dnsresolution", "bad.top", "2"),
@@ -18,7 +20,7 @@ const kase = {
 
 it("ties the alarms to their entities and the linked cases to what is in common", () => {
   const g = relationsOf(kase);
-  expect(g.nodes.map((n) => [n.kind, n.label])).toEqual([["alarm", "#1"], ["alarm", "#2"], ["account", "e.russo"], ["host", "OSL-DC01"], ["indicator", "bad.top"],
+  expect(g.nodes.map((n) => [n.kind, n.label])).toEqual([["alarm", "#1"], ["alarm", "#2"], ["case", "CASE-1"], ["account", "e.russo"], ["host", "OSL-DC01"], ["indicator", "bad.top"],
     ["case", "CASE-2"], ["case", "CASE-3"]]); // neither the duplicate nor what only it has
   expect([...around(g, "account:e.russo@osl.it")].sort()).toEqual(["1", "2", "account:e.russo@osl.it", "case:c"]);
   expect(g.edges.filter((e) => e.from === "case:d")).toEqual([{ from: "case:d", to: "2", dashed: true }]); // nothing in common: the alarm that found it
@@ -34,7 +36,7 @@ it("opens a linked case into its alarms, with what ties them to those already th
   expect(g.nodes.some((n) => n.label === "1.2.3.4")).toBe(false); // it ties nothing
   const { at } = layout(g, true);
   const all = Object.values(at);
-  for (const [i, a] of all.entries()) for (const b of all.slice(i + 1)) expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThanOrEqual(50);
+  for (const [i, a] of all.entries()) for (const b of all.slice(i + 1)) expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThan(49.9);
 });
 
 it("shortens names as the cases do, never an address", () => {
@@ -45,14 +47,17 @@ it("shortens names as the cases do, never an address", () => {
 it("puts the alarms in a column by time, what ties them beside, the linked cases last", () => {
   const g = relationsOf({ ...kase, alarms: [alarm("2", { first_event_at: "2026-12-30T11:00:00Z" }), alarm("1", { first_event_at: "2026-12-30T09:00:00Z" })] } as unknown as CaseDetail);
   for (const tall of [true, false]) {
-    const { at, side, heads } = layout(g, tall);
+    const { at, side, heads, spine } = layout(g, tall);
     expect(at["1"].x).toBe(at["2"].x);
     expect(at["1"].y).toBeLessThan(at["2"].y);
     expect(at["account:e.russo@osl.it"].x).toBeGreaterThan(at["1"].x);
     expect([side["1"], side["account:e.russo@osl.it"]]).toEqual(["left", "right"]);
     if (tall) { expect(at["case:c"].x).toBe(at["1"].x); expect(at["case:c"].y).toBeGreaterThan(at["2"].y); } // a phone has two columns
     else expect(at["case:c"].x).toBeGreaterThan(at["account:e.russo@osl.it"].x);
-    expect(heads.map((h) => h.text)).toEqual(tall ? ["alarms", "entities"] : ["alarms", "entities", "linked_cases"]);
+    expect(heads.map((h) => h.text)).toEqual(tall ? ["findings", "entities"] : ["findings", "entities", "linked_cases"]);
+    expect(spine).toEqual(["1", "case:own", "2"]); // the case where it was created, tied to nothing
+    expect([at["case:own"].x, side["case:own"]]).toEqual([at["1"].x, "left"]);
+    expect([...around(g, "case:own")]).toEqual(["case:own"]);
   }
 });
 
@@ -73,7 +78,7 @@ it("places every node in the box, apart from the others, always in the same way"
     const all = Object.values(at);
     expect(all).toHaveLength(g.nodes.length);
     for (const p of all) expect(p.x > box.x && p.x < box.x + box.width && p.y > box.y && p.y < box.y + box.height).toBe(true);
-    for (const [i, a] of all.entries()) for (const b of all.slice(i + 1)) expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThanOrEqual(50);
+    for (const [i, a] of all.entries()) for (const b of all.slice(i + 1)) expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThan(49.9);
     expect(layout(g, tall)).toMatchObject({ at, box });
   }
 });

@@ -19,7 +19,7 @@ export function RelationGraph({ graph, picked, onPick, tell, changed, onReset }:
 }) {
   const { t } = useTranslation();
   const phone = usePhone();
-  const { at, box, side, heads, moved, move, tidy } = usePlaces(graph, phone);
+  const { at, box, side, heads, spine, moved, move, tidy } = usePlaces(graph, phone);
   const near = picked ? around(graph, picked) : undefined;
   const [view, setView] = useState({ zoom: 1, x: 0, y: 0 });
   const svg = useRef<SVGSVGElement>(null);
@@ -52,7 +52,7 @@ export function RelationGraph({ graph, picked, onPick, tell, changed, onReset }:
   const tying = (n: GraphNode) => n.kind !== "alarm" && n.kind !== "case" && ties(n) > (n.count === undefined ? 1 : 0);
   const name = (n: GraphNode) => cut(n.label, phone ? 16 : 30);
   /** The second line: of an alarm its title, on a phone its time; of an entity its alarms. */
-  const note = (n: GraphNode) => n.kind === "alarm" ? (phone ? n.at && formatShort(n.at) : n.note && cut(n.note, 40)) : tying(n) ? t("cases.alarms_n", { count: ties(n) }) : undefined;
+  const note = (n: GraphNode) => n.own ? (phone ? n.at && formatShort(n.at) : t("investigation.kv_case")) : n.kind === "alarm" ? (phone ? n.at && formatShort(n.at) : n.note && cut(n.note, 40)) : tying(n) ? t("cases.alarms_n", { count: ties(n) }) : undefined;
   /** A line between two nodes: curved, and after the name where the name is on its way. */
   const line = (from: string, to: string) => {
     const [l, r] = at[from].x <= at[to].x ? [from, to] : [to, from];
@@ -69,6 +69,7 @@ export function RelationGraph({ graph, picked, onPick, tell, changed, onReset }:
         onPointerDown={(e) => press(e)} onPointerMove={drags}
         onClickCapture={(e) => { if (drag.current?.moved) e.stopPropagation(); drag.current = undefined; }}>
         {heads.map((h) => <text key={h.text} className={`col ${h.side}`} x={h.x} y={box.y + 22}>{t(`relations.${h.text}`)}</text>)}
+        {spine.slice(1).map((id, i) => <path key={`spine ${id}`} className="spine" d={`M${at[spine[i]].x} ${at[spine[i]].y} L${at[id].x} ${at[id].y}`} />)}
         {graph.edges.map((e) => (
           <path key={`${e.from} ${e.to}`} className={`edge${e.dashed ? " dashed" : ""}${e.from === picked || e.to === picked ? " on" : near ? " off" : ""}`} d={line(e.from, e.to)} />
         ))}
@@ -78,7 +79,7 @@ export function RelationGraph({ graph, picked, onPick, tell, changed, onReset }:
           const scale = (r * 1.06) / 24;
           const x = (r + 9) * (side[n.id] === "left" ? -1 : 1), under = note(n);
           return (
-            <g key={n.id} className={`node ${n.kind} ${side[n.id]} ${n.severity ?? ""}${n.id === picked ? " picked" : ""}${near && !near.has(n.id) ? " off" : ""}${entity && !tying(n) ? " single" : ""}${n.open ? " open" : ""}${n.main ? " main" : ""}`}
+            <g key={n.id} className={`node ${n.kind} ${side[n.id]} ${n.severity ?? ""}${n.id === picked ? " picked" : ""}${near && !near.has(n.id) && !n.own ? " off" : ""}${entity && !tying(n) ? " single" : ""}${n.open ? " open" : ""}${n.main ? " main" : ""}${n.own ? " own" : ""}`}
               transform={`translate(${at[n.id].x} ${at[n.id].y})`} role="button" tabIndex={0} aria-pressed={n.id === picked} aria-expanded={n.kind === "case" || n.count ? !!n.open : undefined} aria-label={tell(n)}
               onPointerDown={(e) => press(e, n.id)} onClick={() => onPick(n)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onPick(n); } }}>
               <title>{tell(n)}</title>
@@ -86,7 +87,7 @@ export function RelationGraph({ graph, picked, onPick, tell, changed, onReset }:
               {n.id === picked && <circle className="halo" r={r + 4} />}
               <circle className="ring" r={r} />
               <path className="ico" d={iconPath(ICON[n.kind])} transform={`translate(${-12 * scale} ${-12 * scale}) scale(${scale})`} />
-              <text x={x} y={under ? -2 : 4}>{name(n)}{!phone && n.kind === "alarm" && n.at && <tspan className="time" dx="7">{formatShort(n.at)}</tspan>}</text>
+              <text x={x} y={under ? -2 : 4}>{name(n)}{!phone && n.at && <tspan className="time" dx="7">{formatShort(n.at)}</tspan>}</text>
               {under && <text className="note" x={x} y={13}>{under}</text>}
             </g>
           );
