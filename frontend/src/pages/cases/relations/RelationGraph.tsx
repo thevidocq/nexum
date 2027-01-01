@@ -1,9 +1,9 @@
-import { useMemo, useRef, useState, type PointerEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Icon, iconPath } from "../../../components/Icon";
 import { usePhone } from "../../../components/usePhone";
 import { around, type Graph, type GraphNode, type NodeKind } from "./graph";
-import { layout } from "./layout";
+import { layout, type Placed } from "./layout";
 
 const ICON: Record<NodeKind, string> = { alarm: "bell", account: "user", host: "monitor", indicator: "globe", other: "file", case: "layers" };
 const STEP = 1.35, MAX = 6, READABLE = 1250;
@@ -15,7 +15,10 @@ export function RelationGraph({ graph, picked, onPick, tell }: {
 }) {
   const { t } = useTranslation();
   const phone = usePhone();
-  const { at, box } = useMemo(() => layout(graph, phone), [graph, phone]);
+  const was = useRef<{ phone: boolean; at: Placed["at"] }>();
+  // A case opened or closed moves the others as little as it can.
+  const { at, box } = useMemo(() => layout(graph, phone, was.current?.phone === phone ? was.current.at : undefined), [graph, phone]);
+  useEffect(() => { was.current = { phone, at }; }, [phone, at]);
   const near = picked ? around(graph, picked) : undefined;
   const [view, setView] = useState({ zoom: 1, x: 0, y: 0 });
   const svg = useRef<SVGSVGElement>(null);
@@ -54,8 +57,8 @@ export function RelationGraph({ graph, picked, onPick, tell }: {
           const r = n.kind === "alarm" ? small.alarm : small.entity;
           const scale = (r * 1.06) / 24;
           return (
-            <g key={n.id} className={`node ${n.kind} ${n.severity ?? ""}${n.id === picked ? " picked" : ""}${near?.has(n.id) ? " near" : ""}`}
-              transform={`translate(${at[n.id].x} ${at[n.id].y})`} role="button" tabIndex={0} aria-pressed={n.id === picked} aria-label={tell(n)}
+            <g key={n.id} className={`node ${n.kind} ${n.severity ?? ""}${n.id === picked ? " picked" : ""}${near?.has(n.id) ? " near" : ""}${n.open ? " open" : ""}`}
+              transform={`translate(${at[n.id].x} ${at[n.id].y})`} role="button" tabIndex={0} aria-pressed={n.id === picked} aria-expanded={n.kind === "case" ? !!n.open : undefined} aria-label={tell(n)}
               onClick={() => onPick(n)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onPick(n); } }}>
               <title>{tell(n)}</title>
               <circle className="touch" r={r + 9} />

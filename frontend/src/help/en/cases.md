@@ -43,9 +43,10 @@ In the *Overview* tab, next to *Involved entities*, the command **Show relations
 
 | Selection | Result |
 | --- | --- |
-| **Alarm** or **linked case** | Preview under the graph, with summary, verdict and the command that opens it |
+| **Linked case** | Its alarms appear in the graph, tied to the entities in common; a second selection hides them |
+| **Alarm** or **linked case** | Panel under the graph, with summary, verdict, state, entities, evidence, recommended actions and the command that opens it |
 | **Account**, **host** and other entities | List of the alarms they are in |
-| **Indicator** (IP address, domain, URL, hash) | Window with the reputation |
+| **Indicator** (IP address, domain, URL, hash) | Reputation and alarms, under the graph |
 
 The reputation shown is the one the investigations have already acquired. *Update* (*Check reputation*, when it was never requested) queries the organization's threat intelligence services and uses their quota; the new result is not stored. Internal names and addresses are not sent to external services.
 
