@@ -5,7 +5,8 @@ An alarm that joins the case starts it: a follow-up of its investigation that as
 verify (a new investigation when it has none). While one runs, the alarms that arrive wait, and no timer: never two runs
 on one case.
 Only where the organization's investigations start on their own (setting `automatic`, its minimum severity applied
-to the case's highest severity); otherwise the analyst starts them. A verdict waiting for the analyst is never
+to the case's highest severity); otherwise the analyst starts them. Whether alarms are grouped on arrival does not count:
+a case made by hand is investigated as any other. A verdict waiting for the analyst is never
 replaced by an automatic follow-up: the alarms that arrive wait for the decision, then those it did not assess are
 assessed together (`after_decision`). After a rejection the alarms the verdict was given are the analyst's: only one that
 joined since starts an investigation on its own, a new one.
@@ -46,7 +47,7 @@ async def request_assessment(db: AsyncSession, case: Case, new: bool = False) ->
     if alarm is None or alarm.state == "closed":
         return None
     conf = await ai_settings.resolve(db, case.tenant_id, case.organization_id)
-    if not conf.values["correlation"]["enabled"] or not conf.values["correlation"]["grouping"] or alarm.duplicate_of is not None:
+    if alarm.duplicate_of is not None:
         return None  # a run is given no alarms to assess (app.cases.chains.candidates)
     auto = conf.values["automatic"]
     if not auto["enabled"] or conf.values["data"]["exclude_llm"] \

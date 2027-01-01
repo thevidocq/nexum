@@ -54,10 +54,12 @@ MAX_CANDIDATES = 15  # the default of `max_candidates`
 
 async def candidates(db: AsyncSession, alarm: Alarm, only: set[str] | None = None) -> list[dict[str, Any]]:
     """The alarms the investigation assesses with this one, in time order, each with a key (ALARM-1, ALARM-2, ...).
-    `only`: of an analysis made for a case (app.cases.analyses), the alarms of its group and no others."""
+    `only`: of an analysis made for a case (app.cases.analyses), the alarms of its group and no others. Where the
+    organization does not group its alarms, those of the case alone: no other could join it."""
     conf = await ai_settings.resolve(db, alarm.tenant_id, alarm.organization_id)
     rules = conf.values["correlation"]
-    if not rules["enabled"] or not rules["grouping"]:
+    grouped = rules["enabled"] and rules["grouping"]
+    if alarm.case_id is None and not grouped:
         return []
     limit = rules["max_candidates"]
     pending: list[Alarm] = []
@@ -78,7 +80,7 @@ async def candidates(db: AsyncSession, alarm: Alarm, only: set[str] | None = Non
     if alarm.case_id is not None:
         where += [(Alarm.case_id.is_(None)) | (Alarm.case_id != alarm.case_id),
                   ~Alarm.id.in_(select(CaseExclusion.alarm_id).where(CaseExclusion.case_id == alarm.case_id))]
-    shared = await sharing(db, entities, *where, hub=rules["hub_threshold"])
+    shared = await sharing(db, entities, *where, hub=rules["hub_threshold"]) if grouped else {}
     others = list((await db.scalars(select(Alarm).where(Alarm.id.in_(list(shared))))).all()) if shared else []
     # More values in common first, then the closest in time.
     others.sort(key=lambda a: (-len(shared[a.id]), abs((event_at(a) - at).total_seconds()), str(a.id)))

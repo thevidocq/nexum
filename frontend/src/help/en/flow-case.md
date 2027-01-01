@@ -26,6 +26,8 @@ join v> study
 
 The investigation of the case begins automatically only if *Automatic analysis* is active for the organization. Otherwise it is started by the analyst.
 
+With grouping turned off, cases are created only by the analyst. The investigation still assesses every alarm of the case.
+
 ## Grouping criteria
 
 | Criterion | Default value | Configuration |

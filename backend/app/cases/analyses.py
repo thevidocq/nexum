@@ -268,8 +268,7 @@ async def _count(db: AsyncSession, run: AiRun, created: list[uuid.UUID]) -> None
 
 
 async def _limit(db: AsyncSession, run: AiRun) -> int:
-    rules = (await ai_settings.resolve(db, run.tenant_id, run.organization_id)).values["correlation"]
-    return rules["case_analyses"] if rules["enabled"] and rules["grouping"] else 0
+    return (await ai_settings.resolve(db, run.tenant_id, run.organization_id)).values["correlation"]["case_analyses"]
 
 
 async def _within(db: AsyncSession, run: AiRun, case: Case, todo: list[Group], limit: int) -> list[Group]:

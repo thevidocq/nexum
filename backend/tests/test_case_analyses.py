@@ -5,10 +5,11 @@ import json
 import uuid
 
 import httpx
+import pytest
 
 from app import cli
 from app.ai import engine, run_control, runs
-from app.cases import analyses, chains, left_out
+from app.cases import analyses, case_runs, chains, left_out
 from app.cases.membership import take_out
 from app.core.db import session_scope
 from app.investigation import review
@@ -815,3 +816,40 @@ async def test_what_is_closed_from_the_queue_says_what_nobody_analysed(client, s
     r = await client.post(f"/api/v1/alarms/{lone}/investigations")
     assert await engine.run_analysis(uuid.UUID(r.json()["id"]), transport=Agent()) == "succeeded"
     assert (await client.post("/api/v1/alarms/not-analysed", json=ids)).json()["refs"] == [_row(a["Rule"], "external_ref")]
+
+
+@pytest.mark.parametrize("off", [{"grouping": False}, {"enabled": False}])
+async def test_a_case_is_investigated_whole_where_alarms_are_not_grouped(client, simulated, off):  # noqa: F811
+    w, a, case_id = await _mixed(client, **off)
+    alone = _alarm(w, "Later", hours_ago=-0.5, account="a.ferri")  # shares the account: out of the case, never offered
+    await _group()
+    assert _row(alone, "case_id") is None
+    lead, agent = await _start(client, w["alarm"]), Agent()
+    assert await engine.run_analysis(lead, transport=agent) == "waiting"
+    parts = _runs("r.trigger = 'case'")
+    assert sorted(p["title"] for p in parts) == ["Ransomware", "Rule", "Travel"]  # one for each threat, as with the grouping
+    for p in parts:
+        assert await engine.run_analysis(p["id"], transport=agent) == "succeeded"
+    assert agent.given["Rule"]["candidates"] == ["Rule again"]
+    assert await engine.run_analysis(lead, transport=agent) == "succeeded"
+    given = agent.given["case"]
+    assert {given["alarm"], *given["candidates"]} == set(a)  # all of the case, and not "Later"
+    assert len(given["analyses"]) == 3
+    assert _case(case_id, "alarm_count") == 5
+
+
+async def test_automatic_analysis_starts_a_case_where_alarms_are_not_grouped(client, simulated):  # noqa: F811
+    w, _, case_id = await _mixed(client, grouping=False)
+
+    async def requested():
+        async with session_scope("tenant", w["tid"]) as db:
+            run_id = await case_runs.request_assessment(db, await db.get(Case, case_id))
+            await db.commit()
+            return run_id
+
+    assert await requested() is None  # automatic analysis is off
+    t = (await client.get("/api/v1/ai/settings")).json()
+    r = await client.patch("/api/v1/ai/settings", headers=H, json={"version": t["version"], "sections": {
+        "automatic": {"enabled": True, "min_severity": "low"}}})
+    assert r.status_code == 200, r.text
+    assert await requested() is not None
