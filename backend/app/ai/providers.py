@@ -25,7 +25,7 @@ NEEDS_ENDPOINT = ("azure_openai", "openai_compatible")
 REASONING = ("default", "off", "low", "medium", "high")
 # The longest reply of a model, its reasoning included (`max_reply_tokens`): a brake for a model that never stops
 # writing, not a measure of what it should write (only the tokens written are billed). Empty: automatic.
-AUTOMATIC_REPLY_TOKENS = 32_000
+AUTOMATIC_REPLY_TOKENS = 64_000
 
 
 def automatic_reply_limit(context_window: int) -> int:

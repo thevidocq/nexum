@@ -1082,7 +1082,7 @@
     "check_model_same": "Same model as the investigation",
     "check_model_hint": "A model other than the one writing the verdict makes the check more independent. On a local GPU the check adds about 1–2 minutes per investigation.",
     "max_reply_tokens": "Maximum reply length",
-    "max_reply_automatic": "Automatic: {{n}} tokens, a quarter of the context window up to 32,000.",
+    "max_reply_automatic": "Automatic: {{n}} tokens, a quarter of the context window up to 64,000.",
     "max_reply_manual": "Value entered manually; leave empty to have it calculated.",
     "max_reply_hint": "Safety limit for each reply of the model, reasoning included. Only the tokens actually written are billed.",
     "reasoning": "Reasoning",

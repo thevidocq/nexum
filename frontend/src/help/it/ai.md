@@ -11,7 +11,7 @@ I valori sono definiti a livello di piattaforma, tenant e organizzazione. **Prev
 - **Modelli:** configurati dal tenant o condivisi dalla piattaforma. Fornitori supportati: Anthropic, OpenAI, Mistral, Azure OpenAI e server compatibili con le API OpenAI (vLLM, Ollama, LM Studio).
 - **Modello predefinito:** utilizzato per le indagini, che in sua assenza non possono essere avviate.
 - **Verifica connessione:** controllo di chiave API e modello, da eseguire dopo ogni modifica.
-- **Lunghezza massima della risposta:** limite di sicurezza per ogni risposta del modello, ragionamento compreso. Se il campo è vuoto il valore è automatico: un quarto della finestra di contesto, fino a 32.000 token. Un valore inserito manualmente non può superare metà della finestra. Sono addebitati solo i token effettivamente scritti.
+- **Lunghezza massima della risposta:** limite di sicurezza per ogni risposta del modello, ragionamento compreso. Se il campo è vuoto il valore è automatico: un quarto della finestra di contesto, fino a 64.000 token. Un valore inserito manualmente non può superare metà della finestra. Sono addebitati solo i token effettivamente scritti.
 - **Ragionamento:** livello di elaborazione del modello. Un livello più alto aumenta tempi e costi. Per i modelli locali è consigliato *Disattivato*. Un livello non supportato dal modello viene sostituito con il più vicino tra quelli supportati.
 
 ### Verifica del verdetto
