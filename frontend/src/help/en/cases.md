@@ -39,12 +39,12 @@ The checkbox beside each alarm lets the analyst change its inclusion. Reference:
 
 ## Relations
 
-In the *Overview* tab, next to *Involved entities*, the command **Show relations** opens the graph of the case: the alarms, the entities that tie them and the linked cases (dashed line). The border of an alarm has the colour of its severity. The graph is built from the data of the alarms, without requests to the model.
+In the *Overview* tab, next to *Involved entities*, the command **Show relations** opens the graph of the case: the alarms, the entities that tie them and the linked cases (dashed line). The border of an alarm has the colour of its severity. The graph is built from the data of the alarms, without requests to the model. The items can be moved by dragging them; *Tidy up* restores the automatic arrangement. When a linked case opens, the graph is arranged again.
 
 | Selection | Result |
 | --- | --- |
 | **Linked case** | Its alarms appear in the graph, tied to the entities in common; a second selection hides them |
-| **Alarm** or **linked case** | Panel under the graph, with summary, verdict, state, entities, evidence, recommended actions and the command that opens it |
+| **Alarm** or **linked case** | Panel under the graph, with summary, verdict, date and the command that opens it |
 | **Account**, **host** and other entities | List of the alarms they are in |
 | **Indicator** (IP address, domain, URL, hash) | Reputation and alarms, under the graph |
 

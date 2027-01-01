@@ -5,7 +5,7 @@
 .relations-graph line { stroke: var(--border-hover); stroke-width: 1.1; }
 .relations-graph line.dashed { stroke-dasharray: 5 5; }
 .relations-graph line.on { stroke: var(--accent-text); stroke-width: 1.75; }
-.relations-graph .node { cursor: pointer; outline: none; }
+.relations-graph .node { cursor: pointer; outline: none; touch-action: none; }
 .relations-graph .touch { fill: transparent; }
 .relations-graph .ring { fill: var(--panel-head); stroke: var(--muted); stroke-width: 1.25; }
 .relations-graph .alarm .ring { fill: var(--panel); stroke: var(--sev-low); stroke-width: 2; }
@@ -19,22 +19,21 @@
 .relations-graph text.note { font-weight: 400; font-size: 11.5px; fill: var(--muted); }
 @media (hover: hover) { .relations-graph .node:hover .ring { fill: var(--selected); } }
 .relations-graph .node:focus-visible .ring { stroke: var(--accent); stroke-width: 2.5; }
-.relations-zoom { display: flex; justify-content: flex-end; gap: 2px; padding: 0 8px 6px; }
+.relations-zoom { display: flex; align-items: center; justify-content: flex-end; gap: 2px; min-height: 36px; padding: 0 8px 6px; }
+.relations-zoom .link-btn { margin-right: 10px; }
 
 .relations-preview { padding: 14px 16px; }
 .relations-head { display: flex; align-items: center; gap: 10px; font-size: 12px; }
 .relations-head .analysis-link { margin-left: auto; }
 .relations-preview h2 { margin: 6px 0 8px; font-size: 15px; font-weight: 600; color: var(--text-strong); overflow-wrap: anywhere; }
 .relations-preview p { margin: 0 0 12px; line-height: 1.5; overflow-wrap: anywhere; }
-.relations-facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px 16px; margin: 0; padding-top: 12px; border-top: 1px solid var(--row-border); }
+.relations-facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 0; padding-top: 12px; border-top: 1px solid var(--row-border); }
 .relations-facts dt { font-size: 12px; color: var(--muted); }
 .relations-facts dd { margin: 2px 0 0; overflow-wrap: anywhere; }
 .relations-alarms { list-style: none; margin: 0; padding: 0; }
 .relations-alarms li { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--row-border); font-size: 13px; }
 .relations-alarms .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
 .relations-preview .pgroup-h { margin-top: 16px; }
-.relations-points { margin: 0; padding-left: 18px; line-height: 1.5; }
-.relations-points li { margin-bottom: 6px; overflow-wrap: anywhere; }
 @media (max-width: 760px) {
   .relations-graph > svg { max-height: none; }
   .relations-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }

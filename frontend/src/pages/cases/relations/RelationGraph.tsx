@@ -1,28 +1,25 @@
-import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
+import { useRef, useState, type PointerEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Icon, iconPath } from "../../../components/Icon";
 import { usePhone } from "../../../components/usePhone";
 import { around, type Graph, type GraphNode, type NodeKind } from "./graph";
-import { layout, type Placed } from "./layout";
+import { usePlaces } from "./usePlaces";
 
 const ICON: Record<NodeKind, string> = { alarm: "bell", account: "user", host: "monitor", indicator: "globe", other: "file", case: "layers" };
 const STEP = 1.35, MAX = 6, READABLE = 1250;
 
 /** The graph: alarms (the ring has the colour of the severity) and what ties them. A click selects a node and lights its
- *  ties. Zoomed in, it is dragged. `tell`: what a node is, for its tooltip and for screen readers. */
+ *  ties. Each node can be moved; zoomed in, the graph is dragged too. `tell`: what a node is, for its tooltip and for screen readers. */
 export function RelationGraph({ graph, picked, onPick, tell }: {
   graph: Graph; picked?: string; onPick: (n: GraphNode) => void; tell: (n: GraphNode) => string;
 }) {
   const { t } = useTranslation();
   const phone = usePhone();
-  const was = useRef<{ phone: boolean; at: Placed["at"] }>();
-  // A case opened or closed moves the others as little as it can.
-  const { at, box } = useMemo(() => layout(graph, phone, was.current?.phone === phone ? was.current.at : undefined), [graph, phone]);
-  useEffect(() => { was.current = { phone, at }; }, [phone, at]);
+  const { at, box, moved, move, tidy } = usePlaces(graph, phone);
   const near = picked ? around(graph, picked) : undefined;
   const [view, setView] = useState({ zoom: 1, x: 0, y: 0 });
   const svg = useRef<SVGSVGElement>(null);
-  const drag = useRef<{ x: number; y: number; moved: boolean }>();
+  const drag = useRef<{ x: number; y: number; node?: string; moved: boolean }>();
   const w = box.width / view.zoom, h = box.height / view.zoom;
   /** The part in view never leaves the graph. */
   const inside = (zoom: number, x: number, y: number) => {
@@ -30,14 +27,21 @@ export function RelationGraph({ graph, picked, onPick, tell }: {
     return { zoom, x: Math.max(-mx, Math.min(mx, x)), y: Math.max(-my, Math.min(my, y)) };
   };
   const zoom = (by: number) => setView((v) => inside(Math.max(1, Math.min(MAX, v.zoom * by)), v.x, v.y));
-  const move = (e: PointerEvent) => {
+  const press = (e: PointerEvent, node?: string) => {
+    e.stopPropagation(); // a node is moved, not the graph under it
+    drag.current = e.button === 0 && (node || view.zoom > 1) ? { x: e.clientX, y: e.clientY, node, moved: false } : undefined;
+  };
+  const drags = (e: PointerEvent) => {
     const from = drag.current;
-    if (!from || !svg.current) return;
+    const scale = svg.current?.getScreenCTM()?.a;
+    if (!from || !scale) return;
+    if (!e.buttons) { drag.current = undefined; return; } // let go outside the page
     const dx = e.clientX - from.x, dy = e.clientY - from.y;
     if (!from.moved && Math.hypot(dx, dy) < 4) return; // a click, with a hand that shakes
-    const scale = w / svg.current.clientWidth;
-    drag.current = { x: e.clientX, y: e.clientY, moved: true };
-    setView((v) => inside(v.zoom, v.x - dx * scale, v.y - dy * scale));
+    if (!from.moved) svg.current!.setPointerCapture(e.pointerId);
+    drag.current = { ...from, x: e.clientX, y: e.clientY, moved: true };
+    if (from.node) move(from.node, dx / scale, dy / scale);
+    else setView((v) => inside(v.zoom, v.x - dx / scale, v.y - dy / scale));
   };
   const notes = !phone && w <= READABLE; // in a large graph the names of the alarms come when it is zoomed
   const small = phone ? { alarm: 11, entity: 16 } : { alarm: 13, entity: 19 };
@@ -45,8 +49,7 @@ export function RelationGraph({ graph, picked, onPick, tell }: {
     <div className="relations-graph">
       <svg ref={svg} className={view.zoom > 1 ? "zoomed" : undefined} role="group" aria-label={t("relations.graph")}
         viewBox={`${box.x + (box.width - w) / 2 + view.x} ${box.y + (box.height - h) / 2 + view.y} ${w} ${h}`}
-        onPointerDown={(e) => { drag.current = view.zoom > 1 ? { x: e.clientX, y: e.clientY, moved: false } : undefined; }}
-        onPointerMove={move} onPointerLeave={() => { drag.current = undefined; }}
+        onPointerDown={(e) => press(e)} onPointerMove={drags}
         onClickCapture={(e) => { if (drag.current?.moved) e.stopPropagation(); drag.current = undefined; }}>
         {graph.edges.map((e) => {
           const a = at[e.from], b = at[e.to];
@@ -59,7 +62,7 @@ export function RelationGraph({ graph, picked, onPick, tell }: {
           return (
             <g key={n.id} className={`node ${n.kind} ${n.severity ?? ""}${n.id === picked ? " picked" : ""}${near?.has(n.id) ? " near" : ""}${n.open ? " open" : ""}`}
               transform={`translate(${at[n.id].x} ${at[n.id].y})`} role="button" tabIndex={0} aria-pressed={n.id === picked} aria-expanded={n.kind === "case" ? !!n.open : undefined} aria-label={tell(n)}
-              onClick={() => onPick(n)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onPick(n); } }}>
+              onPointerDown={(e) => press(e, n.id)} onClick={() => onPick(n)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onPick(n); } }}>
               <title>{tell(n)}</title>
               <circle className="touch" r={r + 9} />
               {n.id === picked && <circle className="halo" r={r + 4} />}
@@ -72,6 +75,7 @@ export function RelationGraph({ graph, picked, onPick, tell }: {
         })}
       </svg>
       <div className="relations-zoom">
+        {moved && <button type="button" className="link-btn" onClick={tidy}>{t("relations.tidy")}</button>}
         <button type="button" className="icon-btn" aria-label={t("relations.zoom_in")} title={t("relations.zoom_in")} disabled={view.zoom >= MAX} onClick={() => zoom(STEP)}><Icon name="plus" size={15} /></button>
         <button type="button" className="icon-btn" aria-label={t("relations.zoom_out")} title={t("relations.zoom_out")} disabled={view.zoom <= 1} onClick={() => zoom(1 / STEP)}><Icon name="minus" size={15} /></button>
       </div>

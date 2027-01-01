@@ -63,7 +63,7 @@ function ReputationOf({ kase, value }: { kase: CaseDetail; value: string }) {
 }
 
 /** Alarms in time order, each opening its page. */
-export function AlarmList({ alarms }: { alarms: CaseAlarm[] }) {
+function AlarmList({ alarms }: { alarms: CaseAlarm[] }) {
   return (
     <ul className="relations-alarms">
       {[...alarms].sort((a, b) => Date.parse(a.first_event_at) - Date.parse(b.first_event_at)).map((a) => (
