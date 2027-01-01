@@ -21,7 +21,12 @@ base, related alarms). For a case, a step with `of_alarm` is a result the analys
 5. What nobody looked for. Read the steps as a senior analyst who has to sign this verdict: is there a lead in the data (a
    connection that another host accepted, an account used elsewhere afterwards, a file or a command seen once, what came
    after the last event) that no step followed, that the sources could answer, and whose answer could change the outcome,
-   the severity or what the activity reached? Ask it in `unexplored` as a question, with what in the data raises it;
+   the severity or what the activity reached? When the verdict is an attack, its start comes first: compare its earliest
+   trace with the periods the queries covered (`period`). If no query for that activity covered the time before it, or
+   the trace is close to the start of the earliest period searched, the start was not found: ask when the attack began,
+   naming that trace and that period, even if the verdict says so itself or recommends the search to the analyst. Not when
+   a query on the time before found no trace, when the source has no earlier data, or when a step says that a limit
+   stopped the search. Ask each lead in `unexplored` as a question, with what in the data raises it;
    never say which query to run. At most 3, the most decisive first; none is a good answer. Not what a step already
    looked for, even if it found nothing or waits for approval; not what only a person can confirm, nor the reputation of
    an indicator when no service can be asked.

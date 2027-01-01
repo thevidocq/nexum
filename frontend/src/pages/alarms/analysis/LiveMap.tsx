@@ -11,8 +11,10 @@ type Place = Record<string, { x: number; y: number }>;
 
 /** The agent at the centre, those it talks to around it. A line is lit while they talk, and a point goes slowly along it:
  *  there with the request, back with the answer. The icon of who is at work gives way to a spinner. */
-export function LiveMap({ exchanges, t: at, sides, names, notes, current, onPick, picked }: {
+export function LiveMap({ exchanges, t: at, sides, names, notes, alarms = 1, current, onPick, picked }: {
   exchanges: Exchange[]; t: number; sides: Party[]; names: Record<Party, string>; notes: Partial<Record<Party, string>>;
+  /** How many alarms the run assesses. */
+  alarms?: number;
   /** What the agent is doing, said on its node. */
   current: string; onPick: (p: Party) => void;
   /** The one whose exchanges are listed. */
@@ -32,7 +34,7 @@ export function LiveMap({ exchanges, t: at, sides, names, notes, current, onPick
     if (p !== "alarm" && active.has(p)) return `${t("analysis.going_on")} ${formatDuration(since(p))}`;
     const done = doneBy(exchanges, p, at);
     if (!done.count) return t("analysis.not_yet");
-    if (p === "alarm") return t(active.has(p) ? "analysis.reading" : "analysis.read");
+    if (p === "alarm") return active.has(p) ? t("analysis.reading") : t("analysis.read", { count: alarms });
     return `${t("analysis.requests", { count: done.count })} · ${formatDuration(done.ms)}`;
   };
   return (
@@ -62,7 +64,7 @@ export function LiveMap({ exchanges, t: at, sides, names, notes, current, onPick
               : <path className="ico" d={iconPath(ICON[p] ?? "plug")} transform="translate(14 14) scale(.83)" />}
             <text className="name" x={44} y={22}>{cut(names[p], 24)}</text>
             <text className="note" x={44} y={39}>{cut(notes[p] ?? "", 26)}</text>
-            <text className="state" x={44} y={56}>{cut(state(p), 27)}</text>
+            <text className="state" x={44} y={notes[p] ? 56 : 39}>{cut(state(p), 27)}</text>
           </g>
         );
       })}

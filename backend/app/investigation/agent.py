@@ -1162,8 +1162,8 @@ class InvestigationRunner(Runner):
             note = "Held for an analyst's approval; do not repeat it." if outcome.status == "held" else \
                 "Not run: read the message, correct the query or change approach; never send it again unchanged."
             if outcome.reason == "window_too_long":
-                note = ("The time window is longer than allowed: send the query again with a narrower start/end "
-                        "around the alarm's events.")
+                note = ("The time window is longer than allowed for one query: send it again with a narrower start/end. "
+                        "A longer period takes more queries, each on the window before.")
             if outcome.reason == "relative_time":  # the table is fine: only the period is to be moved
                 note = "Not run: send the same query again without the relative time, its period in `start` and `end`."
             elif outcome.status in ("failed", "refused"):  # refused (invalid, unknown table) counts as failing too

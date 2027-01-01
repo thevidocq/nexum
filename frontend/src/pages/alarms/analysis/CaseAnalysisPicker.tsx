@@ -7,11 +7,12 @@ import { useShortCaseName } from "../../cases/name";
 import { TimelineMark } from "../../cases/TimelineMark";
 import { AnalysisState, investigated } from "../investigation/CaseAnalyses";
 import { analysisIn, analysisText } from "../../cases/analysed";
-import { notAnalysed, withCase } from "./order";
+import { assessedWithAnother, notAnalysed, withCase } from "./order";
 
 /** The analyses of a case on the analysis page, as the timeline of its overview: its alarms by the time of their events
  *  and, where it was created, the case, each with its icon, the severity before the alarm's name; each with where its analysis is. The one
- *  chosen is shown under it. An alarm with no analysis of its own is listed with why, and opens nothing. */
+ *  chosen is shown under it. An alarm assessed with another one has its line too, which opens the analysis they share;
+ *  one that no analysis is about is listed with why, and opens nothing. */
 export function CaseAnalysisPicker({ kase, analyses, own, chosen, onChoose }: {
   kase: CaseDetail; analyses: CaseAnalysis[];
   /** The case's own investigation. */
@@ -19,7 +20,9 @@ export function CaseAnalysisPicker({ kase, analyses, own, chosen, onChoose }: {
 }) {
   const { t } = useTranslation();
   const caseName = useShortCaseName();
-  const lines = [...investigated(analyses), ...notAnalysed(kase.alarms, analyses).map((a) => ({ alarm_id: a.id, run_id: null, without: a }))];
+  const made = investigated(analyses);
+  const lines = [...made, ...assessedWithAnother(kase.alarms, made).map(({ alarm, by }) => ({ alarm_id: alarm.id, run_id: by.run_id, shared: alarm, by })),
+    ...notAnalysed(kase.alarms, analyses).map((a) => ({ alarm_id: a.id, run_id: null, without: a }))];
   return (
     <section className="panel case-picker">
       <ol className="tline">
@@ -39,12 +42,22 @@ export function CaseAnalysisPicker({ kase, analyses, own, chosen, onChoose }: {
               </li>
             );
           }
+          if ("shared" in a) {
+            return (
+              <li key={a.alarm_id}>
+                <button type="button" className="tline-row" onClick={() => onChoose(a.run_id)}>
+                  <Told at={at} name={a.shared.ref} title={a.shared.title} severity={a.shared.severity}>
+                    {t("investigation.case_with", { ref: a.by.ref ?? a.by.title })}
+                  </Told>
+                </button>
+              </li>
+            );
+          }
           return (
             <li key={a.run_id}>
               <button type="button" className="tline-row" aria-pressed={a.run_id === chosen} onClick={() => onChoose(a.run_id)}>
                 <Told at={at} name={line ? a.ref : kase.ref} title={line ? a.title : caseName(kase)} severity={alarm?.severity} kase={!line}>
                   <AnalysisState a={a} />
-                  {!!a.with?.length && <> · {t("investigation.case_same", { refs: a.with.join(", ") })}</>}
                 </Told>
               </button>
             </li>

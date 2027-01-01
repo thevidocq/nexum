@@ -69,7 +69,8 @@ export function AnalysisPage() {
       <ErrorAlert error={error} />
       {run && several && kase.data && <CaseAnalysisPicker kase={kase.data} analyses={parts} own={all.at(-1)!} chosen={shown!.run_id} onChoose={choose} />}
       {!run ? <div className="empty">{t(caseId ? "investigation.none_case" : "investigation.none")}</div>
-        : <AlarmAnalysis key={shown?.run_id ?? run.id} alarmId={shown?.alarm_id ?? run.alarm_id} runId={shown?.run_id ?? run.id} />}
+        : <AlarmAnalysis key={shown?.run_id ?? run.id} alarmId={shown?.alarm_id ?? run.alarm_id} runId={shown?.run_id ?? run.id}
+          alarms={caseId && (shown?.run_id ?? run.id) === run.id ? kase.data?.alarms.filter((a) => !a.duplicate_of).length : undefined} />}
     </div>
   );
 }
@@ -80,8 +81,8 @@ function runName(t: TFunction, runs: Investigation[], run: Investigation): strin
   return t(run.id === run.investigation_id ? "analysis.run_of" : "analysis.follow_up_of", { n, when: formatDateTime(run.created_at) });
 }
 
-/** One run of an alarm: the page's own, or that of another alarm of its case. */
-function AlarmAnalysis({ alarmId, runId }: { alarmId: string; runId: string }) {
+/** One run of an alarm: the page's own, or that of another alarm of its case. `alarms`: how many the case's own run assesses. */
+function AlarmAnalysis({ alarmId, runId, alarms }: { alarmId: string; runId: string; alarms?: number }) {
   const { t } = useTranslation();
   const alarm = useQuery({ queryKey: ["alarm", alarmId], queryFn: () => api.get<Alarm>(`/api/v1/alarms/${alarmId}`) });
   const inv = useInvestigations(alarmId);
@@ -93,14 +94,14 @@ function AlarmAnalysis({ alarmId, runId }: { alarmId: string; runId: string }) {
   if (!run) return <div className="empty">{t("investigation.none")}</div>;
   return (
     <CitationsProvider citations={citationsOf(runsOf(runs, run.investigation_id))}>
-      <RunAnalysis alarmId={alarmId} run={run} inv={inv} alarmRef={alarm.data.external_ref ?? ""}
+      <RunAnalysis alarmId={alarmId} run={run} inv={inv} alarmRef={alarm.data.external_ref ?? ""} alarms={alarms}
         source={t(`connector_types.${alarm.data.source_type}`, { defaultValue: alarm.data.connector.name })} />
     </CitationsProvider>
   );
 }
 
-function RunAnalysis({ alarmId, run, inv, source, alarmRef }: {
-  alarmId: string; run: Investigation; inv: ReturnType<typeof useInvestigations>; source: string; alarmRef: string;
+function RunAnalysis({ alarmId, run, inv, source, alarmRef, alarms = 1 }: {
+  alarmId: string; run: Investigation; inv: ReturnType<typeof useInvestigations>; source: string; alarmRef: string; alarms?: number;
 }) {
   const { t } = useTranslation();
   const running = isBusy(run);
@@ -136,7 +137,7 @@ function RunAnalysis({ alarmId, run, inv, source, alarmRef }: {
   // What the agent does: its own work, or whom it waits for.
   const mine = active.filter((e) => ["model", "alarm", "nexum"].includes(e.party)).at(-1);
   const doing = mine ? names.title(mine) : last && t("analysis.waits_for", { who: names.party[last.party] });
-  const notes: Partial<Record<Party, string>> = { alarm: alarmRef, model: exchanges.find((e) => e.party === "model" || e.party === "alarm")?.model ?? run.model ?? "",
+  const notes: Partial<Record<Party, string>> = { alarm: alarms > 1 ? "" : alarmRef, model: exchanges.find((e) => e.party === "model" || e.party === "alarm")?.model ?? run.model ?? "",
     check: exchanges.find((e) => e.party === "check")?.model ?? t("analysis.note_check"), source: t("analysis.note_source"), knowledge: t("analysis.note_knowledge"),
     related: t("analysis.note_related"), ...Object.fromEntries(reachable.map((i) => [partyOf(i.name), // two of one product: told apart by their names
       reachable.some((x) => x !== i && x.product === i.product) ? i.name : t(`integrations.type_${i.type}`, { defaultValue: i.type })])) };
@@ -169,7 +170,8 @@ function RunAnalysis({ alarmId, run, inv, source, alarmRef }: {
       {log ? <section className="panel analysis-main"><Log run={run} exchanges={exchanges} t={at} names={names.party} title={names.title} selected={shown?.id} onSelect={setChosen} /></section>
         : <>
           <section className="panel analysis-main">
-            <LiveMap exchanges={exchanges} t={at} sides={sides} names={names.party} notes={notes} onPick={pick} picked={party}
+            <LiveMap exchanges={exchanges} t={at} sides={sides}
+              names={alarms > 1 ? { ...names.party, alarm: t("analysis.party_alarms", { count: alarms }) } : names.party} notes={notes} alarms={alarms} onPick={pick} picked={party}
               current={doing ?? t(running ? "analysis.thinks" : ended)} />
           </section>
           <section className="panel"><Lanes exchanges={exchanges} t={at} total={total} parties={lanes} names={names.party} title={names.title}
