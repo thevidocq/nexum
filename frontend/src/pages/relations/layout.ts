@@ -3,27 +3,30 @@ import type { Graph, GraphNode } from "./graph";
 export interface Box { x: number; y: number; width: number; height: number }
 type Point = { x: number; y: number };
 /** The title of a column: a text of `relations`. */
-export interface Head { x: number; text: "alarms" | "entities" | "linked_cases" | "others_title"; side: Side }
+export interface Head { x: number; text: "alarms" | "findings" | "entities" | "linked_cases" | "others_title"; side: Side }
 /** Where the name of a node is written. */
 export type Side = "left" | "right";
-export interface Placed { at: Record<string, Point>; box: Box; side: Record<string, Side>; heads: Head[] }
+export interface Placed { at: Record<string, Point>; box: Box; side: Record<string, Side>; heads: Head[];
+  /** The alarms and the case itself, in time order: a line joins them, as in a timeline. */ spine: string[] }
 
 /** Between a node and the next one in its column. */
 const GAP = { tall: 54, wide: 50 };
 /** Above the first node, with the titles of the columns, and under the last one. */
 const TOP = 62, BOTTOM = 34;
 
-/** Where each node goes: in columns, so that its place says what it is. On the left the alarms by the time of their events,
+/** Where each node goes: in columns, so that its place says what it is. On the left the alarms by the time of their events, with the
+ *  case itself where it was created,
  *  beside them what ties them, each as near as it can be to its alarms; on the right what is of other cases or the other
  *  alarms of an entity. `tall`: for a phone there are two columns, and what would be on the right is under the alarms. */
 export function layout(graph: Graph, tall: boolean): Placed {
   const gap = tall ? GAP.tall : GAP.wide;
   const near = neighbours(graph);
-  const cases = graph.nodes.filter((n) => n.kind === "case");
+  const cases = graph.nodes.filter((n) => n.kind === "case" && !n.own);
+  const itself = graph.nodes.filter((n) => n.own);
   const caseOf = (n: GraphNode) => cases.find((c) => graph.edges.some((e) => !e.dashed && e.from === n.id && e.to === c.id));
   const main = graph.nodes.find((n) => n.main);
   const alarms = graph.nodes.filter((n) => n.kind === "alarm").sort(byTime);
-  const own = main ? [main] : alarms.filter((a) => !caseOf(a));
+  const own = main ? [main] : [...alarms.filter((a) => !caseOf(a)), ...itself].sort(byTime);
   // A linked case with the alarms that came out of it; of an alarm, the others that share something with it.
   const others = main ? [alarms.filter((a) => a !== main)] : cases.map((c) => [c, ...alarms.filter((a) => caseOf(a) === c)]);
   const entities = graph.nodes.filter((n) => n.kind !== "alarm" && n.kind !== "case");
@@ -55,9 +58,9 @@ export function layout(graph: Graph, tall: boolean): Placed {
   const ys = Object.values(at).map((p) => p.y);
   const top = Math.min(0, ...ys) - TOP;
   const side: Record<string, Side> = Object.fromEntries(graph.nodes.map((n) => [n.id, at[n.id].x === X.own ? "left" : "right"]));
-  const heads: Head[] = [{ x: X.own + 13, text: "alarms", side: "left" }, { x: X.entity - 13, text: "entities", side: "right" }];
+  const heads: Head[] = [{ x: X.own + 13, text: itself.length ? "findings" : "alarms", side: "left" }, { x: X.entity - 13, text: "entities", side: "right" }];
   if (!tall && aside.length) heads.push({ x: X.aside - 13, text: main ? "others_title" : "linked_cases", side: "right" });
-  return { at, side, heads: graph.nodes.length ? heads : [], box: { x: 0, y: top, width: X.width, height: Math.max(0, ...ys) + BOTTOM - top } };
+  return { at, side, spine: itself.length ? own.map((n) => n.id) : [], heads: graph.nodes.length ? heads : [], box: { x: 0, y: top, width: X.width, height: Math.max(0, ...ys) + BOTTOM - top } };
 }
 
 const byTime = (a: GraphNode, b: GraphNode) => (a.at ? Date.parse(a.at) : Infinity) - (b.at ? Date.parse(b.at) : Infinity) || 0;

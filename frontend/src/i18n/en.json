@@ -2005,6 +2005,7 @@
     "title": "Relations of {{ref}}",
     "graph": "Graph of the relations",
     "reset": "Reset view",
+    "findings": "Findings",
     "entities": "Entities",
     "linked_cases": "Linked cases",
     "others_title": "Other alarms",

@@ -41,7 +41,7 @@ export function usePlaces(graph: Graph, tall: boolean) {
   };
   // Until the first frame of a new graph is drawn, what is new is where it starts from.
   const at = graph.nodes.every((n) => drawn.at[n.id]) ? drawn.at : starting(graph, drawn, target).at;
-  return { at, box: drawn.box, side: target.side, heads: target.heads, moved, move, tidy: () => go(target) };
+  return { at, box: drawn.box, side: target.side, heads: target.heads, spine: target.spine, moved, move, tidy: () => go(target) };
 }
 
 const within = (v: number, from: number, size: number) => Math.max(from, Math.min(from + size, v));

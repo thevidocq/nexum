@@ -2005,6 +2005,7 @@
     "title": "Relazioni di {{ref}}",
     "graph": "Grafo delle relazioni",
     "reset": "Ripristina vista",
+    "findings": "Rilevamenti",
     "entities": "Entità",
     "linked_cases": "Casi collegati",
     "others_title": "Altri allarmi",

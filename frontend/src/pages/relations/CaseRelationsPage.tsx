@@ -26,8 +26,8 @@ export function CaseRelationsPage() {
   const first = params.get("alarm") ?? undefined;
   const [picked, pick] = useState(first);
   const choose = (n: GraphNode) => {
-    pick(n.id);
-    if (n.kind === "case") setOpen((o) => (!o.includes(n.ref!) ? [...o, n.ref!] : n.id === picked ? o.filter((x) => x !== n.ref) : o));
+    pick(n.own ? undefined : n.id); // the case itself: its summary, as with nothing selected
+    if (n.kind === "case" && !n.own) setOpen((o) => (!o.includes(n.ref!) ? [...o, n.ref!] : n.id === picked ? o.filter((x) => x !== n.ref) : o));
   };
   if (q.error && !(q.data && isPassing(q.error))) return <ErrorAlert error={q.error} />;
   if (!q.data || !graph) return <div className="muted">{t("common.loading")}</div>;

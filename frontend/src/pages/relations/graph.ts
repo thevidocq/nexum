@@ -3,7 +3,7 @@ import type { CaseDetail } from "../cases/api";
 
 export type NodeKind = "alarm" | "account" | "host" | "indicator" | "other" | "case";
 export interface GraphNode { id: string; kind: NodeKind; label: string; note?: string; severity?: Severity; /** The entity's type and value. */ type?: string; value?: string; /** The alarm or the case. */ ref?: string; /** Of what opens (a linked case, an entity of an alarm): its alarms are shown. */ open?: boolean;
-  /** Of an entity of an alarm: how many other alarms it is in. */ count?: number; /** The alarm the graph is about. */ main?: boolean; /** Of an alarm: when its events began. */ at?: string }
+  /** Of an entity of an alarm: how many other alarms it is in. */ count?: number; /** The alarm the graph is about. */ main?: boolean; /** Of an alarm, when its events began; of the case, when it was created. */ at?: string; /** The case the graph is about. */ own?: boolean }
 /** `dashed`: with another case. */
 export interface GraphEdge { from: string; to: string; dashed?: boolean }
 export interface Graph { nodes: GraphNode[]; edges: GraphEdge[] }
@@ -23,11 +23,11 @@ type Tied = Pick<CaseDetail, "id" | "alarms" | "entities">;
 export const entityId = (e: { type: string; value: string }) => `${e.type}:${e.value.toLowerCase()}`;
 const caseId = (id: string) => `case:${id}`;
 
-/** What ties the alarms of a case: each alarm with its entities, and the linked cases with the entities in common (else
+/** What ties the alarms of a case: the case itself, each alarm with its entities, and the linked cases with the entities in common (else
  *  with the alarm that found them, else with the main one). `opened`: the linked cases that show their alarms too, each
  *  tied to its case and to the entities already there; an entity of theirs is added when it ties two alarms or more.
  *  Only what the cases already hold: no model is asked. */
-export function relationsOf(kase: Tied & Pick<CaseDetail, "same_attack" | "merge_proposals" | "main_alarm_id">, opened: Tied[] = []): Graph {
+export function relationsOf(kase: Tied & Pick<CaseDetail, "same_attack" | "merge_proposals" | "main_alarm_id" | "ref" | "created_at">, opened: Tied[] = []): Graph {
   const shown = new Set<string>();
   const nodes: GraphNode[] = [];
   const edges: GraphEdge[] = [];
@@ -37,6 +37,7 @@ export function relationsOf(kase: Tied & Pick<CaseDetail, "same_attack" | "merge
     return a.id;
   });
   addAlarms(kase);
+  nodes.push({ id: caseId(kase.id), kind: "case", label: kase.ref, ref: kase.id, at: kase.created_at, own: true });
   const ofOpened = opened.flatMap((c) => addAlarms(c).map((from) => ({ from, to: caseId(c.id) })));
   const entities = new Map<string, { type: string; value: string; own: boolean; alarms: Set<string> }>();
   for (const c of [kase, ...opened]) for (const e of c.entities) {

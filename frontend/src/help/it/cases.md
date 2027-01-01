@@ -41,7 +41,7 @@ La casella accanto a ciascun allarme consente all'analista di modificarne l'incl
 
 Nella scheda *Panoramica*, accanto a *Entità coinvolte*, il comando **Mostra relazioni** apre il grafo del caso: gli allarmi, le entità che li collegano e i casi collegati (linea tratteggiata). Il bordo di un allarme ha il colore della severità. Il grafo è costruito con i dati degli allarmi, senza richieste al modello. 
 
-Gli allarmi sono a sinistra, in ordine di tempo; accanto le entità, a destra i casi collegati (sul telefono, sotto gli allarmi). Le entità comuni a più allarmi sono più grandi, con il numero di allarmi. La selezione di un elemento ne evidenzia i collegamenti. Senza selezione, la scheda sotto il grafo riporta il riepilogo del caso.
+Gli allarmi sono a sinistra, in ordine di tempo, con il caso nel punto in cui è stato creato; accanto le entità, a destra i casi collegati (sul telefono, sotto gli allarmi). Le entità comuni a più allarmi sono più grandi, con il numero di allarmi. La selezione di un elemento ne evidenzia i collegamenti. Senza selezione, la scheda sotto il grafo riporta il riepilogo del caso.
 
 Gli elementi si spostano con il trascinamento. **Ripristina vista**, accanto ai comandi di ingrandimento, riporta posizioni, ingrandimento, selezione e casi collegati alla situazione iniziale.
 
