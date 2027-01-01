@@ -29,9 +29,11 @@ It opens by selecting the user's name, at the bottom of the menu.
 | Section | Functions |
 | --- | --- |
 | **Profile** | Change of the name shown in the timeline, assignments and audit log. The e-mail can be changed only by an administrator |
-| **Interface** | Language (Italian or English) and theme (Dark, Grey, Light), valid on every browser |
+| **Interface** | Language (Italian or English), time zone, time format (24 hours or AM/PM) and theme (Dark, Grey, Light), valid on every browser |
 | **Security** | State of the second factor and password change. The change ends the other sessions |
 | **Active sessions** | List of open sessions and termination of those not recognised |
+
+Dates and times are always shown in full, with the seconds, in the chosen time zone and format; the date filters (*Today*, *Yesterday*, ranges) follow the time zone too. With **Automatic** the time zone of the device in use applies. The times written by the AI agent in verdicts and comments are part of the text, the same for everybody, and do not change.
 
 The selected language is also the one used by the AI agent in investigations started by the user.
 

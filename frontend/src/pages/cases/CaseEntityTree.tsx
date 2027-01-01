@@ -4,7 +4,7 @@ import { SeverityLabel } from "../../components/AlarmBits";
 import { Tree, TreeNode } from "../../components/Tree";
 import type { CaseDetail } from "./api";
 import { groupBy } from "./chain";
-import { formatShort } from "./name";
+import { formatDateTime } from "../../i18n";
 
 /** The entities of the case's alarms as a tree: type › entity › the alarms it is in, in time order (one that is only in
  *  duplicates: those). */
@@ -31,7 +31,7 @@ export function CaseEntityTree({ kase }: { kase: CaseDetail }) {
                       <TreeNode key={a.id} name={a.title} row={<><SeverityLabel severity={a.severity} />
                         <Link className="mono tree-id" to={`/alarms/${a.id}`}>{a.ref ?? "—"}</Link>
                         <Link className="tree-name" to={`/alarms/${a.id}`} title={a.title}>{a.title}</Link>
-                        <span className="tree-time">{formatShort(a.first_event_at)}</span></>} />
+                        <span className="tree-time">{formatDateTime(a.first_event_at)}</span></>} />
                     ))}
                   </TreeNode>
                 );

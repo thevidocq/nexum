@@ -121,6 +121,13 @@
     "email_desc": "L'indirizzo usato per l'accesso; può essere modificato solo da un amministratore.",
     "name_desc": "Il nome riportato nella cronologia, nelle assegnazioni e nell'audit log.",
     "language_desc": "Lingua dell'interfaccia, valida per l'utente su ogni browser.",
+    "time_zone": "Fuso orario",
+    "time_zone_desc": "Vale per date e ore in tutto Nexum e per i filtri per data.",
+    "time_zone_auto": "Automatico ({{zone}})",
+    "hour_format": "Formato ora",
+    "hour_format_desc": "Esempio: {{example}}",
+    "hours_24": "24 ore",
+    "hours_12": "12 ore (AM/PM)",
     "mfa_desc": "Codice dell'app di autenticazione chiesto a ogni accesso. Un amministratore può reimpostarlo."
   },
   "organizations": {
@@ -1900,7 +1907,7 @@
     "from": "Da",
     "to": "A",
     "order": "La fine è prima dell'inizio.",
-    "local": "Ora locale ({{zone}})."
+    "local": "Fuso orario: {{zone}}."
   },
   "pools": {
     "find": "Cerca organizzazione",

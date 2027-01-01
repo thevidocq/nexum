@@ -121,6 +121,13 @@
     "email_desc": "Your sign-in address; only an administrator can change it.",
     "name_desc": "The name shown in the timeline, in assignments and in the audit log.",
     "language_desc": "Language of the interface, for you on every browser.",
+    "time_zone": "Time zone",
+    "time_zone_desc": "Applies to dates and times across Nexum and to the date filters.",
+    "time_zone_auto": "Automatic ({{zone}})",
+    "hour_format": "Time format",
+    "hour_format_desc": "Example: {{example}}",
+    "hours_24": "24 hours",
+    "hours_12": "12 hours (AM/PM)",
     "mfa_desc": "Code from the authenticator app asked at every sign-in. An administrator can reset it."
   },
   "organizations": {
@@ -1900,7 +1907,7 @@
     "from": "From",
     "to": "To",
     "order": "The end is before the start.",
-    "local": "Local time ({{zone}})."
+    "local": "Time zone: {{zone}}."
   },
   "pools": {
     "find": "Find an organization",

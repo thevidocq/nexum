@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import i18n, { formatDay, formatTime } from "../../i18n";
+import i18n, { formatDateTime } from "../../i18n";
 
 /** The name an analyst gave the case, or else one from its subjects (accounts first, then hosts): "Alarms correlated on a and b" (and N more). */
 export function useCaseName(): (of: { name: string | null; subjects: string[] }) => string {
@@ -25,16 +25,9 @@ function shortName(subjects: string[]): string {
   return subjects.length > 3 ? `${shown} +${subjects.length - 3}` : shown;
 }
 
-/** "10/12 03:39 → 20:26" (the day once when it does not change). */
+/** From the first to the last event, both in full. */
 export function formatWindow(from: string | null, to: string | null): string {
-  if (!from) return "—";
-  const end = to ?? from;
-  return formatDay(from) === formatDay(end) ? `${formatShort(from)} → ${formatTime(end)}` : `${formatShort(from)} → ${formatShort(end)}`;
-}
-
-/** "10/12 03:39": day and time, for rows. */
-export function formatShort(iso: string | null): string {
-  return iso ? `${formatDay(iso)} ${formatTime(iso)}` : "—";
+  return from ? `${formatDateTime(from)} → ${formatDateTime(to ?? from)}` : "—";
 }
 
 /** "16 h 47 min" between two times. */

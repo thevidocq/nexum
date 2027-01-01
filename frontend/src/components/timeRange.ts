@@ -1,3 +1,6 @@
+import { timeZone } from "../i18n";
+import { dayStart, fromLocal } from "./zoned";
+
 /** A time range for a list, kept in the URL as one string:
  *  ""            all time
  *  "rel:15m"     the last n minutes / hours / days (m, h, d)
@@ -21,15 +24,14 @@ export function parseAbs(v: string): { from: string; to: string } | null {
 
 const MS: Record<Unit, number> = { m: 60_000, h: 3_600_000, d: 86_400_000 };
 
-/** The bounds sent to the API (ISO, UTC), computed at the time of the request. */
-export function bounds(v: string, now = new Date()): { from?: string; to?: string } {
+/** The bounds sent to the API (ISO, UTC), computed at the time of the request. Days and typed times are of the user's time zone. */
+export function bounds(v: string, now = new Date(), zone = timeZone()): { from?: string; to?: string } {
   const rel = parseRel(v);
   if (rel) return { from: new Date(now.getTime() - rel.n * MS[rel.unit]).toISOString() };
-  const day = new Date(now); day.setHours(0, 0, 0, 0);
-  if (v === "today") return { from: day.toISOString() };
-  if (v === "yesterday") { const d = new Date(day); d.setDate(d.getDate() - 1); return { from: d.toISOString(), to: day.toISOString() }; } // not 24 hours when the clock changes
-  if (v === "week") { const d = new Date(day); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return { from: d.toISOString() }; }
+  if (v === "today") return { from: dayStart(now, zone).toISOString() };
+  if (v === "yesterday") return { from: dayStart(now, zone, 1).toISOString(), to: dayStart(now, zone).toISOString() };
+  if (v === "week") return { from: dayStart(now, zone, "week").toISOString() };
   const abs = parseAbs(v);
-  if (abs) return { from: abs.from ? new Date(abs.from).toISOString() : undefined, to: abs.to ? new Date(abs.to).toISOString() : undefined };
+  if (abs) return { from: abs.from ? fromLocal(abs.from, zone).toISOString() : undefined, to: abs.to ? fromLocal(abs.to, zone).toISOString() : undefined };
   return {};
 }

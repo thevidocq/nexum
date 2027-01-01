@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { api } from "../../api/client";
 import type { PlatformStatus as Status } from "../../api/types";
 import { ErrorAlert } from "../../components/Feedback";
-import { formatRelative, formatTime } from "../../i18n";
+import { formatRelative, formatDateTime } from "../../i18n";
 import { PageHead } from "../../layouts/Shell";
 
 /** System status of the platform (super admin): internal components, running instances, sources per tenant. */
@@ -19,7 +19,7 @@ export function PlatformStatus() {
       <PageHead crumb={t("nav.platform")} title={t("status.title")} />
       {d && (
         <div className="meta-line" style={{ marginTop: -6 }}>
-          <span>{t("status.updated_at", { time: formatTime(d.generated_at) })}</span>
+          <span>{t("status.updated_at", { time: formatDateTime(d.generated_at) })}</span>
           <span>{t("status.refresh")}</span>
         </div>
       )}

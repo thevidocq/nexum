@@ -2,7 +2,7 @@ import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { CaseAnalysis, Severity } from "../../../api/types";
 import type { CaseDetail } from "../../cases/api";
-import { formatDay, formatTime } from "../../../i18n";
+import { formatDateTime } from "../../../i18n";
 import { useShortCaseName } from "../../cases/name";
 import { TimelineMark } from "../../cases/TimelineMark";
 import { AnalysisState, AssessedWith, investigated } from "../investigation/CaseAnalyses";
@@ -84,12 +84,11 @@ function Told({ at, name, title, severity, kase, children }: {
   const { t } = useTranslation();
   return (
     <>
-      <span className="tline-at">{at && <><span className="tline-day">{formatDay(at)} </span>{formatTime(at)}</>}</span>
       <TimelineMark kase={kase} />
-      <span className="tline-name" title={title}>{name && <span className="mono">{name}</span>} {severity && `${t(`severity.${severity}`)} - `}{title}</span>
+      <span className="tline-name" title={title}>{severity && `${t(`severity.${severity}`)} - `}{title}</span>
       <span className="tline-result">
         {name && <span className="tline-under"><span className="mono">{name}</span> · </span>}
-        {at && <span className="tline-under">{formatDay(at)} · </span>}{children}
+        {at && <span className="tline-under"><span className="mono">{formatDateTime(at)}</span> · </span>}{children}
       </span>
     </>
   );

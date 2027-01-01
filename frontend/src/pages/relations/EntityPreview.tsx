@@ -9,7 +9,6 @@ import { formatDateTime } from "../../i18n";
 import type { LookupRecord } from "../integrations/api";
 import { RecordList } from "../integrations/RecordList";
 import type { CaseAlarm, CaseDetail } from "../cases/api";
-import { formatShort } from "../cases/name";
 import { entityIn, type GraphNode } from "./graph";
 
 type Row = Pick<CaseAlarm, "id" | "ref" | "title" | "severity" | "first_event_at">;
@@ -78,7 +77,7 @@ function AlarmList({ alarms }: { alarms: Row[] }) {
     <ul className="relations-alarms">
       {[...alarms].sort((a, b) => Date.parse(a.first_event_at) - Date.parse(b.first_event_at)).map((a) => (
         <li key={a.id}><SeverityLabel severity={a.severity} /><Link className="mono" to={`/alarms/${a.id}`}>{a.ref ?? "—"}</Link>
-          <Link className="name" to={`/alarms/${a.id}`} title={a.title}>{a.title}</Link><span className="muted">{formatShort(a.first_event_at)}</span></li>
+          <Link className="name" to={`/alarms/${a.id}`} title={a.title}>{a.title}</Link><span className="muted">{formatDateTime(a.first_event_at)}</span></li>
       ))}
     </ul>
   );

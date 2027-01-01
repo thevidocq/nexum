@@ -9,7 +9,7 @@ import { TimelineMark } from "./TimelineMark";
 import { analysisIn, analysisText, isAnalysed } from "./analysed";
 import { type CaseAlarm, type CaseDetail, tacticLabel } from "./api";
 import { timelineWithCase } from "./chain";
-import { formatDay, formatTime } from "../../i18n";
+import { formatDateTime } from "../../i18n";
 import { useShortCaseName } from "./name";
 import { useDetach } from "./useDetach";
 
@@ -49,10 +49,9 @@ function CaseLine({ kase, run }: { kase: CaseDetail; run: Going["run"] }) {
   const name = useShortCaseName()(kase), at = kase.created_at;
   const line = (
     <>
-      <span className="tline-at"><span className="tline-day">{formatDay(at)} </span>{formatTime(at)}</span>
       <TimelineMark kase />
-      <span className="tline-name" title={name}><span className="mono">{kase.ref}</span> {name}</span>
-      <span className="tline-result"><span className="tline-under"><span className="mono">{kase.ref}</span> · {formatDay(at)} · </span>
+      <span className="tline-name" title={name}>{name}</span>
+      <span className="tline-result"><span className="tline-under"><span className="mono">{kase.ref}</span> · <span className="mono">{formatDateTime(at)}</span> · </span>
         {kase.investigation?.status === "running" ? <Working text={t("investigation.out_running")} /> : analysisText(kase, t)}</span>
     </>
   );
@@ -69,10 +68,9 @@ function Line({ at, severity, name, title, number, result, children }: {
   return (
     <li>
       <div className="tline-row" onClick={toggle}>
-        <span className="tline-at"><span className="tline-day">{formatDay(at)} </span>{formatTime(at)}</span>
         <TimelineMark />
-        <span className="tline-name">{number} {t(`severity.${severity}`)} - {title}</span>
-        <span className="tline-result" title={t("cases.col_analysis")}><span className="tline-under">{number}{number && " · "}{formatDay(at)} · </span>{result}</span>
+        <span className="tline-name">{t(`severity.${severity}`)} - {title}</span>
+        <span className="tline-result" title={t("cases.col_analysis")}><span className="tline-under">{number}{number && " · "}<span className="mono">{formatDateTime(at)}</span> · </span>{result}</span>
         <button type="button" className="tline-open" aria-expanded={open} onClick={() => setOpen(!open)}
           aria-label={t(open ? "common.collapse_name" : "common.expand_name", { name })}><Icon name="chevron" /></button>
       </div>

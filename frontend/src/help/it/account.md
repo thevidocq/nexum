@@ -29,9 +29,11 @@ Si apre selezionando il nome dell'utente, in basso nel menu.
 | Sezione | Funzioni |
 | --- | --- |
 | **Profilo** | Modifica del nome riportato in cronologia, assegnazioni e audit log. L'e-mail è modificabile solo da un amministratore |
-| **Interfaccia** | Lingua (italiano o inglese) e tema (Scuro, Grigio, Chiaro), validi su ogni browser |
+| **Interfaccia** | Lingua (italiano o inglese), fuso orario, formato dell'ora (24 ore o AM/PM) e tema (Scuro, Grigio, Chiaro), validi su ogni browser |
 | **Sicurezza** | Stato del secondo fattore e modifica della password. La modifica termina le altre sessioni |
 | **Sessioni attive** | Elenco degli accessi aperti e chiusura delle sessioni non riconosciute |
+
+Date e ore sono sempre riportate per intero, con i secondi, nel fuso orario e nel formato scelti; anche i filtri per data (*Oggi*, *Ieri*, intervalli) seguono il fuso orario. Con **Automatico** si applica il fuso orario del dispositivo in uso. Gli orari scritti dall'agente AI nei verdetti e nei commenti fanno parte del testo, uguale per tutti, e non cambiano.
 
 La lingua selezionata è anche quella utilizzata dall'agente AI nelle indagini avviate dall'utente.
 

@@ -25,6 +25,7 @@ dependencies = [
     "httpx>=0.27",
     "py3langid>=0.4.0",      # the language of what an analyst writes, so the answer is written in it (ai/language, as in Mentis)
     "pyyaml>=6.0",
+    "tzdata>=2025.2",        # every time zone name a browser may send, whatever the system has
 ]
 
 [project.optional-dependencies]

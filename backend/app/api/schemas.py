@@ -4,6 +4,7 @@ import uuid
 from collections.abc import Iterable
 from datetime import datetime
 from typing import Annotated, Literal
+from zoneinfo import available_timezones
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator, model_validator
 
@@ -12,6 +13,7 @@ from app.models import Alarm
 from app.services import list_order
 
 Language = Literal["en", "it"]
+HourFormat = Literal["24h", "12h"]
 Theme = Literal["dark", "grey", "light"]
 # Deliberately permissive: SOCs use internal domains (.local, .corp, .test) that strict validators refuse.
 EmailStr = Annotated[str, StringConstraints(strip_whitespace=True, max_length=254, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")]
@@ -127,6 +129,9 @@ class MeOut(BaseModel):
     language: str | None
     # The user's choice, else the tenant default ("dark" for Super Admins).
     theme: Theme
+    # How dates and times are shown: a time zone name, or "auto" for the browser's.
+    time_zone: str
+    hour_format: HourFormat
     all_organizations: bool
     organization_ids: list[uuid.UUID]
     mfa_enabled: bool
@@ -141,6 +146,15 @@ class AccountUpdateIn(BaseModel):
     display_name: str | None = Field(default=None, min_length=1, max_length=120)
     language: Language | None = None
     theme: Theme | None = None
+    time_zone: str | None = Field(default=None, max_length=64)
+    hour_format: HourFormat | None = None
+
+    @field_validator("time_zone")
+    @classmethod
+    def known_time_zone(cls, v: str | None) -> str | None:
+        if v is not None and v != "auto" and v not in available_timezones():
+            raise ValueError("unknown time zone")
+        return v
 
 
 class PasswordChangeIn(BaseModel):

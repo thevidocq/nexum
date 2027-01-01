@@ -1,7 +1,7 @@
 import { Fragment, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { AttackEvent, AttackEventStatus, Investigation } from "../../../api/types";
-import { formatDateTime, formatDay, formatTime } from "../../../i18n";
+import { formatDateTime } from "../../../i18n";
 import { graphColumns, graphLinks } from "./attackGraph";
 import { isBusy, runsOf } from "./steps";
 
@@ -74,7 +74,6 @@ function Timeline({ events, onStep }: { events: AttackEvent[]; onStep: (seq: num
     ro.observe(root);
     return () => ro.disconnect();
   }, [events]); // eslint-disable-line react-hooks/exhaustive-deps
-  let day = "";
   return (
     <div className="agraph-board" ref={board}
       style={{ gridTemplateColumns: columns.map((c) => (c.kind === "hour" ? "minmax(210px, 260px)" : "56px")).join(" ") }}>
@@ -88,13 +87,10 @@ function Timeline({ events, onStep }: { events: AttackEvent[]; onStep: (seq: num
         if (c.kind === "gap") {
           return <div key={i} className="agraph-col quiet"><div className="agraph-hour mono">{t("attack_graph.gap", { count: c.hours })}</div></div>;
         }
-        const d = formatDay(c.start);
-        const label = (d !== day ? `${d} ` : "") + formatTime(c.start.toISOString());
-        day = d;
         return (
           <Fragment key={i}>
             <div className="agraph-col">
-              <div className="agraph-hour mono">{label}</div>
+              <div className="agraph-hour mono">{formatDateTime(c.start)}</div>
               {c.events.map((e) => <Card key={id(e)} e={e} n={id(e)} onStep={onStep} />)}
             </div>
           </Fragment>
@@ -109,7 +105,7 @@ function Card({ e, n, onStep }: { e: AttackEvent; n?: number; onStep: (seq: numb
   return (
     <div className={`agraph-event ${e.status}`} data-event={n}>
       <div className="agraph-event-h"><span className={`agraph-status ${e.status}`}>{t(`attack_graph.status_${e.status}`)}</span>
-        <span className="mono muted">{e.at ? formatTime(e.at) : ""}</span></div>
+        <span className="mono muted">{e.at ? formatDateTime(e.at) : ""}</span></div>
       <div className="agraph-title">{e.title}</div>
       {e.entities.length > 0 && <div className="agraph-who">{e.entities.map((w) => <span key={w} className="agraph-chip mono">{w}</span>)}</div>}
       <div className="agraph-event-f">
