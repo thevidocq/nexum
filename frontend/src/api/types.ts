@@ -208,7 +208,7 @@ export interface Alarm extends AlarmListItem {
   series: Occurrence[];
 }
 
-/** An occurrence of a series: an alarm of the same rule on the same entity, imported after the first one. */
+/** An occurrence of a series: an alarm of the same rule on the same entities, imported after the first one. */
 export interface Occurrence {
   id: string;
   ref: string | null;

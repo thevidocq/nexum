@@ -5,7 +5,7 @@ Every ingested alarm goes through the following checks, based on deterministic r
 ```flow
 lanes: Check, Result, Analysis
 new 1.1 bell New alarm | Ingested from the source.
-repeat 1.2 copy Repeated alarm? | Same rule and same entity as an open alarm, within 24 hours.
+repeat 1.2 copy Repeated alarm? | Same rule and all the same entities as an open alarm, within 24 hours.
 series 2.2 layers Added to the series | The alarm follows the first of the series.
 common 1.4 search Entities in common? | Same account, host or public IP as another open alarm.
 alone 2.4 bell Single alarm | Handled individually.

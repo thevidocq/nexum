@@ -4,7 +4,7 @@ never another organization), which candidates the investigation gets, and how it
 import datetime as dt
 
 from app.cases import chains, duplicates
-from app.cases.keys import MAX_FANOUT, keys, other_origin, public_addresses
+from app.cases.keys import MAX_FANOUT, keys, public_addresses, same_entities
 from app.core.db import session_scope
 from app.models import Alarm, Connector
 from tests.conftest import make_alarm, make_connector, make_organization, owner_conn, sign_in
@@ -115,38 +115,56 @@ async def test_proposal_never_takes_an_alarm_closed_meanwhile(client):
     assert _row(step, "case_status") == "to_verify" and case.status == "to_verify"  # a proposal until approved
 
 
-async def test_duplicates_meet_the_account_in_another_form(client):
-    w = world()
-    _set(w["alarm"], rule_name="Impossible travel")
-    dup = make_alarm(w["tid"], w["bo"], w["k"], "Impossible travel again")
-    _set(dup, rule_name="Impossible travel", created_at=dt.datetime.now(dt.UTC))
-    _entity(w["tid"], dup, "account", "BANCAORIZZONTE\\A.Ferri")
-    async with session_scope("tenant", w["tid"]) as db:
-        n = await duplicates.detect(db, await db.get(Connector, w["k"]), [dup])
-        await db.commit()
-    assert n == 1 and _row(dup, "duplicate_of") == w["alarm"]
+ALL = (("account", "a.ferri@bancaorizzonte.it"), ("host", "BO-WS-0114"), ("ip", "10.10.4.7"), ("ip", "185.220.101.4"))
 
 
-async def _detect(w, *ids):
+def _again(w, *entities, title=None):
+    """The detection of the world's alarm again, on these entities (none: the same ones)."""
+    a = make_alarm(w["tid"], w["bo"], w["k"], title or _row(w["alarm"], "title"))
+    for typ, value in entities or ALL:
+        _entity(w["tid"], a, typ, value)
+    return a
+
+
+async def _detect(w, *ids, what=duplicates.detect):
     async with session_scope("tenant", w["tid"]) as db:
         connector = await db.get(Connector, w["k"])
-        n = await duplicates.detect(db, connector, list(ids))
+        n = await what(db, connector, list(ids))
         await db.commit()
     return n
 
 
+async def test_duplicates_meet_the_account_in_another_form(client):
+    w = world()
+    _set(w["alarm"], rule_name="Impossible travel")
+    dup = _again(w, ("account", "BANCAORIZZONTE\\A.Ferri"), ("host", "bo-ws-0114.corp.local"), *ALL[2:], title="Travel again")
+    _set(dup, rule_name="Impossible travel", created_at=dt.datetime.now(dt.UTC))
+    assert await _detect(w, dup) == 1 and _row(dup, "duplicate_of") == w["alarm"]
+
+
+async def test_only_an_identical_alarm_is_a_duplicate(client):
+    """Also where the source gives no rule (Sentinel): the same title, and all the entities the same."""
+    w = world()
+    other_host = _again(w, ALL[0], ("host", "BO-WS-0200"), *ALL[2:])
+    other_account = _again(w, ("account", "m.riva@bancaorizzonte.it"), *ALL[1:])
+    more = _again(w, *ALL, ("file_hash", "ab" * 32))
+    less = _again(w, *ALL[:2])
+    other_domain = _again(w, ("account", "a.ferri@evil.example"), *ALL[1:])
+    same = _again(w)
+    assert await _detect(w, other_host, other_account, more, less, other_domain, same) == 1
+    assert _row(same, "duplicate_of") == w["alarm"]
+    for a in (other_host, other_account, more, less, other_domain):
+        assert _row(a, "duplicate_of") is None and _row(a, "state") == "new"
+
+
 async def test_the_same_account_from_another_address_is_no_duplicate(client):
     """The user's VPN, then an attack with the stolen password: closing the first must not close the second."""
-    w = world()  # a.ferri@bancaorizzonte.it from 185.220.101.4
-    title = _row(w["alarm"], "title")
-    elsewhere, again, once_more, unknown = (make_alarm(w["tid"], w["bo"], w["k"], title) for _ in range(4))
-    for a, ip in ((elsewhere, "193.40.29.117"), (again, "193.40.29.117"), (once_more, "185.220.101.4"), (unknown, None)):
-        _entity(w["tid"], a, "account", "a.ferri")
-        if ip:
-            _entity(w["tid"], a, "ip", ip)
-    assert await _detect(w, elsewhere, again, once_more, unknown) == 3
+    w = world()
+    away = (*ALL[:3], ("ip", "193.40.29.117"))
+    elsewhere, again, once_more = _again(w, *away), _again(w, *away), _again(w)
+    assert await _detect(w, elsewhere, again, once_more) == 2
     assert _row(elsewhere, "duplicate_of") is None and _row(again, "duplicate_of") == elsewhere
-    assert _row(once_more, "duplicate_of") == w["alarm"] == _row(unknown, "duplicate_of")  # no address: nothing says otherwise
+    assert _row(once_more, "duplicate_of") == w["alarm"]
 
 
 async def test_an_organization_can_keep_them_as_duplicates(client):
@@ -156,10 +174,52 @@ async def test_an_organization_can_keep_them_as_duplicates(client):
     version = (await client.get(url)).json()["version"]
     r = await client.patch(f"{url}/duplicate_address", json={"version": version, "active": False})
     assert r.status_code == 200, r.text
-    other = make_alarm(w["tid"], w["bo"], w["k"], _row(w["alarm"], "title"))
-    _entity(w["tid"], other, "account", "a.ferri")
-    _entity(w["tid"], other, "ip", "193.40.29.117")
-    assert await _detect(w, other) == 1
+    elsewhere = _again(w, *ALL[:3], ("ip", "193.40.29.117"))
+    other_host = _again(w, ALL[0], ("host", "BO-WS-0200"), *ALL[2:])
+    assert await _detect(w, elsewhere, other_host) == 1 and _row(elsewhere, "duplicate_of") == w["alarm"]
+
+
+async def test_a_series_goes_on_from_its_last_occurrence(client):
+    w = world()
+    _set(w["alarm"], first_event_at=dt.datetime.now(dt.UTC) - dt.timedelta(hours=40))
+    second, third = _again(w), _again(w)
+    _set(second, first_event_at=dt.datetime.now(dt.UTC) - dt.timedelta(hours=20))
+    assert await _detect(w, second, third) == 2
+    assert _row(second, "duplicate_of") == _row(third, "duplicate_of") == w["alarm"]
+
+
+async def test_an_occurrence_that_gets_another_entity_leaves_its_series(client):
+    """Sentinel adds alerts to an open incident: a host that the first of the series does not have would be seen by nobody."""
+    w = world()
+    grown, still = _again(w), _again(w)
+    assert await _detect(w, grown, still) == 2
+    _set(grown, grouping_checked_at=dt.datetime.now(dt.UTC))
+    _entity(w["tid"], grown, "host", "BO-SRV-DC01")
+    assert await _detect(w, grown, still, w["alarm"], what=duplicates.recheck) == 1
+    assert _row(grown, "duplicate_of") is None and _row(grown, "state") == "new"
+    assert _row(grown, "grouping_checked_at") is None  # grouped and investigated as a new one
+    assert _row(still, "duplicate_of") == w["alarm"] and _row(still, "state") == "in_series"
+
+
+def test_an_account_or_a_host_without_its_domain_is_the_one_with_it():
+    one = [("account", "a.ferri@bank.it"), ("host", "WS-1.corp.local")]
+    assert same_entities(one, [("host", "ws-1"), ("account", "BANK\\a.ferri")])
+    assert same_entities(one, [*one, ("account", "a.ferri")])  # the same account written twice
+    assert not same_entities(one, [("account", "a.ferri@other.it"), one[1]])
+    assert not same_entities(one, [one[0], ("host", "ws-1.other.local")])
+    assert not same_entities(one, one[:1]) and not same_entities([], [])
+    private = [("ip", "10.0.0.1")]
+    assert same_entities(private, private) and not same_entities(private, [("ip", "10.0.0.2")])
+
+
+async def test_one_account_used_on_many_hosts_is_no_hub(client):
+    """The same detection on each of them: one story, grouped as when they were one series."""
+    w = world()
+    for i in range(MAX_FANOUT + 5):
+        a = make_alarm(w["tid"], w["bo"], w["k"], "Lateral movement", minutes_ago=5)
+        _entity(w["tid"], a, "account", "a.ferri@bancaorizzonte.it")
+        _entity(w["tid"], a, "host", f"BO-WS-{i + 200}")
+    assert await _candidates(w)
 
 
 async def test_a_server_attacked_from_many_addresses_is_no_hub(client):
@@ -173,4 +233,4 @@ async def test_a_server_attacked_from_many_addresses_is_no_hub(client):
 
 def test_an_ipv6_address_is_its_network():
     one, other = (public_addresses([("ip", f"2a01:4f8:c17:b0f::{x}")]) for x in ("1", "ab12"))
-    assert one == other and not other_origin(one, other) and public_addresses([("ip", "10.0.0.1"), ("ip", "x")]) == set()
+    assert one == other and public_addresses([("ip", "10.0.0.1"), ("ip", "x")]) == set()

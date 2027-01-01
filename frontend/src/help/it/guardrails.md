@@ -68,7 +68,7 @@ Nella pagina dell'organizzazione, la colonna **Interventi, 30 giorni** riporta i
 
 | Guardrail | Funzione | Predefinito |
 | --- | --- | --- |
-| **Valori troppo comuni** | Esclude dal raggruppamento i valori presenti in un numero superiore di allarmi | 15 |
+| **Valori troppo comuni** | Esclude dal raggruppamento i valori presenti negli allarmi di un numero superiore di regole diverse | 15 |
 | **Allarmi per caso** | Oltre il limite viene creato un caso collegato | 30 |
 | **Analisi per caso** | Indagini individuali prima del verdetto | 8 |
 | **Collegamenti provati** | Un allarme è correlato solo se un passo riuscito dell'indagine ne dimostra il legame; altrimenti resta *Da valutare* | Attivo |

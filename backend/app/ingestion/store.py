@@ -51,6 +51,7 @@ class PageResult:
     quarantined: int = 0
     newest_created_lag_ms: int | None = None
     created_ids: list[uuid.UUID] = field(default_factory=list)
+    updated_ids: list[uuid.UUID] = field(default_factory=list)
 
 
 def content_hash(a: NormalizedAlarm) -> str:
@@ -184,6 +185,7 @@ async def store_page(db: AsyncSession, connector: Connector, default_map: dict[s
             emit("alarm.created", alarm_id=alarm_id, connector_id=connector.id, source=connector.type, severity=severity)
         else:
             result.updated += 1
+            result.updated_ids.append(alarm_id)
             if row.case_id is not None and known is not None and (
                     (known.severity, known.first_event_at, known.last_event_at)
                     != (severity, a.first_event_at, a.last_event_at)):

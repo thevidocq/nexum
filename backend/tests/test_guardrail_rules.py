@@ -6,10 +6,10 @@ import uuid
 import pytest
 
 from app.ai import runs
-from app.cases import case_runs, chains
+from app.cases import analyses, case_runs, chains
 from app.core.db import session_scope
 from app.guardrails.matching import Facts, Matcher, clean
-from app.models import Alarm
+from app.models import Alarm, Case
 from tests.conftest import make_alarm, make_connector, make_organization, make_tenant, make_user, owner_conn, sign_in
 from tests.sentinel_fake import FakeAzure, incident
 from tests.test_ai import world
@@ -37,6 +37,11 @@ async def _create(client, org, body: dict) -> dict:
 def _sql(q: str, *args):
     with owner_conn() as c:
         return c.execute(q, args).fetchall()
+
+
+def _sql_do(q: str) -> None:
+    with owner_conn() as c:
+        c.execute(q)
 
 
 @pytest.mark.parametrize(("condition", "expected"), [
@@ -146,6 +151,32 @@ async def test_an_alarm_kept_out_of_series(client):
     await ingest(cid, FakeAzure([incident("a1", 1, modified_ago=30), incident("a2", 2, modified_ago=20)]))
     assert _sql("SELECT count(*) FROM alarms WHERE duplicate_of IS NOT NULL")[0][0] == 0
     assert _sql("SELECT count(*) FROM guardrail_events WHERE detail = 'no_duplicate'")[0][0] == 1  # the one that repeated
+    # In a case, neither is assessed with the analysis of the other.
+    case = _case({"tid": tid, "bo": org, "alarm": _sql("SELECT id FROM alarms WHERE external_id = 'a1'")[0][0]},
+                 _sql("SELECT id FROM alarms WHERE external_id = 'a2'")[0][0])
+    async with session_scope("tenant", tid) as db:
+        assert [len(g.alarms) for g in await analyses.groups(db, await db.get(Case, case))] == [1, 1]
+    _sql_do("UPDATE guardrail_rules SET enabled = false")
+    async with session_scope("tenant", tid) as db:
+        assert [len(g.alarms) for g in await analyses.groups(db, await db.get(Case, case))] == [2]
+
+
+async def test_an_occurrence_the_source_adds_a_host_to(client):
+    """Through the import: two identical incidents are a series; one then gets a host nobody has looked at."""
+    tid = make_tenant("Ingest SOC")
+    org = make_organization(tid, "Banca Orizzonte")
+    cid = make_connector(tid, org)
+    fake = FakeAzure([incident("a1", 1, modified_ago=30), incident("a2", 2, modified_ago=20)])
+    await ingest(cid, fake)
+    assert _sql("SELECT state FROM alarms WHERE external_id = 'a2'") == [("in_series",)]
+    fake.incidents = [incident("a2", 2, modified_ago=2, status="Active")]
+    await ingest(cid, fake)
+    assert _sql("SELECT state FROM alarms WHERE external_id = 'a2'") == [("in_series",)]  # changed, with the same entities
+    fake.entities = [*fake.entities, {"kind": "Host", "properties": {"hostName": "dc02", "dnsDomain": "corp.local"}}]
+    fake.incidents = [incident("a2", 2, modified_ago=1, status="Active")]
+    await ingest(cid, fake)
+    assert _sql("SELECT state, duplicate_of FROM alarms WHERE external_id = 'a2'") == [("new", None)]
+    assert _sql("SELECT count(*) FROM audit_log WHERE action = 'alarm.duplicate.separated'")[0][0] == 1
 
 
 def _case(w, other) -> uuid.UUID:

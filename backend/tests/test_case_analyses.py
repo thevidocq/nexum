@@ -543,7 +543,8 @@ async def test_a_sign_in_from_another_address_has_an_analysis_of_its_own(client,
     assert {x["alarm_id"] for x in _runs("r.trigger = 'case'")} == {w["alarm"], other}
 
 
-async def test_only_identical_alarms_share_an_analysis(client, simulated):  # noqa: F811
+@pytest.mark.parametrize("ruled", [True, False])  # Sentinel gives no rule: its title is the detection
+async def test_only_identical_alarms_share_an_analysis(client, simulated, ruled):  # noqa: F811
     """The same detection on the same entities, however they are written. Another detection of the same tactic, or the same one
     on another host, is an alarm of its own."""
     w = _world()
@@ -553,7 +554,7 @@ async def test_only_identical_alarms_share_an_analysis(client, simulated):  # no
     again = _alarm(w, "Download", hours_ago=-0.3, account="BANCA\\a.ferri", host="bo-ws-0114.corp.local")
     elsewhere = _alarm(w, "Download", hours_ago=-0.4, account="a.ferri", host="BO-WS-0200")
     for x, rule in ((download, "Download"), (upload, "Upload"), (again, "Download"), (elsewhere, "Download")):
-        _set(x, rule_name=rule, mitre_tactics=["Exfiltration"])
+        _set(x, rule_name=rule if ruled else None, mitre_tactics=["Exfiltration"])
     await _group()
     await sign_in(client, "admin@acme.test")
     await _settings(client)

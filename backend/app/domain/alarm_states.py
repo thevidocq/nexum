@@ -9,7 +9,7 @@
     new ──repeats an open alarm──▶ in_series ──the series' first alarm is closed──▶ closed (duplicate)
                                        └──separated (not part of the series)──▶ new (acknowledged with an owner)
 
-`in_series`: an occurrence of a series (same detection, same entity). It is not worked on its own: it follows the
+`in_series`: an occurrence of a series (same detection, all the same entities). It is not worked on its own: it follows the
 series' first alarm and is closed with it.
 
 `acknowledged` ("in charge") is the working state: an analyst owns the alarm and works on it. There is no separate

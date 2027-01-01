@@ -52,9 +52,9 @@ La selezione di un'entità mostra i suoi allarmi nel grafo e nell'elenco sottost
 
 ## Allarmi ripetuti
 
-Quando lo stesso allarme si ripete, la coda riporta una sola riga. La sezione **Occorrenze**, in *Panoramica*, elenca le ripetizioni, che seguono l'indagine del primo allarme e vengono chiuse insieme ad esso.
+Un allarme ne ripete un altro quando ha la stessa regola e tutte le entità uguali: account, host, indirizzi, file. Lo stesso allarme su un altro host è un allarme distinto, con la propria analisi. Per un allarme ripetuto la coda riporta una sola riga. La sezione **Occorrenze**, in *Panoramica*, elenca le ripetizioni, che seguono l'indagine del primo allarme e vengono chiuse insieme ad esso.
 
-Se un'occorrenza riguarda un evento distinto, l'analista può separarla con **Altro › Non fa parte della serie**.
+Se un'occorrenza riguarda un evento distinto, l'analista può separarla con **Altro › Non fa parte della serie**. Nexum la separa automaticamente quando la sorgente le aggiunge un'entità che il primo allarme non ha.
 
 ## Chiusura manuale
 

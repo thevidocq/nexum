@@ -89,8 +89,8 @@ class Alarm(Base):
     state: Mapped[str] = mapped_column(String(24), nullable=False, default="new")
     owner_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"))
     outcome: Mapped[str | None] = mapped_column(String(32))
-    # The alarm this one repeats. Set at ingestion on an open alarm (app.cases.duplicates: same detection, same
-    # entity, within 24 hours), which then is `in_series`: it is closed as a duplicate when the alarm it repeats is
+    # The alarm this one repeats. Set at ingestion on an open alarm (app.cases.duplicates: same detection, all
+    # the same entities, within 24 hours), which then is `in_series`: it is closed as a duplicate when the alarm it repeats is
     # closed, or its verdict approved. On a closed alarm it is the analyst's or the approval's decision.
     duplicate_of: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("alarms.id", ondelete="SET NULL"),
                                                            index=True)
