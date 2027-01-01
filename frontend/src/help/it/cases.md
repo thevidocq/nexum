@@ -39,7 +39,7 @@ La casella accanto a ciascun allarme consente all'analista di modificarne l'incl
 
 ## Relazioni
 
-Nella scheda *Panoramica*, accanto a *Entità coinvolte*, il comando **Mostra relazioni** apre il grafo del caso: gli allarmi, le entità che li collegano e i casi collegati (linea tratteggiata). Il bordo di un allarme ha il colore della severità. Il grafo è costruito con i dati degli allarmi, senza richieste al modello.
+Nella scheda *Panoramica*, accanto a *Entità coinvolte*, il comando **Mostra relazioni** apre il grafo del caso: gli allarmi, le entità che li collegano e i casi collegati (linea tratteggiata). Il bordo di un allarme ha il colore della severità. Il grafo è costruito con i dati degli allarmi, senza richieste al modello. Gli elementi si spostano con il trascinamento; *Riordina* ripristina la disposizione automatica. All'apertura di un caso collegato il grafo si ridispone.
 
 | Selezione | Risultato |
 | --- | --- |

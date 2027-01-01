@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import type { CaseDetail } from "../api";
 import { around, relationsOf, shortLabel } from "./graph";
-import { layout } from "./layout";
+import { layout, tangle } from "./layout";
 
 const alarm = (id: string, more = {}) => ({ id, ref: `#${id}`, title: `Alarm ${id}`, severity: "high", duplicate_of: null, ...more });
 const entity = (type: string, value: string, ...alarms: string[]) => ({ type, value, alarms, duplicates: [] });
@@ -31,7 +31,7 @@ it("opens a linked case into its alarms, with what ties them to those already th
   expect([...around(g, "case:c")].sort()).toEqual(["7", "8", "account:e.russo@osl.it", "case:c", "host:osl-dc01.osl.local"]);
   expect([...around(g, "7")].sort()).toEqual(["7", "account:e.russo@osl.it", "case:c", "host:osl-pacs01"]);
   expect(g.nodes.some((n) => n.label === "1.2.3.4")).toBe(false); // it ties nothing
-  const before = layout(relationsOf(kase), true).at, { at } = layout(g, true, before);
+  const { at } = layout(g, true);
   const all = Object.values(at);
   for (const [i, a] of all.entries()) for (const b of all.slice(i + 1)) expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThan(50);
 });
@@ -39,6 +39,12 @@ it("opens a linked case into its alarms, with what ties them to those already th
 it("shortens names as the cases do, never an address", () => {
   expect([shortLabel("account", "CORP\\ada"), shortLabel("host", "srv.osl.local"), shortLabel("host", "10.20.0.14"), shortLabel("indicator", "a.b.top")])
     .toEqual(["ada", "srv", "10.20.0.14", "a.b.top"]);
+});
+
+it("counts the lines that cross and those over a node that they do not tie", () => {
+  const edges = [{ from: "a", to: "b" }, { from: "c", to: "d" }];
+  const nodes = (d: number) => [{ id: "a", x: 0, y: 0 }, { id: "b", x: 200, y: 0 }, { id: "c", x: 100, y: -100 }, { id: "d", x: 100, y: d }];
+  expect([nodes(100), nodes(-50), nodes(-10)].map((n) => tangle({ nodes: [], edges }, n))).toEqual([1, 0, 2]);
 });
 
 it("places every node in the box, apart from the others, always in the same way", () => {

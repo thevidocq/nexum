@@ -39,7 +39,7 @@ The checkbox beside each alarm lets the analyst change its inclusion. Reference:
 
 ## Relations
 
-In the *Overview* tab, next to *Involved entities*, the command **Show relations** opens the graph of the case: the alarms, the entities that tie them and the linked cases (dashed line). The border of an alarm has the colour of its severity. The graph is built from the data of the alarms, without requests to the model.
+In the *Overview* tab, next to *Involved entities*, the command **Show relations** opens the graph of the case: the alarms, the entities that tie them and the linked cases (dashed line). The border of an alarm has the colour of its severity. The graph is built from the data of the alarms, without requests to the model. The items can be moved by dragging them; *Tidy up* restores the automatic arrangement. When a linked case opens, the graph is arranged again.
 
 | Selection | Result |
 | --- | --- |

@@ -5,7 +5,7 @@
 .relations-graph line { stroke: var(--border-hover); stroke-width: 1.1; }
 .relations-graph line.dashed { stroke-dasharray: 5 5; }
 .relations-graph line.on { stroke: var(--accent-text); stroke-width: 1.75; }
-.relations-graph .node { cursor: pointer; outline: none; }
+.relations-graph .node { cursor: pointer; outline: none; touch-action: none; }
 .relations-graph .touch { fill: transparent; }
 .relations-graph .ring { fill: var(--panel-head); stroke: var(--muted); stroke-width: 1.25; }
 .relations-graph .alarm .ring { fill: var(--panel); stroke: var(--sev-low); stroke-width: 2; }
@@ -19,7 +19,8 @@
 .relations-graph text.note { font-weight: 400; font-size: 11.5px; fill: var(--muted); }
 @media (hover: hover) { .relations-graph .node:hover .ring { fill: var(--selected); } }
 .relations-graph .node:focus-visible .ring { stroke: var(--accent); stroke-width: 2.5; }
-.relations-zoom { display: flex; justify-content: flex-end; gap: 2px; padding: 0 8px 6px; }
+.relations-zoom { display: flex; align-items: center; justify-content: flex-end; gap: 2px; min-height: 36px; padding: 0 8px 6px; }
+.relations-zoom .link-btn { margin-right: 10px; }
 
 .relations-preview { padding: 14px 16px; }
 .relations-head { display: flex; align-items: center; gap: 10px; font-size: 12px; }

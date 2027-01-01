@@ -1999,6 +1999,7 @@
     "crumb": "Relazioni",
     "title": "Relazioni di {{ref}}",
     "graph": "Grafo delle relazioni",
+    "tidy": "Riordina",
     "zoom_in": "Ingrandisci",
     "zoom_out": "Riduci",
     "alarm": "Allarme",
