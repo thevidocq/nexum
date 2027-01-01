@@ -67,7 +67,7 @@ export function AnalysisPage() {
         <Link className="btn analysis-back" to={back}><Icon name="arrow-left" size={15} /> {t(caseId ? "analysis.back_case" : "analysis.back")}</Link>
       </div>
       <ErrorAlert error={error} />
-      {run && several && kase.data && <CaseAnalysisPicker kase={kase.data} analyses={parts} own={all.at(-1)!} chosen={shown!.run_id} onChoose={choose} />}
+      {run && several && kase.data && <CaseAnalysisPicker kase={kase.data} analyses={run.analyses ?? []} busy={isBusy(run)} own={all.at(-1)!} chosen={shown!.run_id} onChoose={choose} />}
       {!run ? <div className="empty">{t(caseId ? "investigation.none_case" : "investigation.none")}</div>
         : <AlarmAnalysis key={shown?.run_id ?? run.id} alarmId={shown?.alarm_id ?? run.alarm_id} runId={shown?.run_id ?? run.id}
           alarms={caseId && (shown?.run_id ?? run.id) === run.id ? kase.data?.alarms.filter((a) => !a.duplicate_of).length : undefined} />}

@@ -4,7 +4,7 @@ import { Link } from "react-router-dom";
 import { SEVERITIES } from "../../components/AlarmBits";
 import type { CaseAnalysis } from "../../api/types";
 import { Icon } from "../../components/Icon";
-import { AnalysisState } from "../alarms/investigation/CaseAnalyses";
+import { AnalysisState, AssessedWith } from "../alarms/investigation/CaseAnalyses";
 import { TimelineMark } from "./TimelineMark";
 import { analysisIn, analysisText, isAnalysed } from "./analysed";
 import { type CaseAlarm, type CaseDetail, tacticLabel } from "./api";
@@ -66,7 +66,7 @@ function Line({ at, severity, name, title, number, result, children }: {
 function Entry({ kase, alarm: a, canWrite, going }: { kase: CaseDetail; alarm: CaseAlarm; canWrite: boolean; going: Going }) {
   const { t } = useTranslation();
   const { busy, detach } = useDetach(kase);
-  const { own, withRef } = analysisIn(a, going.analyses, going.busy);
+  const { own, withRef, going: now } = analysisIn(a, going.analyses, going.busy);
   const duplicates = kase.alarms.filter((d) => d.duplicate_of?.id === a.id);
   const main = a.id === kase.main_alarm_id && kase.investigation?.status === "succeeded";
   const closed = a.state === "closed" && kase.state !== "closed"; // of a closed case all are
@@ -78,7 +78,7 @@ function Entry({ kase, alarm: a, canWrite, going }: { kase: CaseDetail; alarm: C
       : t(`cases.member_${a.case_status ?? "confirmed"}`)}`,
   ];
   return (
-    <Line at={a.first_event_at} severity={a.severity} name={`${a.ref ?? ""} ${a.title}`.trim()} result={<>{own ? <AnalysisState a={own} /> : withRef && !isAnalysed(a) ? t("investigation.case_with", { ref: withRef }) : analysisText(a, t)}{closed && ` · ${t("state.closed")}`}</>}
+    <Line at={a.first_event_at} severity={a.severity} name={`${a.ref ?? ""} ${a.title}`.trim()} result={<>{own ? <AnalysisState a={own} /> : withRef && !isAnalysed(a) ? <AssessedWith refName={withRef} going={now} /> : analysisText(a, t)}{closed && ` · ${t("state.closed")}`}</>}
       number={<Link className="mono" to={`/alarms/${a.id}`}>{a.ref ?? "—"}</Link>}
       title={<Link to={`/alarms/${a.id}`} title={a.title}>{a.title}</Link>}>
       {a.role && <p>{a.role}</p>}

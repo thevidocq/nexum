@@ -56,7 +56,7 @@ Pagina di dettaglio sull'esecuzione dell'indagine:
 - **Cronologia:** durata di ogni scambio, con evidenza di quelli non riusciti.
 - **Registro:** elenco completo, con durata e token.
 
-Per un caso, in alto è presente la cronologia dei suoi allarmi (icona campanella, severità e nome) con lo stato di ciascuna analisi (*In corso*, *In coda* con la posizione, oppure l'esito) e, nel punto in cui è stato creato, il caso, riconoscibile dalla sua icona. Ogni allarme del caso ha la propria riga: per quello valutato insieme a un altro è indicato *Valutato con #…* e la riga apre l'analisi in comune. Selezionando una riga viene mostrata la relativa analisi; la riga selezionata ha il titolo in grassetto.
+Per un caso, in alto è presente la cronologia dei suoi allarmi (icona campanella, severità e nome) con lo stato di ciascuna analisi (*In corso*, *In coda* con la posizione, oppure l'esito) e, nel punto in cui è stato creato, il caso, riconoscibile dalla sua icona. Ogni allarme del caso ha la propria riga: per quello valutato insieme a un altro è indicato *Valutato con #…* e la riga apre l'analisi in comune. Gli allarmi dello stesso tipo, sullo stesso account o host, sono valutati direttamente dall'indagine del caso: durante l'analisi è indicato *In corso con il caso* e la riga apre l'allarme. Selezionando una riga viene mostrata la relativa analisi; la riga selezionata ha il titolo in grassetto.
 
 Durante l'indagine la pagina si aggiorna in tempo reale.
 

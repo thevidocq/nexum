@@ -370,7 +370,18 @@ async def test_a_case_of_one_threat_without_a_verdict_is_one_investigation(clien
     await _settings(client)
     agent = Agent()
     run = await _start(client, w["alarm"])
+
+    async def line():
+        (x,) = (await client.get(f"/api/v1/cases/{_row(w['alarm'], 'case_id')}/investigations")).json()[0]["analyses"]
+        return x["run_id"], x["alarm_id"], x["status"], x["going"], x["with_ids"]
+
+    with owner_conn() as c:
+        c.execute("UPDATE ai_runs SET status = 'running', started_at = now(), case_analyses = 0 WHERE id = %s", (run,))
+    assert await line() == (None, str(w["alarm"]), "here", True, [str(second)])
+    with owner_conn() as c:
+        c.execute("UPDATE ai_runs SET status = 'queued', started_at = NULL WHERE id = %s", (run,))
     assert await engine.run_analysis(run, transport=agent) == "succeeded"
+    assert await line() == (None, str(w["alarm"]), "here", False, [str(second)])  # the page says with which one it was assessed
     assert "case" not in agent.given and not _runs(f"r.id = '{run}'")[0]["of_case"] and not _runs("r.trigger = 'case'")
 
 

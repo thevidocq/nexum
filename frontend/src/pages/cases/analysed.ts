@@ -24,11 +24,16 @@ export function analysisText(a: Pick<CaseAlarm, "investigation">, t: T): string 
   return t(inv.status === "running" ? "investigation.out_running" : "investigation.out_queued");
 }
 
+/** Something is at work on the alarm now: an analysis of its own, or the investigation of its case. */
+export function underWay(a: Pick<CaseAnalysis, "status" | "going">): boolean {
+  return a.status === "running" || (a.status === "here" && !!a.going);
+}
+
 /** The analysis of an alarm in an investigation of its case: its own while that goes on (`busy`; then the alarm has its verdict),
- *  or the alarm it is assessed with, also once it is over. */
-export function analysisIn(a: Pick<CaseAlarm, "id" | "ref">, analyses: CaseAnalysis[], busy = true): { own?: CaseAnalysis; withRef?: string } {
+ *  or the alarm it is assessed with, also once it is over (`going`: not yet). */
+export function analysisIn(a: Pick<CaseAlarm, "id" | "ref">, analyses: CaseAnalysis[], busy = true): { own?: CaseAnalysis; withRef?: string; going?: boolean } {
   const own = analyses.find((x) => x.alarm_id === a.id);
   if (own) return busy ? { own } : {};
   const other = analyses.find((x) => x.with_ids?.includes(a.id) || (!!a.ref && x.with?.includes(a.ref)));
-  return { withRef: other?.ref ?? undefined };
+  return { withRef: other?.ref ?? undefined, ...(busy && other && underWay(other) ? { going: true } : {}) };
 }

@@ -469,7 +469,7 @@ async def _made(db: AsyncSession, run_ids: list[uuid.UUID]) -> dict[uuid.UUID, l
 
 async def _going(db: AsyncSession, run: AiRun, made: list[tuple[AiRun, Alarm]]) -> list[dict[str, Any]]:
     """Every alarm of the case while its run goes on, in time order: analysed for this run, analysed before and not again
-    (`kept`), or with no analysis of its own (status `here`: this investigation assesses it)."""
+    (`kept`), or with no analysis of its own (status `here`: this investigation assesses it; `going`, at work on it now)."""
     found = await _case_of(db, run)
     if found is None:
         return [_line(r, a, [], False) for r, a in made]
@@ -484,7 +484,8 @@ async def _going(db: AsyncSession, run: AiRun, made: list[tuple[AiRun, Alarm]]) 
         if of is None:
             alone_, same = g.first, g.others
             out.append({"run_id": None, "alarm_id": str(alone_.id), "ref": alone_.external_ref, "title": alone_.title,
-                        "status": "here", "kept": False, "outcome": None, "confidence": None, "error_code": None,
+                        "status": "here", "going": run.status == "running", "kept": False, "outcome": None, "confidence": None,
+                        "error_code": None,
                         "started_at": None, "finished_at": None, "with": [a.external_ref or a.title[:300] for a in same],
                         "with_ids": [str(a.id) for a in same]})
             continue
@@ -502,6 +503,7 @@ async def listed(db: AsyncSession, items: list[AiRun],
     if not ofs:
         return {}
     made = await _made(db, [r.id for r in ofs])
+    subjects = {a.id: a for a in (await db.scalars(select(Alarm).where(Alarm.id.in_([r.alarm_id for r in ofs])))).all()}
     out: dict[uuid.UUID, list[dict[str, Any]]] = {}
     unread: list[AiRun] = []
     for run in ofs:
@@ -518,6 +520,8 @@ async def listed(db: AsyncSession, items: list[AiRun],
             lines.append({"run_id": run_id, "alarm_id": d.get("alarm_id"), "ref": d.get("ref"), "title": d.get("title"),
                           "status": "succeeded", "kept": True, "outcome": d.get("outcome"), "confidence": d.get("confidence"),
                           "error_code": None, "started_at": None, "finished_at": None, "with": _same(d.get("with") or [])})
+        if not lines and run.status == "succeeded" and run.alarm_id in subjects:
+            lines = [_by_the_case(run, subjects[run.alarm_id], ofs)]
         out[run.id] = lines
         if run.status == "failed" and not any(s.kind == "analysis" for s in steps.get(run.id, [])):
             unread.append(run)
@@ -527,6 +531,19 @@ async def listed(db: AsyncSession, items: list[AiRun],
         out[run.id] += [{**x, "kept": True} for x in out.get(earlier.id, []) if x["status"] == "succeeded"
                         and x["alarm_id"] not in own] if earlier is not None else []
     return out
+
+
+def _by_the_case(run: AiRun, alarm: Alarm, runs_: list[AiRun]) -> dict[str, Any]:
+    """Of an investigation of a case that was that of its alarms too (one threat): the alarm its verdict is about, with those
+    it was given, now or before in the same investigation."""
+    given: set[str] = set()
+    for r in runs_:
+        if r.investigation_id == run.investigation_id and r.status == "succeeded" and r.created_at <= run.created_at:
+            chain = ((r.result or {}).get("verdict") or {}).get("chain") or {}
+            given |= {str(x) for k in ("offered", "assessed") for x in chain.get(k) or []}
+    return {"run_id": None, "alarm_id": str(alarm.id), "ref": alarm.external_ref, "title": alarm.title, "status": "here",
+            "going": False, "kept": False, "outcome": None, "confidence": None, "error_code": None, "started_at": None,
+            "finished_at": None, "with": [], "with_ids": sorted(given - {str(alarm.id)})}
 
 
 def _same(others: list[dict[str, Any]]) -> list[str]:
