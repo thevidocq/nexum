@@ -76,7 +76,32 @@ async def test_a_proxys_error_page_is_reduced_to_its_title():
     assert str(exc.value) == "HTTP 504: HTML page: ollm.thevidocq.com | 504: Gateway time-out"
 
 
-async def test_a_server_error_is_asked_again_once(monkeypatch):
+async def test_a_silent_model_is_asked_again_each_time_with_more_patience(monkeypatch):
+    """A timeout, a dropped connection and a 5xx are all passing: the turn is given up only after every attempt."""
+    monkeypatch.setattr(engine, "RETRY_AFTER_S", 0)
+    patience: list[float] = []
+    answers = ["silent", "silent", "dropped", "ok"]
+
+    def server(request: httpx.Request) -> httpx.Response:
+        patience.append(request.extensions["timeout"]["read"])
+        what = answers[len(patience) - 1] if len(patience) <= len(answers) else "silent"
+        if what == "silent":
+            raise httpx.ReadTimeout("silent", request=request)
+        if what == "dropped":
+            raise httpx.RemoteProtocolError("dropped", request=request)
+        return httpx.Response(200, json={"choices": [{"message": {"content": "ok"}, "finish_reason": "stop"}], "usage": {}})
+    runner = engine.Runner(AiRun(id=uuid.uuid4(), tenant_id=uuid.uuid4()), transport=httpx.MockTransport(server))
+
+    async def no_log(*a, **k): return None
+    monkeypatch.setattr(runner, "log", no_log)
+    assert (await runner._chat(provider(), [{"role": "user", "content": "hi"}], [])).text == "ok"
+    assert patience == [120, 240, 300, 300]
+    with pytest.raises(engine.AnalysisFailed) as exc:
+        await runner._chat(provider(), [{"role": "user", "content": "hi"}], [])
+    assert exc.value.code == "llm_timeout" and len(patience) == 4 + engine.MODEL_ATTEMPTS
+
+
+async def test_a_server_error_is_asked_again(monkeypatch):
     monkeypatch.setattr(engine, "RETRY_AFTER_S", 0)
     calls = []
 
@@ -99,7 +124,7 @@ async def test_a_server_error_is_asked_again_once(monkeypatch):
     monkeypatch.setattr(always, "log", no_log)
     with pytest.raises(engine.AnalysisFailed) as exc:
         await always._chat(provider(), [{"role": "user", "content": "hi"}], [])
-    assert exc.value.code == "llm_unavailable" and len(calls) == 2
+    assert exc.value.code == "llm_unavailable" and len(calls) == engine.MODEL_ATTEMPTS
 
 
 async def test_the_reasoning_setting_is_sent_as_reasoning_effort():

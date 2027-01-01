@@ -58,7 +58,11 @@ LANG = {"it": "Italian", "en": "English"}
 CONTEXT_USE = 0.9
 CHARS_PER_TOKEN = 3
 SCALE_LIMITS = (0.5, 2.0)
-RETRYABLE = {"llm_unavailable", "llm_unreachable"}  # 5xx, a proxy's error, a dropped connection
+# 5xx, a proxy's error, a dropped connection, a model that stays silent: the same turn is asked again, waiting longer
+# each time (5 s, 15 s, 45 s), before the run is given up. After a silence the next one may last longer (`llm.SILENCE_S`):
+# a model still reading a long conversation must not be cut at the same point every time.
+RETRYABLE = {"llm_unavailable", "llm_unreachable", "llm_timeout"}
+MODEL_ATTEMPTS = 4
 RETRY_AFTER_S = 5.0
 # Too many requests or tokens a minute: waited out, as long as the provider asks (at most RATE_WAIT_MAX_S) or longer at
 # each attempt.
@@ -247,19 +251,20 @@ class Runner:
         # The verdict check and the classification are conversations of their own: their sizes are not compared.
         talk = purpose if purpose in OWN_CONVERSATION else "investigation"
         with_reasoning = any(m.get("blocks") for m in messages)
-        for attempt in range(RATE_ATTEMPTS):
+        silences = 0
+        for attempt in range(max(MODEL_ATTEMPTS, RATE_ATTEMPTS)):
             began = time.monotonic()
             try:
-                reply = await llm.chat(provider, messages, tools, force=force, transport=self.transport)
+                reply = await llm.chat(provider, messages, tools, force=force, transport=self.transport,
+                                       silence_s=llm.SILENCE_S[min(silences, len(llm.SILENCE_S) - 1)])
                 break
             except llm.LlmError as exc:
                 await self.log("llm", purpose, provider=provider, ms=int((time.monotonic() - began) * 1000), outcome="failed",
                                error_code=exc.code)
-                # A server or proxy error, or a dropped connection, is often momentary: the same turn is asked
-                # once more before the investigation fails (its work so far is kept).
-                if attempt == 0 and exc.code in RETRYABLE:
+                if exc.code in RETRYABLE and attempt < MODEL_ATTEMPTS - 1:
+                    silences += exc.code == "llm_timeout"
                     emit("ai.model.retried", run_id=str(self.run.id), error_code=exc.code)
-                    await asyncio.sleep(RETRY_AFTER_S)
+                    await asyncio.sleep(RETRY_AFTER_S * 3 ** attempt)
                     continue
                 if exc.code == "llm_rate_limited" and attempt < RATE_ATTEMPTS - 1:
                     emit("ai.model.retried", run_id=str(self.run.id), error_code=exc.code)

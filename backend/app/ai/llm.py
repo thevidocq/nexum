@@ -28,6 +28,8 @@ from app.core.storable import storable
 
 CHARS_PER_TOKEN = 4  # of a reply, when the provider does not count its reasoning apart
 TIMEOUT = httpx.Timeout(connect=10, read=120, write=30, pool=10)
+# How long a model may send nothing before its turn is given up: at the first try, and at each one after a silence.
+SILENCE_S = (120.0, 240.0, 300.0)
 # Not among httpx's own errors: an address that is not one, a key with characters a header cannot have.
 NOT_SENDABLE = (httpx.InvalidURL, UnicodeEncodeError)
 ANTHROPIC_URL = "https://api.anthropic.com/v1"
@@ -156,13 +158,18 @@ def _reading() -> Iterator[None]:
         raise LlmError("llm_bad_response", "Unexpected response from the model.") from exc
 
 
+def _patience(silence_s: float) -> httpx.Timeout:
+    return httpx.Timeout(connect=TIMEOUT.connect, read=silence_s, write=TIMEOUT.write, pool=TIMEOUT.pool)
+
+
 async def chat(p: ProviderAccess, messages: list[dict[str, Any]], tools: list[dict[str, Any]],
-               *, force: str | None = None, transport: httpx.AsyncBaseTransport | None = None) -> Reply:
+               *, force: str | None = None, transport: httpx.AsyncBaseTransport | None = None,
+               silence_s: float = SILENCE_S[0]) -> Reply:
     """One turn of the model, as long as the model's setting allows (`adapt.reply_limit`). `force`: the name of the
     tool the model must call (the turn that closes a run)."""
     start = time.perf_counter()
     try:
-        async with httpx.AsyncClient(timeout=TIMEOUT, transport=outbound.transport(transport)) as client:
+        async with httpx.AsyncClient(timeout=_patience(silence_s), transport=outbound.transport(transport)) as client:
             reply = await _adapted(client, p, messages, tools, force)
             if force and not reply.tool_calls and not reply.truncated and adapt.FORCED_TOOL in adapt.left_out(p):
                 # A tool that can only be asked for: asked once more in words, in this turn only.

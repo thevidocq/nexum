@@ -18,6 +18,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 - **Verdict:** the model that wrote the analysis is shown above the details, without opening them.
 
 ### Fixed
+- **A model that stops answering:** a silence of two minutes ended the turn at once, and a verdict being revised stayed the earlier one, without the searches made after it and without saying so. Now a silence, a dropped connection and a server error are all asked again, up to 4 attempts with longer waits, each silence allowed to last longer (2, 4, 5 minutes). When every attempt fails during a revision, the earlier verdict says that it is the earlier one and which steps it does not consider, and it always requires an analyst.
 - **Compared with the previous analysis:** it said that the correlated alarms had not changed when one of another case was no longer linked.
 
 ## [0.9.0] – 2026-12-31

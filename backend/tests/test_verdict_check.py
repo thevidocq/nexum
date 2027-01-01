@@ -268,6 +268,9 @@ async def test_a_model_that_fails_while_correcting_does_not_lose_the_verdict(cli
     assert await engine.run_analysis(uuid.UUID(run_id), transport=Checker(down_after_check=True)) == "succeeded"
     verdict = (await client.get(f"/api/v1/alarms/{w['alarm']}/investigations")).json()[0]["result"]["verdict"]
     assert verdict["summary"] and verdict["check"]["status"] == "issues" and not verdict["check"]["retried"]
+    # It says that it is the earlier one, and an analyst decides.
+    assert verdict["check"]["issues"][0]["code"] == "not_revised" and len(verdict["check"]["issues"]) > 1
+    assert verdict["needs_analyst"]
 
 
 class OddChecker(Checker):
