@@ -2060,7 +2060,7 @@
     "party_alarms_other": "{{count}} alarms",
     "party_agent": "Investigation agent",
     "party_check": "Check",
-    "party_related": "Related alarms",
+    "party_related": "Correlation",
     "note_source": "Queries on the logs",
     "note_knowledge": "Procedures and documents",
     "note_related": "Last 30 days",
