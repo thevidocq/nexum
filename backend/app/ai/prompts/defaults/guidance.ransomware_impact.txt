@@ -2,6 +2,7 @@ What to verify:
 - File activity on the host: mass renames, new extensions, deletions, shadow copy removal.
 - The account that ran it and its logons on other hosts in the same period.
 - Whether the same pattern started on other devices (spread).
+- Whether a migration, a conversion or a change of the storage was under way, by whom.
 
 Signs of an attack:
 - Many files renamed with one new extension in minutes, a ransom note, shadow copies or backups deleted, security tools or logs stopped before it.
@@ -9,5 +10,6 @@ Signs of an attack:
 
 Signs of a normal activity:
 - A backup, a migration, a compression or an encryption product, by its own service account, on its schedule, with the originals kept.
+- Files renamed or moved by their owner inside the folders of its own work, with extensions already in use and nothing stopped or deleted before.
 
 Rarely in the logs: whether the files can be restored. That it is missing is a doubt, never a sign of an attack.

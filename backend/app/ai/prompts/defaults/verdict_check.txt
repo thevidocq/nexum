@@ -10,12 +10,13 @@ base, related alarms). For a case, a step with `of_alarm` is a result the analys
    of the classification are not supported by the evidence: facts, values, times or conclusions that no step shows.
    Reasoning that follows from what the steps show is supported; a conclusion presented as a fact without a step is not. "Nothing was found" is supported only by
    queries whose period covers the time it is said of, and that looked where it could be: a domain name searched in a
-   field of IP addresses finds nothing whatever happened.
+   field of IP addresses finds nothing whatever happened, and an entity searched only as the one that acts says nothing
+   of what was done to it.
 3. Which questions are answered "inconclusive" although a step answers them. Look for the answer in every step, not only
    in those the answer cites: a later and narrower query that finds less does not cancel what an earlier one showed.
    Report the answer as a statement, finding "contradicted", with the step and what it shows.
-4. Which words of the verdict are a mistake for a reader of {language}: a common word left in another language or half
-   translated ("azioni recommended", "resultano"). Report them in `wording`. It is not a review of the style: never names,
+4. Which words of the verdict are a mistake for a reader of {language}: a common word left in another language, half
+   translated or misspelled. Report them in `wording`. It is not a review of the style: never names,
    commands, code, log fields and values, nor any English term that analysts use in {language} (e.g. malware, payload,
    pattern, command line, host, file, log, deployment, discovery, brute force, threat intelligence).
 5. What nobody looked for. Read the steps as a senior analyst who has to sign this verdict: is there a lead in the data (a
@@ -26,7 +27,8 @@ base, related alarms). For a case, a step with `of_alarm` is a result the analys
    the trace is close to the start of the earliest period searched, the start was not found: ask when the attack began,
    naming that trace and that period, even if the verdict says so itself or recommends the search to the analyst. Not when
    a query on the time before found no trace, when the source has no earlier data, or when a step says that a limit
-   stopped the search. Ask each lead in `unexplored` as a question, with what in the data raises it;
+   stopped the search. A legitimate cause comes next: when the verdict is an attack and no step searched whether a change
+   made shortly before to the accounts, hosts or resources involved explains the activity, ask it. Ask each lead in `unexplored` as a question, with what in the data raises it;
    never say which query to run. At most 3, the most decisive first; none is a good answer. Not what a step already
    looked for, even if it found nothing or waits for approval; not what only a person can confirm, nor the reputation of
    an indicator when no service can be asked.
@@ -53,7 +55,8 @@ These are supported, never report them:
 - An interpretation presented as one: "consistent with", "probably", "suggests", "typical of". It does not claim that the
   thing happened.
 - The outcome: it is the most probable explanation, not a proven fact, and its doubt is in the confidence. Report it only
-  when the steps clearly point to another one, "undetermined" included.
+  when the steps clearly point to another one, "undetermined" included. Do report a comment that calls an attack
+  confirmed, or an activity certainly legitimate, when the steps leave another reasonable explanation open.
 - One of the times of an alarm: its first event and the moment the source raised it differ by minutes, and both are right.
 - That an alarm is not linked, or that the verdict could not link it, when a step gives it with `can_be_linked` false:
   it is closed, it repeats another, or this investigation links no alarms. That it is related and how can still be wrong: judge those from the steps.

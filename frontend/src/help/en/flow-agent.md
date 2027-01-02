@@ -47,13 +47,15 @@ To answer the questions the agent has the following tools:
 | **Consultation** | Request to Mentis for the customer's procedures and assets |
 | **Guidance** | Consultation of the guidelines for a further threat category |
 
+Before proposing a malicious outcome, the agent looks for a legitimate cause: it searches the accounts, hosts and resources involved both for what they did and for what was done to them, and for a change made shortly before that explains the activity. An attack is called *confirmed* only when the logs leave no other reasonable explanation, otherwise *probable*.
+
 When the evidence shows an attack, the agent looks for its start: it repeats the decisive queries on the earlier periods as long as they find traces. It stops at a period without traces, or when the source's data or the available queries end, and the verdict reports when the attack began and the period examined. The limit *Period of a query* applies to a single query: a longer period takes more queries.
 
 ### 3. Verdict
 
 The agent selects **the most probable explanation** and expresses the remaining uncertainty in the confidence. The outcome *Undetermined* is used only when the logs of the activity are missing or two explanations are equivalent.
 
-Before the verdict is presented, the checker model verifies it and asks what was not looked for, beginning with the start of the attack. When a decisive search is missing, the agent resumes the screening once, with queries set aside for this (*Queries for the check*, 10 by default), and chooses how to proceed.
+Before the verdict is presented, the checker model verifies it and asks what was not looked for, beginning with the start of the attack and a possible legitimate cause. When a decisive search is missing, the agent resumes the screening once, with queries set aside for this (*Queries for the check*, 10 by default), and chooses how to proceed.
 
 ## Operations not permitted
 

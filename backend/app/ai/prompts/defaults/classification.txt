@@ -5,7 +5,17 @@ You are given your first reading of the alarm and what the organization's knowle
 [[end]]
 
 [[if tables_known]]
-Tables of the source that receive data, the ones the investigation can query: {tables}. A question that neither they nor an integration (reputation, EDR, identity, tickets) can answer is left out.
+Tables of the source that receive data, the ones the investigation can query: {tables}.
 [[end]]
+
+[[if integrations]]
+Besides the source, the investigation can read these systems of the organization: {integrations}.
+[[end]]
+
+[[if not integrations]]
+Besides the source, the investigation can read no other system: no reputation service, EDR, directory or ticketing is connected.
+[[end]]
+
+Ask only questions that the source's logs or a system listed here can answer. Leave out the reputation of an address, a domain or a file when no threat intelligence system is listed, and the state of a device, a user or a ticket when neither the source's tables nor a listed system hold it: the analyst reads each question with its answer, and one that nobody could answer only takes the place of a useful one.
 
 Write in {language}.

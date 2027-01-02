@@ -11,4 +11,4 @@ Window start, ISO 8601 UTC. When left out: 24 h before the alarm. Go earlier to 
 Window end, ISO 8601 UTC. When left out: 24 h after the alarm's last event, never past now.
 
 [purpose]
-What this query verifies, in one sentence.
+What this query verifies, in one sentence, in the language of the report.

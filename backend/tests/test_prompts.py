@@ -1,9 +1,12 @@
 """Prompts as data: versions per platform and tenant, checks on a text, what a run gets."""
 import json
+import re
 import uuid
+from pathlib import Path
 
 import psycopg
 import pytest
+import yaml
 
 from app.ai import engine
 from app.ai.prompts import ORIGINAL, template, tool_text
@@ -18,6 +21,7 @@ from tests.test_investigation_stages import Model, _setup
 
 URL = "/api/v1/ai/prompts"
 GUIDE = "guidance.other"
+ROOT = Path(__file__).resolve().parents[2]
 
 
 @pytest.mark.parametrize("key", list(CATALOG))
@@ -80,6 +84,46 @@ async def _tenant_admin(client):
     make_user("ana@prompt.test", "analyst", tid)
     await sign_in(client, "admin@prompt.test")
     return tid
+
+
+def test_a_legitimate_cause_is_looked_for_before_a_malicious_outcome():
+    agent, checker = CATALOG["investigation"].original, CATALOG["verdict_check"].original
+    assert "both as the one that acts and as the one acted upon" in agent
+    assert "whether a change recorded shortly before" in agent
+    assert "no step searched whether a change" in checker
+    verdict = CATALOG["tool.propose_verdict"].original
+    assert "when a legitimate cause was looked for and the logs show none that explains them" in verdict
+    assert 'an attack is "confirmed" only when the logs leave no other reasonable explanation' in verdict
+
+
+@pytest.mark.parametrize("key", list(CATALOG))
+def test_a_prompt_never_refers_to_a_given_alarm_or_case(key):
+    """Rules that hold for any alarm: no address, account, host, domain or number of an investigation in a text."""
+    text = CATALOG[key].original
+    found = re.findall(r"\b\d{1,3}(?:\.\d{1,3}){3}\b|\b[\w.]+@[\w-]+\.\w+|\bCASE-\d+|#\d{3,}|\b(?:svc|adm)[_.]\w+"
+                       r"|\b[A-Z]{2,4}-(?:WS|FS|DC|LAP|SRV|MGT|SCAN)-?\d+", text)
+    assert not found
+    simulated_names = {str(o["name"]) for f in (ROOT / "simulator/scenarios").glob("*.yaml")
+                       for o in (yaml.safe_load(f.read_text()) or {}).get("organizations") or [] if isinstance(o, dict)}
+    assert not [n for n in simulated_names if n in text]
+
+
+@pytest.mark.parametrize("key", [k for k in CATALOG if k.startswith("guidance.")])
+def test_a_guidance_has_both_sides(key):
+    text = CATALOG[key].original
+    attack, normal = text.index("Signs of an attack:"), text.index("Signs of a normal activity:")
+    assert text.index("What to verify:") < attack < normal
+    assert "shortly before" in text[:attack] or "under way" in text[:attack] or "took place" in text[:attack] \
+        or "Earlier messages" in text[:attack]
+
+
+def test_the_classification_is_told_what_can_answer_its_questions():
+    values = {"organization": "o", "language": "English", "tables": "SigninLogs", "integrations": "VirusTotal (threat_intel)"}
+    text = CATALOG["classification"].original
+    alone = template.render(text, values, {"tables_known"})
+    assert "no reputation service" in alone and "VirusTotal" not in alone
+    joined = template.render(text, values, {"tables_known", "integrations"})
+    assert "VirusTotal (threat_intel)" in joined and "no reputation service" not in joined
 
 
 async def test_versions_of_a_tenant(client):
