@@ -11,7 +11,8 @@ Signs of an attack:
 - A person about to leave or to change role who collects many files, more so from areas not theirs, and sends them to a personal account, a personal storage or a removable device. The usual device and address, and MFA, do not make it legitimate: they show that it is the person.
 
 Signs of a normal activity:
-- A synchronization client on a registered device, a new computer that fills up, a backup or a supplier's service already used on other days.
+- A synchronization client on a registered device, a backup or a supplier's service already used on other days.
+- A computer registered shortly before that fills up with the files its user works on, through the synchronization client. Several people doing it in the same days, each with their own account and computer, is how an organization hands out computers, not a campaign: an attack needs something more, such as data that then leaves.
 - Internal destinations, or a volume in line with the account's past.
 - A share or a forwarding toward an address the organization already exchanges data with, set from the account's usual device.
 
