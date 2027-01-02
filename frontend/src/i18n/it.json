@@ -1115,7 +1115,7 @@
     "mode_mentis": "Mentis",
     "zero_no_limit": "0: nessun limite.",
     "max_parallel_runs": "Indagini in parallelo",
-    "max_parallel_runs_hint": "Indagini AI eseguite contemporaneamente su tutta la piattaforma; le altre restano in coda. Impostare il valore in base alla capacità del server del modello.",
+    "max_parallel_runs_hint": "Indagini AI eseguite contemporaneamente su tutta la piattaforma; le altre restano in coda. Applicato in pochi secondi, senza riavvio. Impostare il valore in base alla capacità del server del modello e del server di Nexum.",
     "group_prompts": "Prompt",
     "check_correct": "Correzione prima dell'analista",
     "check_correct_hint": "Se la verifica trova errori, il verdetto torna una volta al modello che lo ha scritto, che lo corregge; se manca una ricerca decisiva, il modello riprende l'indagine una volta. All'analista viene mostrato solo ciò che resta. Può aggiungere alcuni minuti all'indagine. Con Blocca è sempre attiva.",

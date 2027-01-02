@@ -1,8 +1,9 @@
 """Worker: consumes the job queues (app.ingestion.queue): connector fetches, source updates and schema reads, and the
 AI runs on a queue of their own.
 
-Several workers can run (`docker compose up --scale worker=N`); each processes up to NEXUM_WORKER_CONCURRENCY short
-jobs and NEXUM_WORKER_AI_CONCURRENCY AI runs at a time, so that long investigations never hold up the ingestion.
+Several workers can run (`docker compose up --scale worker=N`); each processes up to NEXUM_WORKER_CONCURRENCY short jobs
+at a time and, apart from them, as many AI runs as the platform's setting *Investigations in parallel* says, so that long
+investigations never hold up the ingestion. The setting is read again while the worker runs: no restart to change it.
 """
 
 import asyncio
@@ -12,8 +13,10 @@ import socket
 import uuid
 
 from redis.exceptions import RedisError
+from sqlalchemy.exc import SQLAlchemyError
 
 from app.ai.engine import run_in_turn
+from app.ai.settings import DEFAULTS, parallel_runs
 from app.core.db import dispose_engine
 from app.core.heartbeat import HEARTBEAT_EVERY, beat
 from app.core.logging import bind_context, clear_context, configure_logging, emit, emit_error
@@ -23,9 +26,10 @@ from app.ingestion.runner import run_fetch
 from app.investigation import schema as source_schema
 from app.sync import outbox
 from app.tuning import service as tuning
+from app.worker.slots import Slots
 
 CONCURRENCY = int(os.environ.get("NEXUM_WORKER_CONCURRENCY", "4"))
-AI_CONCURRENCY = int(os.environ.get("NEXUM_WORKER_AI_CONCURRENCY", "8"))
+SETTING_EVERY_S = 10  # how often the number of AI runs in parallel is read again
 READ_BLOCK_MS = 5000
 DRAIN_S = 60  # what is running has this long to end; the container gives more (docker-compose.yml, stop_grace_period)
 
@@ -34,7 +38,8 @@ class Worker:
     def __init__(self) -> None:
         self.name = f"{socket.gethostname()}:{os.getpid()}"
         self.stopping = asyncio.Event()
-        self.slots = {queue.STREAM: asyncio.Semaphore(CONCURRENCY), queue.AI_STREAM: asyncio.Semaphore(AI_CONCURRENCY)}
+        self.ai_slots = Slots(DEFAULTS["enforced"]["max_parallel_runs"])
+        self.slots = {queue.STREAM: Slots(CONCURRENCY), queue.AI_STREAM: self.ai_slots}
         self.tasks: set[asyncio.Task] = set()
 
     async def handle(self, stream: str, message_id: str, fields: dict) -> None:
@@ -92,20 +97,34 @@ class Worker:
 
     async def heartbeat(self) -> None:
         while not self.stopping.is_set():
-            await beat(get_redis(), "worker", self.name, concurrency=CONCURRENCY + AI_CONCURRENCY,
+            await beat(get_redis(), "worker", self.name, concurrency=CONCURRENCY + self.ai_slots.limit,
                        running=len(self.tasks))
             try:
                 await asyncio.wait_for(self.stopping.wait(), timeout=HEARTBEAT_EVERY)
             except TimeoutError:
                 pass
 
+    async def read_setting(self) -> None:
+        """As many AI places as the platform runs at once; the limit over all the workers is kept where a run starts."""
+        try:
+            self.ai_slots.resize(await parallel_runs())
+        except (SQLAlchemyError, OSError) as exc:  # the number stays the last one read
+            emit_error("system.dependency.unavailable", exc, dependency="database")
+
+    async def follow_setting(self) -> None:
+        while True:
+            await asyncio.sleep(SETTING_EVERY_S)
+            await self.read_setting()
+
     async def run(self) -> None:
-        emit("system.startup", instance=self.name, concurrency=CONCURRENCY, ai_concurrency=AI_CONCURRENCY)
-        pulse = asyncio.create_task(self.heartbeat())
+        await self.read_setting()
+        emit("system.startup", instance=self.name, concurrency=CONCURRENCY, ai_concurrency=self.ai_slots.limit)
+        pulse, follow = asyncio.create_task(self.heartbeat()), asyncio.create_task(self.follow_setting())
         try:
             await asyncio.gather(self.consume(queue.STREAM), self.consume(queue.AI_STREAM))
         finally:
             pulse.cancel()
+            follow.cancel()
         # Finish what is running; unfinished jobs are given to another worker.
         if self.tasks:
             _, left = await asyncio.wait(self.tasks, timeout=DRAIN_S)
@@ -114,7 +133,7 @@ class Worker:
             await asyncio.gather(*left, return_exceptions=True)
         emit("system.shutdown", instance=self.name)
 
-    async def _free(self, slots: asyncio.Semaphore) -> bool:
+    async def _free(self, slots: Slots) -> bool:
         """A place for one more job; False when the worker is told to stop before there is one."""
         got, stop = asyncio.create_task(slots.acquire()), asyncio.create_task(self.stopping.wait())
         await asyncio.wait({got, stop}, return_when=asyncio.FIRST_COMPLETED)
