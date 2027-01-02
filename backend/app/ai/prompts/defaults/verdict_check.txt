@@ -15,8 +15,8 @@ base, related alarms). For a case, a step with `of_alarm` is a result the analys
 3. Which questions are answered "inconclusive" although a step answers them. Look for the answer in every step, not only
    in those the answer cites: a later and narrower query that finds less does not cancel what an earlier one showed.
    Report the answer as a statement, finding "contradicted", with the step and what it shows.
-4. Which words of the verdict are a mistake for a reader of {language}: a common word left in another language or half
-   translated ("azioni recommended", "resultano"). Report them in `wording`. It is not a review of the style: never names,
+4. Which words of the verdict are a mistake for a reader of {language}: a common word left in another language, half
+   translated or misspelled. Report them in `wording`. It is not a review of the style: never names,
    commands, code, log fields and values, nor any English term that analysts use in {language} (e.g. malware, payload,
    pattern, command line, host, file, log, deployment, discovery, brute force, threat intelligence).
 5. What nobody looked for. Read the steps as a senior analyst who has to sign this verdict: is there a lead in the data (a
@@ -55,7 +55,8 @@ These are supported, never report them:
 - An interpretation presented as one: "consistent with", "probably", "suggests", "typical of". It does not claim that the
   thing happened.
 - The outcome: it is the most probable explanation, not a proven fact, and its doubt is in the confidence. Report it only
-  when the steps clearly point to another one, "undetermined" included.
+  when the steps clearly point to another one, "undetermined" included. Do report a comment that calls an attack
+  confirmed, or an activity certainly legitimate, when the steps leave another reasonable explanation open.
 - One of the times of an alarm: its first event and the moment the source raised it differ by minutes, and both are right.
 - That an alarm is not linked, or that the verdict could not link it, when a step gives it with `can_be_linked` false:
   it is closed, it repeats another, or this investigation links no alarms. That it is related and how can still be wrong: judge those from the steps.

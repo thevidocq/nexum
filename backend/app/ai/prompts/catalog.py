@@ -34,7 +34,8 @@ class Prompt:
 
 
 _ALL = (
-    Prompt("classification", "investigation", ("organization", "language", "tables"), ("knowledge", "tables_known")),
+    Prompt("classification", "investigation", ("organization", "language", "tables", "integrations"),
+           ("knowledge", "tables_known", "integrations")),
     Prompt("investigation", "investigation",
            ("organization", "language", "tools", "source", "query_language", "allowed_tables", "max_window_hours",
             "max_rows", "max_queries", "tables"),

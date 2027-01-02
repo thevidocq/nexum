@@ -47,7 +47,7 @@ Per rispondere alle domande l'agente dispone dei seguenti strumenti:
 | **Consultazione** | Richiesta a Mentis di procedure e asset del cliente |
 | **Linee guida** | Consultazione delle linee guida per un'ulteriore categoria di minaccia |
 
-Prima di proporre un esito malevolo, l'agente cerca una causa legittima: verifica sia le azioni compiute dagli account, dagli host e dalle risorse coinvolti, sia quelle subite, e cerca una modifica di poco precedente che spieghi l'attività.
+Prima di proporre un esito malevolo, l'agente cerca una causa legittima: verifica sia le azioni compiute dagli account, dagli host e dalle risorse coinvolti, sia quelle subite, e cerca una modifica di poco precedente che spieghi l'attività. Un attacco è definito *confermato* solo quando i log non lasciano altre spiegazioni ragionevoli, altrimenti *probabile*.
 
 Quando le evidenze mostrano un attacco, l'agente ne cerca l'inizio: ripete le query decisive sui periodi precedenti finché trova tracce. Si ferma a un periodo senza tracce, oppure al termine dei dati della sorgente o delle query disponibili, e riporta nel verdetto l'inizio dell'attacco e il periodo esaminato. Il limite *Intervallo di una query* riguarda la singola query: un periodo più lungo richiede più query.
 

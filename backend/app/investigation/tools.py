@@ -91,6 +91,11 @@ def with_chain(verdict: dict[str, Any], candidates: bool, optional: bool = False
                                                                 if k != "chain"}}}
 
 
+def integration_names(available: list[tuple[Any, Any]]) -> str:
+    """The organization's integrations by product and kind, for a stage that does not read them."""
+    return ", ".join(f"{c.manifest.label} ({c.manifest.type})" for _, c in available)
+
+
 def integration_lines(available: list[tuple[Any, Any]]) -> str:
     """The organization's integrations: each instance with its product and read operations (the same operations as in
     Mentis's `#` integrations)."""
