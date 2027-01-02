@@ -4,6 +4,7 @@ an evaluation of the investigations can compare its verdicts with it."""
 from simulator import engine
 
 MALICIOUS, AUTHORIZED = "malicious", "authorized"
+BENIGN, FALSE_POSITIVE = "benign", "false_positive"  # of the companies at work only (simulator/enterprise/everyday.py)
 DECIDED = ("impossible_travel", "anonymous_ip", "port_scan")
 
 

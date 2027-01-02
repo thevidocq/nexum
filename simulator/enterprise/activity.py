@@ -26,7 +26,7 @@ class Alarm:
 
 @dataclass
 class Activity:
-    """`expected`: truth.MALICIOUS, truth.AUTHORIZED, or none when it is not to be judged. `why`: what in the logs decides."""
+    """`expected`: one of `simulator/truth.py`, or none when it is not to be judged. `why`: what in the logs decides."""
 
     kind: str
     expected: str | None

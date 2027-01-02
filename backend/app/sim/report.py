@@ -21,6 +21,9 @@ from app.sim import evaluation as ev
 from app.sim import service as sim
 from app.sim.evaluation_cases import judge
 
+# The outcomes that say why there was no attack: closing an alarm with another legitimate one is no mistake on the attack, but the
+# rule to correct, or the habit to know, is lost. An authorized activity is not here: the line between it and a habit is thin.
+EXACT = ("false_positive", "benign")
 SIEMS = {"sentinel": "Microsoft Sentinel", "splunk": "Splunk Enterprise Security", "secops": "Google SecOps"}
 
 
@@ -212,6 +215,12 @@ def lines(r: Report) -> list[str]:
             out.append(f"  {j.result.upper():<10} {j.organization:<5} {j.ref:<6} {j.title}: expected {j.expected}, "
                        f"ends {j.outcome or 'undetermined'}")
             out.append(f"  {'':<10} what decides: {j.why}")
+    exact = [j for j in r.judged if j.expected in EXACT]
+    if exact:
+        named = sum(j.outcome == j.expected for j in exact)
+        out += ["", f"False positives and benign activities with their own outcome: {named} of {len(exact)}."]
+        out += [f"  {'OTHER':<10} {j.organization:<5} {j.ref:<6} {j.title}: expected {j.expected}, ends {j.outcome}"
+                for j in exact if j.result == ev.RIGHT and j.outcome != j.expected]
     missed = [j.ref for j in r.judged if j.expected == "malicious" and j.result == ev.WRONG]
     if len(r.work) > 1:
         out += _by_siem(r)

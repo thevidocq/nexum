@@ -11,7 +11,7 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from simulator import engine, truth
-from simulator.enterprise import attacks, intrusions, routines, workday
+from simulator.enterprise import attacks, everyday, intrusions, routines, workday
 from simulator.enterprise.activity import Activity, H, M, Writer
 from simulator.enterprise.directory import Company, Person, company
 from simulator.enterprise.kinds import SENTINEL
@@ -22,6 +22,8 @@ WRITTEN = "written"
 ATTACKS = attacks.ATTACKS | intrusions.ATTACKS
 WHY = attacks.WHY | intrusions.WHY
 FIRST_ATTACK, ATTACK_EVERY = 9 * H, 40 * H
+APART = 2  # days between an everyday activity and any other of the same person, at least
+EVERYDAY_FIRST = 5000  # their incidents have numbers of their own: the others keep theirs, already imported or not
 LONGEST = 3  # days from the start of an activity to its last alarm, at most
 CAST = 18  # the people of an activity at most: the first has the alarms, the others are only in the logs
 HOURS = (*range(7, 17), *range(7, 17), *range(7, 17), 5, 6, 18, 19, 20, 22, 23)  # people work by day
@@ -42,6 +44,7 @@ class Timeline(engine.Timeline):
         super().__init__(scenario, started_at)
         self._activities: dict[tuple[str, int], list[tuple[str, Activity]]] = {}
         self._seen: dict[tuple[str, int], set[str]] = {}  # the people with an alarm of a legitimate activity, by day
+        self._everyday: dict[tuple[str, int], tuple[set[str], list[tuple[str, Activity]]]] = {}  # with who is in them
         self._work: dict[tuple[str, date], dict[str, list[dict[str, Any]]]] = {}
 
     def company(self, source: engine.Source) -> Company:
@@ -56,7 +59,7 @@ class Timeline(engine.Timeline):
         if kind in ATTACKS:
             write, expected, why = ATTACKS[kind], truth.MALICIOUS, WHY[kind]
         else:
-            write, _, expected, why = routines.ROUTINES[kind]
+            write, _, expected, why = (routines.ROUTINES | everyday.EVERYDAY)[kind]
         w = Writer(co, rng, kind, expected, why)
         write(w, start, co, people)
         return key, w.activity
@@ -126,6 +129,44 @@ class Timeline(engine.Timeline):
             out.append(self._write(source, f"routine:{day}:{i}", kind, start, [first, *others[: CAST - 1]]))
         return out
 
+    def _everyday_of(self, source: engine.Source, day: int) -> tuple[set[str], list[tuple[str, Activity]]]:
+        """The false positives and the benign activities of a day, with who is in them. Drawn apart from the others, which
+        are the same with them or without."""
+        if (source.key, day) in self._everyday:
+            return self._everyday[source.key, day]
+        rng, begin = self._rng(source.key, day, "everyday"), self.origin + day * DAY
+        busy: set[str] = set()
+        for near in range(max(0, day - APART), day + APART + 1):
+            self._day_of(source, near)
+            busy |= self._seen[source.key, near]
+            if near < day:
+                busy |= self._everyday_of(source, near)[0]
+        people = self._victims(source)
+        busy |= self._attacked(people, begin - LONGEST * DAY, begin + (APART + 1) * DAY)
+        free = [p for p in people if p.user not in busy]
+        rng.shuffle(free)
+        kinds, weights = list(everyday.EVERYDAY), [x[1] for x in everyday.EVERYDAY.values()]
+        who_is_in, out = set(), []
+        for i in range(min(rng.choice((1, 1, 2, 2, 3)), len(free))):
+            start = begin.replace(minute=0, second=0, microsecond=0, hour=rng.choice(range(8, 17))) + rng.randrange(0, 60) * M
+            start = start if start >= begin else start + DAY
+            others = [p for p in people if p is not free[i]]
+            rng.shuffle(others)
+            who_is_in.add(free[i].user)
+            kind = rng.choices(kinds, weights=weights)[0]
+            out.append(self._write(source, f"everyday:{day}:{i}", kind, start, [free[i], *others[: CAST - 1]]))
+        self._everyday[source.key, day] = who_is_in, out
+        return who_is_in, out
+
+    def _attacked(self, victims: list[Person], since: datetime, until: datetime) -> set[str]:
+        """Who the attacks that start in a period reach first."""
+        out, number = set(), 0
+        while (at := self.origin + FIRST_ATTACK + number * ATTACK_EVERY) < until:
+            if at >= since:
+                out.add(victims[number % len(victims)].user)
+            number += 1
+        return out
+
     def _day(self, source: engine.Source, day: int) -> list[engine.Incident]:
         key = (source.key, day)
         if key in self._days:
@@ -136,12 +177,14 @@ class Timeline(engine.Timeline):
         found = [
             (alarm, n, name, activity)
             for d in range(max(0, day - LONGEST), day + 1)
-            for name, activity in self._day_of(source, d)
+            for name, activity in (*self._day_of(source, d), *self._everyday_of(source, d)[1])
             for n, alarm in enumerate(activity.alarms)
             if begin <= alarm.at < begin + DAY
         ]
         for alarm, n, name, activity in sorted(found, key=lambda x: (x[0].at, x[2])):
-            number = self._numbers[source.key] = self._numbers.get(source.key, 1000) + 1
+            own = activity.kind in everyday.EVERYDAY
+            counter = f"{source.key}:everyday" if own else source.key
+            number = self._numbers[counter] = self._numbers.get(counter, EVERYDAY_FIRST if own else 1000) + 1
             inc = engine.Incident(
                 name=str(uuid.uuid5(uuid.NAMESPACE_URL, f"nexum-sim:{self.scenario.name}:{source.key}:{name}:{n}")),
                 number=number,
