@@ -15,6 +15,7 @@ Read `docs/DESIGN.md` before changing anything. It is the source of truth for sc
 - **Check permissions, not roles:** endpoints and services call the permission checks in `backend/app/core/permissions.py`; never compare role names.
 - **New behaviours are tenant settings,** editable or switchable off by Tenant Admins and Super Admin.
 - **No hidden controls:** a deterministic control on what the agent or Nexum decides, limits or blocks has its entry in `backend/app/guardrails/catalog.py` (a setting, or *fixed* with its reason) and its texts, so the Guardrails page shows it.
+- **Prompts are general:** a text for a model never refers to a given alarm, case or simulated activity. A mistake seen in one investigation becomes a rule that holds for any alarm, source and organization.
 - **Connectors are plugins:** they live in `connectors/<name>/` and implement the contract in `backend/app/connectors/base.py`; the core never imports a specific plugin. **Every connector comes with its emulation in the source simulator** (`simulator/`, see `docs/SIMULATOR.md`).
 - **Concurrency:** state-changing writes use atomic conditional updates or optimistic locking (`version`); never read-modify-write without a guard.
 - **Secrets:** encrypted at rest, write-only in the API, never logged.

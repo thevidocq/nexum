@@ -82,6 +82,13 @@ async def _tenant_admin(client):
     return tid
 
 
+def test_a_legitimate_cause_is_looked_for_before_a_malicious_outcome():
+    agent, checker = CATALOG["investigation"].original, CATALOG["verdict_check"].original
+    assert "both as the one that acts and as the one acted upon" in agent
+    assert "whether a change recorded shortly before" in agent
+    assert "no step searched whether a change" in checker
+
+
 async def test_versions_of_a_tenant(client):
     await _tenant_admin(client)
     items = {p["key"]: p for p in (await client.get(URL)).json()}
