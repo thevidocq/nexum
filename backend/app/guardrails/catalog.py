@@ -58,6 +58,7 @@ CATALOG: tuple[Guardrail, ...] = (
     Guardrail("invented_values", "verdict", SWITCH, "guardrails", "invented_values"),
     Guardrail("main_alarm", "verdict", SWITCH, "guardrails", "main_alarm"),
     Guardrail("evidence_steps", "verdict", SWITCH, "guardrails", "evidence_steps"),
+    Guardrail("finished_verdict", "verdict", SWITCH, "guardrails", "finished_verdict"),
     _own("min_confidence", "verdict", "percent", switch="confidence_check"),
     Guardrail("open_questions", "verdict", SWITCH, "guardrails", "open_questions"),
     Guardrail("unproven_events", "verdict"),

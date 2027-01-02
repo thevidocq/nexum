@@ -27,12 +27,17 @@ Modes (AI settings, section `verdict_check`):
   analyst to acknowledge them, and the verdict is never approved automatically;
 - "off": level 2 does not run (level 1 still does).
 
+A verdict that is no final one (`unfinished`: it says that the work goes on) is asked for once more after the correction. If it
+is still unfinished, the earlier one that was final stands (`not_finished`), for an analyst to decide (guardrail
+`finished_verdict`).
+
 An issue is important unless the checker says it could not change the outcome, the severity or the actions: a minor one
 is kept apart (`minor`), and by itself neither flags a verdict nor sends it back. A word in another language is important
 in the comment, which leaves Nexum, and minor elsewhere.
 
 Stored in the verdict as `check`: {"mode", "status": "ok" | "issues", "judge": "ok" | "unavailable" | "off",
-"issues": [{"level": 1, "code", "value"?} | {"level": 2, "code": "not_main_alarm" | "unsupported" | "wording", "text"}],
+"issues": [{"level": 1, "code", "value"?} | {"level": 2, "code": "not_main_alarm" | "unfinished" | "unsupported" |
+"wording", "text"}],
 "minor": [as an "unsupported" or "wording" issue], "checker": "provider · model" | None, "retried": bool}.
 """
 
@@ -418,9 +423,9 @@ def judge_messages(verdict: dict[str, Any], alarm_context: dict[str, Any], steps
              + "\n\nEVIDENCE:\n" + evidence(steps, raw_logs, cited(verdict), budget, rows)}]
 
 
-def judge_issues(args: dict[str, Any] | None) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+def judge_issues(args: dict[str, Any] | None, finished: bool = True) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """Level 2: the checker's report as issues, the important ones and the minor ones. A statement that the checker,
-    having given its reason, finds shown by the data is no issue."""
+    having given its reason, finds shown by the data is no issue. `finished`: the guardrail `finished_verdict` is on."""
     args = args or {}
     issues: list[dict[str, Any]] = []
     important: list[dict[str, Any]] = []
@@ -428,6 +433,9 @@ def judge_issues(args: dict[str, Any] | None) -> tuple[list[dict[str, Any]], lis
     if args.get("about_main_alarm") is False:
         note = str(args.get("main_alarm_note") or "").strip()
         issues.append({"level": 2, "code": "not_main_alarm", "text": note[:400]})
+    if finished and args.get("finished") is False:
+        note = verdict_text.text(args.get("finished_note"), 400)
+        issues.append({"level": 2, "code": "unfinished", "text": note})
     seen: set[str] = set()
     reported = args.get("unsupported")
     for u in reported if isinstance(reported, list) else []:  # the schema is not enforced by every provider
@@ -444,6 +452,11 @@ def judge_issues(args: dict[str, Any] | None) -> tuple[list[dict[str, Any]], lis
         (minor if u.get("importance") == "minor" else important).append({"level": 2, "code": "unsupported", "text": text})
     in_comment, elsewhere = _wording(args.get("wording"))
     return issues + important[:MAX_IMPORTANT] + in_comment, minor[:MAX_MINOR] + elsewhere
+
+
+def unfinished(check: dict[str, Any]) -> bool:
+    """The checker found that the verdict is no final one: a note on work in progress."""
+    return any(i["code"] == "unfinished" for i in check["issues"])
 
 
 def leads(args: dict[str, Any] | None) -> list[dict[str, Any]]:
@@ -507,6 +520,9 @@ def feedback(issues: list[dict[str, Any]]) -> str:
                          "from them.")
         elif i["code"] == "not_main_alarm":
             lines.append(f"- The verdict does not assess the main alarm. {i.get('text', '')}".rstrip())
+        elif i["code"] == "unfinished":
+            lines.append("- It is not a final verdict: it says that the work goes on. Conclude with what the steps show. "
+                         f"{i.get('text', '')}".rstrip())
         elif i["code"] == "unexplored":
             lines.append(f"- Not looked for: {i.get('text', '')}")
         elif i["code"] == "wording":

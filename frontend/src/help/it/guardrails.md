@@ -21,6 +21,7 @@ Nella pagina dell'organizzazione, la colonna **Interventi, 30 giorni** riporta i
 | **Valori inventati** | Segnala indirizzi, account o hash citati ma assenti dai dati | Attivo |
 | **Allarme principale non valutato** | Segnala un verdetto non riferito all'allarme | Attivo |
 | **Evidenza senza prova** | Segnala un'evidenza non associata a un passo riuscito | Attivo |
+| **Verdetto incompiuto** | Richiede di nuovo un verdetto ancora in lavorazione o mantiene il precedente. Necessita del modello di verifica | Attivo |
 | **Affidabilità minima** | Sotto la soglia è richiesta la valutazione dell'analista | 50% |
 | **Domande senza risposta** | In presenza di domande aperte è richiesta la valutazione dell'analista | Attivo |
 | **Eventi senza dati** | Riclassifica come *Sospetto* un evento non documentato | Fisso |

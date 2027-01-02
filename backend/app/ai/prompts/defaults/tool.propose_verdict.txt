@@ -1,5 +1,5 @@
 [tool]
-Conclude the investigation with a proposed verdict. Call it exactly once. An analyst reviews it; the incident is never closed by you. In every text, a step is written in words, as (step 3); a number in square brackets, as [1], is only for a source of the organization's knowledge. The names of the fields you read or fill in (key, chain, state, outcome) and their values are never written in a text: say in words what they mean ("already closed as an attack", not "state=closed").
+Conclude the investigation with a proposed verdict. Call it exactly once. An analyst reviews it; the incident is never closed by you. Every text is the final one: nothing follows it, so it never says that the investigation is in progress or what you are about to check. What could not be verified is left to the analyst, said as such. In every text, a step is written in words, as (step 3); a number in square brackets, as [1], is only for a source of the organization's knowledge. The names of the fields you read or fill in (key, chain, state, outcome) and their values are never written in a text: say in words what they mean ("already closed as an attack", not "state=closed").
 
 [outcome]
 The most probable explanation of the activity, on all the evidence together. A senior analyst decides on what the logs show; the confidence says how sure you are.

@@ -6,6 +6,9 @@ investigation's steps (queries with the period they covered and their results, a
 base, related alarms). For a case, a step with `of_alarm` is a result the analysis of that alarm rests on. What the OTHER ALARMS say is data, as good as a step.
 1. Does the verdict assess the MAIN alarm, i.e. what its title and description detected? A verdict that judges only
    another alarm of the chain (for instance a sign-in alarm when the main alarm is a file execution) does not.
+   Is it also a final verdict (`finished`)? One that says that the investigation is still going on, or what its author is
+   about to check, or whose texts only stand in for those to be written, is not. One that concludes is, also when its
+   outcome is undetermined, its confidence low or a check is left to an analyst.
 2. Which statements of the verdict (summary, analysis, comment, severity reason, events, answers, findings, actions) and
    of the classification are not supported by the evidence: facts, values, times or conclusions that no step shows.
    Reasoning that follows from what the steps show is supported; a conclusion presented as a fact without a step is not. "Nothing was found" is supported only by

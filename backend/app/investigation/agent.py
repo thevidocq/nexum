@@ -90,7 +90,8 @@ MENTIS_BACKOFF_S = 15.0
 MENTIS_VERDICT_WAIT_S = 600  # at the verdict, the longest wait for the knowledge base's answers still due
 TOOL_RESULT_CHARS = 8000  # one tool result in the conversation: every later turn sends it again
 CHECK_TRIES = 2  # requests of the checker's report: one that is no report is asked for once more
-VERDICT_TURNS = 4  # turns reserved for the verdict: draft, revision with Mentis, completion, correction (see _screen)
+# Turns reserved for the verdict: draft, revision with Mentis, completion, correction, finishing one left unfinished (see _screen)
+VERDICT_TURNS = 5
 VOID_STATUSES = ("refused", "failed", "held")  # a step with this status showed nothing
 CELL_CHARS = 300
 TOP_VALUES = 5
@@ -162,6 +163,7 @@ class InvestigationRunner(Runner):
         self.removable: tuple[str, ...] = ()  # the parts it may leave out now: the check asked to remove what is not shown
         self.checked: dict[str, Any] | None = None  # the verdict sent back for its issues, while it is corrected
         self.checked_at = 0  # the last step that verdict could know of
+        self.finish_asked = False  # a corrected verdict that is no final one goes back once more
         self.check_mode = "off"
         self.check_corrects = False  # a verdict with issues goes back to the model once
         self.raw_logs = False
@@ -686,7 +688,8 @@ class InvestigationRunner(Runner):
         # Turns of the model. Screening: a guard against loops (the queries have their own budget). Closing: once the
         # model proposes a verdict, the screening turns run out or the query budget is spent, VERDICT_TURNS more turns
         # are reserved for the verdict alone (forced): the draft, its revision with Mentis's whole picture, the
-        # completion of a part that is missing and the correction after the check. These never depend on the query
+        # completion of a part that is missing, the correction after the check and, when what comes back is
+        # unfinished, one more request. These never depend on the query
         # limit. On the last of them the verdict is taken as it is (no further Mentis question, no sending back), so a
         # verdict is never thrown away.
         screen_turns = min(limits["max_queries"] + 6, self.rules["max_turns"])
@@ -843,8 +846,7 @@ class InvestigationRunner(Runner):
                         closing_from = None
                         self.stage = "screening"
                         self.sent_back = dict(call["arguments"] or {})
-                        self.checked = {**verdict, "check": {**verdict_check.settled(check), "retried": False}}
-                        self.checked_at = self.seq
+                        self._stands(verdict, check, retried=False)
                         messages.append({"role": "tool", "tool_call_id": call["id"], "name": call["name"],
                                          "content": json.dumps({
                                              "status": "investigate_further",
@@ -862,8 +864,7 @@ class InvestigationRunner(Runner):
                         self.check_retried = True
                         self.sent_back = dict(call["arguments"] or {})
                         self.removable = _removable(check)
-                        self.checked = {**verdict, "check": {**verdict_check.settled(check), "retried": self.leads_given}}
-                        self.checked_at = self.seq
+                        self._stands(verdict, check, retried=self.leads_given)
                         messages.append({"role": "tool", "tool_call_id": call["id"], "name": call["name"],
                                          "content": json.dumps({
                                              "status": "check_failed",
@@ -875,8 +876,21 @@ class InvestigationRunner(Runner):
                                                      "wrong: where a step does show a statement, keep it and cite that "
                                                      "step."})})
                         continue
+                    if verdict_check.unfinished(check) and self.check_corrects and not self.finish_asked and not final_turn:
+                        # Corrected, and it came back as a note on work in progress: asked once more for the final one.
+                        self.finish_asked = True
+                        self.sent_back = dict(call["arguments"] or {})
+                        messages.append({"role": "tool", "tool_call_id": call["id"], "name": call["name"],
+                                         "content": json.dumps({
+                                             "status": "not_final",
+                                             "issues": verdict_check.feedback([*check["issues"], *check["minor"]]),
+                                             "note": "This is not a final verdict, and no more queries follow. Call "
+                                                     "propose_verdict again, whole: the outcome that the steps support, "
+                                                     "with every text written as the final one. What could not be verified "
+                                                     "is said as such, with how an analyst can verify it."})})
+                        continue
                     verdict["check"] = {**verdict_check.settled(check), "retried": self.check_retried or self.leads_given}
-                    return await self._conclude(verdict, with_context, notes)
+                    return await self._conclude(self._final(verdict), with_context, notes)
                 output = await self._investigation_tool(call, alarm, mentis_url, conf.mentis_key, kb,
                                                         data["raw_logs"])
                 messages.append({"role": "tool", "tool_call_id": call["id"], "name": call["name"],
@@ -889,10 +903,29 @@ class InvestigationRunner(Runner):
             return await self._conclude_last(with_context, notes)
         raise AnalysisFailed("no_result", "The model did not propose a verdict within the step limit.")
 
-    def _not_revised(self, verdict: dict[str, Any]) -> dict[str, Any]:
-        """The verdict that stood when the model failed: it says so first, with the steps made after it."""
+    def _stands(self, verdict: dict[str, Any], check: dict[str, Any], retried: bool) -> None:
+        """The verdict sent back stands until a better one comes. One left unfinished never takes the place of one that is
+        final."""
+        if self.checked is not None and verdict_check.unfinished(check) \
+                and not verdict_check.unfinished(self.checked["check"]):
+            return
+        self.checked = {**verdict, "check": {**verdict_check.settled(check), "retried": retried}}
+        self.checked_at = self.seq
+
+    def _final(self, verdict: dict[str, Any]) -> dict[str, Any]:
+        """The verdict to conclude with: one left unfinished gives way to the earlier one that was final, if any; without
+        one it is shown as it is. Either way an analyst decides."""
+        if not verdict_check.unfinished(verdict["check"]):
+            return verdict
+        if self.checked is not None and not verdict_check.unfinished(self.checked["check"]):
+            return self._not_revised(self.checked, "not_finished")
+        return {**verdict, "needs_analyst": True}
+
+    def _not_revised(self, verdict: dict[str, Any], code: str = "not_revised") -> dict[str, Any]:
+        """The verdict that stood when the model failed (`not_revised`) or gave an unfinished one in its place
+        (`not_finished`): it says so first, with the steps made after it."""
         later = sorted(s for s in self.seqs if s > self.checked_at)
-        issue = {"level": 1, "code": "not_revised", "ns": [later[0], later[-1]] if later else []}
+        issue = {"level": 1, "code": code, "ns": [later[0], later[-1]] if later else []}
         check = verdict["check"]
         return {**verdict, "needs_analyst": True,
                 "check": {**check, "status": "issues", "issues": [issue, *check["issues"]]}}
@@ -905,7 +938,7 @@ class InvestigationRunner(Runner):
         verdict["needs_analyst"] = verdict["needs_analyst"] or needs_analyst
         verdict["check"] = {**verdict_check.settled(await self._check_verdict(verdict)),
                             "retried": self.check_retried or self.leads_given}
-        return await self._conclude(verdict, with_context, notes)
+        return await self._conclude(self._final(verdict), with_context, notes)
 
     async def _conclude(self, verdict: dict[str, Any], with_context: bool, notes: list[str]) -> dict[str, Any]:
         """The verdict as the investigation's last step, and the run's result."""
@@ -1392,7 +1425,9 @@ class InvestigationRunner(Runner):
                 if report is None:
                     judge = "unavailable"
                 else:
-                    found, minor = verdict_check.judge_issues(report)
+                    found, minor = verdict_check.judge_issues(report, self.rules["finished_verdict"])
+                    if verdict_check.unfinished({"issues": found}):
+                        await self.intervened("finished_verdict", once=True)
                     issues += found
                     if self.linked.needs_proof:
                         untied = [{"level": 2, "code": "link_not_shown", **x}
