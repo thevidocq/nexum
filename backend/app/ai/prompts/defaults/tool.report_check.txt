@@ -38,7 +38,7 @@ The same words, written correctly in the report's language.
 comment: in the comment for the source, which the customer reads. other: anywhere else.
 
 [links]
-The alarms the verdict links (`links`) whose cited steps do not show the tie. Empty when they all do.
+The alarms the verdict links (`links`) whose cited steps do not show the tie, or show only an address that many accounts of the organization use. Empty when they all do.
 
 [links.incident]
 The alarm's number, or its title when it has none, as in `links`.

@@ -38,7 +38,11 @@ base, related alarms). For a case, a step with `of_alarm` is a result the analys
 6. Which alarms the verdict links to the attack (`links`, each with why and the steps cited) are not tied to it by those
    steps. Read them: do they show what the two have in common, or how one leads to the other (the same account, host,
    address, file, session or destination)? What the alarms themselves say counts, as data. The same technique, or a
-   plausible order in time, on another host and by another account is a likeness, not a tie. Report in `links` each one
+   plausible order in time, on another host and by another account is a likeness, not a tie. An address that many
+   accounts of the organization work from (an office, a VPN, a proxy) is not one either: when it is all that two alarms of
+   different accounts have in common, report the link. So is the same ordinary activity of several accounts, each from its
+   own device, with the same steps or timing: a procedure of the organization, unless a step shows one actor behind them.
+   Report in `links` each one
    the steps do not tie, with what is missing; not also in `unsupported`. When a cited step shows the tie, never report it.
 
 When a text (the classification, the analysis of another alarm) and the rows of a query disagree, the rows are right:

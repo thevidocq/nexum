@@ -29,7 +29,7 @@ stay > redo
 
 1. **Outcome and summary:** they must be consistent with *all* the alarms of the group *Correlated*.
 2. **Composition of the case:** beside each group the effect of the approval is stated: *Closed with the verdict*, *Removed from the case*, *Stay in the case*.
-3. **Proof of the tie:** the opened row of a correlated alarm gives the reason and the steps of the investigation that show it, each available to read. *Tie not proved* marks an alarm the agent linked with no step that shows it: it is not selected and stays open.
+3. **Proof of the tie:** the opened row of a correlated alarm gives the reason and the steps of the investigation that show it, each available to read. *Tie not proved* marks an alarm the agent linked with no step that shows it: it is not selected and stays open. An address used by many people of the organization, such as that of an office or a VPN, is not a tie by itself.
 4. **Inclusion of the alarms:** the checkbox beside each alarm determines its inclusion in the verdict.
 5. **Incidents concerned:** the note below the commands lists the incidents that will receive the comment.
 6. **Confirmation:** select **Approve and close**. If the case has alarms *To assess*, the command is **Approve**; a window lists those that arrived after the analysis: *Analyse the case again* includes them in a new verdict, *Approve* applies the current one and leaves the case open. Before closing, a window names the alarms **not analysed** (linked by the agent, over the limit of analyses per case, or whose analysis failed) and those with **another outcome** in their own analysis. *Analyse the case again* runs the missing analyses; *Approve and close* confirms the closure.
