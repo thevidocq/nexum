@@ -2,7 +2,7 @@
 connector, the change of scenario that replaces the connectors and keeps the settings, and the report by SIEM."""
 
 from collections import defaultdict
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
 from connectors.secops import PLUGIN as SECOPS
 from simulator import engine, logs, state, truth, udm, udm_events
@@ -16,6 +16,8 @@ from tests.test_sim_clear import _set_up, run_sql
 from tests.test_simulator import q, simulator  # noqa: F401  (fixture)
 
 NAME = "mssp-enterprise-siems"
+# What has already happened depends on the hour: in the evening every kind of event of the scenario is there.
+MOMENT = datetime(2027, 1, 1, 20, tzinfo=UTC)
 
 
 async def _fetched(transport):
@@ -25,7 +27,7 @@ async def _fetched(transport):
 
 
 def test_every_siem_has_the_same_attacks():
-    start = engine.now()
+    start = MOMENT
     tl = timeline.of(engine.load(NAME), start)
     attacks, companies = defaultdict(list), defaultdict(int)
     for key, source in tl.scenario.sources.items():
@@ -40,7 +42,7 @@ def test_every_siem_has_the_same_attacks():
 
 
 def test_google_events_say_all_that_the_logs_say():
-    start = engine.now()
+    start = MOMENT
     tl = timeline.of(engine.load(NAME), start)
     tables = logs.tables(tl, "bo-secops", start)
     events = udm_events.of(tables, start - timedelta(days=14), start + timedelta(seconds=1))
@@ -111,6 +113,6 @@ async def test_the_rare_events_of_google_are_in_its_schema(simulator):  # noqa: 
     source.config["customer_id"] = "bo-secops"
     assert SECOPS.type_id == "secops"
     names = {t.name for t in await source.schema()}
-    start = engine.now()
+    start = MOMENT
     events = udm_events.of(logs.tables(state.running(), "bo-secops", start), start - timedelta(days=14), start)
     assert names == {e["udm"]["metadata"]["eventType"] for e in events} and "EMAIL_UNCATEGORIZED" in names
