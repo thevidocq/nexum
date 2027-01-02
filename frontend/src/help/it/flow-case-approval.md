@@ -29,7 +29,7 @@ stay > redo
 
 1. **Esito e sintesi:** devono essere coerenti con *tutti* gli allarmi del gruppo *Correlati*.
 2. **Composizione del caso:** accanto a ogni gruppo è indicato l'effetto dell'approvazione: *Chiusura con il verdetto*, *Rimozione dal caso*, *Restano nel caso*.
-3. **Prova del legame:** aprendo la riga di un allarme correlato si leggono il motivo e i passi dell'indagine che lo dimostrano, ciascuno consultabile. *Legame non provato* indica un allarme collegato dall'agente senza un passo che lo dimostri: non è selezionato e resta aperto.
+3. **Prova del legame:** aprendo la riga di un allarme correlato si leggono il motivo e i passi dell'indagine che lo dimostrano, ciascuno consultabile. *Legame non provato* indica un allarme collegato dall'agente senza un passo che lo dimostri: non è selezionato e resta aperto. Un indirizzo usato da molte persone dell'organizzazione, come quello di una sede o di una VPN, da solo non è un legame.
 4. **Inclusione degli allarmi:** la casella accanto a ciascun allarme ne determina l'inclusione nel verdetto.
 5. **Incidenti interessati:** la nota sotto i comandi elenca gli incidenti che riceveranno il commento.
 6. **Conferma:** selezionare **Approva e chiudi**. Se nel caso sono presenti allarmi *Da valutare*, il comando è **Approva**; una finestra elenca quelli successivi all'analisi: *Rianalizza il caso* li include in un nuovo verdetto, *Approva* applica quello attuale e lascia aperto il caso. Prima della chiusura una finestra indica gli allarmi **non analizzati** (collegati dall'agente, oltre il limite di analisi per caso o con analisi non riuscita) e quelli che nella propria analisi hanno un **esito diverso**. *Rianalizza il caso* esegue le analisi mancanti; *Approva e chiudi* conferma la chiusura.

@@ -19,6 +19,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 - **Compared with the previous analysis:** a case analysed again shows the alarms added and removed, with the reason, and any change of main threat, outcome and severity.
 
 ### Changed
+- **A shared address is not a tie:** an address many accounts of the organization work from (an office, a VPN, a proxy) no longer ties two alarms of different accounts: the agent looks for something else in common, and the verdict check reports a link that rests on it alone. Alarms of unrelated people ended up in an attack because they worked in the same office. Prompts changed: *propose_verdict*, *verdict_check*, *report_check*.
+- **Data taken by the person themselves:** the guidance on exfiltration also checks for a resignation, the end of a contract or a change of role in the days before, and for files of areas the person does not work on; the usual device and MFA do not make it legitimate.
 - **A legitimate cause before a malicious outcome:** the agent searches the accounts, hosts and resources involved on both sides, what they did and what was done to them, and whether a change made shortly before explains the activity. The verdict check asks for it when no step looked for it. The guidance of every category has, beside the signs of an attack, their normal explanation.
 - **Questions that can be answered:** the classification is told which integrations are connected, and no longer asks for a reputation or a device's state that nothing can give. Its questions look both ways: for the attack and for a legitimate cause.
 - **Confirmed or probable:** the comment calls an attack confirmed only when the logs leave no other reasonable explanation.
