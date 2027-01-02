@@ -526,7 +526,8 @@ deterministic (seed, source, day).
   same organizations: the connectors the new one lacks are deleted, the missing ones and the missing organizations created
   (`app/sim/sources.py`); an organization left without a source stays, with its settings.
 - **Companies at work** (`simulator/enterprise/`, scenario `mssp-enterprise`): every alarm is a step of an activity written
-  from beginning to end, attack or legitimate, with known truth. `sim report` (`app/sim/report.py`) compares with it the
+  from beginning to end, with known truth: attack, authorized, benign (the days before show the same) or false positive (the
+  logs show that what the rule says did not happen). `sim report` (`app/sim/report.py`) compares with it the
   grouping and the verdicts; a change to the grouping rules is judged on it.
 - **The same on three SIEMs** (scenario `mssp-enterprise-siems`): six companies, two each on Sentinel, Splunk ES and Google
   SecOps, drawn by lot; each SIEM has the same eight kinds of attack. `sim report` puts side by side, for each SIEM, the

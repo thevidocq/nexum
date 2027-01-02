@@ -6,7 +6,7 @@ from datetime import timedelta
 
 import pytest
 from simulator import engine, logs, state, truth
-from simulator.enterprise import timeline
+from simulator.enterprise import everyday, timeline
 
 from app.cases import grouping
 from app.core.db import session_scope
@@ -35,7 +35,62 @@ def test_the_same_at_every_start_and_known_for_every_alarm(running):
         assert 30 < len(found) < 90 and len({i.name for i in found}) == len(found)
         assert [i.created for i in found] == sorted(i.created for i in found) and all(i.activity and i.why for i in found)
         attacks = {i.activity for i in found if i.expected == truth.MALICIOUS}
-        assert len(attacks) >= 3 and sum(i.expected == truth.AUTHORIZED for i in found) > len(found) / 2
+        assert len(attacks) >= 3 and sum(i.expected != truth.MALICIOUS for i in found) > len(found) / 2
+
+
+def _told(kind):
+    """The alarms of an everyday activity, in thirty days of every company, with what the logs say of each."""
+    start = engine.now()
+    tl = timeline.of(engine.load(NAME), start)
+    for key, source in tl.scenario.sources.items():
+        for inc, _ in tl.incidents(key, start + timedelta(days=24)):
+            if inc.kind == kind:
+                yield tl.company(source), inc, inc.rows(None, None)
+
+
+@pytest.mark.parametrize("kind", sorted(everyday.EVERYDAY))
+def test_the_logs_decide_an_everyday_activity(kind):
+    """What the rule says is not in the logs (false positive), or the days before show as much (benign)."""
+    found = list(_told(kind))
+    assert found
+    for company, inc, rows in found:
+        when, n = inc.created, int(inc.values["count"])
+        if kind == "wrong_place":
+            abroad = [r for r in rows["SigninLogs"] if r["Location"] != "IT"]
+            assert {r["IPAddress"] for r in rows["SigninLogs"]} == {company.office_ip} == {inc.values["ip"]}
+            assert len({r["UserPrincipalName"] for r in abroad}) == 7
+        elif kind == "known_program":
+            mine = rows["DeviceProcessEvents"]
+            assert {r["SHA256"] for r in mine} == {inc.values["hash"]} and len({r["DeviceName"] for r in mine}) == 6
+            assert all("Temp" not in r["ProcessCommandLine"] for r in mine)
+            assert min(r["TimeGenerated"] for r in mine) < when - timedelta(days=8)
+        elif kind == "moved_folder":
+            assert [r["Operation"] for r in rows["OfficeActivity"]] == ["FileMoved"] * n
+        elif kind == "renamed_photos":
+            renamed = [r for r in rows["DeviceFileEvents"] if r["ActionType"] == "FileRenamed"]
+            assert len(renamed) == n and not any("vssadmin" in r["ProcessCommandLine"] for r in rows["DeviceProcessEvents"])
+        elif kind == "account_removed":
+            assert all(r["ProcessCommandLine"].endswith("/delete") for r in rows["DeviceProcessEvents"])
+        else:  # benign: on each of the days before, about as much
+            table = {"daily_download": "OfficeActivity", "evening_shift": "DeviceLogonEvents", "news_feed": "DnsEvents",
+                     "customer_delivery": "CommonSecurityLog"}[kind]
+            days = defaultdict(int)
+            for r in rows[table]:
+                days[r["TimeGenerated"].date() if kind == "daily_download" else (when - r["TimeGenerated"]).days] += 1
+            assert len(days) >= 7 and max(days.values()) <= 1.5 * min(days.values()), dict(days)
+
+
+def test_the_other_activities_are_the_same_without_the_everyday_ones(monkeypatch):
+    """Adding them changes nothing of what a running simulation has already given: names, numbers, times."""
+    start = engine.now()
+
+    def others():
+        tl = timeline.of(engine.load(NAME), start)
+        return {k: [(i.name, i.number, i.created) for i, _ in tl.incidents(k, start) if i.kind not in everyday.EVERYDAY]
+                for k in tl.scenario.sources}
+    now = others()
+    monkeypatch.setattr(timeline.Timeline, "_everyday_of", lambda *_: (set(), []))
+    assert others() == now and all(now.values())
 
 
 @pytest.mark.parametrize("kind", sorted(timeline.ATTACKS))
@@ -118,6 +173,17 @@ async def test_another_scenario_keeps_the_settings(simulator):  # noqa: F811
     assert len(new) > 100 and not new & old
 
 
+def test_the_report_counts_the_outcomes_of_who_was_wrong():
+    """An alarm of a wrong rule closed as authorized is right on the attack, and is told apart."""
+    def judged(ref, expected, outcome, result="right"):
+        return report.Judged(ref, "An alarm", "BO", "sentinel", expected, outcome, result, "why")
+    text = "\n".join(report.lines(report.Report(judged=[
+        judged("#1", "false_positive", "false_positive"), judged("#2", "false_positive", "true_positive_authorized"),
+        judged("#3", "benign", "benign"), judged("#4", "authorized", "benign"),
+        judged("#5", "benign", "true_positive_malicious", "wrong")])))
+    assert "with their own outcome: 2 of 4." in text and text.count("OTHER") == 1 and "#2" in text.split("OTHER")[1]
+
+
 async def test_the_report_says_what_is_together(simulator):  # noqa: F811
     with pytest.raises(sim.SimError, match="truth is known"):
         await report.report()
@@ -131,7 +197,7 @@ async def test_the_report_says_what_is_together(simulator):  # noqa: F811
     assert f"of {len(found.attacks)}." in text and "none" in text
 
     # An attack in two cases, and one with something else beside it.
-    attack = next(a for a in found.attacks if a.together)
+    attack = next(a for a in found.attacks if a.together and not a.others)  # the alarm taken out below is one of its own
     label = next(iter(attack.cases))
     alarm = q("SELECT a.id FROM alarms a JOIN cases c ON c.id = a.case_id WHERE c.number = %s ORDER BY a.created_at DESC LIMIT 1",
               int(label.split("-")[1]))[0][0]
