@@ -39,7 +39,7 @@ Open `NEXUM_PUBLIC_URL`, sign in with that e-mail and password, and scan the QR 
 | `web` | nginx: the React app and the reverse proxy to the API. Only `/api/` is proxied |
 | `api` | FastAPI behind Gunicorn (`NEXUM_API_WORKERS`, default 4). |
 | `migrate` | Applies the database migrations at every `docker compose up`, then ends; the application starts after it |
-| `worker` | Runs connectors (reads the sources, stores alarms), source updates and the AI runs: `NEXUM_WORKER_CONCURRENCY` short jobs (default 4) and `NEXUM_WORKER_AI_CONCURRENCY` AI runs (default 8) at a time. Needs outbound HTTPS to the sources, the model and Mentis |
+| `worker` | Runs connectors (reads the sources, stores alarms), source updates and the AI runs: `NEXUM_WORKER_CONCURRENCY` short jobs (default 4) at a time, and as many AI runs as the setting *Investigations in parallel* says (Platform › AI analysis, default 2). Needs outbound HTTPS to the sources, the model and Mentis |
 | `scheduler` | Queues due connector runs (every 5 s), groups the new alarms, starts the automatic investigations, relays the updates of the sources, watches the sources that stop answering, closes abandoned runs, purges expired sessions, links, idempotency keys and old records (hourly), verifies the audit chains (daily) |
 | `postgres` | PostgreSQL 16. Two roles: the owner (migrations) and `nexum_app` (the API; row-level security applies) |
 | `redis` | Job queues, rate limits, scheduler leadership |
@@ -64,7 +64,6 @@ PostgreSQL and Redis are on an internal network without outbound access. Contain
 | `NEXUM_WORKER_CONCURRENCY` | `4` | Connector runs in parallel per worker container |
 | `NEXUM_DB_MAX_CONNECTIONS` | `200` | Connections PostgreSQL accepts. Each API process, worker and scheduler opens 17 at most: keep it above 17 × (`NEXUM_API_WORKERS` + `NEXUM_WORKERS` + 1) + 10 |
 | `NEXUM_WORKER_TMP_SIZE` | `256m` | Temporary space of the worker (in memory). At least 128m: the language model that recognises the language of a request is unpacked there |
-| `NEXUM_WORKER_AI_CONCURRENCY` | `8` | AI runs (analyses, investigations) in parallel per worker container, on their own queue. The platform-wide limit is the setting *Investigations in parallel* (Platform › AI analysis, default 2): runs over it wait in the queue |
 | `NEXUM_LOG_LEVEL` | `info` | `debug`, `info`, `warning`, `error` |
 | `NEXUM_LOG_MAX_SIZE`, `NEXUM_LOG_MAX_FILES` | `20m`, `5` | Rotation of each container's log |
 | `NEXUM_BACKUP_KEEP` | `7` | Backups kept in `backups/` (*Backup*, with the encryption) |

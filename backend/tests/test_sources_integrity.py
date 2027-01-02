@@ -3,6 +3,7 @@
 import asyncio
 import datetime as dt
 import uuid
+from unittest.mock import AsyncMock
 
 import httpx
 
@@ -255,7 +256,7 @@ async def test_the_records_of_the_imports_are_kept_for_their_days():
 async def test_a_worker_told_to_stop_takes_no_other_job(monkeypatch):
     from app.worker import __main__ as worker_mod
     monkeypatch.setattr(worker_mod, "READ_BLOCK_MS", 200)
-    monkeypatch.setattr(worker_mod, "AI_CONCURRENCY", 1)
+    monkeypatch.setattr(worker_mod, "parallel_runs", AsyncMock(return_value=1))
     ran, going = [], asyncio.Event()
 
     async def slow(run_id, **_):
@@ -333,7 +334,7 @@ def test_the_time_to_stop_is_the_one_the_container_gives():
     text = (pathlib.Path(__file__).resolve().parents[2] / "docker-compose.yml").read_text()
     worker = text[text.index("\n  worker:"):text.index("\n  scheduler:")]
     grace = int(worker.split("stop_grace_period: ")[1].split("s")[0])
-    assert grace > worker_mod.DRAIN_S and "NEXUM_WORKER_AI_CONCURRENCY" in worker
+    assert grace > worker_mod.DRAIN_S
 
 
 def test_the_overlap_never_goes_before_the_starting_point():

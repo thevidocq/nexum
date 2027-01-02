@@ -13,7 +13,7 @@ The **Models** section allows a model to be added and made available to all tena
 | **Raw logs never sent** | Prevents all tenants from transmitting log lines to the model | Off |
 | **Maximum analyses per hour** | Limit for each tenant. 0: no limit | 120 |
 | **Maximum tokens per day** | Limit for each tenant. 0: no limit | 0 |
-| **Investigations in parallel** | Simultaneous investigations on the **whole** platform | 2 |
+| **Investigations in parallel** | Simultaneous investigations on the **whole** platform. Applied within seconds, without a restart | 2 |
 
 Tenants and organizations can only apply more restrictive values.
 

@@ -1115,7 +1115,7 @@
     "mode_mentis": "Mentis",
     "zero_no_limit": "0: no limit.",
     "max_parallel_runs": "Investigations in parallel",
-    "max_parallel_runs_hint": "AI investigations running at the same time on the whole platform; the others wait in the queue. Set it to what your model server handles.",
+    "max_parallel_runs_hint": "AI investigations running at the same time on the whole platform; the others wait in the queue. Applied within seconds, without a restart. Set it to what the model server and the Nexum server handle.",
     "group_prompts": "Prompts",
     "check_correct": "Correction before the analyst",
     "check_correct_hint": "When the check finds errors, the verdict goes back once to the model that wrote it, to be corrected; when a decisive search is missing, the model resumes the investigation once. You see only what remains. It can add some minutes to the investigation. Always on with Block.",

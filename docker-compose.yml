@@ -115,7 +115,6 @@ services:
       <<: *backend-env
       NEXUM_SERVICE: worker
       NEXUM_WORKER_CONCURRENCY: ${NEXUM_WORKER_CONCURRENCY:-4}
-      NEXUM_WORKER_AI_CONCURRENCY: ${NEXUM_WORKER_AI_CONCURRENCY:-8}
     # Longer than the worker takes to end what it is doing (app/worker, DRAIN_S).
     stop_grace_period: 75s
     healthcheck:
