@@ -2,7 +2,7 @@
 Run one read-only query on the organization's source {source}, written in {query_language} (the source's query language; not SQL or any other language).
 
 [query]
-One read-only query on the source's own tables. No time relative to now in it (ago(), now(), earliest=-4h): the period goes in start and end.
+One read-only query on the source's own tables, written like this: {query_example} No time relative to now in it (ago(), now(), earliest=-4h): the period goes in start and end.
 
 [start]
 Window start, ISO 8601 UTC. When left out: 24 h before the alarm. Go earlier to find when an attack began.

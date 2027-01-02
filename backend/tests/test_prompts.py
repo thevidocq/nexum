@@ -64,6 +64,16 @@ def test_a_tool_keeps_its_structure_whatever_its_text():
     assert ORIGINAL.tool(TOOLS["query_source"], {"source": "S", "query_language": "KQL"})["description"].count("KQL") == 1
 
 
+def test_the_agent_is_told_how_a_query_of_its_source_begins():
+    """Splunk's indexes were used as Sentinel's tables (`network | search …`) and the first queries refused."""
+    from app.connectors import registry
+    for kind, start in (("sentinel", "<table> |"), ("splunk", "index="), ("secops", "metadata.event_type =")):
+        caps = registry.get(kind).capabilities
+        tool = ORIGINAL.tool(TOOLS["query_source"], {"source": "S", "query_language": caps.query_language,
+                                                     "query_example": caps.query_example})
+        assert f"written like this: {start}" in tool["parameters"]["properties"]["query"]["description"]
+
+
 async def _tenant_admin(client):
     tid = make_tenant("Prompt SOC")
     make_user("admin@prompt.test", "tenant_admin", tid)

@@ -36,7 +36,17 @@ def test_udm_guard_and_rows():
             udm.event_types(bad)
     cols, rows = udm.rows([{"udm": {"metadata": {"eventTimestamp": "t", "eventType": "USER_LOGIN"},
                                     "principal": {"ip": ["10.0.0.1", "10.0.0.2"]}}}])
-    assert cols[:2] == ["metadata.eventTimestamp", "metadata.eventType"] and rows[0][2] == "10.0.0.1, 10.0.0.2"
+    assert cols[:2] == ["metadata.event_timestamp", "metadata.event_type"] and rows[0][2] == "10.0.0.1, 10.0.0.2"
+
+
+def test_the_fields_shown_are_those_a_search_reads():
+    """The API answers `emailAddresses`, a search wants `email_addresses`: shown as answered, the agent's queries were refused."""
+    event = {"principal": {"user": {"emailAddresses": ["a@b.it"]}}, "target": {"file": {"sha256": "x"}},
+             "additional": {"OfficeWorkload": "Exchange"}}
+    assert set(udm.flatten(event)) == {"principal.user.email_addresses", "target.file.sha256", "additional.OfficeWorkload"}
+    with pytest.raises(InvalidQuery, match="'target.user.email_addresses', not 'target.user.emailAddresses'"):
+        udm.event_types('target.user.emailAddresses = "a@b.it"')
+    assert udm.event_types('target.user.email_addresses = "commandLine.emailAddresses"') == ["*"]
 
 
 def test_service_account_key_is_checked():
@@ -73,7 +83,7 @@ async def test_queries_schema_and_updates(simulator):  # noqa: F811
     await conn.test()
     now = engine.now()
     res = await conn.query('metadata.event_type = "USER_LOGIN"', now - timedelta(days=7), now, 5)
-    assert len(res.rows) == 5 and res.truncated and "metadata.eventType" in res.columns
+    assert len(res.rows) == 5 and res.truncated and "metadata.event_type" in res.columns
     host = next(i for i, _ in state.running().incidents("enn-secops", now)).values["host"]
     hits = await conn.query(f'principal.hostname = "{host}" OR target.hostname = "{host}"',
                             now - timedelta(days=7), now, 10_000)
@@ -81,6 +91,8 @@ async def test_queries_schema_and_updates(simulator):  # noqa: F811
 
     tables = {t.name: t for t in await conn.schema()}
     assert "USER_LOGIN" in tables and ("target.user.userid", "string") in tables["USER_LOGIN"].columns
+    for name, _ in tables["USER_LOGIN"].columns:  # every field of the schema can be searched
+        await conn.query(f'metadata.event_type = "USER_LOGIN" AND {name} != ""', now - timedelta(days=1), now, 1)
 
     inc = next(i for i, s in state.running().incidents("enn-secops", now) if s["status"] != "Closed")
     number = str(inc.number)

@@ -201,7 +201,8 @@ async def activate(db: AsyncSession, actor: Actor, tenant_id: uuid.UUID | None, 
 
 EXAMPLES: dict[str, str] = {
     "organization": "Example Bank", "language": "English", "source": "EXAMPLE-SENTINEL (sentinel)",
-    "query_language": "KQL", "allowed_tables": "any table of the source", "max_window_hours": "72", "max_rows": "100",
+    "query_language": "KQL", "query_example": '<table> | where <column> == "value" | take 50',
+    "allowed_tables": "any table of the source", "max_window_hours": "72", "max_rows": "100",
     "max_queries": "10", "tables": "SigninLogs, DeviceProcessEvents, SecurityEvent",
     "tools": "query_source, describe_table, integration_lookup, related_alarms, threat_guidance, propose_verdict",
     "request": "Check whether the same file ran on other hosts.", "questions": '["Which process started the file?"]',

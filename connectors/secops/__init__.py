@@ -235,5 +235,7 @@ PLUGIN = ConnectorType(
     default_severity_map={"PRIORITY_CRITICAL": "critical", "PRIORITY_HIGH": "high", "PRIORITY_MEDIUM": "medium",
                           "PRIORITY_LOW": "low", "PRIORITY_INFO": "low"},
     factory=SecOpsConnector,
-    capabilities=Capabilities(query_language="udm", push_comment=True, push_close=True),
+    capabilities=Capabilities(query_language="udm",
+                              query_example='metadata.event_type = "<event type>" AND principal.user.email_addresses = "value"',
+                              push_comment=True, push_close=True),
 )

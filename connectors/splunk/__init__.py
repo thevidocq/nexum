@@ -220,5 +220,6 @@ PLUGIN = ConnectorType(
     default_severity_map={"critical": "critical", "high": "high", "medium": "medium", "low": "low",
                           "informational": "low"},
     factory=SplunkConnector,
-    capabilities=Capabilities(query_language="spl", push_comment=True, push_close=True),
+    capabilities=Capabilities(query_language="spl", query_example='index=<index> <field>="value" | table _time <field>',
+                              push_comment=True, push_close=True),
 )

@@ -53,6 +53,7 @@ class Capabilities:
     push_labels: bool = False   # update_incident() adds labels (tags) to the source incident
     push_close: bool = False    # update_incident() closes the source incident (on an approval)
     query_language: str | None = None  # e.g. "kql": the source answers read-only queries in this language
+    query_example: str = ""  # how a query of this source is written, from its first word: given to the investigation agent
 
 
 @dataclass

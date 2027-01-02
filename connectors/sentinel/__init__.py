@@ -372,5 +372,6 @@ PLUGIN = ConnectorType(
     simulator_key="workspace_name",
     default_severity_map={"High": "high", "Medium": "medium", "Low": "low", "Informational": "low"},
     factory=SentinelConnector,
-    capabilities=Capabilities(query_language="kql", push_comment=True, push_labels=True, push_close=True),
+    capabilities=Capabilities(query_language="kql", query_example='<table> | where <column> == "value" | take 50',
+                              push_comment=True, push_labels=True, push_close=True),
 )
