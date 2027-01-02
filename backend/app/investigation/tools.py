@@ -66,8 +66,8 @@ TOOLS: dict[str, dict[str, Any]] = {name: {"name": name, "parameters": parameter
         chain=_object(["alarms"], role=TEXT, alarms=_list(_object(
                           ["key", "role", "steps"], key=TEXT, role=TEXT, reason=TEXT, steps=STEPS)),
                       left_out=_list(_object(["key", "reason"], key=TEXT, reason=TEXT)))),
-    "report_check": _object(["about_main_alarm", "unsupported"], about_main_alarm={"type": "boolean"},
-                            main_alarm_note=TEXT,
+    "report_check": _object(["about_main_alarm", "finished", "unsupported"], about_main_alarm={"type": "boolean"},
+                            main_alarm_note=TEXT, finished={"type": "boolean"}, finished_note=TEXT,
                             unsupported=_list(_object(["statement", "reason", "finding", "importance"],
                                                  statement=TEXT, reason=TEXT,
                                                  finding=_one_of(("contradicted", "not_shown", "shown")),

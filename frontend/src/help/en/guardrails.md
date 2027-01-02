@@ -21,6 +21,7 @@ On the organization's page, the column **Interventions, 30 days** shows the numb
 | **Invented values** | Flags addresses, accounts or hashes cited but absent from the data | Active |
 | **Main alarm not assessed** | Flags a verdict that does not refer to the alarm | Active |
 | **Evidence without proof** | Flags evidence not tied to a successful step | Active |
+| **Unfinished verdict** | Asks again for a verdict still in progress, or keeps the earlier one. Needs the checker model | Active |
 | **Minimum confidence** | Below the threshold the analyst's assessment is required | 50% |
 | **Unanswered questions** | With open questions the analyst's assessment is required | Active |
 | **Events without data** | Reclassifies an undocumented event as *Suspected* | Fixed |

@@ -67,11 +67,12 @@ function issueText(i: VerdictCheck["issues"][number], t: T): string {
     return t("investigation.check_evidence_without_step", { list: ns.map((n) => `E${n}`).join(", ") });
   }
   if (i.code === "queries_waiting") return t("investigation.check_queries_waiting");
-  if (i.code === "not_revised") {
+  if (i.code === "not_revised" || i.code === "not_finished") {
+    const key = `investigation.check_${i.code}`;
     const [from, to] = i.ns ?? []; // the steps made after this verdict, when there are any
-    return from === undefined ? t("investigation.check_not_revised")
-      : t(from === to ? "investigation.check_not_revised_step" : "investigation.check_not_revised_steps", { from, to });
+    return from === undefined ? t(key) : t(`${key}_${from === to ? "step" : "steps"}`, { from, to });
   }
+  if (i.code === "unfinished") return [t("investigation.check_unfinished"), i.text].filter(Boolean).join(" ");
   if (i.code === "not_main_alarm") return [t("investigation.check_not_main_alarm"), i.text].filter(Boolean).join(" ");
   return i.text ?? "";
 }

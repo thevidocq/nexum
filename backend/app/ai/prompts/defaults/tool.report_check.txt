@@ -7,6 +7,12 @@ Does the verdict assess the MAIN alarm (its detection, as in its title and descr
 [main_alarm_note]
 When it does not: one sentence on what it assesses instead.
 
+[finished]
+Is the verdict a final one, in every text? false: it says that the investigation is still going on or announces checks that its author is about to do, or a text only stands in for the one to be written. true: it concludes, also when it is undetermined or leaves checks to an analyst.
+
+[finished_note]
+When it is not: one sentence on what in it shows that.
+
 [unsupported.statement]
 The statement of the verdict, quoted briefly.
 

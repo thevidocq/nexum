@@ -35,6 +35,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 - **Verdict:** the model that wrote the analysis is shown above the details, without opening them.
 
 ### Fixed
+- **A verdict left unfinished:** a verdict sent back for a correction could come back as a note on work in progress (*I still have to check…*) and took the place of the complete one before it. The checker model now says whether a verdict is final: one that is not is asked for once more, and if it is still unfinished the earlier one stands, for an analyst to decide. New guardrail *Unfinished verdict*, on by default; it needs the checker model. Prompts changed: *propose_verdict*, *report_check*, *verdict_check*; a tenant with its own text keeps it until *Restore original*.
 - **Google SecOps, field names:** the schema and the results showed the fields as the API answers them (`emailAddresses`), a form that a search does not read: the agent's queries were refused. They now have the names of a search (`email_addresses`). Read the schema of each Google source again after the upgrade, or wait for the daily read.
 - **First queries refused on Splunk:** the agent used an index as a Sentinel table (`network | …` instead of `index=network …`), because nothing told it how a query begins. Each connector now gives an example of a query of its source, in the text of the tool *query_source*. A tenant with its own text of that prompt keeps it until *Restore original*.
 - A test of the simulated Google events still called the code they were moved from.
