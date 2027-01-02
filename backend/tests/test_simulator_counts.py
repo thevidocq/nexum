@@ -3,7 +3,7 @@
 from collections import Counter
 from datetime import timedelta
 
-from simulator import engine, kql, logs, secops, truth
+from simulator import engine, kql, logs, truth, udm_events
 
 
 def test_a_brute_force_and_a_ransomware_have_as_many_events_as_the_alarm_says():
@@ -49,7 +49,7 @@ def test_the_network_alarms_have_their_logs_and_can_be_decided():
     assert scans > 3 and beacons > 3 and authorized == {True, False}
     out = kql.run("CommonSecurityLog | where DestinationPort == 445 | summarize count() by DeviceAction", rows, now, schemas)
     assert out
-    kinds = Counter(e["udm"]["metadata"]["eventType"] for e in secops._events(tl, source, now))  # noqa: SLF001
+    kinds = Counter(e["udm"]["metadata"]["eventType"] for e in udm_events.of(rows, now - timedelta(days=30), now))
     assert kinds["NETWORK_CONNECTION"] == len(rows["CommonSecurityLog"]) and kinds["NETWORK_DNS"] == len(rows["DnsEvents"])
 
 
